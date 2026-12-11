@@ -18,10 +18,16 @@ pub struct Scenario {
     pub line: usize,
     /// The heading carries `[keep]`: behaviour the change must not alter (GATE-039).
     pub keep: bool,
+    /// The heading carries `[assumed]`: a contract the change relies on but cannot prove (SPEC-075).
+    pub assumed: bool,
+    /// A step reads `- **FOR ALL** <inputs>`: the scenario is a property (SPEC-072).
+    pub property: bool,
 }
 
-/// The marker allowed between a scenario's ID and its name.
+/// The `[keep]` marker allowed between a scenario's ID and its name (a heading carries at most one marker).
 pub const KEEP: &str = "keep";
+/// The `[assumed]` marker allowed between a scenario's ID and its name (SPEC-075).
+pub const ASSUMED: &str = "assumed";
 
 /// Split a leading `[word] ` marker off a scenario name: `[keep] Refunds` → (`Some("keep")`,
 /// `Refunds`). A name with no marker comes back whole.
@@ -32,6 +38,31 @@ pub fn split_marker(name: &str) -> (Option<&str>, &str) {
         Some(c) => (Some(c.get(1).unwrap().as_str()), c.get(2).unwrap().as_str()),
         None => (None, name),
     }
+}
+
+/// The keyword of a scenario step line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    ForAll,
+    When,
+    Then,
+}
+
+/// The keyword a step line opens with: `- **WHEN** ...`, `* **then** ...`, `- **FOR ALL** ...`.
+/// Bullets may be `-` or `*` and keywords any case. Other lines give `None`.
+pub fn step_keyword(line: &str) -> Option<Step> {
+    static STEP: OnceLock<Regex> = OnceLock::new();
+    let re =
+        STEP.get_or_init(|| Regex::new(r"(?i)^\s*[-*]\s+\*\*(WHEN|THEN|FOR\s+ALL)\*\*").unwrap());
+    let c = re.captures(line)?;
+    let k = &c[1];
+    Some(if k.eq_ignore_ascii_case("WHEN") {
+        Step::When
+    } else if k.eq_ignore_ascii_case("THEN") {
+        Step::Then
+    } else {
+        Step::ForAll
+    })
 }
 
 /// A scenario heading with where it sits in the file's bytes.
@@ -63,10 +94,12 @@ pub fn locate_scenarios(file: &Path, content: &str) -> Vec<Located> {
         REQUIREMENT.get_or_init(|| Regex::new(r"^###\s+Requirement:\s*(.*?)\s*$").unwrap());
     let id_re = ID.get_or_init(|| Regex::new(r"^([A-Z][A-Z0-9]*-[0-9]+)(?:\s+(.*))?$").unwrap());
 
-    let mut out = Vec::new();
+    let mut out: Vec<Located> = Vec::new();
     let mut fence: Option<&str> = None;
     let mut current_req: Option<String> = None;
     let mut offset = 0;
+    // Inside a scenario's steps: after its heading, before the next heading.
+    let mut in_steps = false;
     for (i, raw) in content.split_inclusive('\n').enumerate() {
         let line_start = offset;
         offset += raw.len();
@@ -91,6 +124,14 @@ pub fn locate_scenarios(file: &Path, content: &str) -> Vec<Located> {
         if fence.is_some() {
             continue;
         }
+        if trimmed.starts_with('#') {
+            in_steps = false;
+        } else if in_steps && step_keyword(line) == Some(Step::ForAll) {
+            if let Some(last) = out.last_mut() {
+                last.scenario.property = true;
+            }
+            continue;
+        }
         if let Some(c) = requirement.captures(line) {
             current_req = Some(c[1].to_string());
             continue;
@@ -111,9 +152,10 @@ pub fn locate_scenarios(file: &Path, content: &str) -> Vec<Located> {
             ),
             None => (None, title),
         };
-        let (keep, name) = match split_marker(&name) {
-            (Some(KEEP), rest) => (true, rest.to_string()),
-            _ => (false, name),
+        let (keep, assumed, name) = match split_marker(&name) {
+            (Some(KEEP), rest) => (true, false, rest.to_string()),
+            (Some(ASSUMED), rest) => (false, true, rest.to_string()),
+            _ => (false, false, name),
         };
         out.push(Located {
             scenario: Scenario {
@@ -122,10 +164,13 @@ pub fn locate_scenarios(file: &Path, content: &str) -> Vec<Located> {
                 file: file.to_path_buf(),
                 line: i + 1,
                 keep,
+                assumed,
+                property: false,
             },
             title_offset: line_start + title_match.start(),
             requirement: current_req.clone(),
         });
+        in_steps = true;
     }
     out
 }
@@ -167,19 +212,38 @@ fn collect_spec_md(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
     Ok(())
 }
 
-/// The IDs whose scenario carries `[keep]` (GATE-039). An open change's copy comes after
-/// `specs/`, so its marker wins for an ID that appears in both.
-pub fn keep_ids(spec_root: &Path) -> Result<std::collections::BTreeSet<String>> {
-    let mut keep_by_id = std::collections::BTreeMap::new();
-    for s in load_scenarios(spec_root)? {
-        if let Some(id) = s.id {
-            keep_by_id.insert(id, s.keep);
+/// The IDs whose scenario matches `marked`, judged by each ID's last occurrence: an open
+/// change's copy comes after `specs/`, so its version wins for an ID that appears in both.
+pub fn marked_ids(
+    scenarios: &[Scenario],
+    marked: impl Fn(&Scenario) -> bool,
+) -> std::collections::BTreeSet<String> {
+    let mut by_id = std::collections::BTreeMap::new();
+    for s in scenarios {
+        if let Some(id) = &s.id {
+            by_id.insert(id.clone(), marked(s));
         }
     }
-    Ok(keep_by_id
+    by_id
         .into_iter()
-        .filter_map(|(id, k)| k.then_some(id))
-        .collect())
+        .filter_map(|(id, m)| m.then_some(id))
+        .collect()
+}
+
+/// The IDs whose scenario carries `[keep]` (GATE-039), by [`marked_ids`].
+pub fn keep_ids(spec_root: &Path) -> Result<std::collections::BTreeSet<String>> {
+    Ok(marked_ids(&load_scenarios(spec_root)?, |s| s.keep))
+}
+
+/// The IDs whose scenario carries `[assumed]`, sorted (LOOP-055, LOOP-056). By
+/// [`marked_ids`], so a change whose copy drops the marker confirms the scenario (LOOP-058).
+pub fn assumed_ids(scenarios: &[Scenario]) -> std::collections::BTreeSet<String> {
+    marked_ids(scenarios, |s| s.assumed)
+}
+
+/// IDs of FOR ALL scenarios, by [`marked_ids`].
+pub fn property_ids(scenarios: &[Scenario]) -> std::collections::BTreeSet<String> {
+    marked_ids(scenarios, |s| s.property)
 }
 
 /// Discover and parse every spec file under `spec_root`.
@@ -198,6 +262,8 @@ pub struct Fingerprint {
     pub id: String,
     /// Heading name plus step lines, whitespace-collapsed, blank lines dropped.
     pub text: String,
+    /// The heading carries `[keep]`, so `text` opens with the marker.
+    pub keep: bool,
 }
 
 /// Every scenario in one spec file with its normalised text: heading name plus step lines,
@@ -207,7 +273,10 @@ pub fn scenario_texts(file: &Path, content: &str) -> Vec<(Scenario, String)> {
     parse_scenarios(file, content)
         .into_iter()
         .map(|s| {
-            // The marker is part of the text: adding or dropping `[keep]` modifies a scenario.
+            // `[keep]` is part of the text: adding it modifies a scenario (GATE-077). The gate
+            // forgives dropping it (GATE-078).
+            // `[assumed]` deliberately isn't: dropping it once the contract is proven leaves the
+            // scenario unchanged (GATE-076).
             let shown = if s.keep {
                 format!("[{KEEP}] {}", s.name)
             } else {
@@ -234,7 +303,10 @@ pub fn scenario_texts(file: &Path, content: &str) -> Vec<(Scenario, String)> {
 pub fn fingerprints(content: &str) -> Vec<Fingerprint> {
     scenario_texts(Path::new(""), content)
         .into_iter()
-        .filter_map(|(s, text)| s.id.map(|id| Fingerprint { id, text }))
+        .filter_map(|(s, text)| {
+            let keep = s.keep;
+            s.id.map(|id| Fingerprint { id, text, keep })
+        })
         .collect()
 }
 

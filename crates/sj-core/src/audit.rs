@@ -33,17 +33,75 @@ pub struct Finding {
     /// The reason from a `Specjutsu-Allow:` trailer, for allowed findings.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub reason: String,
+    /// One line on how to fix the finding (AUDIT-022).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub hint: String,
+    /// The `Specjutsu-Allow:` trailer that would allow it, for kinds a reason can excuse.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub allow: String,
+}
+
+/// The `<reason>` placeholder in a suggested trailer; a trailer that still holds it has no
+/// reason (AUDIT-026).
+pub const REASON_PLACEHOLDER: &str = "<reason>";
+
+/// Finding kinds a `Specjutsu-Allow:` trailer with a reason may legitimately excuse.
+const ALLOWABLE: [&str; 3] = ["removed-test", "skipped-test", "weakened-test"];
+
+/// The one-line fix hint for an audit finding's kind.
+pub fn hint(kind: &str) -> &'static str {
+    match kind {
+        "removed-test" => {
+            "restore the test, or allow the removal with a `Specjutsu-Allow:` trailer and a reason"
+        }
+        "skipped-test" => {
+            "remove the skip marker, or allow it with a `Specjutsu-Allow:` trailer and a reason"
+        }
+        "focused-test" => "remove .only; it stops every other test in the file from running",
+        "weakened-test" => "restore the assertions the test lost, or allow it with a reason",
+        "assertion-free-test" => "assert the behaviour the test exercises",
+        "rewritten-expectation" => {
+            "check the new expected value comes from the spec, not from the code's output"
+        }
+        "unknown-package" => {
+            "no such package on the registry; check the name before installing anything"
+        }
+        "new-package" => "first published recently; check it is the package you meant",
+        "allow without reason" => {
+            "add a reason after a dash: `Specjutsu-Allow: <kind> <target> — <reason>`"
+        }
+        _ => "",
+    }
 }
 
 impl Finding {
     pub(crate) fn new(kind: &str, target: String, detail: String, severity: Severity) -> Self {
+        let allow = if ALLOWABLE.contains(&kind) {
+            format!("Specjutsu-Allow: {kind} {target} — {REASON_PLACEHOLDER}")
+        } else {
+            String::new()
+        };
         Finding {
             kind: kind.to_string(),
             target,
             detail,
             severity,
             reason: String::new(),
+            hint: hint(kind).to_string(),
+            allow,
         }
+    }
+
+    /// The indented `fix:` and trailer lines printed under a failing finding (AUDIT-022).
+    pub fn fix_lines(&self) -> String {
+        let mut out = String::new();
+        if !self.hint.is_empty() {
+            out.push_str(&format!("        fix: {}\n", self.hint));
+        }
+        if !self.allow.is_empty() {
+            out.push_str(&format!("        {}\n", self.allow));
+        }
+        out
     }
 
     /// `<kind> <target><detail>`, as printed after the severity column.
@@ -103,6 +161,9 @@ impl AuditReport {
                 Severity::Allowed => "allowed",
             };
             out.push_str(&format!("{col} {}\n", f.line()));
+            if f.severity == Severity::Fail {
+                out.push_str(&f.fix_lines());
+            }
         }
         out
     }
@@ -168,20 +229,87 @@ pub fn count_assertions(file: &str, text: &str, above: &[&str], helpers: &[Strin
     n
 }
 
+/// `text` without the test's own name and without whitespace, so a moved or renamed test with
+/// the same body has the same key.
+fn body_key(name: &str, text: &str) -> String {
+    let last = name.rsplit([' ', ':']).next().unwrap_or(name);
+    let own = name.rsplit(" > ").next().unwrap_or(name);
+    text.replace(own, "")
+        .replace(last, "")
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect()
+}
+
+/// The key that tells an untouched test (GATE-081/082): the body key of the test's text with
+/// the attributes and decorators directly above it, comments left out. Two tests with the same
+/// key differ at most in whitespace, comments above them and their names.
+pub fn untouched_key(t: &TestFn, content: &str) -> String {
+    let lines: Vec<&str> = content.lines().collect();
+    let start = t.line.saturating_sub(1).min(lines.len());
+    let end = t.end_line.max(t.line).min(lines.len());
+    let mut above = attributes_above(&lines, start);
+    above.retain(|l| !is_comment(l));
+    above.reverse();
+    above.extend(&lines[start..end]);
+    body_key(&t.name, &above.join("\n"))
+}
+
+/// A line comment: `//` (Rust, JS) or `#` that does not open a Rust attribute (Python).
+fn is_comment(line: &str) -> bool {
+    let l = line.trim();
+    l.starts_with("//") || (l.starts_with('#') && !l.starts_with("#[") && !l.starts_with("#!["))
+}
+
+/// The lines directly above the declaration on line index `start`, nearest first: attributes,
+/// decorators and comments, including attributes and decorators that span several lines.
+fn attributes_above<'a>(lines: &[&'a str], start: usize) -> Vec<&'a str> {
+    let opens = |l: &str| l.chars().filter(|c| matches!(c, '(' | '[')).count() as isize;
+    let closes = |l: &str| l.chars().filter(|c| matches!(c, ')' | ']')).count() as isize;
+    let starts_attribute = |l: &str| {
+        let l = l.trim();
+        l.starts_with('@') || l.starts_with("#[")
+    };
+    let mut out = Vec::new();
+    // Lines of a multi-line attribute read so far, and its unclosed brackets.
+    let mut pending: Vec<&str> = Vec::new();
+    let mut depth = 0;
+    for &l in lines[..start].iter().rev() {
+        if depth > 0 {
+            pending.push(l);
+            depth += closes(l) - opens(l);
+            if depth <= 0 {
+                if !starts_attribute(l) {
+                    break;
+                }
+                out.append(&mut pending);
+                depth = 0;
+            }
+            continue;
+        }
+        if l.trim().is_empty() {
+            break;
+        }
+        let balance = closes(l) - opens(l);
+        if is_comment(l) || (starts_attribute(l) && balance <= 0) {
+            out.push(l);
+        } else if balance > 0 {
+            pending.push(l);
+            depth = balance;
+        } else {
+            break;
+        }
+    }
+    out
+}
+
 impl AuditTest {
     fn from(t: &TestFn, content: &str, helpers: &[String]) -> Self {
         let lines: Vec<&str> = content.lines().collect();
         let start = t.line.saturating_sub(1).min(lines.len());
         let end = t.end_line.max(t.line).min(lines.len());
         let text = lines[start..end].join("\n");
-        let last = t.name.rsplit([' ', ':']).next().unwrap_or(&t.name);
-        let own = t.name.rsplit(" > ").next().unwrap_or(&t.name);
-        let body_key: String = text
-            .replace(own, "")
-            .replace(last, "")
-            .chars()
-            .filter(|c| !c.is_whitespace())
-            .collect();
+        let body_key = body_key(&t.name, &text);
         // Attributes and decorators directly above the declaration (Rust `#[ignore]`).
         let above: Vec<&str> = lines[..start]
             .iter()
@@ -424,7 +552,7 @@ pub fn parse_allows(text: &str) -> Vec<Allow> {
 /// Mark findings named by an allow as allowed; an allow without a reason is a failure.
 pub fn apply_allows(findings: &mut Vec<Finding>, allows: &[Allow]) {
     for a in allows {
-        if a.reason.is_empty() {
+        if a.reason.is_empty() || a.reason == REASON_PLACEHOLDER {
             findings.push(Finding::new(
                 "allow without reason",
                 format!("{} {}", a.kind, a.target),

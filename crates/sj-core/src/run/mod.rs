@@ -63,6 +63,8 @@ pub struct Selection {
     pub only: Option<BTreeMap<String, Vec<String>>>,
     /// Test function name → mapped scenario IDs, for every test in source.
     pub ids: BTreeMap<String, Vec<String>>,
+    /// Names of the mapped tests that are property tests.
+    pub property: BTreeSet<String>,
 }
 
 /// The first lines of a failure's output.
@@ -73,12 +75,42 @@ pub struct Excerpt {
     pub omitted: usize,
 }
 
+/// The first `limit` lines, plus any later line that states the failure (RUN-022), in order.
+/// `omitted` counts only the lines left out.
 pub fn excerpt(text: &str, limit: usize) -> Excerpt {
     let all: Vec<&str> = text.lines().collect();
-    Excerpt {
-        lines: all.iter().take(limit).map(|l| l.to_string()).collect(),
-        omitted: all.len().saturating_sub(limit),
+    let mut lines: Vec<String> = all.iter().take(limit).map(|l| l.to_string()).collect();
+    let mut kept = lines.len();
+    for l in all.iter().skip(limit) {
+        if is_failure_line(l) {
+            lines.push(l.to_string());
+            kept += 1;
+        }
     }
+    Excerpt {
+        lines,
+        omitted: all.len() - kept,
+    }
+}
+
+/// Whether a line looks like a failure message: a panic, an assertion, its left/right values,
+/// an error, or an expected/received pair.
+fn is_failure_line(line: &str) -> bool {
+    let t = line.trim_start();
+    line.contains("panicked at")
+        || line.contains("assertion")
+        || t.starts_with("left:")
+        || t.starts_with("right:")
+        || line.contains("Error")
+        || line.contains("expected")
+        || line.contains("received")
+}
+
+/// `ms` milliseconds as seconds to one decimal place, halves rounded up: 31204 is `31.2`,
+/// 7250 is `7.3` (RUN-020).
+pub fn format_secs(ms: u64) -> String {
+    let tenths = (ms + 50) / 100;
+    format!("{}.{}", tenths / 10, tenths % 10)
 }
 
 /// One test that ran.
@@ -90,6 +122,12 @@ pub struct TestCase {
     pub ids: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub excerpt: Option<Excerpt>,
+    /// The input a failing property test printed (LEDGER-013).
+    #[serde(skip)]
+    pub counterexample: Option<String>,
+    /// Milliseconds the runner reported for the test; `None` for Cargo, which reports none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ms: Option<u64>,
 }
 
 /// The outcome of `sj test`, independent of the runner.
@@ -133,8 +171,12 @@ pub fn resolve(root: &Path, spec_root: &Path, scope: &Scope) -> Result<Selection
     let tests = testscan::scan_tree(root)?;
     let report = trace::build_report(&scenarios, &tests);
     let mut ids: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut property = BTreeSet::new();
     for m in &report.mapped {
         for t in &m.tests {
+            if t.property {
+                property.insert(t.name.clone());
+            }
             let v = ids.entry(t.name.clone()).or_default();
             if !v.contains(&m.id) {
                 v.push(m.id.clone());
@@ -143,6 +185,7 @@ pub fn resolve(root: &Path, spec_root: &Path, scope: &Scope) -> Result<Selection
     }
     let mut sel = Selection {
         ids,
+        property,
         ..Selection::default()
     };
     match scope {
@@ -168,6 +211,17 @@ pub fn resolve(root: &Path, spec_root: &Path, scope: &Scope) -> Result<Selection
 
 /// Run every suite in `scope` and join the results to scenario IDs.
 pub fn run_tests(root: &Path, spec_root: &Path, scope: &Scope) -> Result<TestRun> {
+    run_tests_limited(root, spec_root, scope, EXCERPT_LINES)
+}
+
+/// As `run_tests`, with failure excerpts of `limit` leading lines (RUN-023: `usize::MAX`
+/// keeps the whole output).
+pub fn run_tests_limited(
+    root: &Path,
+    spec_root: &Path,
+    scope: &Scope,
+    limit: usize,
+) -> Result<TestRun> {
     let config = crate::config::load(root)?;
     if config.packages.iter().all(|p| p.suites.is_empty()) {
         bail!(
@@ -182,7 +236,7 @@ pub fn run_tests(root: &Path, spec_root: &Path, scope: &Scope) -> Result<TestRun
         .any(|s| s.runner != Runner::Cargo);
     if !has_non_cargo {
         // Cargo only: exactly today's behaviour.
-        let mut run = run_cargo(root, spec_root, scope)?;
+        let mut run = run_cargo(root, spec_root, scope, limit)?;
         let name = config
             .packages
             .iter()
@@ -293,7 +347,12 @@ pub fn run_tests(root: &Path, spec_root: &Path, scope: &Scope) -> Result<TestRun
         let s = &pkg.suites[si];
         let name = format!("{}:{}", pkg.path, s.runner.as_str());
         if s.runner == Runner::Cargo {
-            let sub = run_cargo(root, spec_root, cargo_scope.as_ref().unwrap_or(&Scope::All))?;
+            let sub = run_cargo(
+                root,
+                spec_root,
+                cargo_scope.as_ref().unwrap_or(&Scope::All),
+                limit,
+            )?;
             run.passed += sub.passed;
             run.failed += sub.failed;
             run.ignored += sub.ignored;
@@ -395,8 +454,17 @@ pub fn run_tests(root: &Path, spec_root: &Path, scope: &Scope) -> Result<TestRun
                 result,
                 ids: tids,
                 excerpt: (result == Outcome::Failed)
-                    .then(|| j.message.as_deref().map(|m| excerpt(m, EXCERPT_LINES)))
+                    .then(|| j.message.as_deref().map(|m| excerpt(m, limit)))
                     .flatten(),
+                counterexample: (result == Outcome::Failed
+                    && j.test.is_some_and(|i| traced[i].property))
+                .then(|| {
+                    j.message
+                        .as_deref()
+                        .and_then(crate::counterexample::counterexample)
+                })
+                .flatten(),
+                ms: j.ms,
             });
         }
         sr.pass = failed == 0 && sr.build_errors.is_empty() && (scenario_scope || res.exit_ok);
@@ -424,7 +492,7 @@ pub fn run_tests(root: &Path, spec_root: &Path, scope: &Scope) -> Result<TestRun
 }
 
 /// Run the Cargo suite at `root` (a Cargo project) and join results to scenario IDs.
-fn run_cargo(root: &Path, spec_root: &Path, scope: &Scope) -> Result<TestRun> {
+fn run_cargo(root: &Path, spec_root: &Path, scope: &Scope, limit: usize) -> Result<TestRun> {
     if !root.join("Cargo.toml").is_file() {
         bail!(
             "no Cargo.toml in {}; sj test supports Cargo projects only for now",
@@ -466,14 +534,18 @@ fn run_cargo(root: &Path, spec_root: &Path, scope: &Scope) -> Result<TestRun> {
             Outcome::Failed => run.failed += 1,
             Outcome::Ignored => run.ignored += 1,
         }
+        let failure = (r.outcome == Outcome::Failed)
+            .then(|| d.failures.get(&r.path))
+            .flatten();
         run.tests.push(TestCase {
             path: r.path.clone(),
             result: r.outcome,
             ids: sel.ids.get(name).cloned().unwrap_or_default(),
-            excerpt: (r.outcome == Outcome::Failed)
-                .then(|| d.failures.get(&r.path))
-                .flatten()
-                .map(|t| excerpt(t, EXCERPT_LINES)),
+            excerpt: failure.map(|t| excerpt(t, limit)),
+            counterexample: failure
+                .filter(|_| sel.property.contains(name))
+                .and_then(|t| crate::counterexample::counterexample(t)),
+            ms: None,
         });
     }
     // With a post-filter, a dropped unrelated failure must not fail the run.

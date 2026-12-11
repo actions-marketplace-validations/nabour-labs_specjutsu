@@ -184,3 +184,19 @@ SHALL print one line per glob it adds, saying so.
 #### Scenario: CONF-041 Adopt names each support glob it adds
 - **WHEN** `sj adopt --dry-run` runs where `apps/api` has a vitest suite and `apps/api/src/testing/admin.ts`
 - **THEN** it prints `support: apps/api/src/testing/** (not source; overlaid on base; remove it if this folder holds product code)`
+
+### Requirement: The watch table sets when a scenario counts as stuck
+`specjutsu.toml` MAY have a `[watch]` table with `stuck_after`, a whole number of at least 2 (default 5): the number of failing records in a row after which `sj watch` reports a scenario as stuck. Any other value SHALL be a config error naming the key.
+
+#### Scenario: CONF-042 stuck_after changes the stuck count and rejects bad values
+- **WHEN** `specjutsu.toml` has `[watch] stuck_after = 3`, and in a second project `stuck_after = 1`
+- **THEN** the first project's config has a stuck count of 3, and loading the second fails with `watch.stuck_after must be a whole number, at least 2`
+
+### Requirement: The test table sets the slow threshold
+`specjutsu.toml` MAY have a `[test]` table with `slow_after`, a whole number of seconds, at
+least 1 (default 5): a test that takes at least this long is slow. Any other value SHALL be a
+config error naming the key.
+
+#### Scenario: CONF-043 slow_after sets the threshold and rejects bad values
+- **WHEN** `specjutsu.toml` has `[test] slow_after = 10`, a second project has `slow_after = 0`, and a third has no `[test]` table
+- **THEN** the first project's slow threshold is 10 seconds, loading the second fails with `test.slow_after must be a whole number of seconds, at least 1`, and the third's threshold is 5 seconds

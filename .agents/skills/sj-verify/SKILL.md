@@ -40,6 +40,7 @@ fail on, except red-on-base:
 | `unproven <ID> (<why>)` | no red run before the green one | see below |
 | `orphan <ID> <test>` | a test names an ID no spec defines | fix the ID or add the scenario |
 | `uncovered` / `unknown` / `clarify` | `sj spec check` problems | `sj-propose` or `sj-clarify` |
+| `archive <change>: <reason>` | `sj spec archive` would refuse the delta | fix the delta (`sj-propose`) |
 | `unspecified change: <files>` | source changed with no scenario | add a scenario, or an exemption with the user's OK |
 
 ## 2. Judge the result
@@ -49,6 +50,17 @@ fail on, except red-on-base:
   passing, and don't open a PR. Fix it, or tell the user exactly which lines remain and why.
 - **`unproven` locally** can mean the red run was made outside `sj test`, for example by
   plain `cargo test`. CI's red-on-base checks it again. Say so; don't hide it.
+- **`fix: run sj gate --base <base> …`** under an `unproven` line means the scenario's
+  latest run passed but no red run was recorded. If its behaviour is new, as for a
+  scenario added after its code, run that command: the gate runs the test on the base
+  code and records the red run, and verify then accepts it. If the gate fails it as
+  `green-on-base`, the test doesn't prove the change; fix the test, not the ledger. If the
+  behaviour didn't change, mark the scenario `[keep]` instead (below).
+- **`unproven` for a scenario whose behaviour didn't change**, often one reworded in a
+  MODIFIED requirement, can't honestly fail first. Mark it `[keep]` in the delta spec
+  (`#### Scenario: SEL-001 [keep] …`): it then needs a test that passes on base and head
+  instead of a red run. Don't fake a failing run, and don't use an exemption: that's for
+  changes with no behaviour to test, and it would drop the check that the behaviour holds.
 - **Tests passing is not the requirement met.** `verify: ok` says every scenario has a
   proven test. Read the scenarios once more and check the change does what they say, and
   nothing they don't.
@@ -89,4 +101,4 @@ Stop and run the gate if you're about to:
 - pass on a subagent's success report without having looked at its diff,
 - report only the lines that passed,
 - describe a problem line as "just the gate being strict".
-<!-- specjutsu:generated 74c43e3a5f43688c -->
+<!-- specjutsu:generated f06307b4a9a9e370 -->

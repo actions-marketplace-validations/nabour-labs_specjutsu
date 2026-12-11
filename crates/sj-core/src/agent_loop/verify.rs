@@ -5,8 +5,11 @@ use std::path::{Path, PathBuf};
 use anyhow::{bail, Result};
 use serde::Serialize;
 
-use super::{classification, default_base, targets, why_unproven_against_base, Ledger};
-use crate::authoring::{self, check};
+use super::{
+    classification, default_base, fix_hint, not_property, targets, why_unproven_against_base,
+    Ledger,
+};
+use crate::authoring::{self, archive, check};
 use crate::gate;
 use crate::git::Git;
 use crate::ledger;
@@ -15,12 +18,15 @@ use crate::run::{self, Outcome, Scope};
 /// One line of `sj verify` output.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Problem {
-    /// `untested`, `failing`, `build-failed`, `unproven`, `orphan`, `baseline-added`,
-    /// `uncovered`, `unknown`, `clarify` or `gate`.
+    /// `untested`, `not-property`, `failing`, `build-failed`, `unproven`, `orphan`, `baseline-added`,
+    /// `uncovered`, `unknown`, `clarify`, `archive` or `gate`.
     pub kind: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     pub message: String,
+    /// How to fix it, for an unproven scenario the gate can prove (LOOP-061).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -31,9 +37,28 @@ pub struct VerifyReport {
     /// reported, never failing.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
+    /// IDs of scenarios marked `[assumed]` in the capability specs and open changes, sorted;
+    /// warned about, never a problem (LOOP-055, LOOP-056).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub assumed: Vec<String>,
+    /// Tests verify ran for the checked scenarios whose latest ledger record is at least
+    /// `slow_after` seconds; warned about, never a problem (LOOP-064, LOOP-066).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub slow: Vec<Slow>,
+    /// `[test] slow_after`, in seconds.
+    #[serde(skip)]
+    pub slow_after: u32,
     /// Combined stdout and stderr of every runner process verify started.
     #[serde(skip)]
     pub raw_bytes: u64,
+}
+
+/// A slow test of a checked scenario, from its latest ledger record.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Slow {
+    pub id: String,
+    pub test: String,
+    pub ms: u64,
 }
 
 pub struct Options {
@@ -49,6 +74,7 @@ fn problem(kind: &'static str, id: Option<&str>, message: String) -> Problem {
         kind,
         id: id.map(str::to_string),
         message,
+        hint: None,
     }
 }
 
@@ -83,6 +109,7 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
     }
     let prep = gate::prepare(root, &opts.spec_root, &config, &base)?;
     let mut r = VerifyReport::default();
+    let classified = classification(root, &prep);
 
     // Run each linked target and record the run.
     let mut passing = Vec::new();
@@ -92,10 +119,29 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
                 .push(problem("untested", Some(id), format!("untested {id}")));
             continue;
         }
+        // LOOP-038: example tests can't prove a FOR ALL scenario.
+        let np = not_property(&prep.report, classified, id);
+        if !np.is_empty() {
+            for f in np {
+                r.problems.push(problem("not-property", Some(id), f));
+            }
+            continue;
+        }
         let run = run::run_tests(root, &opts.spec_root, &Scope::Scenario(id.clone()))?;
         r.raw_bytes += run.raw_bytes;
         if let Err(e) = ledger::record(root, &run) {
             r.warnings.push(format!("run not recorded: {e:#}"));
+        }
+        // The run just recorded is each test's latest record, and only the tests that still
+        // run for the scenario count (LOOP-065, LOOP-066).
+        for t in &run.tests {
+            if let Some(ms) = t.ms.filter(|&ms| config.is_slow(ms)) {
+                r.slow.push(Slow {
+                    id: id.clone(),
+                    test: t.path.clone(),
+                    ms,
+                });
+            }
         }
         if run.build_failed {
             r.problems.push(problem(
@@ -130,15 +176,14 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
 
     // Evidence, read after the runs above were recorded.
     let ledger = Ledger::load(root)?;
-    let keep = crate::spec::keep_ids(&spec_root)?;
-    let classified = classification(root, &prep);
+    let scenarios = crate::spec::load_scenarios(&spec_root)?;
+    let keep = crate::spec::marked_ids(&scenarios, |s| s.keep);
     for id in &passing {
         if let Some(why) = why_unproven_against_base(&ledger, &keep, classified, id) {
-            r.problems.push(problem(
-                "unproven",
-                Some(id),
-                format!("unproven {id} ({why})"),
-            ));
+            r.problems.push(Problem {
+                hint: fix_hint(&ledger, classified, &base, id),
+                ..problem("unproven", Some(id), format!("unproven {id} ({why})"))
+            });
         }
     }
 
@@ -191,6 +236,15 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
                 ),
             ));
         }
+        // LOOP-059: a merge archive would refuse. Unlike `sj spec validate`, a delta file with
+        // another error is tried too, as verify doesn't report format errors.
+        for p in archive::dry_run(&spec_root, c)? {
+            r.problems.push(problem(
+                "archive",
+                None,
+                format!("archive {}: {} ({})", c.name, p.message, rel(&p.file, root)),
+            ));
+        }
     }
 
     // The gate's rules on the whole branch.
@@ -218,6 +272,8 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
         r.problems.push(problem("gate", None, f));
     }
 
+    r.assumed = crate::spec::assumed_ids(&scenarios).into_iter().collect();
+    r.slow_after = config.test_slow_after;
     r.ok = r.problems.is_empty();
     Ok(r)
 }

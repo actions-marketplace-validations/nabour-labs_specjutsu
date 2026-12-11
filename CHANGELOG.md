@@ -7,6 +7,130 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `sj test --verbose` prints each failing test's whole output instead of an excerpt.
+- The pre-edit hook warns `no active task gates this edit; run `sj next` to see the task`
+  when an implementation file is edited with no active task. It still allows the edit.
+
+### Changed
+- `sj hook claude pre-edit` now prints each warning (`advisory` mode, and no active task) as
+  `hookSpecificOutput.additionalContext` JSON on stdout, capped at 10,000 characters, so Claude
+  Code passes it to the model. It was plain stdout, which Claude Code does not document as
+  reaching the model. Blocks are unchanged.
+- `sj spec check` and `sj verify` no longer report a `[keep]` scenario as `uncovered`.
+- A failure excerpt in `sj test` keeps the lines that state the failure (panic, assertion
+  or error message) even past the 20-line limit, so the `… N lines more` marker no longer
+  hides them.
+
+## [0.6.2] - 2026-12-08
+
+### Added
+- Scenario headings accept an `[assumed]` marker after the ID, next to `[keep]`, for
+  behaviour that rests on an outside system's contract nobody has checked against a real
+  sample. `sj verify` prints `warn    assumed <ID> (contract not confirmed against a real
+  sample)` for each one before the `verify:` line (still `verify: ok`; `--json` has an
+  `assumed` array), `sj status` prints an `assumed: <N> (<ID>, …)` line, and `sj spec
+  show --json` reports `"assumed"`. The gate and verify leave the marker out of a
+  scenario's text, so confirming a contract (copy it into a MODIFIED requirement without
+  the marker) needs no red run. `sj spec archive` keeps or drops the marker accordingly.
+- `sj spec validate` runs archive's merge without writing and reports a refusal as an
+  error with the delta's path. `sj verify` reports it as `archive <change>: <reason>
+  (<file>)`, kind `archive` in `--json`; open tasks don't count. Each change is checked
+  against `specs/` on disk by itself, so one that only merges after another open change is
+  reported until that one is archived. `sj spec archive a b` still accepts `b` when only
+  the merge needs `a` first, such as `a` REMOVES and `b` ADDS the same requirement. The
+  final report of `sj migrate --write` runs validate, so it lists these refusals too.
+- `sj test` reports slow tests: after the summary it prints `slow    <test> (<IDs>) <secs>s`
+  for each test that took at least `[test] slow_after` seconds (a new `specjutsu.toml`
+  setting, whole seconds, at least 1, default 5), slowest first, and `--json` gives each
+  test's time as `ms`. `sj verify` prints `warn    slow <ID> <test> <secs>s (over <N>s)`
+  for each checked scenario whose test's latest ledger record is slow; it is a warning,
+  so `verify: ok` still holds, and `--json` lists them under `slow`. Ledger records keep
+  the time as an optional `ms` field (the format version is unchanged; a parametrised
+  test's time is the sum of its cases). Times come from the runners' JUnit reports:
+  stable Cargo libtest reports no per-test time, so Cargo tests are never listed as slow.
+- `sj doctor` prints `hint    remove an adapter with sj init --remove-agents <agent>` after
+  its agent lines when at least one adapter is installed, so an unused hook, such as
+  Antigravity's in `.agents/hooks.json`, is easy to remove. The hint is not a problem and
+  doesn't change the exit code; with no adapter installed there is none.
+
+### Changed
+- The `sj-finish` skill tells the agent, once the PR has merged, to remove every worktree
+  and local branch it used for the change, including one used only to archive and one an
+  agent tool created, such as `.claude/worktrees/<name>`, and to check `git worktree list`,
+  so no copy of the project is left to show up in searches. Run `sj update` to get the new
+  skill text.
+- The gate accepts a test of a **modified** scenario that passes on base when the change
+  left it untouched: base links a test to the same scenario with the same text, including
+  the attributes and decorators above it, ignoring whitespace, comments above it and the
+  test's name. Another test of the scenario, not untouched, must be red on base. Each
+  accepted test is listed as `info    green-on-base <ID> <test> (untouched; <ID> is
+  proven by <red test>)`. A reworded scenario whose behaviour only partly changes no
+  longer forces you to untag or edit its passing tests. Edited and newly linked tests,
+  modified scenarios whose tests all pass on base, and added scenarios still fail as
+  `green-on-base`.
+- `sj gate --base` records its red-on-base proof in `.specjutsu/ledger/runs.jsonl`: for
+  each scenario proven `red:assert` or `red:compile`, a red record per test with the
+  merge-base's tree hash and a new optional `base` field, then a `passed` record per test
+  on the working tree. `sj verify` and `sj task done` accept it, so a scenario added after
+  its code can be proven. It records only when there is a default branch, the base is at
+  or after the branch point, and git ignores `.specjutsu/ledger/`; a failed write is a
+  `proof not recorded: …` warning. Older records load as before.
+- `sj verify` and `sj task done` print an indented `fix: run sj gate --base <base> to
+  prove it on the base code, or mark it [keep] if its behaviour is unchanged` line under
+  each `unproven` line whose latest run passed; `sj verify --json` gives it as the problem's
+  `hint`. There is no fix line when the merge-base is HEAD or missing.
+- The sj-propose skill says when to leave `[keep]` off a reworded scenario, sj-apply says
+  to run `sj gate --base <base>` for a scenario added after its code, and sj-verify
+  explains the `fix:` line. Run `sj update` to get the new skill text.
+- The skills no longer let a decision hide in a `(no-scenario: …)` task. `sj-propose` says
+  a task that picks which source wins, a default or fallback order, or a branch on an
+  environment variable or flag needs a scenario, `sj-clarify` reads such tasks for hidden
+  decisions, and `sj-apply` always sends a `(no-scenario: …)` task that edits source files
+  to a fresh reviewer. Run `sj update` to get the new skill text.
+- The `sj-apply` skill's `writing-good-tests.md` covers infrastructure scenarios: prove
+  them by asserting the synthesized template (CDK `Template.fromStack` with
+  `hasResourceProperties`, or `terraform show -json` of a plan made inside the test)
+  rather than a whole-template snapshot, and put behaviour only a live deployment shows
+  in a `red_on_base = "skip"` suite, running `sj test` where the deployment is reachable.
+  Run `sj update` to get the new text.
+- The `sj-apply` skill's `writing-good-tests.md` has a section on keeping tests fast:
+  inject a clock or scheduler and advance it instead of waiting, never raise a timeout to
+  make a test pass, and `slow_after` says when `sj test` and `sj verify` call a test slow.
+  Run `sj update` to get the new text.
+- **Breaking:** a MODIFIED copy that gives a scenario a different ID from its original is
+  now a `sj spec validate` error as well as a warning, and so is any other delta that
+  archive would refuse. Archive already refused them, and its exit codes are the same: 2
+  for a delta that doesn't merge, 1 for a format problem or an open task.
+- `sj spec archive` matches the scenarios of a MODIFIED requirement by ID, so a reworded
+  title archives; `openspec archive` refuses it. A scenario without an ID in `specs/`
+  matches by name, so a copy that gains its ID matches too. Only a `#### Scenario:` heading
+  counts as a copy: a plain `#### AUTH-002 Wrong password` no longer stands for the
+  scenario, which archive used to lose.
+- `sj spec archive` writes ADDED and MODIFIED scenarios without `[keep]`. The gate still
+  proves such a scenario as `green:keep` when its change is archived in the same pull
+  request, and dropping `[keep]` from a scenario with the same name and steps leaves it
+  unchanged (adding it is still a modification). **Upgrade the `sj` that runs the CI gate
+  together with the local one:** an older gate asks for red runs when `[keep]` disappears
+  from `specs/`.
+- The sj-propose skill says to keep every scenario ID of a MODIFIED requirement (titles may
+  be reworded), sj-finish says what archive does to `[keep]`, and sj-verify lists the
+  `archive` problem.
+- The sj-propose and sj-verify skills, and the manual's `sj verify` section, now say to
+  mark a scenario reworded in a MODIFIED requirement `[keep]` when its behaviour doesn't
+  change, instead of faking a red run or adding an exemption.
+
+### Fixed
+- The pre-edit hook (`sj hook claude pre-edit`, `sj hook check-edit` and the other
+  agents' hooks) no longer blocks source edits for a scenario the gate classifies as
+  unchanged or implemented against the merge-base, such as a `## MODIFIED` copy whose
+  text didn't change. Such a scenario can never have a red run; `sj verify` and
+  `sj task done` already accepted it.
+- `sj test` runs Cargo tests with `--no-fail-fast`, so a failing test binary no longer
+  stops the ones after it and hides their failures.
+
+## [0.6.1] - 2026-11-29
+
+### Added
 - `sj spec infer <path>... [--capability <name>] [--write] [--change <name>]` drafts one
   `[keep]` scenario for every untraced test (no scenario ID in its name, title, `spec:`
   comment or marker) in suite files under the paths. By default it is a dry run that
@@ -19,8 +143,63 @@ All notable changes are recorded here. The format follows
   `spec:` comment above each test, changing no other byte. Once the markers are
   replaced, the change passes `sj gate` as `green:keep`. The `sj-propose` skill has a
   "From existing tests" section for it.
+- Property scenarios: a `- **FOR ALL** <inputs>` step, before WHEN, marks a scenario that
+  must hold for every input. `sj spec validate` reports a FOR ALL step after WHEN as
+  `<ID> FOR ALL step must come before WHEN (<file>:<line>)`, and `sj spec show <ID> --json`
+  reports `"property": true` or `false`. The test scanners mark a test `property` by
+  reading its source: Rust `proptest! { ... }` blocks and `#[proptest]`; Python
+  `@given(...)` or `@hypothesis.given(...)` in a file that imports `hypothesis`; TS/JS
+  `<name>.assert(`, `.property(` or `.asyncProperty(` where `<name>` is bound by a
+  default, namespace or `require` import of `fast-check`. Aliases of named imports,
+  re-exports, `@fast-check/vitest` `test.prop`, a callback passed by reference and the
+  closure form `proptest!(|..| ..)` aren't detected. `sj trace --json` reports
+  `"property"` on each test. A FOR ALL scenario whose tests are all example tests is
+  listed by `sj trace` as `not-property <ID> <test>...` and under `not_property` in
+  `--json`; `--strict` exits 1 on it and the baseline never records it. `sj gate` fails
+  it, `[keep]` ones included, with `not-property <ID> <test> (a FOR ALL scenario needs a
+  property test; write one with <library>)`, naming proptest, Hypothesis or fast-check
+  for the suite. In a scenario with both kinds, only the property tests count as
+  evidence on base, and the example tests must still pass at head. The pass line counts
+  proven properties (`gate: pass — 2 scenarios proven (2 red:assert; 1 property)`), and
+  each `proven` entry in `--json` has `"property": true` or `false`.
+- Property counterexamples: when a property test fails its assertion on base, `sj gate`
+  reads the shrunk input it printed: proptest `minimal failing input: …`, Hypothesis
+  `Falsifying example: <test>(…)` (on one line or several; brackets inside quotes are
+  skipped and `# …` comments explaining an argument are left out) and fast-check
+  `Counterexample: …`. Whitespace is collapsed to one line and cut to 200 characters
+  plus `…`. The text report prints `info    counterexample
+  PAY-020 pay_020_refund_never_exceeds_charge: charge = 100, refund = 101`, `--json`
+  adds `"counterexample": {"test": …, "input": …}` to the `proven` entry, and
+  `--format markdown` shows `red:assert (counterexample: charge = 100, refund = 101)`
+  in the evidence cell. When a scenario has several, the first of its tests in trace
+  order is shown. A missing or unreadable counterexample never changes the gate's
+  result. The gate's Cargo base run now keeps each failing test's failure text. `sj
+  test` stores `counterexample` on the `failed` ledger record of a property test, `sj
+  ledger` shows the latest red record's as `(counterexample: …)` after the status, and
+  `sj ledger --json` gives it as the entry's `counterexample`. Older ledger lines still
+  load, and the ledger format version is unchanged.
+- `sj watch [<change>] [--interval <seconds>]` is a live feed of the agent's work, for
+  steering while it runs. Every interval (default 2 seconds, at least 1) it reads the
+  ledger, `tasks.md` and `git status` and prints one `HH:MM:SS` line per new test result
+  (`test AUTH-005 passed (was failed)`), checked task (`task 2.1 done 3/7`) and edited
+  file (`edit src/auth/refresh.rs`); the first poll is a quiet baseline. It warns
+  `⚠ out of scope <path> (<group>: <globs>)` for an edit outside the current group's
+  `Files:` globs, the change folder and the linked tests' files, and `⚠ stuck <ID> red
+  <n> runs in a row` once per streak of failing records. With no open change it prints
+  `no open changes, waiting`; with several and none named it exits 2. It runs no tests,
+  writes no ledger or gain records, and exits 0 on Ctrl-C.
+- `Files:` lines in `tasks.md`: comma-separated globs directly under a group heading.
+  `sj spec validate` reports `Files line has no globs` and `Files line must be directly
+  under a group heading`. `sj next` prints `files: <globs>` after the task line, and
+  `--json` has `task_files`. The sj-propose skill and the `tasks.md` template mention
+  the line.
+- `[watch] stuck_after` in `specjutsu.toml`: the failing records in a row after which
+  `sj watch` reports a scenario as stuck, a whole number of at least 2 (default 5).
 
 ### Changed
+- The Homebrew install steps (README, manual, site, setup skill) run
+  `brew trust --formula nabour-labs/tap/specjutsu` first: Homebrew 7+ refuses to load
+  formulae from an untrusted tap.
 - `sj trace` marks Rust tests with `#[ignore]` or `#[ignore = "..."]` as `skipped`, as it
   already did for JS and Python skip markers; it shows in `sj trace --json` and the badge.
 
@@ -450,7 +629,9 @@ All notable changes are recorded here. The format follows
 - `sj gate --since <commit>`: check every `feat(ID)` commit has an earlier `test(ID): red`.
 - `cargo test` runner with libtest result parsing.
 
-[Unreleased]: https://github.com/nabour-labs/specjutsu/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/nabour-labs/specjutsu/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/nabour-labs/specjutsu/compare/v0.6.1...v0.6.2
+[0.6.1]: https://github.com/nabour-labs/specjutsu/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/nabour-labs/specjutsu/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/nabour-labs/specjutsu/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/nabour-labs/specjutsu/compare/v0.4.0...v0.5.0

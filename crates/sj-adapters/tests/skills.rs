@@ -963,3 +963,397 @@ fn skill_021_sj_propose_names_the_infer_workflow() {
         "section does not point at the test: {section}"
     );
 }
+
+// spec: SKILL-022
+#[test]
+fn skill_022_the_skills_name_for_all_and_the_property_libraries() {
+    let skill = |want: &str| {
+        sj_adapters::claude::SKILLS
+            .iter()
+            .find(|(name, _)| *name == want)
+            .unwrap()
+            .1
+    };
+    let propose = skill("sj-propose");
+    assert!(
+        propose.contains("\n- **FOR ALL** "),
+        "sj-propose shows no `- **FOR ALL**` step"
+    );
+    let apply = skill("sj-apply");
+    for want in [
+        "FOR ALL",
+        "proptest",
+        "Hypothesis",
+        "fast-check",
+        "`not-property`",
+    ] {
+        assert!(apply.contains(want), "sj-apply lacks {want}");
+    }
+    assert_eq!(
+        messages(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../skills")
+                .as_path()
+        ),
+        Vec::<String>::new()
+    );
+}
+
+// spec: SKILL-023
+#[test]
+fn skill_023_sj_propose_shows_a_files_line_under_a_task_group() {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-propose")
+        .unwrap();
+    let start = text
+        .find("\n## 5. tasks.md")
+        .expect("sj-propose has no `5. tasks.md` section");
+    let rest = &text[start + 1..];
+    let section = match rest[3..].find("\n## 6.") {
+        Some(end) => &rest[..end + 3],
+        None => rest,
+    };
+    let lines: Vec<&str> = section.lines().collect();
+    assert!(
+        lines
+            .windows(2)
+            .any(|w| w[0].starts_with("## ") && w[1].starts_with("Files: ")),
+        "the tasks.md example has no `Files:` line directly under a `## ` group: {section}"
+    );
+    for want in ["sj watch", "out of scope"] {
+        assert!(section.contains(want), "section lacks {want}: {section}");
+    }
+}
+
+// spec: SKILL-024
+#[test]
+fn skill_024_sj_propose_explains_the_assumed_marker() {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-propose")
+        .unwrap();
+    assert!(
+        text.lines().any(|l| {
+            l.strip_prefix("#### Scenario: ")
+                .and_then(|rest| rest.split_once(' '))
+                .is_some_and(|(_, after_id)| after_id.starts_with("[assumed] "))
+        }),
+        "sj-propose shows no `#### Scenario:` heading with `[assumed]` after the ID"
+    );
+    for want in ["fixture", "real sample", "sj verify"] {
+        assert!(text.contains(want), "sj-propose lacks {want}");
+    }
+}
+
+// spec: SKILL-025
+#[test]
+fn skill_025_sj_clarify_asks_whether_outside_contracts_are_confirmed() {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-clarify")
+        .unwrap();
+    assert!(
+        text.contains("outside contract"),
+        "sj-clarify does not mention outside contracts"
+    );
+    assert!(
+        text.contains("ask whether it has been confirmed"),
+        "sj-clarify does not ask whether each outside contract is confirmed"
+    );
+    assert!(
+        text.contains("`[assumed]`"),
+        "sj-clarify does not name `[assumed]`"
+    );
+}
+
+// spec: SKILL-026
+#[test]
+fn skill_026_sj_propose_refuses_no_scenario_for_a_decision() {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-propose")
+        .unwrap();
+    let start = text
+        .find("\n## 5. tasks.md")
+        .expect("sj-propose has no `5. tasks.md` section");
+    let rest = &text[start + 1..];
+    let end = rest
+        .find("\n## 6.")
+        .expect("sj-propose has no section after tasks.md");
+    // Phrases match across line breaks.
+    let section = rest[..end].split_whitespace().collect::<Vec<_>>().join(" ");
+    for want in [
+        "task that makes a decision is never `(no-scenario: …)`",
+        "which source wins",
+        "default or fallback order",
+        "branch on an environment variable or flag",
+        "the dev server prefers the export when both are set",
+    ] {
+        assert!(section.contains(want), "section lacks {want}: {section}");
+    }
+}
+
+// spec: SKILL-027
+#[test]
+fn skill_027_sj_clarify_reads_no_scenario_tasks_for_hidden_decisions() {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-clarify")
+        .unwrap();
+    let start = text
+        .find("\n## 1. List the questions")
+        .expect("sj-clarify has no `1. List the questions` section");
+    let rest = &text[start + 1..];
+    let end = rest
+        .find("\n## 2.")
+        .expect("sj-clarify has no section after listing the questions");
+    // Phrases match across line breaks.
+    let section = rest[..end].split_whitespace().collect::<Vec<_>>().join(" ");
+    for want in [
+        "Read each `(no-scenario: …)` task in the change for a hidden decision",
+        "Add a scenario for each one that no scenario already describes, without an ID as in step 3 (`sj ids --write`)",
+        "If the user hasn't made the decision, put a `[NEEDS CLARIFICATION: …]` marker in its scenario",
+    ] {
+        assert!(section.contains(want), "section lacks {want}: {section}");
+    }
+    let description = text
+        .lines()
+        .find(|l| l.starts_with("description:"))
+        .expect("sj-clarify has no description");
+    for want in [
+        "Use when a change has open questions",
+        "or when any of its tasks is marked `no-scenario`",
+    ] {
+        assert!(
+            description.contains(want),
+            "description lacks {want}: {description}"
+        );
+    }
+}
+
+/// The `## Infrastructure scenarios` section of `sj-apply/writing-good-tests.md`, lowercased
+/// with its whitespace collapsed, so a match doesn't depend on line wrapping.
+fn infrastructure_section() -> String {
+    let (_, _, text) = sj_adapters::claude::REFERENCES
+        .iter()
+        .find(|(skill, file, _)| *skill == "sj-apply" && *file == "writing-good-tests.md")
+        .unwrap();
+    let start = text
+        .find("\n## Infrastructure scenarios\n")
+        .expect("writing-good-tests.md has no `## Infrastructure scenarios` section");
+    let rest = &text[start + 1..];
+    let section = match rest[3..].find("\n## ") {
+        Some(end) => &rest[..end + 3],
+        None => rest,
+    };
+    section
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+// spec: SKILL-029
+#[test]
+fn skill_029_infra_scenarios_are_proven_by_template_assertions() {
+    let section = infrastructure_section();
+    for want in [
+        "`template.fromstack`",
+        "`hasresourceproperties`",
+        "`terraform show -json`",
+        "assert the properties the scenario names",
+        "don't snapshot the whole template",
+    ] {
+        assert!(
+            section.contains(want),
+            "the infrastructure section lacks {want:?}: {section}"
+        );
+    }
+}
+
+// spec: SKILL-028
+#[test]
+fn skill_028_a_no_scenario_task_that_edits_source_goes_to_a_reviewer() {
+    let (_, skill) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-apply")
+        .unwrap();
+    let reference = |name: &str| {
+        let (_, _, text) = sj_adapters::claude::REFERENCES
+            .iter()
+            .find(|(skill, file, _)| *skill == "sj-apply" && *file == name)
+            .unwrap();
+        *text
+    };
+    // The text from `from` up to `to`, with line breaks collapsed; empty if either is missing.
+    let between = |text: &str, from: &str, to: &str| {
+        let rest = text.find(from).map_or("", |start| &text[start..]);
+        let part = rest.find(to).map_or("", |end| &rest[..end]);
+        part.split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    let mut missing = Vec::new();
+
+    let reviewer = reference("task-reviewer-prompt.md");
+    let re_review = reference("re-review-prompt.md");
+    let implementer = reference("implementer-prompt.md");
+    let placeholder = "<scenarios from sj next, or the task line if the task has none>";
+    for (text, from, to, wants) in [
+        (
+            *skill,
+            "## Tasks with no scenario",
+            "## Final review",
+            &[
+                "Dispatch a `(no-scenario: …)` task without the test steps",
+                "Do it yourself only if it edits no source files.",
+                "Run it on its own, not in a `[P]` batch.",
+                "Always review a `(no-scenario: …)` task that edits source files, whatever its stated reason",
+                "the task line in place of scenario text",
+                "Review any other only if it changes behaviour or files other than its stated kind.",
+                "For a decision the code should keep that no scenario describes, stop: add the scenario with `sj-propose`, name it in the task in place of `(no-scenario: …)`, revert that code and redo the task from step 1.",
+            ][..],
+        ),
+        (
+            reviewer,
+            "You are reviewing",
+            "## Gather the evidence",
+            &[
+                "If the task has no scenario, work from the task line instead",
+                placeholder,
+            ],
+        ),
+        (
+            reviewer,
+            "## Gather the evidence",
+            "## Check, in this order",
+            &["If the task has no scenario, read the change's `specs/` and `<spec_root>/specs/` for one that describes a decision before you report it."],
+        ),
+        (
+            reviewer,
+            "1. **The test proves",
+            "2. **Evidence",
+            &["With no scenario, skip this step"],
+        ),
+        (
+            reviewer,
+            "2. **Evidence",
+            "3. **Scope",
+            &["With no scenario, a problem line the diff causes, such as `unspecified change`, is a finding."],
+        ),
+        (
+            reviewer,
+            "3. **Scope",
+            "4. **Principles",
+            &[
+                "Every changed line is needed by the scenario (with no scenario, by the task line).",
+                "Behaviour no scenario describes (with no scenario, that the task line doesn't describe either)",
+                "With no scenario, report any decision the diff makes that no scenario describes as a blocking finding: which source wins, a default or fallback order, a branch on an environment variable or flag.",
+            ],
+        ),
+        (
+            re_review,
+            "**Scenario text",
+            "**Earlier findings",
+            &[placeholder],
+        ),
+        (
+            re_review,
+            "2. Read the new diff",
+            "3. Don't reopen",
+            &[
+                "behaviour no scenario describes (with no scenario, that the task line doesn't describe either)",
+                "With no scenario, also report a decision no scenario in the change's `specs/` or `<spec_root>/specs/` describes, as a blocking finding",
+            ],
+        ),
+        (
+            implementer,
+            "## A task with no scenario",
+            "## Rules",
+            &[
+                "The task line is your requirements.",
+                "Skip the test steps (2 and 3)",
+                "Put the task number in the commit message.",
+                "Don't make a decision no scenario in the change's `specs/` or `<spec_root>/specs/` describes (which source wins, a default or fallback order, a branch on an environment variable or flag): report `BLOCKED` and name it.",
+            ],
+        ),
+    ] {
+        let part = between(text, from, to);
+        for want in wants {
+            if !part.contains(want) {
+                missing.push(format!("{from}: {want}"));
+            }
+        }
+    }
+    assert!(missing.is_empty(), "missing:\n{}", missing.join("\n"));
+}
+
+// spec: SKILL-030
+#[test]
+fn skill_030_deploy_only_behaviour_goes_in_a_skipped_suite() {
+    let section = infrastructure_section();
+    for want in [
+        "put its test in a suite with `red_on_base = \"skip\"` and a `reason`",
+        "reports a new test there as `unverifiable` unless it runs with `--allow-unverifiable`",
+        "run `sj test <id>` where the deployment is reachable",
+    ] {
+        assert!(
+            section.contains(want),
+            "the infrastructure section lacks {want:?}: {section}"
+        );
+    }
+}
+
+// spec: SKILL-031
+#[test]
+fn skill_031_writing_good_tests_says_to_keep_tests_fast() {
+    let (_, _, text) = sj_adapters::claude::REFERENCES
+        .iter()
+        .find(|(skill, file, _)| *skill == "sj-apply" && *file == "writing-good-tests.md")
+        .unwrap();
+    let start = text
+        .find("\n## Keep tests fast\n")
+        .expect("writing-good-tests.md has no `## Keep tests fast` section");
+    let rest = &text[start + 1..];
+    let section = match rest[3..].find("\n## ") {
+        Some(end) => &rest[..end + 3],
+        None => rest,
+    };
+    let section = section
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
+    for want in [
+        "inject a clock or scheduler and advance it",
+        "never raise a timeout to make a test pass",
+        "`slow_after`",
+    ] {
+        assert!(
+            section.contains(want),
+            "the fast tests section lacks {want:?}: {section}"
+        );
+    }
+}
+
+// spec: SKILL-032
+#[test]
+fn skill_032_sj_finish_says_to_remove_agent_made_and_archive_worktrees() {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-finish")
+        .unwrap();
+    let text = text
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
+    for want in [
+        "every worktree and branch",
+        "used to archive",
+        "an agent tool created",
+        "`.claude/worktrees/",
+        "`git worktree list`",
+    ] {
+        assert!(text.contains(want), "sj-finish lacks {want:?}: {text}");
+    }
+}

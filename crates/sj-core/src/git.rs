@@ -94,6 +94,34 @@ impl Git {
         Ok(self.run(&["merge-base", a, b])?.trim().to_string())
     }
 
+    /// Whether commit `a` is an ancestor of commit `b` (or the same commit).
+    pub fn is_ancestor(&self, a: &str, b: &str) -> Result<bool> {
+        self.run_yes_no(&["merge-base", "--is-ancestor", a, b])
+    }
+
+    /// Whether git ignores `path` (repo-relative); the path need not exist.
+    pub fn is_ignored(&self, path: &str) -> Result<bool> {
+        self.run_yes_no(&["check-ignore", "-q", path])
+    }
+
+    /// Run a git command that answers by exit code: 0 is yes, 1 is no, anything else an error.
+    fn run_yes_no(&self, args: &[&str]) -> Result<bool> {
+        let out = Command::new("git")
+            .args(args)
+            .current_dir(&self.root)
+            .output()
+            .context("running git (is it installed and on PATH?)")?;
+        match out.status.code() {
+            Some(0) => Ok(true),
+            Some(1) => Ok(false),
+            _ => bail!(
+                "git {} failed: {}",
+                args.join(" "),
+                String::from_utf8_lossy(&out.stderr).trim()
+            ),
+        }
+    }
+
     /// Files that differ between `base` and the working tree, plus untracked files (repo-relative).
     pub fn changed_files(&self, base: &str) -> Result<Vec<String>> {
         let mut files: Vec<String> = self
@@ -123,9 +151,11 @@ impl Git {
 
     /// Every file path in the tree of `rev`.
     pub fn ls_tree(&self, rev: &str) -> Result<Vec<String>> {
+        // `-z`: git would otherwise quote names that aren't ASCII.
         Ok(self
-            .run(&["ls-tree", "-r", "--name-only", rev])?
-            .lines()
+            .run(&["ls-tree", "-r", "-z", "--name-only", rev])?
+            .split('\0')
+            .filter(|p| !p.is_empty())
             .map(str::to_string)
             .collect())
     }
@@ -161,6 +191,38 @@ impl Git {
         let p = path.to_string_lossy();
         self.run(&["worktree", "remove", "--force", &p])?;
         self.run(&["worktree", "prune"]).map(|_| ())
+    }
+
+    /// Paths `git status` lists: modified, staged, deleted and untracked-but-not-ignored files,
+    /// relative to the root with `/` separators. Paths outside the root are left out. A rename
+    /// lists both paths. Takes no index lock and never rewrites the index, so it is safe to run
+    /// next to an agent's `git add` or `git commit`.
+    pub fn status_paths(&self) -> Result<Vec<String>> {
+        let prefix = self.run(&["rev-parse", "--show-prefix"])?;
+        let prefix = prefix.trim_end_matches(['\n', '\r']);
+        let out = self.run(&[
+            "--no-optional-locks",
+            "status",
+            "--porcelain",
+            "-z",
+            "--untracked-files=all",
+        ])?;
+        let mut paths = Vec::new();
+        let mut fields = out.split('\0').filter(|f| !f.is_empty());
+        while let Some(entry) = fields.next() {
+            let (xy, path) = entry.split_at(entry.len().min(3));
+            paths.push(path.to_string());
+            if xy.starts_with(['R', 'C']) {
+                // Renames and copies are followed by their original path.
+                paths.extend(fields.next().map(str::to_string));
+            }
+        }
+        // Porcelain paths are relative to the repo top level, wherever git runs.
+        Ok(paths
+            .iter()
+            .filter_map(|p| p.strip_prefix(prefix))
+            .map(str::to_string)
+            .collect())
     }
 
     /// Whether the root is inside a git work tree.

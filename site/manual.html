@@ -12,7 +12,10 @@
 <meta property="og:url" content="https://nabour-labs.github.io/specjutsu/manual.html">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0b0716">
-<link rel="icon" type="image/png" href="assets/sj-mark.png">
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="icon" type="image/png" href="assets/favicon-48.png" sizes="48x48">
+<link rel="icon" type="image/png" href="assets/favicon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -133,7 +136,7 @@
 
   <main class="prose">
     <header>
-      <p class="eyebrow">User manual · v0.6.0</p>
+      <p class="eyebrow">User manual · v0.6.2</p>
       <h1>Using <span class="grad-text">specjutsu</span></h1>
       <p class="lead">Everything you need to go from an <code>openspec/</code> folder, a Spec Kit project or a Superpowers setup to pull requests that can't merge unless every scenario is tested and every test was red first.</p>
     </header>
@@ -161,7 +164,12 @@
           <tr><td><code>red_on_base = "assert"</code>, <code>green:linked</code></td><td><span class="badge live">v0.6.0</span></td><td>A suite can require an assertion failure on base; a new test for behaviour that already existed is linked instead of failing the gate.</td></tr>
           <tr><td><code>sj ids</code> for selected capabilities, brainstorming in <code>sj-explore</code></td><td><span class="badge live">v0.6.0</span></td><td>Number only the capabilities you name; <code>sj-explore</code> also handles "let's brainstorm".</td></tr>
           <tr><td><a href="https://nabour-labs.github.io/specjutsu-bench/">Token benchmark</a></td><td><span class="badge live">published</span></td><td>Public comparison against the tools specjutsu replaces: <a href="https://nabour-labs.github.io/specjutsu-bench/">see the results</a>. <code>sj gain</code> is its local half: byte counts on your machine.</td></tr>
-          <tr><td><code>sj spec infer</code></td><td><span class="badge next">Unreleased</span></td><td>Draft <code>[keep]</code> scenarios from the untraced tests of an existing project.</td></tr>
+          <tr><td><code>sj spec infer</code></td><td><span class="badge live">v0.6.1</span></td><td>Draft <code>[keep]</code> scenarios from the untraced tests of an existing project.</td></tr>
+          <tr><td><code>FOR ALL</code> property scenarios</td><td><span class="badge live">v0.6.1</span></td><td>A scenario that must hold for every input needs a proptest, Hypothesis or fast-check test, checked by <code>sj trace</code> and <code>sj gate</code>; the gate and <code>sj ledger</code> show the shrunk counterexample it found.</td></tr>
+          <tr><td><code>sj watch</code>, <code>Files:</code> lines</td><td><span class="badge live">v0.6.1</span></td><td>A live feed of the agent's work, with out-of-scope and stuck warnings, for steering while it runs.</td></tr>
+          <tr><td><code>[assumed]</code> scenarios</td><td><span class="badge live">v0.6.2</span></td><td>Mark behaviour that rests on an outside contract nobody has checked against a real sample; <code>sj verify</code> and <code>sj status</code> list it until it is confirmed.</td></tr>
+          <tr><td>Slow tests, <code>[test] slow_after</code></td><td><span class="badge live">v0.6.2</span></td><td><code>sj test</code> lists tests over the limit and <code>sj verify</code> warns about them, from the runners' JUnit times.</td></tr>
+          <tr><td>Red-on-base proof in the ledger</td><td><span class="badge live">v0.6.2</span></td><td><code>sj gate --base</code> records its proof, so a scenario added after its code can be proven; <code>sj verify</code> prints the <code>fix:</code> line that says so.</td></tr>
         </tbody>
       </table></div>
       <div class="callout"><p><b>In practice today:</b> specjutsu runs the whole loop on its own, from <code>sj spec new</code> to <code>sj spec archive</code>. You don't need OpenSpec, Spec Kit or Superpowers alongside it, and <code>sj migrate</code> removes them for you.</p></div>
@@ -176,7 +184,8 @@ curl -fsSL https://nabour-labs.github.io/specjutsu/install.sh | sh
 <span class="c-m"># Windows: installs into %LOCALAPPDATA%\Programs\sj and adds it to your user PATH</span>
 powershell -ExecutionPolicy ByPass -c "irm https://nabour-labs.github.io/specjutsu/install.ps1 | iex"
 
-<span class="c-m"># Homebrew (macOS and Linux)</span>
+<span class="c-m"># Homebrew (macOS and Linux); Homebrew 7+ asks you to trust the formula first</span>
+brew trust --formula nabour-labs/tap/specjutsu
 brew install nabour-labs/tap/specjutsu
 
 <span class="c-m"># Cargo: binstall downloads the release binary, install builds from source</span>
@@ -184,7 +193,7 @@ cargo binstall specjutsu
 cargo install specjutsu
 
 sj --version</pre>
-      <p>Both installers read <code>SJ_VERSION</code> (a release such as <code>0.6.0</code>, default the latest) and <code>SJ_INSTALL_DIR</code>. <code>install.ps1</code> also reads <code>SJ_NO_MODIFY_PATH=1</code>, which leaves your <code>PATH</code> alone. <code>install.sh</code> never edits shell profiles. To update, run the installer again or <code>brew upgrade specjutsu</code>.</p>
+      <p>Both installers read <code>SJ_VERSION</code> (a release such as <code>0.6.2</code>, default the latest) and <code>SJ_INSTALL_DIR</code>. <code>install.ps1</code> also reads <code>SJ_NO_MODIFY_PATH=1</code>, which leaves your <code>PATH</code> alone. <code>install.sh</code> never edits shell profiles. To update, run the installer again or <code>brew upgrade specjutsu</code>.</p>
       <p>The archives are on the <a href="https://github.com/nabour-labs/specjutsu/releases">releases page</a>:</p>
       <div class="tbl"><table>
         <thead><tr><th>Platform</th><th>Archive</th></tr></thead>
@@ -231,7 +240,7 @@ cargo install --git https://github.com/nabour-labs/specjutsu --branch main specj
 
 <span class="c-m"># which build is installed, and where it came from</span>
 cargo install --list | grep -A1 specjutsu</pre>
-      <p><code>sj --version</code> names the build. One made from a git checkout, including <code>cargo install --git</code>, prints the short commit after the version, such as <code>sj 0.6.0 (f62a48b)</code>. One from crates.io or a release archive prints only the version. <code>cargo install --list</code> also names the source: a build from GitHub shows the repository URL and commit in brackets after the version.</p>
+      <p><code>sj --version</code> names the build. One made from a git checkout, including <code>cargo install --git</code>, prints the short commit after the version, such as <code>sj 0.6.2 (f62a48b)</code>. One from crates.io or a release archive prints only the version. <code>cargo install --list</code> also names the source: a build from GitHub shows the repository URL and commit in brackets after the version.</p>
       <p>Agent hooks call <code>sj</code> from <code>PATH</code>, so sessions that are already open use the new binary on their next edit, with no restart. Then run <code>sj update</code> in each project, so the generated skills, hooks and agent instructions match the new version. Files you edited by hand are kept and reported.</p>
     </section>
 
@@ -318,7 +327,17 @@ The system SHALL reject tokens older than 24 hours.
 <span class="c-k">#### Scenario:</span> <span class="c-s">AUTH-003</span> Reject expired token
 - <span class="c-k">**WHEN**</span> the client calls GET /me with a token issued 25 hours ago
 - <span class="c-k">**THEN**</span> the response is 401 with code TOKEN_EXPIRED</pre>
-      <p>Existing specs don't need editing by hand. <code>sj ids --write</code> adds IDs to every scenario without one, changing only the headings. Prefixes come from the capability folder (<code>user-auth</code> → <code>USERAUTH</code>) unless you map them under <code>[ids.prefixes]</code>, and a delta copy in an open change gets the same ID as its spec. <code>sj ids --write staff</code> limits the write to one capability.</p>
+      <p id="property">A scenario that must hold for every input starts with a <code>FOR ALL</code> step, before WHEN. It needs a property test: one inside a Rust <code>proptest! { … }</code> block or with <code>#[proptest]</code>, a Python test with <code>@given(…)</code> in a file that imports <code>hypothesis</code>, or a TS/JS test that calls <code>fc.assert(</code>, <code>fc.property(</code> or <code>fc.asyncProperty(</code> where <code>fc</code> is a default, namespace or <code>require</code> import of <code>fast-check</code>. specjutsu reads the test source to tell; it never runs the library itself. Aliases of named imports, re-exports, <code>@fast-check/vitest</code>'s <code>test.prop</code>, a callback passed by reference and <code>proptest!(|..| ..)</code> inside a plain <code>#[test]</code> aren't detected.</p>
+<pre class="code"><span class="c-k">#### Scenario:</span> <span class="c-s">PAY-020</span> Refund never exceeds the charge
+- <span class="c-k">**FOR ALL**</span> charges and refund requests
+- <span class="c-k">**WHEN**</span> a refund is issued
+- <span class="c-k">**THEN**</span> the refunded total is at most the charge</pre>
+      <p id="assumed">A scenario that depends on an outside system's contract (an API, an export format, another team's service) that nobody has checked against a real sample is marked <code>[assumed]</code> after its ID, in place of <code>[keep]</code>; a heading carries at most one marker, and any other bracketed word is an error.</p>
+<pre class="code"><span class="c-k">#### Scenario:</span> <span class="c-s">MYOS-003</span> [assumed] Feed lists items by SKU
+- <span class="c-k">**WHEN**</span> the MyOS export is imported
+- <span class="c-k">**THEN**</span> each row becomes an item keyed by its SKU</pre>
+      <p><code>sj verify</code> prints <code>warn    assumed MYOS-003 (contract not confirmed against a real sample)</code> for every assumed scenario in <code>specs/</code> and open changes, sorted by ID, before the <code>verify:</code> line. It is a warning: verify still prints <code>verify: ok</code>. <code>sj status</code> adds an <code>assumed: &lt;N&gt; (&lt;ID&gt;, …)</code> line. To confirm one, record a real sample as a fixture, test the scenario against it, then copy its requirement under <code>## MODIFIED Requirements</code> without <code>[assumed]</code>, name and steps unchanged. The gate and verify leave the marker out of a scenario's text, so this needs no red run: the test only has to pass.</p>
+      <p>Existing specs don't need editing by hand. <code>sj ids --write</code> adds IDs to every scenario without one, changing only the headings. A prefix mapped under <code>[ids.prefixes]</code> wins; otherwise a capability whose scenarios already carry IDs keeps the prefix they use (the most used one if they mix, alphabetically first on a tie), so <code>skills</code> with <code>SKILL-031</code> gets <code>SKILL-032</code>, not <code>SKILLS-001</code>; otherwise the prefix comes from the capability folder (<code>user-auth</code> → <code>USERAUTH</code>), and a delta copy in an open change gets the same ID as its spec. <code>sj ids --write staff</code> limits the write to one capability.</p>
 
       <h3>Tests point at scenarios</h3>
       <p>Link a test by putting the ID in its name or title, or in a <code>spec:</code> comment on the line above. No library needed.</p>
@@ -362,13 +381,15 @@ The system SHALL reject tokens older than 24 hours.
         <li>A test that fails to load on base because it imports a test helper the change added or modified, but no <code>support</code> glob overlaid, fails as <code>not-overlaid</code>, not <code>red:compile</code>. Helpers are files under a <code>testing</code>, <code>test-utils</code>, <code>test-helpers</code>, <code>testutils</code>, <code>fixtures</code>, <code>__fixtures__</code>, <code>mocks</code> or <code>__mocks__</code> folder, found by path in the base failure message with <code>\</code> or <code>/</code> as the separator (non-Cargo suites only). A new source module that base can't load is still <code>red:compile</code>.</li>
         <li>A suite with <code>red_on_base = "assert"</code> counts only assertion failures: a compile or load failure there fails as <code>compile-red</code>. It takes no <code>reason</code> and works for Cargo suites too.</li>
         <li>An <em>implemented</em> scenario, one that existed before and gains its first test, whose tests pass on base and at head is <code>green:linked</code>: the behaviour predates the change and the test only links to it. It passes, but doesn't count as specifying a source change, even when its test then fails at head. When one of its tests fails on base, that failure proves it instead.</li>
+        <li>A <em>modified</em> scenario may keep tests that still pass on base when the change left them alone. A test is <em>untouched</em> when base links a test to the same scenario with the same text, including the attributes and decorators above it, ignoring whitespace, comments above it and the test's name: a renamed test is untouched, one with a new assertion or new <code>@pytest.mark.parametrize</code> values is not. Such a test is accepted when another test of the scenario, not untouched, is red on base, and listed as <code>info    green-on-base AUTH-005 auth_005_refreshes (untouched; AUTH-005 is proven by auth_005_rejects_expired)</code>. Edited and newly linked tests, modified scenarios whose tests all pass on base, and added scenarios still need every test red.</li>
         <li>A base checkout has no installed dependencies, so a suite can declare <code>setup</code> (e.g. <code>pnpm install --frozen-lockfile</code>), run once before its base run.</li>
-        <li>A suite that can't run on old code, such as end-to-end tests against a deployed API, sets <code>red_on_base = "skip"</code> with a <code>reason</code>. Its new tests are <em>unverifiable</em>, and its head run still happens.</li>
+        <li>A suite that can't run on old code, such as end-to-end tests against a deployed API, sets <code>red_on_base = "skip"</code> with a <code>reason</code>. Its new tests are <em>unverifiable</em>, and its head run still happens. Infrastructure scenarios rarely need it: assert the synthesized template instead (CDK <code>Template.fromStack</code> with <code>hasResourceProperties</code>, or <code>terraform show -json</code> of a plan made inside the test), which runs against base code like any other test.</li>
         <li>Rust tests inline in source files (<code>#[cfg(test)] mod tests</code>) can't be overlaid and are reported as <em>unverifiable</em>. Keep scenario tests in <code>tests/</code>.</li>
       </ul>
 
-      <h3>The evidence ledger</h3>
-      <p><code>sj test</code> appends one line per test to <code>.specjutsu/ledger/runs.jsonl</code>: run ID, time, git tree hash, test, scenario IDs and result. It's gitignored and local. A scenario is <strong>proven</strong> when a failing run was recorded before a passing one, on different code. The agent loop and the pre-edit hook read it; CI never trusts it and recomputes red and green itself.</p>
+      <h3 id="ledger">The evidence ledger</h3>
+      <p><code>sj test</code> appends one line per test to <code>.specjutsu/ledger/runs.jsonl</code>: run ID, time, git tree hash, test, scenario IDs and result, plus the test's time in milliseconds as <code>ms</code> when the runner reports one (never for Cargo tests). It's gitignored and local. A scenario is <strong>proven</strong> when a failing run was recorded before a passing one, on different code. The agent loop and the pre-edit hook read it; CI never trusts it and recomputes red and green itself.</p>
+      <p><code>sj gate --base</code> records its proof there too. For each scenario it proves <code>red:assert</code> or <code>red:compile</code>, it appends a <code>failed</code> or <code>build-failed</code> record per test that was red on base, with the merge-base's tree hash and a <code>base</code> field holding the merge-base commit, then a <code>passed</code> record per test on the working tree, whether or not the rest of the gate passes. <code>sj verify</code> and <code>sj task done</code> then accept the scenario, so one added after its code needs no faked red run. It records nothing without a default branch, for a base older than the branch point, or when git doesn't ignore <code>.specjutsu/ledger/</code>. A failed write is a <code>proof not recorded: …</code> warning and doesn't change the result. Records without <code>base</code> load as before.</p>
     </section>
 
     <section id="first-change">
@@ -380,11 +401,11 @@ The system SHALL reject tokens older than 24 hours.
 <pre class="code"><span class="c-m">$</span> sj spec new add-token-expiry
 created specjutsu/changes/add-token-expiry
 next AUTH-003</pre>
-          <p>Write <code>proposal.md</code>, the delta spec under <code>specs/</code>, <code>design.md</code> and <code>tasks.md</code>. Each task names the scenarios it covers: <code>- [ ] 1.1 Reject expired tokens (AUTH-003)</code>.</p>
+          <p>Write <code>proposal.md</code>, the delta spec under <code>specs/</code>, <code>design.md</code> and <code>tasks.md</code>. Each task names the scenarios it covers: <code>- [ ] 1.1 Reject expired tokens (AUTH-003)</code>. A <a href="#files-line"><code>Files:</code> line</a> under a group heading names the files its tasks may touch.</p>
         </li>
         <li>
           <h3>Check the plan</h3>
-<pre class="code">sj spec validate add-token-expiry   <span class="c-m"># format, IDs, deltas, task links</span>
+<pre class="code">sj spec validate add-token-expiry   <span class="c-m"># format, IDs, deltas, task links, archive's merge</span>
 sj spec check add-token-expiry      <span class="c-m"># uncovered scenarios, open questions</span></pre>
         </li>
         <li>
@@ -415,6 +436,7 @@ gate: pass — 1 scenario proven (1 red:assert)</pre>
           <p>After merging, fold the delta into current specs:</p>
 <pre class="code">sj spec archive add-token-expiry   <span class="c-m"># → changes/archive/YYYY-MM-DD-add-token-expiry/</span>
 sj spec archive --all-done         <span class="c-m"># every change whose tasks are all done, as one operation</span></pre>
+          <p>Then remove every worktree and local branch you used for the change, including one used only to archive and one an agent tool created, such as <code>.claude/worktrees/&lt;name&gt;</code>; <code>sj-finish</code> tells the agent to do this. Check with <code>git worktree list</code>: a leftover shows up in a plain <code>grep -r</code> as a second copy of the project, though <code>sj</code> itself skips hidden folders.</p>
         </li>
       </ol>
     </section>
@@ -436,14 +458,16 @@ sj init --remove-agents claude   <span class="c-m"># remove everything it added<
         <thead><tr><th>Hook</th><th>What it does</th></tr></thead>
         <tbody>
           <tr><td><code>sj hook claude session-start</code></td><td>Prints the <code>sj status</code> lines and the active task, in at most 1,200 bytes.</td></tr>
-          <tr><td><code>sj hook claude pre-edit</code></td><td>Before <code>Edit</code>, <code>Write</code>, <code>MultiEdit</code> and <code>NotebookEdit</code> on a source file, blocks the edit until each scenario of the active task has a red run in the ledger. Tests, specs and docs are always allowed. <code>advisory</code> mode only warns.</td></tr>
+          <tr><td><code>sj hook claude pre-edit</code></td><td>Before <code>Edit</code>, <code>Write</code>, <code>MultiEdit</code> and <code>NotebookEdit</code> on a source file, blocks the edit until each scenario of the active task has a red run in the ledger, except <code>[keep]</code> scenarios and ones the gate classifies as unchanged or implemented against the merge-base. Tests, specs and docs are always allowed. <code>advisory</code> mode only warns. With no active task at all (no open change, or none with an open task) it allows the edit in every mode and warns <code>no active task gates this edit; run `sj next` to see the task</code>. Every warning, in <code>advisory</code> mode or with no active task, is printed as JSON on stdout (<code>hookSpecificOutput.additionalContext</code>, at most 10,000 characters) with exit 0, which is how Claude Code passes text to the model on an allowed call. Blocks still exit 2 with the reason on stderr.</td></tr>
         </tbody>
       </table></div>
       <h3>Codex, Cursor, Cline, Copilot, Gemini CLI, Windsurf, Kiro, Antigravity and AGENTS.md</h3>
 <pre class="code">sj init --agents codex,cursor    <span class="c-m"># several at once; AGENTS.md is written once</span>
 sj init --agents auto            <span class="c-m"># the agents the repo already has files for</span>
 sj init --agents claude,codex --global  <span class="c-m"># the skills only, in your home folder</span>
-sj doctor                        <span class="c-m"># hook, instructions or hook missing, per agent</span></pre>
+sj doctor                        <span class="c-m"># hook, instructions or hook missing, per agent</span>
+sj init --remove-agents antigravity  <span class="c-m"># e.g. drop the Antigravity hook from .agents/hooks.json</span></pre>
+      <p><b>Removing an adapter.</b> <code>sj init --remove-agents &lt;list&gt;</code> takes the same comma-separated names as <code>--agents</code> and gives each file back byte for byte. When at least one adapter is installed, <code>sj doctor</code> ends its agent lines with <code>hint    remove an adapter with sj init --remove-agents &lt;agent&gt;</code>. The hint is not a problem and doesn't change the exit code; with no adapter installed there is none.</p>
       <p>Every agent but Claude Code gets a specjutsu block in <code>AGENTS.md</code> that names the <code>sj</code> commands of the loop. Gemini CLI gets <code>AGENTS.md</code> added to <code>context.fileName</code> so it reads the block; <code>GEMINI.md</code> stays in the list. Amp, Roo Code and other agents that read AGENTS.md get it with <code>--agents agents-md</code>.</p>
       <div class="tbl"><table>
         <thead><tr><th>Agent</th><th>Pre-edit hook</th><th>Level</th></tr></thead>
@@ -491,9 +515,10 @@ sj doctor                        <span class="c-m"># hook, instructions or hook 
           <tr><td><code>unidentified &lt;file&gt;:&lt;line&gt;</code></td><td>A new or edited scenario has no ID.</td></tr>
           <tr><td><code>failing AUTH-004 &lt;test&gt;</code></td><td>A mapped test fails on the PR head.</td></tr>
           <tr><td><code>not-run AUTH-004 &lt;test&gt;</code></td><td>A mapped test didn't run.</td></tr>
-          <tr><td><code>green-on-base AUTH-004 &lt;test&gt;</code></td><td>The new test of an added or modified scenario already passes on the old code. For an implemented scenario that's <code>green:linked</code>, which passes.</td></tr>
+          <tr><td><code>green-on-base AUTH-004 &lt;test&gt;</code></td><td>The new test of an added or modified scenario already passes on the old code. For an implemented scenario that's <code>green:linked</code>, which passes. For a modified scenario, an untouched test that passes on base is accepted as an <code>info</code> line when another of its tests, not untouched, is red there.</td></tr>
           <tr><td><code>not-overlaid AUTH-004 &lt;test&gt; (&lt;file&gt;; add it to the suite's support globs)</code></td><td>The test failed to load on base because of a helper file the change added or modified and the gate didn't overlay. Checked before the <code>[keep]</code> rules and <code>compile-red</code>.</td></tr>
           <tr><td><code>compile-red AUTH-004 &lt;test&gt; (suite requires an assertion failure on base)</code></td><td>The test failed to compile or load on base in a suite with <code>red_on_base = "assert"</code>.</td></tr>
+          <tr><td><code>not-property PAY-020 &lt;test&gt; (a FOR ALL scenario needs a property test; write one with proptest)</code></td><td>An added, modified or implemented scenario with a <code>FOR ALL</code> step, <code>[keep]</code> ones included, has only example tests. The hint names the property library for the test's suite: proptest (Cargo), Hypothesis (pytest), fast-check (vitest, Jest, Playwright); for a JUnit suite, by the test file's extension (<code>.rs</code> proptest, <code>.py</code> Hypothesis, JS/TS fast-check). When it has property tests, only those count as its evidence on base; its example tests must still pass at head.</td></tr>
           <tr><td><code>unverifiable AUTH-004 &lt;test&gt;</code></td><td>The test can't run on base: inline in a Rust source file, or in a suite with <code>red_on_base = "skip"</code>. Pass <code>--allow-unverifiable</code> to warn instead.</td></tr>
           <tr><td><code>orphan AUTH-003 &lt;test&gt;</code></td><td>A test points at a scenario that was removed, and the base branch's baseline doesn't list it.</td></tr>
           <tr><td><code>baseline-added &lt;entry&gt;</code></td><td>The change adds an entry to <code>trace-baseline.txt</code> without a <code>config</code> exemption.</td></tr>
@@ -565,15 +590,15 @@ Specjutsu-Exempt: chore — bump dependencies</pre>
       <h3>Proof</h3>
       <div class="cmd">
         <h3>sj trace</h3>
-        <p>Map spec scenario IDs to tests; list gaps and orphans. Each test in <code>--json</code> carries its package, suite and whether it's skipped (<code>.skip</code>, <code>.todo</code>, <code>.fixme</code>, <code>@pytest.mark.skip</code>, Rust <code>#[ignore]</code>).</p>
+        <p>Map spec scenario IDs to tests; list gaps and orphans. A FOR ALL scenario whose linked tests are all example tests prints <code>not-property &lt;ID&gt; &lt;test&gt;...</code> and is listed under <code>not_property</code> in <code>--json</code>; a FOR ALL scenario with no test is a gap. Each test in <code>--json</code> carries its package, suite and whether it's skipped (<code>.skip</code>, <code>.todo</code>, <code>.fixme</code>, <code>@pytest.mark.skip</code>, Rust <code>#[ignore]</code>), and whether it's a <a href="#property">property test</a> (<code>"property"</code>).</p>
         <dl>
-          <dt>--strict</dt><dd>Exit 1 when there are gaps or orphans. With a <a href="#baseline">baseline</a>, only entries it doesn't list and stale entries count.</dd>
+          <dt>--strict</dt><dd>Exit 1 when there are gaps or orphans, or any not-property scenario. With a <a href="#baseline">baseline</a>, only gaps and orphans it doesn't list and stale entries count; the baseline never accepts a not-property scenario.</dd>
           <dt>--write-baseline</dt><dd>Write every current gap and orphan to <code>&lt;spec_root&gt;/trace-baseline.txt</code>, dropping stale entries, and print <code>baseline: N entries → &lt;path&gt;</code>. With <code>--json</code> or <code>--strict</code> it exits 2 and writes nothing.</dd>
         </dl>
       </div>
       <div class="cmd">
         <h3>sj gate</h3>
-        <p>CI check: every changed scenario tested, red on base, green on head. A pass sums the evidence, as in <code>gate: pass — 2 scenarios proven (1 red:assert, 1 green:linked)</code>. <code>--json</code> lists linked scenarios in <code>proven</code> with <code>"red": "green:linked"</code>, and <code>--format markdown</code> under <strong>Linked existing behaviour</strong>.</p>
+        <p>CI check: every changed scenario tested, red on base, green on head. A pass sums the evidence, as in <code>gate: pass — 2 scenarios proven (1 red:assert, 1 green:linked)</code>. <code>--json</code> lists linked scenarios in <code>proven</code> with <code>"red": "green:linked"</code>, and <code>--format markdown</code> under <strong>Linked existing behaviour</strong>. It records the scenarios it proves red on base in the <a href="#ledger">ledger</a>. Proven FOR ALL scenarios are counted after the evidence kinds, as in <code>gate: pass — 2 scenarios proven (2 red:assert; 1 property)</code>, and each <code>proven</code> entry in <code>--json</code> carries <code>"property": true</code> or <code>false</code>. When a property test fails its assertion on base, the gate shows the shrunk input it printed (proptest <code>minimal failing input:</code>, Hypothesis <code>Falsifying example:</code>, fast-check <code>Counterexample:</code>), on one line of at most 200 characters plus <code>…</code>: the text report prints <code>info    counterexample PAY-020 pay_020_refund_never_exceeds_charge: charge = 100, refund = 101</code>, <code>--json</code> adds <code>"counterexample": {"test": …, "input": …}</code> to the <code>proven</code> entry, and <code>--format markdown</code> shows <code>red:assert (counterexample: charge = 100, refund = 101)</code> as the evidence. A missing or unreadable counterexample never changes the result.</p>
         <dl>
           <dt>--base &lt;ref&gt;</dt><dd>Base to compare against, e.g. <code>origin/main</code>. A ref that doesn't resolve exits 2 with a hint about <code>fetch-depth: 0</code>.</dd>
           <dt>--since &lt;commit&gt;</dt><dd>Check commit history instead: every <code>feat(ID)</code> commit needs an earlier <code>test(ID): red</code>.</dd>
@@ -582,15 +607,25 @@ Specjutsu-Exempt: chore — bump dependencies</pre>
       </div>
       <div class="cmd">
         <h3>sj test [scope]</h3>
-        <p>Run every suite and print failures only. A green run is one line; each failure shows its scenario IDs and the first 20 lines of output. A compile error is <code>build failed</code>, never an empty run. Records the run in the ledger.</p>
+        <p>Run every suite and print failures and slow tests only. A green run with no slow test is one line; each failure shows its scenario IDs and the first 20 lines of output, plus any later line that states the failure (a panic, assertion or error message with its expected and actual values); the <code>… N lines more</code> marker counts only the lines left out, and in <code>--json</code> the excerpt's <code>lines</code> may therefore not be a pure prefix of the output. <code>--verbose</code> prints each failing test's whole output instead of an excerpt. Cargo suites run with <code>--no-fail-fast</code>, so a failing test binary doesn't hide failures in later ones. A compile error is <code>build failed</code>, never an empty run. Records the run in the ledger.</p>
+        <p id="slow-tests">After the summary it prints one <code>slow</code> line per test that took at least <code>slow_after</code> seconds, slowest first, with the time to one decimal place and the test's scenario IDs (left out when it has none). A test with no reported time is never listed.</p>
+<pre class="code">slow    app/src/window.test.ts::auto_007 holds the window (AUTO-007) 31.2s</pre>
+        <p id="test-config"><code>[test] slow_after</code> in <code>specjutsu.toml</code> sets the threshold, whole seconds, at least 1 (default 5); any other value is a config error, <code>test.slow_after must be a whole number of seconds, at least 1</code>.</p>
+<pre class="code">[test]
+slow_after = 10</pre>
+        <p>Times come from the runner's JUnit report (vitest, Jest, pytest, Playwright and <code>junit</code> suites); a parametrised test's time is the sum of its cases. <strong>Cargo tests are never listed as slow:</strong> stable libtest reports no per-test time, so in a Cargo suite no <code>slow</code> line doesn't mean fast.</p>
         <dl>
           <dt>scope</dt><dd>A scenario ID (<code>AUTH-003</code>), a package (<code>apps/api</code>) or one suite (<code>apps/app:playwright</code>). Omit to run everything.</dd>
+          <dt>--json</dt><dd>The same data for tools; each test has its time as <code>ms</code>, left out when the runner reports none.</dd>
           <dt>--no-ledger</dt><dd>Don't record this run.</dd>
         </dl>
       </div>
       <div class="cmd">
         <h3>sj ledger [ID]</h3>
-        <p>Per scenario: the latest result, and whether red-before-green is proven.</p>
+        <p>Per scenario: the latest result, and whether red-before-green is proven. When the scenario's latest red record holds the counterexample its property test printed, it follows the status, as in <code>proven  PAY-020  latest passed (counterexample: charge = 100, refund = 101)</code>; a later red record without one clears it.</p>
+        <dl>
+          <dt>--json</dt><dd><code>scenarios</code> (<code>id</code>, <code>latest</code>, <code>proven</code>, and <code>counterexample</code> when there is one) and <code>skipped</code>, the number of unreadable lines.</dd>
+        </dl>
       </div>
       <div class="cmd">
         <h3>sj gain</h3>
@@ -622,7 +657,7 @@ total  3  1500  54000  97%  ~13125 tokens saved</pre>
       </div>
       <div class="cmd">
         <h3>sj doctor</h3>
-        <p>Check the project file, packages, runner executables and spec folders, one problem per line, then one line per installed agent and a <code>skills:</code> line saying whether the skills are in the project, global or both. Never installs anything.</p>
+        <p>Check the project file, packages, runner executables and spec folders, one problem per line, then one line per installed agent and a <code>skills:</code> line saying whether the skills are in the project, global or both. When an adapter is installed, a <code>hint    remove an adapter with sj init --remove-agents &lt;agent&gt;</code> line follows the agent lines; it is not a problem and doesn't change the exit code. Never installs anything.</p>
       </div>
       <div class="cmd">
         <h3>sj update</h3>
@@ -657,52 +692,75 @@ total  3  1500  54000  97%  ~13125 tokens saved</pre>
       <div class="cmd">
         <h3>sj spec show &lt;item&gt;</h3>
         <p>Print one scenario, change or capability. Looked up as a scenario ID, then an open change, then an archived change (folder name, or bare name when only one matches), then a capability. A scenario prints with its requirement, steps, mapped tests and latest ledger result; a capability prints its <code>spec.md</code> unchanged. An unknown item exits 1 and suggests near names.</p>
-        <dl><dt>--json</dt><dd>The same data, with <code>kind</code> set to <code>scenario</code>, <code>change</code> or <code>capability</code>.</dd></dl>
+        <dl><dt>--json</dt><dd>The same data, with <code>kind</code> set to <code>scenario</code>, <code>change</code> or <code>capability</code>. A scenario has <code>"property": true</code> when it has a <a href="#property"><code>FOR ALL</code> step</a>, and <code>false</code> otherwise.</dd></dl>
       </div>
-      <div class="cmd">
+      <div class="cmd" id="cmd-spec-validate">
         <h3>sj spec validate [change]</h3>
-        <p>Scenario IDs and steps, requirement wording, delta structure, and that every task names its scenarios. Each problem has a file and line. When a MODIFIED scenario's original in <code>specs/</code> has no ID, it says to run <code>sj ids --write &lt;capability&gt;</code> first: as a warning, <code>STAFF-057 Role change is recorded: specs/staff/spec.md has this scenario without an ID; run sj ids --write staff first</code>, or, when the delta scenario has no ID either, appended to its missing-ID error. When both have IDs and they differ, it warns <code>STAFF-057 Role change is recorded: specs/staff/spec.md has this scenario as STAFF-100; give the delta copy STAFF-100</code>.</p>
+        <p>Scenario IDs and steps, requirement wording, delta structure, and that every task names its scenarios or says <code>(no-scenario: &lt;reason&gt;)</code>. A task that makes a decision, such as which source wins or a fallback order, needs a scenario; the skills check that, not this command. Each problem has a file and line. When a MODIFIED scenario's original in <code>specs/</code> has no ID, it says to run <code>sj ids --write &lt;capability&gt;</code> first: as a warning, <code>STAFF-057 Role change is recorded: specs/staff/spec.md has this scenario without an ID; run sj ids --write staff first</code>, or, when the delta scenario has no ID either, appended to its missing-ID error. When both have IDs and they differ, it warns <code>STAFF-057 Role change is recorded: specs/staff/spec.md has this scenario as STAFF-100; give the delta copy STAFF-100</code>, and archive's refusal to drop STAFF-100 is an error too. A <code>FOR ALL</code> step after WHEN is an error: <code>PAY-021 FOR ALL step must come before WHEN (&lt;file&gt;:&lt;line&gt;)</code>. So are a <a href="#files-line"><code>Files:</code> line</a> with no globs (<code>Files line has no globs</code>) and one that isn't directly under a group heading (<code>Files line must be directly under a group heading</code>), each with its <code>tasks.md</code> line.</p>
+        <p>It also tries archive's merge without writing and reports a refusal as an error with the delta's path, such as <code>current spec contains scenario(s) not present in the modified block: "AUTH-002 Wrong password"</code>. A delta file with another error isn't merged. Each change is checked by itself, against <code>specs/</code> on disk, so one that only merges after another open change is reported until that one is archived. <code>sj spec archive a b</code> merges in the order given, so it accepts <code>b</code> when only the merge needs <code>a</code> first: <code>a</code> REMOVES a requirement and <code>b</code> ADDS one of the same name. The other checks still read <code>specs/</code> as it is, so a <code>b</code> that MODIFIES a requirement <code>a</code> ADDS is refused until <code>a</code> is archived.</p>
         <dl><dt>--strict</dt><dd>Fail on warnings too.</dd></dl>
       </div>
       <div class="cmd">
         <h3>sj spec check &lt;change&gt;</h3>
-        <p>Scenarios no task names, tasks naming unknown IDs, and <code>[NEEDS CLARIFICATION]</code> markers.</p>
+        <p>Scenarios no task names, tasks naming unknown IDs, and <code>[NEEDS CLARIFICATION]</code> markers. A scenario marked <code>[keep]</code> needs no task, so it is never reported as <code>uncovered</code>; <code>sj verify</code> inherits this. A kept scenario with no test is still reported as untested.</p>
       </div>
       <div class="cmd">
         <h3>sj spec archive &lt;change&gt;…</h3>
-        <p>Merge the deltas into <code>specs/</code> (same bytes as <code>openspec archive</code>) and move the change to <code>changes/archive/YYYY-MM-DD-&lt;change&gt;/</code>. Several names archive together, in name order: if any one is refused, nothing is written and every problem is listed. Two changes that modify, remove or rename the same requirement are refused.</p>
+        <p>Merge the deltas into <code>specs/</code> (as <code>openspec archive</code> does, except as below; an ADDED scenario keeps its <code>[assumed]</code> marker, and a MODIFIED copy without it removes it) and move the change to <code>changes/archive/YYYY-MM-DD-&lt;change&gt;/</code>. It refuses with exit 1 while validate's checks other than the merge fail or a task is open; a delta that doesn't merge stops it with exit 2, before anything is written. Several names archive together, in the order given (<code>--all-done</code>: name order): if any one is refused, nothing is written and every problem is listed. A merge that fails stops at the first one. Two changes that modify, remove or rename the same requirement are refused.</p>
+        <p>The scenarios of a MODIFIED requirement match the current ones by ID, so a title can be reworded; a current scenario without an ID matches by name. Only a <code>#### Scenario:</code> heading counts as a scenario's copy, not another <code>####</code> heading. <code>[keep]</code> is dropped from ADDED and MODIFIED scenario headings. When the change is archived in the same pull request, the gate reads the marker from the archived change and still proves the scenario as <code>green:keep</code>. Dropping <code>[keep]</code> alone leaves a scenario unchanged; adding it counts as a modification.</p>
         <dl><dt>--all-done</dt><dd>Archive every open change with at least one task and all of them done; <code>nothing to archive</code> when there are none.</dd><dt>--force</dt><dd>Archive despite validation errors and open tasks. Conflicts between changes are refused anyway.</dd></dl>
       </div>
       <div class="cmd" id="cmd-spec-infer">
         <h3>sj spec infer &lt;path&gt;…</h3>
         <p>Draft a <code>[keep]</code> scenario for every untraced test in suite files under the paths (resolved against <code>--root</code>, or absolute): tests with no scenario ID in their name, title, <code>spec:</code> comment or <code>@pytest.mark.spec</code> marker. A dry run by default: one line per test, <code>&lt;ID&gt; [keep] &lt;heading&gt;  (&lt;file&gt;:&lt;line&gt;)</code>, then <code>N tests drafted</code>, with <code>, L linked and S skipped left out</code> when it left any out. Writes nothing. Exits 2 with <code>no untraced tests under &lt;paths&gt;</code> when there are none. See <a href="#infer">Specs from existing tests</a>.</p>
-        <p>Headings come from the test name: a leading <code>test</code> word dropped, <code>_</code> and <code>-</code> turned into spaces. A pytest class keeps each class name minus a leading <code>Test</code> word; JS and TS titles are kept as written. IDs follow the <code>sj ids</code> rules: an <code>[ids.prefixes]</code> entry wins, numbering continues after current, open-change and archived IDs and after any number with that prefix a scanned test already carries in its name or <code>spec:</code> comment, and a colliding prefix or a capability with no letters exits 2. A test whose name already carries an ID with the capability's prefix (<code>billing_007_named_early</code>) keeps that ID; when another scanned test carries it too, or a current, open-change or archived scenario ever used it, the run exits 2 naming the test and the ID and asks for the test to be renamed. Drafts are listed in file order.</p>
+        <p>Headings come from the test name: a leading <code>test</code> word dropped, <code>_</code> and <code>-</code> turned into spaces. A pytest class keeps each class name minus a leading <code>Test</code> word; JS and TS titles are kept as written. IDs follow the <code>sj ids</code> rules: an <code>[ids.prefixes]</code> entry wins, then the prefix the capability's IDs already use, then its folder name; numbering continues after current, open-change and archived IDs and after any number with that prefix a scanned test already carries in its name or <code>spec:</code> comment, and a colliding prefix or a capability with no letters exits 2. A test whose name already carries an ID with the capability's prefix (<code>billing_007_named_early</code>) keeps that ID; when another scanned test carries it too, or a current, open-change or archived scenario ever used it, the run exits 2 naming the test and the ID and asks for the test to be renamed. Drafts are listed in file order.</p>
         <dl><dt>--capability &lt;name&gt;</dt><dd>The capability the drafts belong to. Without it, the nearest folder above the test file that isn't <code>tests</code>, <code>test</code>, <code>__tests__</code>, <code>spec</code>, <code>unit</code>, <code>integration</code>, <code>e2e</code> or <code>src</code> (any case), kebab-cased. One run drafts for one capability: tests whose folders name different capabilities, or none, exit 2 with a hint to pass <code>--capability</code>. A value that isn't kebab-case exits 2 with <code>capability `&lt;name&gt;` must be kebab-case</code> before anything is written.</dd><dt>--write</dt><dd>Create <code>&lt;spec_root&gt;/changes/&lt;change&gt;/</code> with <code>proposal.md</code>, <code>tasks.md</code> and <code>specs/&lt;capability&gt;/spec.md</code>: one requirement per test file, WHEN and THEN as <code>[NEEDS CLARIFICATION: … — see &lt;file&gt;:&lt;line&gt;]</code> markers that <code>sj spec check</code> reports; each <code>&lt;line&gt;</code>, and each line it prints, is where the test is once the comments are in. A requirement name already used by the capability's spec or an open change's delta for it gives way to the file's path in words, and the capability is listed as modified when its spec exists or an open change adds it. Prints <code>created &lt;spec_root&gt;/changes/&lt;change&gt;</code> after the count line. Insert <code>// spec: &lt;ID&gt;</code> or <code># spec: &lt;ID&gt;</code> above each test's first attribute, decorator or declaration line, changing no other byte. Refuses an existing change folder, and leaves nothing behind on an error. Once the markers are replaced, the change passes <code>sj gate</code> as <code>green:keep</code>.</dd><dt>--change &lt;name&gt;</dt><dd>The change to write; default <code>infer-&lt;capability&gt;</code>.</dd></dl>
       </div>
 
       <h3>Agent loop</h3>
       <div class="cmd">
         <h3>sj status [change]</h3>
-        <p>At most five lines per open change: tasks done, scenarios by evidence (proven, green-unproven, red, untested), and the next task.</p>
+        <p>At most five lines per open change: tasks done, scenarios by evidence (proven, green-unproven, red, untested), and the next task. When any scenario is <a href="#assumed"><code>[assumed]</code></a>, one project-wide line <code>assumed: &lt;N&gt; (&lt;ID&gt;, …)</code> follows the change blocks, even with no open changes; <code>--json</code> is unchanged.</p>
       </div>
       <div class="cmd">
         <h3>sj view</h3>
         <p>A one-screen dashboard in at most 40 lines: capabilities with scenario counts, open changes with tasks and evidence, evidence totals, orphan tests and archived changes. Reads files and the ledger only; never runs tests.</p>
         <dl><dt>--json</dt><dd><code>capabilities</code>, <code>changes</code>, <code>totals</code>, <code>orphans</code> and <code>archived</code>.</dd></dl>
       </div>
+      <div class="cmd" id="cmd-watch">
+        <h3>sj watch [change]</h3>
+        <p>A live feed of the agent's work, for steering while it runs. Every <code>--interval</code> seconds it reads the ledger, the change's <code>tasks.md</code> and <code>git status</code>, and prints one line, starting with the local time, per new test result, checked task and edited file:</p>
+<pre class="code">14:02:11 edit src/auth/refresh.rs
+14:02:40 test AUTH-005 passed (was failed)
+14:02:52 task 2.1 done 3/7
+14:03:05 ⚠ out of scope src/billing/invoice.rs (2. Tokens: src/auth/**)
+14:09:30 ⚠ stuck AUTH-006 red 5 runs in a row</pre>
+        <p>A test line names the scenario IDs and the result, and the previous result when it differs. An <code>edit</code> line means the file's content changed since the last poll. The first poll is a quiet baseline: files already changed when watch starts are printed only when they change again. <code>⚠ out of scope</code> marks an edit outside the current group's <a href="#files-line"><code>Files:</code> globs</a>, naming the group and its globs; a group without a <code>Files:</code> line never flags. <code>⚠ stuck</code> prints once when a scenario's last <code>stuck_after</code> records (default 5) all failed, and again only after a pass and another such streak. A scenario already stuck when watch starts is not reported until a <code>passed</code> record starts a new streak.</p>
+        <p>With no change named it watches the only open change. With none open it prints <code>no open changes, waiting</code> once and starts reporting when one is created; with several it exits 2 with <code>several open changes: &lt;a&gt;, &lt;b&gt;; name one</code>. It reads files only: it runs no tests, writes no ledger or gain records, and never locks the git index, so an agent's <code>git add</code> or <code>git commit</code> can't trip on it. A commit doesn't replay its files as edits. Ctrl-C exits 0.</p>
+        <dl><dt>--interval &lt;seconds&gt;</dt><dd>Seconds between polls, a whole number of at least 1; default 2. <code>0</code> exits 2 with <code>--interval must be a whole number of seconds, at least 1</code>.</dd></dl>
+        <p id="watch-config"><code>[watch] stuck_after</code> in <code>specjutsu.toml</code> sets the stuck count, a whole number of at least 2 (default 5); any other value is a config error, <code>watch.stuck_after must be a whole number, at least 2</code>.</p>
+<pre class="code">[watch]
+stuck_after = 3</pre>
+        <p id="files-line">A <code>Files:</code> line of comma-separated globs, directly under a group heading in <code>tasks.md</code>, says which files that group's tasks may touch. The current group is the group of the first unchecked task. The change's own folder and the files of the tests linked to the group's scenarios are always in scope.</p>
+<pre class="code">## 2. Tokens
+Files: src/auth/**, tests/auth/**
+
+- [ ] 2.1 Refresh tokens (AUTH-005, AUTH-006)</pre>
+      </div>
       <div class="cmd">
         <h3>sj next [change]</h3>
-        <p>The next task, the text of each scenario it names, the files changed since the merge-base, <code>principles.md</code>, and a <code>sj test &lt;ID&gt;</code> command per scenario.</p>
-        <dl><dt>--parallel</dt><dd>List open <code>[P]</code> tasks in batches that share no test file.</dd><dt>--base &lt;ref&gt;</dt><dd>Base for changed files.</dd></dl>
+        <p>The next task, the text of each scenario it names, the files changed since the merge-base, <code>principles.md</code>, and a <code>sj test &lt;ID&gt;</code> command per scenario. When the task's group has a <a href="#files-line"><code>Files:</code> line</a>, it prints <code>files: &lt;globs&gt;</code> after the task line; that is the group's scope, not the list of changed files.</p>
+        <dl><dt>--json</dt><dd>The same data; the group's globs are <code>task_files</code>, empty without a <code>Files:</code> line.</dd><dt>--parallel</dt><dd>List open <code>[P]</code> tasks in batches that share no test file.</dd><dt>--base &lt;ref&gt;</dt><dd>Base for changed files.</dd></dl>
       </div>
       <div class="cmd">
         <h3>sj task done &lt;change&gt; &lt;task&gt;</h3>
-        <p>Tick the task's box and change no other byte. In <code>strict</code> mode it refuses unless every scenario the task names is proven. Like <code>sj verify</code>, it needs a red run only for added and modified scenarios. It always judges against the default branch, never <code>--base</code>, and when it can't classify the scenarios it warns <code>cannot classify scenarios against the merge-base, so every one needs a red run: …</code>.</p>
+        <p>Tick the task's box and change no other byte. In <code>strict</code> mode it refuses unless every scenario the task names is proven, and refuses a FOR ALL scenario whose tests are all example tests, even after red-before-green (<code>not-property &lt;ID&gt; &lt;test&gt;</code>, as <code>sj verify</code> prints it); <code>guided</code> and <code>advisory</code> modes tick the box and print the same lines as warnings. An <code>unproven</code> line gets the same <code>fix:</code> line as in <code>sj verify</code>. Like <code>sj verify</code>, it needs a red run only for added and modified scenarios. It always judges against the default branch, never <code>--base</code>, and when it can't classify the scenarios it warns <code>cannot classify scenarios against the merge-base, so every one needs a red run and every FOR ALL one a property test: …</code>.</p>
       </div>
       <div class="cmd">
         <h3>sj verify [change]</h3>
-        <p>The local check before a PR: the change's scenario tests, unproven scenarios, orphans, <code>sj spec check</code> problems, and the gate's rules against the merge-base, without red-on-base. The gate's <a href="#baseline">baseline</a> rules apply too: orphans the base's baseline lists aren't problems, and entries the branch adds without a <code>config</code> exemption are <code>baseline-added &lt;entry&gt;</code> problems.</p>
-        <p>Scenarios are classified against the merge-base as the gate does, and only added and modified ones need a red run. Unchanged scenarios, such as one copied without edits into a MODIFIED requirement, and implemented ones need only a passing latest run; their tests still run and a failure is still reported. An implemented scenario with no red-before-green in the ledger doesn't count as covering a source change, so a change that only adds its test and edits source gets <code>unspecified change</code>. On the default branch itself (the merge-base is HEAD), every scenario needs a red run.</p>
+        <p>The local check before a PR: the change's scenario tests, unproven scenarios, FOR ALL scenarios with only example tests (<code>not-property &lt;ID&gt; &lt;test&gt;</code>, as in the gate; a red-then-green example test doesn't prove them), orphans, <code>sj spec check</code> problems, deltas <code>sj spec archive</code> would refuse (<code>archive &lt;change&gt;: &lt;reason&gt; (&lt;file&gt;)</code>, kind <code>archive</code> in <code>--json</code>; each tried by itself as in <a href="#cmd-spec-validate">sj spec validate</a>, but even when the delta has another error; open tasks don't count), and the gate's rules against the merge-base, without red-on-base. It prints a <code>warn    assumed &lt;ID&gt; (contract not confirmed against a real sample)</code> line for each <a href="#assumed"><code>[assumed]</code></a> scenario, and a <code>warn    slow &lt;ID&gt; &lt;test&gt; &lt;secs&gt;s (over &lt;N&gt;s)</code> line for each checked scenario whose test's latest ledger record took at least <a href="#test-config"><code>slow_after</code></a> seconds, before <code>verify: ok</code>. Only the latest record of a test this run ran for the scenario counts, so a test made fast, renamed or deleted stops warning at once. Warnings don't fail it; <code>--json</code> lists them under <code>assumed</code> and <code>slow</code> (<code>id</code>, <code>test</code>, <code>ms</code>; left out when empty). The gate's <a href="#baseline">baseline</a> rules apply too: orphans the base's baseline lists aren't problems, and entries the branch adds without a <code>config</code> exemption are <code>baseline-added &lt;entry&gt;</code> problems.</p>
+        <p>Scenarios are classified against the merge-base as the gate does, and only added and modified ones need a red run. Unchanged scenarios, such as one copied without edits into a MODIFIED requirement, and implemented ones need only a passing latest run; their tests still run and a failure is still reported. A scenario reworded in a MODIFIED requirement counts as modified; when its behaviour stays the same, mark it <code>[keep]</code> so it needs a test that passes on base and head instead of a red run. An implemented scenario with no red-before-green in the ledger doesn't count as covering a source change, so a change that only adds its test and edits source gets <code>unspecified change</code>. On the default branch itself (the merge-base is HEAD), every scenario needs a red run.</p>
+        <p>Verify never runs the base code, but it accepts the red-on-base proof <code>sj gate</code> recorded. Under each <code>unproven &lt;ID&gt; (&lt;why&gt;)</code> line whose latest run passed, it prints <code>fix: run sj gate --base &lt;base&gt; to prove it on the base code, or mark it [keep] if its behaviour is unchanged</code>, where <code>&lt;base&gt;</code> is the base it judges against; <code>--json</code> has that text, without <code>fix: </code>, as the problem's <code>hint</code>. Run the gate when the behaviour is new, such as a scenario added after its code. When a reworded scenario's behaviour only partly changes, leave <code>[keep]</code> off and add a test for the new part that fails on base; its untouched tests may still pass there. There is no <code>fix:</code> line without a merge-base or when it is HEAD.</p>
         <dl><dt>--base &lt;ref&gt;</dt><dd>Base to compare against.</dd></dl>
       </div>
 

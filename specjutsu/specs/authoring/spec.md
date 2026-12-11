@@ -46,7 +46,7 @@ Create, check and archive spec changes from the command line, so a project needs
 - **THEN** check prints `uncovered AUTH-006` and `clarify token lifetime? (proposal.md:<line>)` and exits 1
 
 ### Requirement: sj spec archive applies the delta and moves the change
-`sj spec archive <change>` SHALL, in this order: refuse with exit 1 if validate fails or any task is unchecked, unless `--force`. Then apply the delta to `<spec_root>/specs/<capability>/spec.md`: ADDED requirements are appended, MODIFIED ones replace the requirement of the same name, REMOVED ones are deleted, and RENAMED ones change the name. A new capability's spec is created with the delta's `## Purpose`. Finally, move the change to `changes/archive/<YYYY-MM-DD>-<change>/`. The merged file SHALL be what `openspec archive` writes: LF line endings, one blank line between requirement blocks, and runs of blank lines outside fenced code collapsed to one. A spec already in that layout SHALL keep every byte outside the edited requirement blocks.
+`sj spec archive <change>` SHALL, in this order: refuse with exit 1 if validate's checks other than the merge (SPEC-081) fail or any task is unchecked, unless `--force`. Then apply the delta to `<spec_root>/specs/<capability>/spec.md`: ADDED requirements are appended, MODIFIED ones replace the requirement of the same name, REMOVED ones are deleted, and RENAMED ones change the name. A delta that doesn't merge SHALL stop the run with exit 2 before anything is written. A new capability's spec is created with the delta's `## Purpose`. Finally, move the change to `changes/archive/<YYYY-MM-DD>-<change>/`. Except that `[keep]` is dropped (SPEC-043, SPEC-080) and a reworded or newly identified scenario is accepted (SPEC-078, SPEC-079), the merged file SHALL be what `openspec archive` writes: LF line endings, one blank line between requirement blocks, and runs of blank lines outside fenced code collapsed to one. A spec already in that layout SHALL keep every byte outside the edited requirement blocks.
 
 #### Scenario: SPEC-008 Archive merges all four delta kinds
 - **WHEN** a change adds requirement `Refresh`, modifies `Login`, removes `Legacy token` and renames `Logout` to `Sign out` in capability `auth`
@@ -137,17 +137,21 @@ Create, check and archive spec changes from the command line, so a project needs
 - **THEN** `add-login` and `add-refresh` are archived, `add-sso` stays open, and the output lists the two archived changes
 
 ### Requirement: Scenario headings may carry a keep marker
-The spec parser SHALL accept `[keep]` between a scenario's ID and its name, and MUST store
-it on the scenario as `keep`. Any other bracketed word in that position SHALL be a validation
-error naming the file and line.
+The spec parser SHALL accept `[keep]` or `[assumed]` between a scenario's ID and its name,
+and MUST store it on the scenario as `keep` or `assumed`. Any other bracketed word in that
+position SHALL be a validation error naming the file and line.
 
-#### Scenario: SPEC-038 A keep marker is parsed
+#### Scenario: SPEC-038 [keep] A keep marker is parsed
 - **WHEN** a delta spec contains `#### Scenario: PAY-012 [keep] Refunds under $100 auto-approve`
 - **THEN** `sj spec show PAY-012 --json` reports `"keep": true` and the name `Refunds under $100 auto-approve`
 
-#### Scenario: SPEC-039 An unknown marker is rejected
+#### Scenario: SPEC-039 [keep] An unknown marker is rejected
 - **WHEN** a delta spec contains `#### Scenario: PAY-013 [maybe] Partial refunds`
 - **THEN** `sj spec validate` exits 1 with `unknown scenario marker [maybe]` and the file and line
+
+#### Scenario: SPEC-075 An assumed marker is parsed
+- **WHEN** a delta spec contains `#### Scenario: MYOS-003 [assumed] Feed lists items by SKU`
+- **THEN** `sj spec validate` reports no problem, and `sj spec show MYOS-003 --json` reports `"assumed": true`, `"keep": false` and the name `Feed lists items by SKU`
 
 ### Requirement: sj spec new can scaffold a bug fix
 `sj spec new <name> --bug` SHALL write a proposal.md with `## Current Behaviour`,
@@ -172,13 +176,14 @@ SHALL report an error when it has no normal (non-keep) scenario to reproduce the
 
 ### Requirement: sj spec archive matches MODIFIED scenarios without the keep marker
 When `sj spec archive` checks that a MODIFIED requirement keeps every scenario of the current
-spec, it SHALL compare scenario headings with any `[keep]` marker removed, so a scenario
-carried into a change as `[keep]` matches the same scenario without the marker. The merged
-spec SHALL contain the MODIFIED block as the delta writes it, marker included.
+spec, it SHALL match a scenario that has an ID by that ID alone, whatever its name or marker. A
+current scenario without an ID SHALL match by name, ignoring the ID and marker of the change's
+copy. The merged spec SHALL contain the MODIFIED block as the delta writes it, except that
+`[keep]` SHALL be removed from its scenario headings.
 
 #### Scenario: SPEC-043 A keep marker in a MODIFIED block matches the unmarked scenario
 - **WHEN** `specs/auth/spec.md` has `#### Scenario: AUTH-002 Wrong password` under `Login`, and a change's `## MODIFIED Requirements` › `### Requirement: Login` has `#### Scenario: AUTH-002 [keep] Wrong password`
-- **THEN** archive succeeds and `specs/auth/spec.md` has `#### Scenario: AUTH-002 [keep] Wrong password` under `Login`
+- **THEN** archive succeeds and `specs/auth/spec.md` has `#### Scenario: AUTH-002 Wrong password` under `Login`, with no `[keep]`
 
 #### Scenario: SPEC-044 [keep] A MODIFIED block that drops a scenario is still refused
 - **WHEN** a change's `## MODIFIED Requirements` › `### Requirement: Login` has `AUTH-001 Valid login` but not `AUTH-002 Wrong password`
@@ -191,7 +196,8 @@ run `sj ids --write <capability>` first, so both specs use the same name. When t
 scenario has an ID this SHALL be a warning; when it has none, the hint SHALL be appended to the
 missing-ID error. When the delta scenario and an original with the same name both have IDs
 and the IDs differ, `sj spec validate` SHALL warn that the names differ for tools that match
-by full name, and say to give the delta the original's ID.
+by full name, and say to give the delta the original's ID. Archive would drop the original, so
+validate SHALL also report that refusal as an error (SPEC-081).
 
 #### Scenario: SPEC-045 An ID the original lacks is a warning with the fix
 - **WHEN** a delta's `## MODIFIED Requirements` › `### Requirement: Role changes are audited` has `#### Scenario: STAFF-057 Role change is recorded`, and `specs/staff/spec.md` has that requirement with `#### Scenario: Role change is recorded`
@@ -203,7 +209,7 @@ by full name, and say to give the delta the original's ID.
 
 #### Scenario: SPEC-047 Different IDs on a copy and its original are a warning
 - **WHEN** a delta's MODIFIED copy is `#### Scenario: STAFF-057 Role change is recorded` and `specs/staff/spec.md` has `#### Scenario: STAFF-100 Role change is recorded` in the same requirement
-- **THEN** validate warns `STAFF-057 Role change is recorded: specs/staff/spec.md has this scenario as STAFF-100; give the delta copy STAFF-100 (<file>:<line>)`, exits 0, and exits 1 with `--strict`
+- **THEN** validate warns `STAFF-057 Role change is recorded: specs/staff/spec.md has this scenario as STAFF-100; give the delta copy STAFF-100 (<file>:<line>)`, reports an error containing `not present in the modified block: "STAFF-100 Role change is recorded"`, and exits 1
 
 ### Requirement: sj spec infer is a dry run unless asked to write
 `sj spec infer <path>...` SHALL select the untraced tests in suite files under the given paths:
@@ -310,7 +316,8 @@ that is not `tests`, `test`, `__tests__`, `spec`, `unit`, `integration`, `e2e` o
 case-insensitively), in kebab-case. All selected tests SHALL name the same capability: tests whose
 folders name different capabilities, or a test with no such folder above it, stop the run with
 exit 2 and a hint to pass `--capability`. Its prefix and numbering SHALL follow the `ids` rules: a
-configured `[ids.prefixes]` entry wins, numbers continue after the capability's current,
+configured `[ids.prefixes]` entry wins, then the prefix the capability's existing IDs
+use, then its folder name, numbers continue after the capability's current,
 open-change and archived IDs, a prefix that collides with another capability's stops the run with
 exit 2, and a capability with no letters to make a prefix stops the run with exit 2 as `sj ids`
 does. Numbering SHALL also continue after the highest number with that prefix in any scanned
@@ -362,6 +369,14 @@ written.
 - **WHEN** `sj spec infer tests/x.rs --capability 2024` runs
 - **THEN** it exits 2 with ``capability `2024` has no letters to make a prefix; map it in [ids.prefixes]``, and writes nothing
 
+#### Scenario: SPEC-083 An unmapped capability keeps the prefix its IDs use
+- **WHEN** there is no `[ids.prefixes]` entry for `authoring`, `specs/authoring/spec.md` ends at SPEC-012, and `sj spec infer tests/authoring.rs --capability authoring` runs
+- **THEN** the first draft is `SPEC-013`, not `AUTHORING-001`
+
+#### Scenario: SPEC-084 An inferred capability cannot take a reused prefix
+- **WHEN** every scenario in `specs/skills/spec.md` has an ID (SKILL-001), neither `skills` nor `skill` is in `[ids.prefixes]`, and `sj spec infer tests/skill.rs --capability skill` runs, whose derived prefix is `SKILL`
+- **THEN** it exits 2 naming `skill`, `skills` and the prefix, and writes nothing
+
 ### Requirement: An inferred change passes the gate as keep
 Once its markers are replaced, a change written by `sj spec infer` SHALL pass `sj gate` with every
 scenario's evidence `green:keep`, because each test passes on base and at head and only gained a
@@ -370,3 +385,78 @@ comment.
 #### Scenario: SPEC-060 The filled-in change passes the gate
 - **WHEN** the markers in `infer-refunds` are replaced with WHEN/THEN text and `sj gate --base main` runs on the branch
 - **THEN** the gate passes with REFUNDS-001 and REFUNDS-002 as `green:keep`
+
+### Requirement: A FOR ALL step marks a property scenario
+The spec parser SHALL accept a `- **FOR ALL** <inputs>` step in a scenario and MUST store
+the scenario as a property. `sj spec show <ID>` SHALL print the FOR ALL step with the other
+steps, and `sj spec show <ID> --json` SHALL report `"property": true` for a property
+scenario and `"property": false` for any other.
+
+#### Scenario: SPEC-072 A FOR ALL step is parsed
+- **WHEN** a delta spec has `#### Scenario: PAY-020 Refund never exceeds the charge` with the steps `- **FOR ALL** charges and refund requests`, `- **WHEN** a refund is issued` and `- **THEN** the refunded total is at most the charge`
+- **THEN** `sj spec show PAY-020 --json` reports `"property": true` and lists `FOR ALL charges and refund requests` as the first step
+
+### Requirement: The FOR ALL step comes before WHEN
+`sj spec validate` SHALL report a scenario whose FOR ALL step comes after its first WHEN
+step, with the file and line, and exit 1. The FOR ALL step names the inputs the WHEN and THEN steps
+range over, so it MUST come first.
+
+#### Scenario: SPEC-073 A FOR ALL step after WHEN is reported
+- **WHEN** scenario PAY-021 has `- **WHEN** a refund is issued`, then `- **FOR ALL** charges`, then a THEN step
+- **THEN** `sj spec validate` prints `PAY-021 FOR ALL step must come before WHEN (<file>:<line>)` and exits 1
+
+### Requirement: sj spec validate checks Files lines in tasks.md
+`sj spec validate` SHALL report a `Files:` line in `tasks.md` that has no globs, and a `Files:` line that is not directly under a task group heading, each with its line number.
+
+#### Scenario: SPEC-074 An empty or misplaced Files line is reported
+- **WHEN** `tasks.md` has `Files:` with nothing after it under `## 2. Tokens` on line 8, and `Files: docs/**` after a task line on line 14
+- **THEN** validate reports `tasks.md:8: Files line has no globs` and `tasks.md:14: Files line must be directly under a group heading`
+
+### Requirement: sj spec archive keeps or drops the assumed marker
+`sj spec archive` SHALL write an ADDED scenario's `[assumed]` marker into the capability spec
+unchanged. A MODIFIED requirement SHALL match a scenario ignoring a `[keep]` or `[assumed]` marker
+on either copy, and the archived heading SHALL carry `[assumed]` only when the change's copy does.
+
+#### Scenario: SPEC-076 An archived assumed scenario keeps its marker
+- **WHEN** change `add-myos-feed` adds `#### Scenario: MYOS-003 [assumed] Feed lists items by SKU` and is archived
+- **THEN** `specs/myos/spec.md` contains `#### Scenario: MYOS-003 [assumed] Feed lists items by SKU`
+
+#### Scenario: SPEC-077 A MODIFIED copy without the marker confirms the scenario
+- **WHEN** `specs/myos/spec.md` has `MYOS-003 [assumed] Feed lists items by SKU` and a change's MODIFIED requirement copies it as `MYOS-003 Feed lists items by SKU`, then the change is archived
+- **THEN** `specs/myos/spec.md` contains `#### Scenario: MYOS-003 Feed lists items by SKU` with no `[assumed]`, and the archive reports no unmatched scenario
+
+### Requirement: sj spec archive accepts a reworded scenario
+A MODIFIED requirement SHALL be free to change the name of a scenario that keeps its ID. A
+scenario without an ID in `specs/` SHALL still be identified by its name.
+
+#### Scenario: SPEC-078 A renamed scenario with the same ID is archived
+- **WHEN** `specs/auth/spec.md` has `#### Scenario: AUTH-002 Wrong password` under `Login`, and a change's MODIFIED `Login` has `#### Scenario: AUTH-002 Password is wrong`
+- **THEN** archive succeeds, and `specs/auth/spec.md` has `#### Scenario: AUTH-002 Password is wrong` and no `Wrong password`
+
+#### Scenario: SPEC-079 A scenario that gains its ID in the change is archived
+- **WHEN** `specs/staff/spec.md` has `#### Scenario: Role change is recorded` without an ID, and a change's MODIFIED copy is `#### Scenario: STAFF-057 Role change is recorded`
+- **THEN** archive succeeds and `specs/staff/spec.md` has `#### Scenario: STAFF-057 Role change is recorded` once
+
+### Requirement: sj spec archive counts only scenario headings as copies
+When `sj spec archive` looks for a MODIFIED requirement's copy of a current scenario, it SHALL count
+only `#### Scenario:` headings. Another `####` heading SHALL NOT stand for a scenario.
+
+#### Scenario: SPEC-082 A plain heading with a scenario's title is not its copy
+- **WHEN** `specs/auth/spec.md` has `#### Scenario: AUTH-002 Wrong password` under `Login`, and a change's MODIFIED `Login` has `#### AUTH-002 Wrong password` instead
+- **THEN** archive fails with `current spec contains scenario(s) not present in the modified block: "AUTH-002 Wrong password"`
+
+### Requirement: sj spec archive removes the keep marker from added scenarios
+`sj spec archive` SHALL write an ADDED requirement's scenario headings without `[keep]`. It SHALL
+leave headings inside fenced code as they are.
+
+#### Scenario: SPEC-080 An added keep scenario is archived without its marker
+- **WHEN** a change adds `#### Scenario: PAY-013 [keep] Refunds over $100 need approval`, followed by a fenced example holding the same heading, and is archived
+- **THEN** `specs/pay/spec.md` has `#### Scenario: PAY-013 Refunds over $100 need approval`, and the fenced example still has `[keep]`
+
+### Requirement: sj spec validate reports what archive would refuse
+For each delta file in scope with no other error, `sj spec validate` SHALL run archive's merge
+against `specs/` without writing, and report a refusal as an error with the delta's path.
+
+#### Scenario: SPEC-081 A merge that archive would refuse fails validate
+- **WHEN** `specs/auth/spec.md` has AUTH-001 and AUTH-002 under `Login`, a change's MODIFIED `Login` has only AUTH-001, and `sj spec validate` runs
+- **THEN** it prints an error with the delta's path containing `current spec contains scenario(s) not present in the modified block: "AUTH-002 Wrong password"`, exits 1, and changes no file

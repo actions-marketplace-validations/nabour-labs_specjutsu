@@ -58,9 +58,16 @@ SHALL fail when any of them fails or does not run.
 ### Requirement: New tests fail on the base code (red-on-base)
 For each added or modified scenario, the gate SHALL check out the base commit,
 overlay only the change's added and modified test files, and run that
-scenario's tests. Each test MUST fail there. A test that does not compile or is
+scenario's tests. Each test MUST fail there, except as below. A test that does not compile or is
 not found on base counts as failed and is recorded as `red:compile`; an
 assertion failure is recorded as `red:assert`.
+
+A test is **untouched** when base has a test linked to the same scenario with the same text,
+including the attributes and decorators directly above it, and ignoring whitespace, comments
+above it and the test's own name. For a **modified** scenario, the gate SHALL
+accept an untouched test that passes on base when at least one other test of the scenario, not
+untouched, is red there. It SHALL list each accepted test as
+`info    green-on-base <ID> <test> (untouched; <ID> is proven by <red test>)`.
 
 #### Scenario: GATE-007 A new test that already passes on base fails the gate
 - **WHEN** the test for AUTH-004 passes when run against the base code
@@ -81,6 +88,38 @@ assertion failure is recorded as `red:assert`.
 #### Scenario: GATE-011 Tests inline in implementation files are reported as unverifiable
 - **WHEN** the only test for AUTH-004 lives in a `#[cfg(test)]` module inside `src/auth.rs`
 - **THEN** red-on-base for AUTH-004 is reported as `unverifiable` with a hint to move the test to `tests/`, and the gate fails unless run with `--allow-unverifiable`
+
+#### Scenario: GATE-081 An untouched green test of a modified scenario is accepted beside a red one
+- **WHEN** the change rewords modified scenario AUTH-005, adds the test `auth_005_rejects_expired`, which fails its assertion on base and passes at head, and leaves the existing test `auth_005_refreshes` unedited, which passes on base and at head
+- **THEN** the gate passes AUTH-005 with evidence `red:assert` and prints `info    green-on-base AUTH-005 auth_005_refreshes (untouched; AUTH-005 is proven by auth_005_rejects_expired)`
+
+#### Scenario: GATE-082 A renamed test with the same body is untouched
+- **WHEN** the change of GATE-081 also renames `auth_005_refreshes` to `auth_005_refreshes_valid_tokens` without changing its body
+- **THEN** the gate passes AUTH-005 with evidence `red:assert`
+
+#### Scenario: GATE-083 [keep] An edited test that passes on base still fails the gate
+- **WHEN** the change of GATE-081 also adds an assertion to `auth_005_refreshes`, and that test still passes on base
+- **THEN** the gate fails with reason `green-on-base AUTH-005 auth_005_refreshes`
+
+#### Scenario: GATE-084 [keep] A modified scenario whose tests all pass on base still fails the gate
+- **WHEN** the change rewords AUTH-005 without `[keep]` and its two untouched tests pass on base and at head
+- **THEN** the gate fails with one `green-on-base AUTH-005` reason per test
+
+#### Scenario: GATE-085 [keep] An untouched test that is red on base does not excuse another
+- **WHEN** the change rewords AUTH-005 and leaves both its tests unedited, and on base one passes and the other fails to compile because the change added another test to its file
+- **THEN** the gate fails with reason `green-on-base AUTH-005` naming the test that passes
+
+#### Scenario: GATE-086 [keep] An added scenario still needs every test red
+- **WHEN** the change adds AUTH-006 with one test that fails on base and one that passes on base
+- **THEN** the gate fails with reason `green-on-base AUTH-006` naming the test that passes
+
+#### Scenario: GATE-087 [keep] A test newly linked to a modified scenario is not untouched
+- **WHEN** the change rewords AUTH-005, adds a test for it that is red on base, and links the existing test `refreshes_tokens`, which base links to AUTH-001 only, to AUTH-005, where it passes on base
+- **THEN** the gate fails with reason `green-on-base AUTH-005 refreshes_tokens`
+
+#### Scenario: GATE-088 [keep] Changed parameters above a test are an edit
+- **WHEN** the change of GATE-081 also changes the `@pytest.mark.parametrize` values above the pytest test `test_auth_005_refreshes`, whose body stays the same and which still passes on base
+- **THEN** the gate fails with reason `green-on-base AUTH-005 test_auth_005_refreshes`
 
 ### Requirement: Tests mapped to missing scenarios fail the gate
 The gate SHALL fail when a test references a scenario ID that no scenario at head defines.
@@ -375,3 +414,110 @@ list it under a `Linked existing behaviour` heading, apart from the scenario tab
 #### Scenario: GATE-060 A linked scenario does not cover a source change
 - **WHEN** the same change also edits `apps/api/src/users.ts`, STAFF-063 is its only implemented, added or modified scenario, and it declares no exemption
 - **THEN** the gate fails with reason `unspecified change` listing `apps/api/src/users.ts`
+
+### Requirement: FOR ALL scenarios need a property test
+For every added, modified or implemented scenario with a FOR ALL step, the gate MUST require
+at least one mapped property test. When every mapped test is a non-property test, the gate
+SHALL fail with `not-property <ID> <test>` and a hint naming the property library for that
+test's suite (proptest for Cargo, Hypothesis for pytest, fast-check for vitest, Jest and
+Playwright). Only the property tests SHALL count as evidence for the scenario: red on base
+and green at head are checked on them. The pass line SHALL count proven property
+scenarios after the evidence kinds, and `--json` SHALL mark each proven entry with
+`"property": true` or `false`.
+
+#### Scenario: GATE-063 A FOR ALL scenario with only example tests fails the gate
+- **WHEN** a change adds FOR ALL scenario PAY-020 and its only test, `pay_020_refund_of_50_on_100` in a Cargo suite, is not a property test
+- **THEN** the gate fails with reason `not-property PAY-020 pay_020_refund_of_50_on_100` and a hint that names proptest
+
+#### Scenario: GATE-064 A FOR ALL scenario with a property test that is red on base passes
+- **WHEN** a change adds FOR ALL scenario PAY-020 and normal scenario PAY-021, each test fails its assertion on base and passes at head, and PAY-020's test is a property test
+- **THEN** the gate prints `gate: pass — 2 scenarios proven (2 red:assert; 1 property)`, and `--json` lists PAY-020 in `proven` with `"property": true` and PAY-021 with `"property": false`
+
+#### Scenario: GATE-065 A kept FOR ALL scenario needs a property test
+- **WHEN** a change adds `#### Scenario: PAY-022 [keep] Refund never exceeds the charge` with a FOR ALL step, and its only test is a property test that passes on base and at head
+- **THEN** the gate passes PAY-022 with evidence `green:keep` and `"property": true`
+
+#### Scenario: GATE-066 A mixed FOR ALL scenario is proven by its property test
+- **WHEN** a change adds FOR ALL scenario PAY-020 with a property test that fails its assertion on base and passes at head, and an example test `pay_020_refund_of_50_on_100` that passes on base and at head
+- **THEN** the gate passes PAY-020 with evidence `red:assert`, and no `green-on-base` reason names `pay_020_refund_of_50_on_100`
+
+#### Scenario: GATE-067 [keep] An example test of a FOR ALL scenario must still pass at head
+- **WHEN** a change adds FOR ALL scenario PAY-020 with a property test that is red on base and green at head, and an example test `pay_020_refund_of_50_on_100` that fails at head
+- **THEN** the gate fails with reason `failing PAY-020 pay_020_refund_of_50_on_100`
+
+### Requirement: The gate shows the counterexample a property test found on base
+For each property test that fails its assertion on base, the gate SHALL read the shrunk
+counterexample from that test's base failure text: the text after `minimal failing input:`
+(proptest), the arguments of `Falsifying example: <test>(…)` joined on one line (Hypothesis),
+or the text after `Counterexample:` (fast-check). Runs of whitespace SHALL become one space,
+and an input longer than 200 characters SHALL be cut to 200 and end with `…`. The text report
+SHALL print `info    counterexample <ID> <test>: <input>`, `--json` SHALL add
+`"counterexample": {"test": "<test>", "input": "<input>"}` to the scenario's `proven` entry, and
+`--format markdown` SHALL append `(counterexample: <input>)` to its evidence. When a scenario
+has more than one, the first of its tests in trace order SHALL be shown. A counterexample is
+evidence only: a missing or unreadable one MUST NOT change the gate's result.
+
+#### Scenario: GATE-068 A proptest counterexample is shown in text and JSON
+- **WHEN** a change adds FOR ALL scenario PAY-020, and its Cargo property test `pay_020_refund_never_exceeds_charge` fails on base with `Test failed: refund exceeds charge; minimal failing input: charge = 100, refund = 101` and passes at head
+- **THEN** `sj gate` passes and prints `info    counterexample PAY-020 pay_020_refund_never_exceeds_charge: charge = 100, refund = 101`, and `--json` lists PAY-020 in `proven` with `"counterexample": {"test": "pay_020_refund_never_exceeds_charge", "input": "charge = 100, refund = 101"}`
+
+#### Scenario: GATE-069 A Hypothesis falsifying example over several lines becomes one line
+- **WHEN** the pytest property test `test_pay_020_refund_never_exceeds_charge` for FOR ALL scenario PAY-020 fails on base with `Falsifying example: test_pay_020_refund_never_exceeds_charge(` followed by the lines `    charge=100,`, `    refund=101,` and `)`
+- **THEN** the gate reports the counterexample input `charge=100, refund=101`
+
+#### Scenario: GATE-070 A fast-check counterexample is shown
+- **WHEN** the vitest property test `PAY-020 refund never exceeds charge` fails on base with `Property failed after 4 tests`, `{ seed: 42, path: "3:0", endOnFailure: true }`, `Counterexample: [100,101]` and `Shrunk 2 time(s)`
+- **THEN** the gate reports the counterexample input `[100,101]`
+
+#### Scenario: GATE-071 A property test with no readable counterexample still proves its scenario
+- **WHEN** the property test for FOR ALL scenario PAY-020 fails its assertion on base with `assertion failed: refund <= charge` and no counterexample line, and passes at head
+- **THEN** the gate passes PAY-020 as `red:assert` with no `info    counterexample` line and no `counterexample` key in its `proven` entry
+
+#### Scenario: GATE-072 Only a property test that fails its assertion on base has a counterexample
+- **WHEN** a change adds scenario PAY-021 whose example test fails on base with text containing `Counterexample: [7]`, and FOR ALL scenario PAY-022 whose property test fails to compile on base
+- **THEN** neither PAY-021 nor PAY-022 has a counterexample in the text or JSON report
+
+#### Scenario: GATE-073 A long counterexample is cut to 200 characters
+- **WHEN** a property test's base failure text holds `minimal failing input: items = [` followed by 300 characters and `]`
+- **THEN** the reported input is the first 200 characters of `items = [...]` followed by `…`
+
+#### Scenario: GATE-074 The PR comment shows the counterexample in the evidence cell
+- **WHEN** `sj gate --format markdown` runs on the change from GATE-068
+- **THEN** PAY-020's row has the evidence `red:assert (counterexample: charge = 100, refund = 101)`
+
+#### Scenario: GATE-075 Reading a counterexample never fails and returns one short line
+- **FOR ALL** failure texts of up to 10,000 characters
+- **WHEN** the gate reads a counterexample from the text
+- **THEN** it returns either nothing or one line with no line break and at most 200 characters plus `…`, without panicking
+
+### Requirement: The assumed marker is not part of a scenario's text
+The gate SHALL leave `[assumed]` out of a scenario's normalised text, so adding or dropping
+the marker alone SHALL classify the scenario as unchanged. `[keep]` SHALL stay part of the text,
+except that dropping it alone, or replacing it with `[assumed]`, SHALL classify the scenario as
+unchanged (GATE-078).
+
+#### Scenario: GATE-076 Dropping the assumed marker leaves a scenario unchanged
+- **WHEN** base has `#### Scenario: MYOS-003 [assumed] Feed lists items by SKU` and head has `#### Scenario: MYOS-003 Feed lists items by SKU` with the same steps
+- **THEN** `sj gate --json` classifies MYOS-003 as `unchanged` and asks for no red-on-base run for it
+
+#### Scenario: GATE-077 [keep] Adding a keep marker still modifies a scenario
+- **WHEN** base has `#### Scenario: PAY-012 Refunds under $100 auto-approve` and head has `#### Scenario: PAY-012 [keep] Refunds under $100 auto-approve` with the same steps
+- **THEN** `sj gate --json` classifies PAY-012 as `modified`
+
+### Requirement: Keep evidence survives archiving
+Since `sj spec archive` removes `[keep]`, the gate SHALL read a scenario as `[keep]` when a change
+folder under `changes/archive/` that the merge-base doesn't have marks it `[keep]` with the same
+name and steps. Dropping `[keep]` from a scenario with the same name and steps SHALL otherwise
+classify it as unchanged.
+
+#### Scenario: GATE-078 Dropping the keep marker leaves a scenario unchanged
+- **WHEN** base has `#### Scenario: PAY-012 [keep] Refunds under $100 auto-approve` in `specs/` and head has it there without `[keep]` and with the same steps
+- **THEN** `sj gate --json` classifies PAY-012 as `unchanged` and asks for no red-on-base run for it
+
+#### Scenario: GATE-079 A keep scenario archived in the same pull request is still proven as kept
+- **WHEN** a pull request adds `PAY-012 [keep] Refunds under $100 auto-approve`, archives that change so `specs/pay/spec.md` has PAY-012 without the marker, and its test passes on base and at head
+- **THEN** the gate passes PAY-012 with evidence `green:keep`
+
+#### Scenario: GATE-080 A kept scenario archived in the same pull request still fails when broken
+- **WHEN** the pull request of GATE-079 instead has a PAY-012 test that passes on base and fails at head
+- **THEN** the gate fails with reason `keep-broken PAY-012 <test name>`

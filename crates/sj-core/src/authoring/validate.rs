@@ -8,7 +8,10 @@ use anyhow::Result;
 use serde::Serialize;
 
 use super::blocks::{self, Block};
-use super::{find_change, open_changes, read, spec_files, tasks, Change};
+use super::{
+    archive, files_problems, find_change, open_changes, read, spec_files, tasks, Change,
+    FilesProblem,
+};
 
 /// One problem, at a file and 1-based line (0 when it concerns the whole file or folder).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -45,8 +48,28 @@ impl Report {
 /// Where an ID was first defined: (file, line).
 type Seen = BTreeMap<String, (PathBuf, usize)>;
 
-/// Validate every `specs/` file and open change, or only `change`.
+/// Validate every `specs/` file and open change, or only `change`, and report the deltas archive
+/// would refuse (SPEC-081).
 pub fn validate(spec_root: &Path, change: Option<&str>) -> Result<Report> {
+    let mut r = validate_format(spec_root, change)?;
+    let changes = match change {
+        Some(c) => vec![find_change(spec_root, c)?],
+        None => open_changes(spec_root)?,
+    };
+    for c in &changes {
+        // A delta with another error is skipped, so nothing is reported twice.
+        for p in archive::dry_run(spec_root, c)? {
+            if !r.errors.iter().any(|e| e.file == p.file) {
+                r.errors.push(p);
+            }
+        }
+    }
+    Ok(r)
+}
+
+/// [`validate`] without archive's merge, which archive runs itself: in a batch, a change may
+/// build on an earlier one that is not in `specs/` yet.
+pub(super) fn validate_format(spec_root: &Path, change: Option<&str>) -> Result<Report> {
     let scoped = change.map(|c| find_change(spec_root, c)).transpose()?;
     let mut r = Report::default();
     let specs_dir = spec_root.join("specs");
@@ -283,7 +306,11 @@ fn check_block(
                 }
             }
         }
-        if let Some(m) = s.marker.as_deref().filter(|m| *m != crate::spec::KEEP) {
+        if let Some(m) = s
+            .marker
+            .as_deref()
+            .filter(|m| ![crate::spec::KEEP, crate::spec::ASSUMED].contains(m))
+        {
             r.err(format!("unknown scenario marker [{m}]"), file, s.line);
         }
         if !s.has_when {
@@ -291,6 +318,13 @@ fn check_block(
         }
         if !s.has_then {
             r.err(format!("{label} has no THEN step"), file, s.line);
+        }
+        if let Some(line) = s.late_for_all {
+            r.err(
+                format!("{label} FOR ALL step must come before WHEN"),
+                file,
+                line,
+            );
         }
     }
 }
@@ -454,6 +488,7 @@ fn validate_change(
     if !tasks_file.is_file() {
         out.warn("change has no tasks.md", &c.dir, 0);
     }
+    check_files_lines(out, &tasks_file)?;
     for t in tasks(&tasks_file)? {
         if blocks::task_ids(&t.text).is_empty() && !t.text.contains("(no-scenario:") {
             out.err(
@@ -462,6 +497,18 @@ fn validate_change(
                 t.line,
             );
         }
+    }
+    Ok(())
+}
+
+/// A `Files:` line must sit directly under a `## ` heading and name at least one glob.
+fn check_files_lines(out: &mut Report, file: &Path) -> Result<()> {
+    for (line, problem) in files_problems(file)? {
+        let message = match problem {
+            FilesProblem::Empty => "Files line has no globs",
+            FilesProblem::Misplaced => "Files line must be directly under a group heading",
+        };
+        out.err(message, file, line);
     }
     Ok(())
 }

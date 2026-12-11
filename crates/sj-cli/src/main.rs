@@ -25,10 +25,10 @@ enum Command {
         /// Print JSON instead of the compact report.
         #[arg(long)]
         json: bool,
-        /// Exit 1 on gaps or orphans the baseline doesn't list, or stale baseline entries.
+        /// Exit 1 on gaps or orphans the baseline doesn't list, stale baseline entries, or FOR ALL scenarios with no property test.
         #[arg(long)]
         strict: bool,
-        /// Write every current gap and orphan to <spec root>/trace-baseline.txt.
+        /// Write every current gap and orphan to <spec root>/trace-baseline.txt (never not-property entries).
         #[arg(long, conflicts_with_all = ["json", "strict"])]
         write_baseline: bool,
     },
@@ -109,6 +109,9 @@ enum Command {
         /// Do not write the run to the evidence ledger.
         #[arg(long)]
         no_ledger: bool,
+        /// Print the whole failure output of each failing test, not an excerpt.
+        #[arg(long)]
+        verbose: bool,
     },
     /// Start a project: write specjutsu.toml and create the spec folders.
     Init {
@@ -284,6 +287,19 @@ enum Command {
     Task {
         #[command(subcommand)]
         command: TaskCommand,
+    },
+    /// Live feed of the agent's work: test results, checked tasks and edited files.
+    Watch {
+        /// The change to watch (default: the only open change; waits when none is open).
+        change: Option<String>,
+        #[command(flatten)]
+        args: SpecArgs,
+        /// Seconds between polls.
+        #[arg(long, default_value = "2", value_name = "SECONDS", value_parser = parse_interval)]
+        interval: u64,
+        /// Stop after this many polls (for tests).
+        #[arg(long, hide = true)]
+        polls: Option<u64>,
     },
     /// Per-scenario evidence from recorded runs: latest result and red-before-green.
     Ledger {
@@ -512,6 +528,14 @@ fn run() -> Result<ExitCode> {
                 println!("{}", report.summary);
                 for f in &report.failures {
                     println!("fail    {f}");
+                    if let Some(fix) = report.fixes.get(f) {
+                        if !fix.hint.is_empty() {
+                            println!("        fix: {}", fix.hint);
+                        }
+                        if !fix.allow.is_empty() {
+                            println!("        {}", fix.allow);
+                        }
+                    }
                 }
                 for w in &report.warnings {
                     println!("warn    {w}");
@@ -535,9 +559,10 @@ fn run() -> Result<ExitCode> {
             spec_root,
             json,
             no_ledger,
+            verbose,
         } => {
-            let spec_root = spec_root_for(&root, spec_root)?;
-            test_cmd(scope, root, spec_root, json, no_ledger)
+            let (config, spec_root) = config_and_spec_root(&root, spec_root)?;
+            test_cmd(scope, root, spec_root, &config, json, no_ledger, verbose)
         }
         Command::Init {
             root,
@@ -632,8 +657,12 @@ fn run() -> Result<ExitCode> {
             for p in &problems {
                 println!("{p}");
             }
-            for (agent, level) in sj_adapters::enforcement::levels(&root) {
+            let levels = sj_adapters::enforcement::levels(&root);
+            for (agent, level) in &levels {
                 println!("{agent}: {level}");
+            }
+            if !levels.is_empty() {
+                println!("hint    remove an adapter with sj init --remove-agents <agent>");
             }
             let mut skills = Vec::new();
             if sj_adapters::global::has_skills(&root) {
@@ -733,6 +762,12 @@ fn run() -> Result<ExitCode> {
             json,
         } => instructions_cmd(&change, artifact.as_deref(), &args, json),
         Command::Templates { args, json } => templates_cmd(&args, json),
+        Command::Watch {
+            change,
+            args,
+            interval,
+            polls,
+        } => watch_cmd(change, &args, interval, polls),
         Command::Ledger { id, root, json } => {
             sj_core::config::load(&root)?;
             ledger_cmd(id, root, json)
@@ -903,11 +938,13 @@ fn run() -> Result<ExitCode> {
             } else {
                 print_compact(&report, &root, &known, baseline.is_some());
             }
-            Ok(if strict && known.fails_strict() {
-                ExitCode::from(1)
-            } else {
-                ExitCode::SUCCESS
-            })
+            Ok(
+                if strict && (known.fails_strict() || !report.not_property.is_empty()) {
+                    ExitCode::from(1)
+                } else {
+                    ExitCode::SUCCESS
+                },
+            )
         }
     }
 }
@@ -992,9 +1029,7 @@ fn hook_cmd(agent: &str, event: &str, root: Option<PathBuf>) -> ExitCode {
             match decided {
                 Ok(Decision::Allow) => {}
                 Ok(Decision::Warn(reasons)) => {
-                    for r in reasons {
-                        println!("specjutsu: {r}");
-                    }
+                    println!("{}", hook::warn_output(&reasons));
                 }
                 Ok(Decision::Block(reasons)) => {
                     for r in reasons {
@@ -1365,22 +1400,38 @@ fn adopt_cmd(root: &Path, dry_run: bool, force: bool) -> Result<ExitCode> {
 
 /// Load the project file (failing on a bad one) and pick the spec root: the flag, then the file.
 fn spec_root_for(root: &Path, flag: Option<PathBuf>) -> Result<PathBuf> {
+    Ok(config_and_spec_root(root, flag)?.1)
+}
+
+/// The project file, loaded as [`spec_root_for`] loads it, and the spec root it picks.
+fn config_and_spec_root(
+    root: &Path,
+    flag: Option<PathBuf>,
+) -> Result<(sj_core::config::Config, PathBuf)> {
     let config = sj_core::config::load(root)?;
-    Ok(flag.unwrap_or_else(|| PathBuf::from(config.spec_root)))
+    let spec_root = flag.unwrap_or_else(|| PathBuf::from(&config.spec_root));
+    Ok((config, spec_root))
 }
 
 fn test_cmd(
     scope: Option<String>,
     root: PathBuf,
     spec_root: PathBuf,
+    config: &sj_core::config::Config,
     json: bool,
     no_ledger: bool,
+    verbose: bool,
 ) -> Result<ExitCode> {
     use sj_core::ledger::{self, Recorded};
-    use sj_core::run::{run_tests, Scope};
+    use sj_core::run::{run_tests_limited, Scope};
     use std::fmt::Write as _;
 
-    let run = run_tests(&root, &spec_root, &Scope::parse(scope.as_deref()))?;
+    let limit = if verbose {
+        usize::MAX
+    } else {
+        sj_core::run::EXCERPT_LINES
+    };
+    let run = run_tests_limited(&root, &spec_root, &Scope::parse(scope.as_deref()), limit)?;
     // The ledger's answer settles "in a git repository" for the gain record too.
     let record_gain = !no_ledger
         && match ledger::record(&root, &run) {
@@ -1430,6 +1481,20 @@ fn test_cmd(
             String::new()
         };
         writeln!(out, "test: {verdict} — {}{suffix}", counts.join(", "))?;
+        let mut slow: Vec<(&sj_core::run::TestCase, u64)> = run
+            .tests
+            .iter()
+            .filter_map(|t| t.ms.filter(|&ms| config.is_slow(ms)).map(|ms| (t, ms)))
+            .collect();
+        slow.sort_by_key(|a| std::cmp::Reverse(a.1));
+        for (t, ms) in slow {
+            let secs = sj_core::run::format_secs(ms);
+            if t.ids.is_empty() {
+                writeln!(out, "slow    {} {secs}s", t.path)?;
+            } else {
+                writeln!(out, "slow    {} ({}) {secs}s", t.path, t.ids.join(", "))?;
+            }
+        }
         for t in run
             .tests
             .iter()
@@ -1506,7 +1571,12 @@ fn ledger_cmd(id: Option<String>, root: PathBuf, json: bool) -> Result<ExitCode>
         );
         for s in &report {
             let tag = if s.proven { "proven" } else { "open" };
-            println!("{tag:<8}{}  latest {}", s.id, s.latest.as_str());
+            let cx = s
+                .counterexample
+                .as_ref()
+                .map(|c| format!(" (counterexample: {c})"))
+                .unwrap_or_default();
+            println!("{tag:<8}{}  latest {}{cx}", s.id, s.latest.as_str());
         }
     }
     Ok(ExitCode::SUCCESS)
@@ -1997,6 +2067,90 @@ fn templates_cmd(args: &SpecArgs, json: bool) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+fn parse_interval(s: &str) -> std::result::Result<u64, String> {
+    match s.parse::<u64>() {
+        Ok(n) if n >= 1 => Ok(n),
+        _ => Err("--interval must be a whole number of seconds, at least 1".to_string()),
+    }
+}
+
+/// Poll every `interval` seconds and print each line after the local time. A failed poll is
+/// printed as a line and the next poll goes ahead; only several open changes stop it (exit 2).
+/// With `polls`, it exits 0 after that many polls.
+fn watch_cmd(
+    change: Option<String>,
+    args: &SpecArgs,
+    interval: u64,
+    polls: Option<u64>,
+) -> Result<ExitCode> {
+    use sj_core::agent_loop::watch::{SeveralOpen, Watch};
+    let (root, spec_root) = spec_paths(args)?;
+    let config = sj_core::config::load(&root)?;
+    let mut watch = Watch::start(
+        &root,
+        &spec_root,
+        change.as_deref(),
+        config.watch_stuck_after,
+    )?;
+    exit_0_on_interrupt();
+    let mut done = 0u64;
+    loop {
+        let now = || chrono::Local::now().format("%H:%M:%S");
+        match watch.poll() {
+            Ok(lines) => {
+                for l in lines {
+                    println!("{} {l}", now());
+                }
+            }
+            Err(e) if e.is::<SeveralOpen>() => return Err(e),
+            Err(e) => println!("{} error: {e:#}", now()),
+        }
+        done += 1;
+        if polls.is_some_and(|n| done >= n) {
+            return Ok(ExitCode::SUCCESS);
+        }
+        std::thread::sleep(std::time::Duration::from_secs(interval));
+    }
+}
+
+/// Ctrl-C ends `sj watch` with exit 0 instead of the default death by signal.
+#[cfg(unix)]
+fn exit_0_on_interrupt() {
+    extern "C" fn on_interrupt(_: libc::c_int) {
+        // SAFETY: `_exit` is async-signal-safe; stdout is line-buffered, so no line is lost.
+        unsafe { libc::_exit(0) }
+    }
+    // SAFETY: installs a handler that only calls an async-signal-safe function.
+    unsafe {
+        libc::signal(
+            libc::SIGINT,
+            on_interrupt as extern "C" fn(libc::c_int) as libc::sighandler_t,
+        );
+    }
+}
+
+/// Ctrl-C or Ctrl-Break ends `sj watch` with exit 0 instead of the console's default code.
+#[cfg(windows)]
+fn exit_0_on_interrupt() {
+    use windows_sys::Win32::System::Console::{
+        SetConsoleCtrlHandler, CTRL_BREAK_EVENT, CTRL_C_EVENT,
+    };
+    unsafe extern "system" fn on_interrupt(event: u32) -> windows_sys::core::BOOL {
+        if event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT {
+            // The handler runs on its own thread; exiting from it is allowed.
+            std::process::exit(0);
+        }
+        0
+    }
+    // SAFETY: registers a handler with the signature the console expects.
+    unsafe {
+        SetConsoleCtrlHandler(Some(on_interrupt), 1);
+    }
+}
+
+#[cfg(not(any(unix, windows)))]
+fn exit_0_on_interrupt() {}
+
 fn status_cmd(change: Option<String>, args: &SpecArgs, json: bool) -> Result<ExitCode> {
     use sj_core::agent_loop::status;
     use std::fmt::Write as _;
@@ -2007,13 +2161,24 @@ fn status_cmd(change: Option<String>, args: &SpecArgs, json: bool) -> Result<Exi
     let mut out = String::new();
     if json {
         writeln!(out, "{}", serde_json::to_string_pretty(&rows)?)?;
-    } else if rows.is_empty() {
-        writeln!(out, "no open changes")?;
     } else {
+        if rows.is_empty() {
+            writeln!(out, "no open changes")?;
+        }
         for r in &rows {
             for l in status::render(r) {
                 writeln!(out, "{l}")?;
             }
+        }
+        // Project-wide, after the changes, even with none open (LOOP-057). An unreadable spec
+        // costs only this line: status never needed the spec files before.
+        match status::assumed(&spec_root) {
+            Ok(ids) => {
+                if let Some(l) = status::render_assumed(&ids) {
+                    writeln!(out, "{l}")?;
+                }
+            }
+            Err(e) => eprintln!("warn    could not read specs for assumed scenarios: {e:#}"),
         }
     }
     let raw = changes
@@ -2109,12 +2274,35 @@ fn verify_cmd(
     let mut out = String::new();
     if json {
         writeln!(out, "{}", serde_json::to_string_pretty(&r)?)?;
-    } else if r.ok {
-        writeln!(out, "verify: ok")?;
     } else {
-        writeln!(out, "verify: {}", plural(r.problems.len(), "problem"))?;
-        for p in &r.problems {
-            writeln!(out, "{}", p.message)?;
+        // On stdout, unlike the warnings above: they belong to the result and must come
+        // before the `verify:` line (LOOP-055).
+        for id in &r.assumed {
+            writeln!(
+                out,
+                "warn    assumed {id} (contract not confirmed against a real sample)"
+            )?;
+        }
+        for s in &r.slow {
+            writeln!(
+                out,
+                "warn    slow {} {} {}s (over {}s)",
+                s.id,
+                s.test,
+                sj_core::run::format_secs(s.ms),
+                r.slow_after
+            )?;
+        }
+        if r.ok {
+            writeln!(out, "verify: ok")?;
+        } else {
+            writeln!(out, "verify: {}", plural(r.problems.len(), "problem"))?;
+            for p in &r.problems {
+                writeln!(out, "{}", p.message)?;
+                if let Some(h) = &p.hint {
+                    writeln!(out, "        fix: {h}")?;
+                }
+            }
         }
     }
     // `verify` has already refused to run outside a git repository.
@@ -2135,6 +2323,7 @@ fn task_done_cmd(change: &str, task: &str, args: &SpecArgs) -> Result<ExitCode> 
         Outcome::Done {
             text,
             warnings,
+            not_property,
             notes,
         } => {
             println!("task: done {text}");
@@ -2143,15 +2332,38 @@ fn task_done_cmd(change: &str, task: &str, args: &SpecArgs) -> Result<ExitCode> 
             }
             for u in &warnings {
                 println!("warn    unproven {} ({})", u.id, u.why);
+                if let Some(h) = &u.hint {
+                    println!("        fix: {h}");
+                }
+            }
+            for l in &not_property {
+                println!("warn    {l}");
             }
         }
-        Outcome::Refused { unproven, notes } => {
-            println!("task: refused — {} unproven", unproven.len());
+        Outcome::Refused {
+            unproven,
+            not_property,
+            notes,
+        } => {
+            let mut why = Vec::new();
+            if !unproven.is_empty() {
+                why.push(format!("{} unproven", unproven.len()));
+            }
+            if !not_property.is_empty() {
+                why.push(format!("{} not-property", not_property.len()));
+            }
+            println!("task: refused — {}", why.join(", "));
             for n in &notes {
                 println!("warn    {n}");
             }
             for u in &unproven {
                 println!("unproven {} ({})", u.id, u.why);
+                if let Some(h) = &u.hint {
+                    println!("        fix: {h}");
+                }
+            }
+            for l in &not_property {
+                println!("{l}");
             }
             return Ok(ExitCode::from(1));
         }
@@ -2412,6 +2624,7 @@ struct KnownReport<'a> {
     gaps: Vec<Flagged<'a, sj_core::spec::Scenario>>,
     orphans: Vec<Flagged<'a, sj_core::trace::Orphan>>,
     unidentified: &'a [sj_core::spec::Scenario],
+    not_property: &'a [String],
     warnings: &'a [String],
     stale: &'a [String],
 }
@@ -2430,6 +2643,7 @@ impl<'a> KnownReport<'a> {
             gaps: flag(&r.gaps, &known.gaps),
             orphans: flag(&r.orphans, &known.orphans),
             unidentified: &r.unidentified,
+            not_property: &r.not_property,
             warnings: &r.warnings,
             stale: &known.stale,
         }
@@ -2472,6 +2686,10 @@ fn print_compact(r: &sj_core::trace::Report, root: &Path, known: &Known, has_bas
             rel(&o.test.file, root),
             o.test.line
         );
+    }
+    for (id, tests) in r.not_property_tests() {
+        let names: Vec<&str> = tests.iter().map(|t| t.name.as_str()).collect();
+        println!("not-property {id} {}", names.join(" "));
     }
     for e in &known.stale {
         println!("stale {e} (remove from {})", sj_core::trace::BASELINE_FILE);

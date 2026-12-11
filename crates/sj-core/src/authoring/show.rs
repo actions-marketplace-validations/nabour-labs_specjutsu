@@ -60,6 +60,10 @@ pub enum Shown {
         line: usize,
         /// A `[keep]` scenario: behaviour the change must not alter.
         keep: bool,
+        /// An `[assumed]` scenario: a contract the change relies on but cannot prove.
+        assumed: bool,
+        /// A `- **FOR ALL**` step makes it a property scenario.
+        property: bool,
         requirement: Option<String>,
         /// The requirement's first paragraph: its SHALL sentence.
         statement: Option<String>,
@@ -268,6 +272,8 @@ fn scenario(root: &Path, spec_root: &Path, config: &Config, id: &str) -> Result<
             file: rel(&file, root),
             line,
             keep: loc.scenario.keep,
+            assumed: loc.scenario.assumed,
+            property: loc.scenario.property,
             requirement: loc.requirement.clone(),
             statement,
             steps,
@@ -374,14 +380,22 @@ pub fn render(s: &Shown) -> String {
             file,
             line,
             keep,
+            assumed,
             requirement,
             statement,
             steps,
             tests,
             latest,
             evidence,
+            ..
         } => {
-            let marker = if *keep { "[keep] " } else { "" };
+            let marker = if *keep {
+                "[keep] "
+            } else if *assumed {
+                "[assumed] "
+            } else {
+                ""
+            };
             let mut out = format!("{id} {marker}{name}\n");
             out.push_str(&format!("capability   {capability} ({file}:{line})\n"));
             if let Some(c) = change {

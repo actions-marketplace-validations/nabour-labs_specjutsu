@@ -73,6 +73,7 @@ and it checks it deterministically:
 | | OpenSpec | Spec Kit | Kiro | Superpowers | **specjutsu** |
 | --- | --- | --- | --- | --- | --- |
 | Scenario → test trace checked | No | No | Partly (property tests, in the IDE) | No | **Yes, `sj trace`** |
+| Requirement for all inputs backed by a property test | No | No | Optional, in the IDE | No | **Enforced, `FOR ALL` scenarios** |
 | Test must fail before the code | No | No | No | By prompt | **Enforced, then proven in CI** |
 | PR blocked until proof holds | No | No | No | No | **Yes, GitHub Action** |
 | Test-tampering checks | No | No | No | No | **Yes, `sj audit`** |
@@ -82,14 +83,16 @@ and it checks it deterministically:
 
 The [public token benchmark](https://nabour-labs.github.io/specjutsu-bench/) is out: see how many context bytes each workflow
 spends on the same feature, bug fix and change. specjutsu is not ahead everywhere yet:
-the rest of OpenSpec parity (custom workflow schemas, multi-repo spec stores) for
-v0.7, and property scenarios go further. Specs for code that already exists ship as
-`sj spec infer`, which drafts `[keep]` scenarios from untraced tests. See [How specjutsu compares](docs/competitive-analysis.md) for the full
+the rest of OpenSpec parity (custom workflow schemas, multi-repo spec stores) is planned for
+v0.7. Specs for code that already exists ship as
+`sj spec infer`, which drafts `[keep]` scenarios from untraced tests, and
+[`FOR ALL` scenarios](#property-scenarios) need a property test, whose shrunk
+counterexample the gate shows as evidence. See [How specjutsu compares](docs/competitive-analysis.md) for the full
 comparison, its sources, and the change that closes each gap.
 
 ## Status
 
-**Pre-alpha, v0.6.0. Beta is next**: it opens once specjutsu has fully replaced
+**Pre-alpha, v0.6.2. Beta is next**: it opens once specjutsu has fully replaced
 OpenSpec and Superpowers in our own production monorepo. `sj trace`, `sj test` and
 `sj gate` work with Rust, vitest, Jest, Playwright and pytest, and any runner that
 writes JUnit XML. Adapters install into Claude Code, Codex, Cursor, Cline, Copilot,
@@ -114,13 +117,14 @@ powershell -ExecutionPolicy ByPass -c "irm https://nabour-labs.github.io/specjut
 
 Both download the latest release for your platform, check it against the release's
 `SHA256SUMS` and install `sj` into `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\sj`,
-added to your user `PATH`). Set `SJ_VERSION=0.6.0` to pin a release or `SJ_INSTALL_DIR`
+added to your user `PATH`). Set `SJ_VERSION=0.6.2` to pin a release or `SJ_INSTALL_DIR`
 to choose the folder. Or use a package manager:
 
 ```bash
-brew install nabour-labs/tap/specjutsu   # macOS and Linux
-cargo binstall specjutsu                 # downloads the release binary
-cargo install specjutsu                  # builds from source; needs Rust
+brew trust --formula nabour-labs/tap/specjutsu   # Homebrew 7+ asks you to trust it first
+brew install nabour-labs/tap/specjutsu           # macOS and Linux
+cargo binstall specjutsu                         # downloads the release binary
+cargo install specjutsu                          # builds from source; needs Rust
 ```
 
 The archives themselves (macOS arm64 and x64, Linux x64 and arm64, Windows x64 and
@@ -139,7 +143,7 @@ cargo install --list | grep -A1 specjutsu   # the installed build and its source
 ```
 
 `sj --version` prints the commit after the version for a build from a git
-checkout, such as `sj 0.6.0 (f62a48b)`, and only the version for a crates.io
+checkout, such as `sj 0.6.2 (f62a48b)`, and only the version for a crates.io
 install. Open agent sessions use the new binary on their next hook call.
 
 ### Let your agent install it
@@ -194,7 +198,7 @@ sj trace            # map scenario IDs in specjutsu/ to tests; list gaps
 sj trace --json     # machine-readable
 sj trace --write-baseline  # record today's gaps and orphans; later runs list only new ones
 sj gate --base origin/main   # CI: changed scenarios tested, red on base, green on head
-sj test             # run the tests; print failures only; record the run
+sj test             # run the tests; print failures and slow tests only; record the run
 sj test GATE-004    # run only the tests mapped to one scenario (or pass a package name)
 sj ledger           # per scenario: latest result, red-before-green proven or not
 sj gain             # bytes sj printed vs the raw output it replaced, per command
@@ -216,6 +220,7 @@ sj spec infer tests/refunds.rs   # existing tests: draft a [keep] scenario per u
 sj status           # each open change: tasks, scenario evidence, the next task
 sj view             # one-screen dashboard: capabilities, open changes, evidence totals
 sj next             # the next task: its scenarios, changed files, test commands
+sj watch            # live feed of the agent's work, with out-of-scope and stuck warnings, for steering while it runs
 sj task done add-oauth-login 2.1  # check the box (strict mode needs red-before-green)
 sj verify           # before a PR: what the gate checks, without red-on-base
 sj init --agents claude  # install the Claude Code adapter: CLAUDE.md block, skills, hooks
@@ -278,8 +283,10 @@ class TestDiff:
 `sj trace` reports which scenarios are covered, which have no test, and which
 tests point at scenarios that no longer exist. It finds test files through each
 suite in `specjutsu.toml` (see [The project file](#the-project-file)), so each
-test in `--json` carries its `package` and `suite`, and `skipped` for
-`.skip`/`.todo`/`.fixme`, `@pytest.mark.skip` and Rust `#[ignore]`. A package with source files but
+test in `--json` carries its `package` and `suite`, `skipped` for
+`.skip`/`.todo`/`.fixme`, `@pytest.mark.skip` and Rust `#[ignore]`, and `property`
+for a proptest, Hypothesis or fast-check test (see
+[Property scenarios](#property-scenarios)). A package with source files but
 no suite gets a `warn    no test suite: <path>` line. Titles built at runtime
 (variables, `${}` templates) are not read. Use a `// spec:` comment for those.
 
@@ -376,6 +383,17 @@ A new test in a skipped suite fails as `unverifiable CHAT-002 sends a message
 is never skipped. A test file that fails to load on base, for example because it
 imports a function that doesn't exist yet, counts as `red:compile`.
 
+Infrastructure scenarios rarely need a skipped suite. A scenario about deployed
+resources ("the uploads bucket blocks all public access") is proven by the synthesized
+template, which runs against base code like any other test: load the stack with CDK's
+`Template.fromStack` and assert with `hasResourceProperties`, or run `terraform plan`
+inside the test and assert on `terraform show -json`. Assert the properties the scenario
+names rather than snapshot the whole template. Keep `red_on_base = "skip"` for behaviour
+only a live deployment shows. Run `sj test <ID>` where that deployment is reachable:
+record red against it before the change, deploy, then record green, so strict mode has a
+red and a green run to accept. A connection error is not a red. The `sj-apply` skill's
+`writing-good-tests.md` gives both examples.
+
 A test can also fail to load on base because it imports a test helper the change
 added or modified but the gate didn't overlay. That shows nothing about the old code, so the
 gate fails it as `not-overlaid STAFF-073 lists admins (apps/api/src/testing/admin.ts;
@@ -409,6 +427,19 @@ An implemented scenario whose tests all pass on base never counts as specifying 
 change, even when a test then fails at head, so a change that also edits source still
 needs a scenario that is red on base, or an exemption, or it fails as
 `unspecified change`.
+
+A **modified** scenario can keep tests that still pass on base, as long as the change
+left them alone. When a reworded scenario's behaviour only partly changes, its new or
+edited test fails on base and its old tests may still pass there. The gate accepts such
+an old test when it is **untouched**: base links a test to the same scenario with the same
+text, including the attributes and decorators directly above it, ignoring whitespace,
+comments above it and the test's name. So a renamed test is untouched, and one with an
+extra assertion or new `@pytest.mark.parametrize` values is not. At least one other test
+of the scenario, not untouched, must be red on base. The gate lists each accepted test as
+`info    green-on-base AUTH-005 auth_005_refreshes (untouched; AUTH-005 is proven by
+auth_005_rejects_expired)`. Everything else still fails as `green-on-base`: an edited
+or newly linked test that passes on base, a modified scenario whose tests all pass on
+base, and any test of an added scenario that passes on base.
 
 When a package declares `sources`, only changed files matching them need a scenario,
 and files elsewhere in that package don't. A top-level `non_source = ["infra/**"]`
@@ -528,12 +559,27 @@ in Rust; `expect(` and `assert(` in JS/TS; `assert`, `pytest.raises` and
 assert_helpers = ["assert_snapshot", "expect_json"]
 ```
 
-When a finding is intended, allow it in a commit trailer with a reason. The audit
-then lists it as `allowed` instead of failing:
+Each failure is followed by how to fix it. For a removed, skipped or weakened test,
+the next line is a trailer you can paste:
+
+```text
+audit: fail — 1 problem
+fail    removed-test tests/test_export.py › test_legacy_export
+        fix: restore the test, or allow the removal with a `Specjutsu-Allow:` trailer and a reason
+        Specjutsu-Allow: removed-test tests/test_export.py › test_legacy_export — <reason>
+```
+
+When a finding is intended, for example a test deleted because its requirement was
+reversed, put that trailer in a commit message on the branch and replace `<reason>`.
+The audit then lists the finding as `allowed` instead of failing:
 
 ```text
 Specjutsu-Allow: removed-test tests/test_export.py › test_legacy_export — legacy export removed in #212
 ```
+
+A trailer that still says `<reason>`, or has no reason, fails as `allow without reason`.
+In `--json`, each finding carries `hint` and, where a trailer applies, `allow`; the
+gate's JSON has the same pair under `fixes`, keyed by the failure line.
 
 `--registry` is the only part that uses the network. Without it the audit makes
 no requests, and an unreachable registry only warns. `sj gate` runs the test
@@ -716,9 +762,12 @@ wrote 2 IDs to 1 file
 - **Only the headings change.** The ID goes before the scenario name, and every
   other byte, line endings included, stays as it was. Running it again changes
   nothing.
-- **Prefixes come from the capability folder:** its letters, uppercased
-  (`user-auth` → `USERAUTH`). Set your own in the project file, or let
-  `sj ids prefixes --write` do it (see [Short prefixes](#short-prefixes)):
+- **Prefixes come from the capability:** a capability whose scenarios already
+  carry IDs keeps the prefix they use (`skills` with `SKILL-031` gets
+  `SKILL-032`, not `SKILLS-001`; the most used one if they mix, alphabetically
+  first on a tie). Otherwise its folder's letters, uppercased (`user-auth` →
+  `USERAUTH`). A prefix you set in the project file wins over both, or let
+  `sj ids prefixes --write` set them (see [Short prefixes](#short-prefixes)):
 
   ```toml
   [ids.prefixes]
@@ -736,7 +785,7 @@ wrote 2 IDs to 1 file
   a requirement the same change renames by its old name. It works
   the other way too: a `specs/` scenario without an ID takes the ID its copy in an
   open change's MODIFIED requirement already has, matched by capability,
-  requirement and scenario name, ignoring IDs and `[keep]`. A requirement the same
+  requirement and scenario name, ignoring IDs, `[keep]` and `[assumed]`. A requirement the same
   change renames (`## RENAMED Requirements`) matches by its old name. The original
   gets a new number instead, with a `note:` line, when another scenario already
   uses that ID or when copies in two open changes disagree:
@@ -853,7 +902,8 @@ and *clarify* passes. Existing `openspec/` folders work unchanged.
   its proposal, each delta under a `--- <capability>` header and its task
   count, or `archived <date>`. A capability prints its `spec.md` byte for
   byte. An unknown item exits 1 and suggests up to three near names. `--json`
-  prints the same data with a `kind` field.
+  prints the same data with a `kind` field; a scenario also has `"property"`,
+  true when it has a [`FOR ALL` step](#property-scenarios).
 - **`sj spec validate [<change>]`** reports each problem with its file and line:
   - A scenario without an ID, a duplicate ID, or a missing WHEN or THEN step.
   - A requirement with no scenario, or with no SHALL or MUST.
@@ -861,8 +911,25 @@ and *clarify* passes. Existing `openspec/` folders work unchanged.
   - A REMOVED requirement without `**Reason**` and `**Migration**`.
   - A MODIFIED, REMOVED or RENAMED name that the current spec doesn't have.
   - A task that names no scenario ID. Mark tasks that cover none with
-    `(no-scenario: <reason>)`, for example docs.
-  - A scenario marker other than `[keep]`.
+    `(no-scenario: <reason>)`, for example docs. A task that makes a decision (which
+    source wins, a default or fallback order, a branch on an environment variable or
+    flag) needs a scenario; validate can't tell, so the [skills](#skills) check it.
+  - A scenario marker other than `[keep]` or `[assumed]`.
+  - A `FOR ALL` step after the WHEN step: `PAY-021 FOR ALL step must come before
+    WHEN (<file>:<line>)`.
+  - A [`Files:` line](#watching-the-agent) with no globs (`Files line has no
+    globs`), or one not directly under a group heading (`Files line must be
+    directly under a group heading`).
+  - A delta that `sj spec archive` would refuse to merge, with archive's own message:
+    `current spec contains scenario(s) not present in the modified block: "AUTH-002
+    Wrong password"`. A delta file with another error isn't merged.
+
+  The merge is tried for each change by itself, against `specs/` on disk, and writes
+  nothing. A change that only merges after another open change is reported until that one
+  is archived. `sj spec archive a b` merges in the order given, so it accepts `b` when only
+  the merge needs `a` first: `a` REMOVES a requirement and `b` ADDS one of the same name.
+  The other checks still read `specs/` as it is, so a `b` that MODIFIES a requirement `a`
+  ADDS is refused until `a` is archived.
 
   A scenario in a MODIFIED requirement whose original in `specs/` has no ID gets
   a hint, since OpenSpec matches scenarios by full name and would read the copy as
@@ -871,7 +938,8 @@ and *clarify* passes. Existing `openspec/` folders work unchanged.
   first`; without one, the missing-ID error ends with `; run sj ids --write staff
   first`. When both have IDs and they differ, the same tools see two scenarios, so
   validate warns `STAFF-057 Role change is recorded: specs/staff/spec.md has this
-  scenario as STAFF-100; give the delta copy STAFF-100`.
+  scenario as STAFF-100; give the delta copy STAFF-100`. Archive would drop STAFF-100, so
+  that refusal is an error too.
 
   It exits 1 on errors. `--strict` also fails on warnings, such as a placeholder
   Purpose.
@@ -879,22 +947,27 @@ and *clarify* passes. Existing `openspec/` folders work unchanged.
   AUTH-006`), tasks naming IDs nobody defines, and every
   `[NEEDS CLARIFICATION: …]` marker outside code. For a bug change it also
   fails when no scenario reproduces the bug, and warns when none is `[keep]`.
-- **`sj spec archive <change>`** refuses while validation fails or a task is
-  open, unless you pass `--force`. Then it applies RENAMED, REMOVED, MODIFIED and
+- **`sj spec archive <change>`** refuses with exit 1 while validate's checks other than
+  the merge fail or a task is open, unless you pass `--force`. A delta that doesn't merge
+  stops it with exit 2, before anything is written. Otherwise it applies RENAMED, REMOVED, MODIFIED and
   ADDED requirements to `specs/` and moves the change to
   `changes/archive/YYYY-MM-DD-<change>/`. A new capability gets the delta's
   `## Purpose`.
 
-  The merge follows `openspec archive` 1.14.0 rule for rule, and writes the same
-  bytes. Like OpenSpec, it writes LF line endings and one blank line between
-  requirements. A MODIFIED block that would drop a scenario is an error. Nothing
-  is written unless every delta merges.
+  The merge follows `openspec archive` 1.14.0, except in two places. The scenarios of a
+  MODIFIED block match the current ones by ID, so a title can be reworded; a current
+  scenario without an ID matches by name, so a copy that gains its ID matches too. Only
+  a `#### Scenario:` heading counts as a scenario's copy, not another `####` heading. And
+  `[keep]` is dropped from ADDED and MODIFIED scenario headings. Like OpenSpec, it writes
+  LF line endings and one blank line between requirements. A MODIFIED block that would
+  drop a scenario is an error. Nothing is written unless every delta merges.
 
   It takes several names, `sj spec archive add-oauth-login fix-token-expiry`, or
   `--all-done` for every open change with at least one task and all of them done
   (it prints `nothing to archive` when there are none). The changes are archived
-  in name order as one operation: if any one is refused, nothing is written and
-  each problem is listed. Two changes whose deltas modify, remove or rename the
+  as one operation, in the order given (`--all-done`: name order): if any one is
+  refused, nothing is written and each problem is listed. A merge that fails stops at
+  the first one. Two changes whose deltas modify, remove or rename the
   same requirement are refused even with `--force`; archive one, then rebase the
   other's delta.
 - **`sj spec infer <path>...`** drafts a `[keep]` scenario for every untraced test
@@ -922,10 +995,118 @@ it as `green:keep`, and fails with `keep-red-on-base` when the test fails on
 base (it describes new behaviour, so drop the marker) or `keep-broken` when the
 change breaks it. The PR comment lists kept scenarios under **Kept behaviour**.
 
+The marker says what one change must not alter, so `sj spec archive` removes it. When the
+change is archived in the same pull request, the gate reads the marker from the archived
+change and still proves PAY-013 as kept. Dropping `[keep]` alone, with the name and steps
+the same, leaves a scenario unchanged; adding it counts as a modification.
+
+A scenario reworded in a MODIFIED requirement counts as modified, so it needs a red run.
+When its behaviour stays the same, mark it `[keep]`. When its behaviour partly changes,
+leave `[keep]` off and add a test for the new part that fails on base; its untouched
+tests may still pass there (see [How the gate works](#how-the-gate-works)).
+
 `sj spec new fix-small-refunds --bug` writes a proposal with Current,
 Expected and Unchanged Behaviour sections and a `Kind: bug` line, which makes
 `sj spec check` ask for both kinds of scenario. The `sj-debug` skill writes
 bug fixes this way.
+
+### Assumed contracts
+
+Some behaviour depends on an outside system's contract: an API, an export format,
+another team's service. A scenario can pass its tests while the contract it describes
+was only guessed. Mark such a scenario `[assumed]` after the ID, in place of `[keep]`
+(a heading carries at most one marker) until the contract is checked against a real
+sample:
+
+```markdown
+#### Scenario: MYOS-003 [assumed] Feed lists items by SKU
+- **WHEN** the MyOS export is imported
+- **THEN** each row becomes an item keyed by its SKU
+```
+
+`sj verify` prints `warn    assumed MYOS-003 (contract not confirmed against a real
+sample)` for every assumed scenario in `specs/` and open changes (an open change's copy
+wins), sorted by ID, in every mode. It is a warning, not a problem: verify still prints
+`verify: ok`. `sj status` adds one `assumed: <N> (<ID>, …)` line, `sj verify --json`
+lists the IDs under `assumed`, and `sj spec show --json` reports `"assumed": true` per
+scenario.
+
+To confirm one, record a real sample as a fixture and test the scenario against it.
+Then copy its requirement under `## MODIFIED Requirements` without `[assumed]`, with
+the name and steps unchanged. The gate and verify leave the marker out of a scenario's
+text, so adding or dropping it alone keeps the scenario unchanged and needs no red run:
+the test only has to pass. `sj spec archive` keeps the marker of an ADDED scenario in
+`specs/`, and a MODIFIED copy without it removes the marker. The `sj-propose` skill says
+when to mark a scenario and how to confirm it, and `sj-clarify` asks whether each outside
+contract is confirmed.
+
+A heading carries one marker, so a scenario that is already `[keep]` can't also be
+`[assumed]`, and replacing `[assumed]` with `[keep]` counts as a modification. Leave such
+scenarios as they are, or write the assumption into a new scenario.
+
+### Property scenarios
+
+Some behaviour must hold for every input, not just the values a test picks. A
+`FOR ALL` step, before WHEN, says so:
+
+```markdown
+#### Scenario: PAY-020 Refund never exceeds the charge
+- **FOR ALL** charges and refund requests
+- **WHEN** a refund is issued
+- **THEN** the refunded total is at most the charge
+```
+
+Such a scenario needs a property test. specjutsu finds them by reading the test
+source; it never runs or imports the libraries itself:
+
+- **Rust:** a test inside a `proptest! { ... }` block, or one with `#[proptest]`.
+- **Python:** a test with `@given(...)` or `@hypothesis.given(...)` in a file that
+  imports `hypothesis`.
+- **TS/JS:** a test that calls `<name>.assert(`, `<name>.property(` or
+  `<name>.asyncProperty(`, where `<name>` comes from `import fc from 'fast-check'`,
+  `import * as fc from 'fast-check'`, `import fc, { … } from 'fast-check'`,
+  `const fc = require('fast-check')` or TS `import fc = require('fast-check')`.
+
+Not detected: aliases of named imports (`import { assert as check }`), re-exports,
+`@fast-check/vitest`'s `test.prop`, a property callback passed by reference, and the
+closure form `proptest!(|..| ..)` inside a plain `#[test]`.
+
+`sj spec validate` reports `PAY-021 FOR ALL step must come before WHEN (<file>:<line>)`
+when the step is out of place, and `sj spec show <ID> --json` reports `"property": true`.
+Each test in `sj trace --json` carries `"property"`. A FOR ALL scenario whose linked tests
+are all example tests is listed as `not-property PAY-020 pay_020_refund_of_50_on_100`, and
+under `not_property` in `--json`; `--strict` exits 1 on it, and the baseline never
+records it. A FOR ALL scenario with no test is a gap, as before.
+
+The gate fails such a scenario, `[keep]` ones included, with
+`not-property PAY-020 pay_020_refund_of_50_on_100 (a FOR ALL scenario needs a property
+test; write one with proptest)`. The hint names proptest for Cargo suites, Hypothesis
+for pytest and fast-check for vitest, Jest and Playwright; JUnit suites pick it by the
+test file's extension (`.rs` proptest, `.py` Hypothesis, JS/TS fast-check). When a scenario has both
+kinds, only its property tests count as evidence on base, and its example tests must
+still pass at head. The pass line counts proven properties after the evidence kinds,
+as in `gate: pass — 2 scenarios proven (2 red:assert; 1 property)`, and each `proven`
+entry in `--json` has `"property": true` or `false`.
+
+When a property test fails its assertion on base, the gate shows the shrunk input that
+broke base, so a reviewer can see the property found a real case. It reads proptest's
+`minimal failing input: …`, Hypothesis's `Falsifying example: <test>(…)` (on one line
+or spread over several; brackets inside quotes don't count) and fast-check's
+`Counterexample: …`. Whitespace becomes one space, and an input longer than 200
+characters is cut there and ends with `…`. The text report prints
+
+```
+info    counterexample PAY-020 pay_020_refund_never_exceeds_charge: charge = 100, refund = 101
+```
+
+`--json` adds `"counterexample": {"test": "pay_020_refund_never_exceeds_charge", "input":
+"charge = 100, refund = 101"}` to the scenario's `proven` entry, and the top-level `info`
+list holds the same line. In `--format markdown` the evidence cell reads
+`red:assert (counterexample: charge = 100, refund = 101)`. When a scenario has more than
+one, the first of its tests in trace order is shown. Example tests and tests that fail
+to compile on base have none. A counterexample is evidence only: when the gate can't
+read one, the scenario still passes as `red:assert`, and nothing about it can fail the
+gate.
 
 ### Specs from existing tests
 
@@ -959,7 +1140,8 @@ When there is nothing to draft it exits 2 with `no untraced tests under <paths>`
   different capabilities, or in no capability folder, exit 2 with a hint to pass
   `--capability`.
 - **IDs** follow the [ID rules](#adding-ids-to-existing-scenarios): an
-  `[ids.prefixes]` entry wins, numbering continues after the capability's current,
+  `[ids.prefixes]` entry wins, then the prefix the capability's IDs already use,
+  then its folder name; numbering continues after the capability's current,
   open-change and archived IDs and after any number a scanned test already carries
   with that prefix in its name or `spec:` comment, and a colliding prefix or a
   capability with no letters exits 2. A test whose name already carries an ID with
@@ -1010,10 +1192,26 @@ written, and listed after `principles.md`'s, each under its file name.
 ## Test runs and the evidence ledger
 
 `sj test` runs every suite in `specjutsu.toml` (or `cargo test` when there is
-none) and prints one summary line when everything passes. When something fails, it lists each failing test with its scenario IDs
-and the first 20 lines of its output. A compile error is reported as
+none) and prints one summary line when everything passes and nothing is slow. When something fails, it lists each failing test with its scenario IDs
+and the first 20 lines of its output. Cargo suites run with `--no-fail-fast`, so a failing
+test binary doesn't hide failures in later ones. A compile error is reported as
 `build failed` with the compiler's error lines, never as an empty run. Exit
 codes match the gate: 0 pass, 1 fail, 2 error. Pass `--json` for tools.
+
+After the summary, `sj test` prints one `slow` line for each test that took at least
+`slow_after` seconds, slowest first, with the time to one decimal place and the scenario
+IDs when the test has any:
+
+```
+slow    app/src/window.test.ts::auto_007 holds the window (AUTO-007) 31.2s
+```
+
+`[test] slow_after` in `specjutsu.toml` sets the threshold, whole seconds, at least 1
+(default 5); any other value is a config error, `test.slow_after must be a whole number of
+seconds, at least 1`. In `--json` each test has its time as `ms`. Times come from the
+runner's JUnit report (vitest, Jest, pytest, Playwright, `junit` suites); a parametrised
+test's time is the sum of its cases. **Cargo tests are never listed as slow:** stable
+libtest reports no per-test time, so in a Cargo suite no `slow` line doesn't mean fast.
 
 Scopes work across runners:
 
@@ -1042,9 +1240,26 @@ the summary names the suites that failed.
 
 Each run appends one line per test to `.specjutsu/ledger/runs.jsonl`
 (gitignored, local only). Each line holds the run ID, the time, the git tree hash
-of the working tree, the test, its scenario IDs and the result. `sj ledger`
+of the working tree, the test, its scenario IDs and the result, and the test's time in
+milliseconds as `ms` when the runner reports one (never for Cargo). `sj ledger`
 reads it back. A scenario is **proven** when a failing run was recorded before
-a passing one, on different code. Pass `--no-ledger` to skip recording.
+a passing one, on different code. When a property test fails, `sj test` stores
+the counterexample it printed on the `failed` record. `sj ledger` shows the
+counterexample of a scenario's latest red record after the status, as
+`(counterexample: charge = 100, refund = 101)`, and `sj ledger --json` gives it as
+the entry's `counterexample`. A later red record without one clears it. Ledger
+lines written before counterexamples existed still load. Pass `--no-ledger` to skip recording.
+
+`sj gate --base <base>` records its red-on-base proof there too, so a scenario added after
+its code needs no faked red run. For each scenario it proves `red:assert` or
+`red:compile`, it appends a `failed` or `build-failed` record per test that was red on
+base, holding the merge-base's tree hash and a `base` field with the merge-base commit,
+then a `passed` record per test on the working tree. It does so whether or not the rest
+of the gate passes. It records nothing when there is no default branch, when the base is
+older than the branch point (so `sj gate --base main~5` can't stand in for the branch point), or when
+git doesn't ignore `.specjutsu/ledger/`, as in a bare CI checkout. A failed write is a
+warning, `proof not recorded: …`, and doesn't change the gate's result. Records without
+`base` load as before.
 
 ## The agent loop
 
@@ -1067,20 +1282,32 @@ takes `--json`, except `sj task done`.
   **proven** means red-before-green in the ledger with a passing latest run.
   **green-unproven** passed but was never seen failing. **red** means the latest
   run failed. **untested** means nothing is recorded.
+
+  After the change blocks, one project-wide line `assumed: <N> (<ID>, …)` lists the
+  scenarios marked [`[assumed]`](#assumed-contracts), also with no open changes or with
+  `sj status <change>`. `sj status --json` is unchanged.
 - **`sj next [<change>]`** prints the first open task, the full WHEN/THEN text
   of each scenario it names, the files changed since the merge-base,
   `<spec_root>/principles.md` when there is one, and a `sj test <ID>` command
   per scenario. Apart from the scenario texts it stays under 1,600 bytes.
+  When the task's group has a [`Files:` line](#watching-the-agent), it prints
+  `files: <globs>` after the task line (the group's scope, not the changed
+  files); `--json` has it as `task_files`.
   `--parallel` lists the open tasks marked `[P]` in batches whose tests share no
   file.
 - **`sj task done <change> <task>`** checks that task's box and changes no
   other byte. In `strict` mode it refuses, exiting 1, unless every scenario the
-  task names is proven: `unproven AUTH-005 (no red run recorded)`. In `guided`
-  and `advisory` modes it checks the box and prints the same lines as warnings.
+  task names is proven: `unproven AUTH-005 (no red run recorded)`, with a `fix:`
+  line under it as `sj verify` prints it. It also
+  refuses a FOR ALL scenario whose tests are all example tests, even after
+  red-before-green: `not-property <ID> <test>`, as `sj verify` prints it. In
+  `guided` and `advisory` modes it checks the box and prints the same lines as
+  warnings.
   Like `sj verify`, it asks for a red run only for added and modified scenarios
   (see below). It always judges against the default branch, never `--base`, and
   when it can't classify the scenarios it warns `cannot classify scenarios
-  against the merge-base, so every one needs a red run: <why>`.
+  against the merge-base, so every one needs a red run and every FOR ALL one a
+  property test: <why>`.
 - **`sj view`** prints a one-screen project dashboard: each capability with
   its scenario count, each open change with its tasks and scenario evidence
   (the counts `sj status` uses), evidence totals over every scenario, the
@@ -1089,12 +1316,25 @@ takes `--json`, except `sj task done`.
   runs tests.
 - **`sj verify [<change>]`** is the local check before a PR. It runs the
   change's scenario tests (recording them), and reports untested and failing
-  scenarios, unproven ones, orphans, `sj spec check` problems, and the gate's
-  unspecified-change, exemption and trace baseline rules against the merge-base:
+  scenarios, unproven ones, FOR ALL scenarios with only example tests
+  (`not-property <ID> <test>`, as in the gate; a red-then-green example test
+  doesn't prove them), orphans, `sj spec check` problems, deltas `sj spec archive`
+  would refuse (`archive <change>: <reason> (<file>)`, kind `archive` in `--json`, each
+  tried by itself as in [`sj spec validate`](#writing-and-archiving-changes), but even when
+  the delta has another error; open tasks don't count), and the gate's unspecified-change, exemption and trace baseline rules against the merge-base:
   orphans the base's baseline lists aren't problems, and entries the branch adds
   without a `config` exemption are `baseline-added <entry>` problems. Red-on-base
-  stays in CI. It prints `verify: ok` or one line per problem, and exits 1 when
-  there are any.
+  stays in the gate: verify never runs the base code, but accepts the proof `sj gate`
+  [recorded](#test-runs-and-the-evidence-ledger). It prints `verify: ok` or one line per problem, and exits 1 when
+  there are any. Before that line it prints a `warn    assumed <ID> (contract not
+  confirmed against a real sample)` line for each [`[assumed]`](#assumed-contracts)
+  scenario, and a `warn    slow <ID> <test> <secs>s (over <N>s)` line for each checked
+  scenario whose test's latest ledger record took at least
+  [`slow_after`](#test-runs-and-the-evidence-ledger) seconds (only the latest record of a
+  test this run ran for the scenario counts, so a test made fast, renamed or deleted stops
+  warning at once). Warnings don't change the result: `--json`
+  lists them under `assumed` and `slow` (each slow entry with its `id`, `test` and `ms`;
+  `slow` is left out when empty).
 
   Both `sj verify` and `sj task done` classify each scenario against the
   merge-base the way the gate does, and need a red run only for **added** and
@@ -1109,8 +1349,62 @@ takes `--json`, except `sj task done`.
   default branch itself (the merge-base is HEAD), with no merge-base, or when
   `sj task done` can't classify, every scenario needs a red run.
 
+  Under each `unproven` line whose scenario's latest run passed, both print how to fix it:
+
+  ```
+  unproven AUTH-006 (no red run recorded)
+          fix: run sj gate --base main to prove it on the base code, or mark it [keep] if its behaviour is unchanged
+  ```
+
+  `<base>` is the base they judge against. Run the gate when the behaviour is new, such
+  as a scenario added after its code; it records the red run, and verify then passes.
+  Mark the scenario `[keep]` when its behaviour didn't change. `sj verify --json` gives
+  the same text, without `fix: `, as the problem's `hint`. There is no `fix:` line when
+  there is no merge-base or it is HEAD, since the gate has nothing to compare against.
+
 `sj next` and `sj verify` compare against `--base`, or else the first of
 `origin/HEAD`, `origin/main`, `origin/master`, `main` and `master` that exists.
+
+### Watching the agent
+
+`sj watch [<change>] [--interval <seconds>]` is a live feed for steering an agent
+while it runs. Every `--interval` seconds (default 2, at least 1) it reads the
+ledger, the change's `tasks.md` and `git status`, and prints one timestamped line
+per new test result, checked task and edited file:
+
+```
+14:02:11 edit src/auth/refresh.rs
+14:02:40 test AUTH-005 passed (was failed)
+14:02:52 task 2.1 done 3/7
+14:03:05 ⚠ out of scope src/billing/invoice.rs (2. Tokens: src/auth/**)
+14:09:30 ⚠ stuck AUTH-006 red 5 runs in a row
+```
+
+The first poll is a quiet baseline: files already changed when watch starts are
+printed only when they change again. A task group in `tasks.md` may have a
+`Files:` line of comma-separated globs directly under its heading:
+
+```markdown
+## 2. Tokens
+Files: src/auth/**, tests/auth/**
+
+- [ ] 2.1 Refresh tokens (AUTH-005, AUTH-006)
+```
+
+An edit outside the current group's globs (the group of the first unchecked task)
+prints `⚠ out of scope`, naming the group and its globs. The change's own folder
+and the files of the tests linked to the group's scenarios are always in scope, and
+a group without a `Files:` line never flags. `⚠ stuck` prints once when a
+scenario's last `stuck_after` records all failed, and again only after a pass and
+another such streak. A scenario already stuck when watch starts is not reported
+until a `passed` record starts a new streak. `[watch] stuck_after` in
+`specjutsu.toml` sets the count, a whole number of at least 2 (default 5).
+
+With no change named it watches the only open one; with none it prints `no open
+changes, waiting` once, and with several it exits 2 and lists them. It reads files
+only: it runs no tests, writes no ledger or gain records, and never locks the git
+index, so an agent's `git add` or `git commit` can't trip on it. A commit doesn't
+replay its files as edits. Ctrl-C exits 0.
 
 ### Gain: bytes saved
 
@@ -1155,7 +1449,7 @@ spec folders and logs:
 | --- | --- | --- |
 | `sj-explore` | brainstorm and think an idea through before specifying it: go wide, then narrow to two or three options | Superpowers brainstorming, OpenSpec explore |
 | `sj-propose` | write the proposal, delta specs, design and tasks, or draft scenarios from existing tests with `sj spec infer` | Superpowers writing-plans; OpenSpec propose, update; Spec Kit specify, plan, tasks, analyze |
-| `sj-clarify` | resolve `[NEEDS CLARIFICATION]` markers with the user | Spec Kit clarify |
+| `sj-clarify` | resolve `[NEEDS CLARIFICATION]` markers with the user, and find decisions hidden in `(no-scenario: …)` tasks | Spec Kit clarify |
 | `sj-principles` | create or amend `<spec_root>/principles.md` | Spec Kit constitution |
 | `sj-apply` | implement tasks test-first, each by an implementer subagent and checked by a fresh reviewer subagent, in parallel where `[P]` allows | Superpowers TDD, executing-plans, subagent and parallel-agent skills; OpenSpec apply; Spec Kit implement |
 | `sj-debug` | find a bug's root cause in four phases, capture it as a failing scenario test, then fix it | Superpowers systematic-debugging |
@@ -1170,12 +1464,24 @@ done` and `sj verify`, explaining each step first. It refuses to start on a dirt
 working tree or when `sj-onboard-demo` already exists. At the end it deletes the
 change, the demo test and the demo code without archiving, so `specs/` is unchanged.
 
+`sj-finish` cleans up once the PR has merged: it tells the agent to remove every
+worktree and local branch it used for the change, including one used only to archive
+and one an agent tool created, such as `.claude/worktrees/<name>`, and to check
+`git worktree list` afterwards. Run `git worktree list` yourself now and then to spot
+leftovers: a forgotten worktree shows up in a plain `grep -r` as a second copy of the
+project (`sj` itself skips hidden folders, so its own commands don't see it).
+
 `sj-apply` runs every task as a loop. An implementer subagent gets the task's `sj next`
 output and does red, green and refactor. A fresh reviewer subagent, which never sees the
 implementer's report, checks the scenario, the diff and `sj verify`, and answers
 `APPROVED` or `CHANGES_REQUESTED`. Fixes go to a fresh re-reviewer, for at most 3 rounds
 before the user decides. Only the main agent runs `sj task done`, and the change ends
 with a whole-change `sj-review` in a fresh subagent.
+
+A `(no-scenario: …)` task skips the test steps and runs on its own, not in a `[P]` batch.
+One that edits source files always gets the reviewer, who works from the task line and
+reports any decision no scenario describes as a blocking finding. To keep such a decision,
+add its scenario, revert that code and redo the task.
 
 A skill keeps its `SKILL.md` short and loads the detail from reference files next to it
 only at the step that needs it:
@@ -1229,8 +1535,12 @@ valid. The hooks call `sj` from `PATH`:
   `NotebookEdit`. It always allows tests, specs, docs and other non-source
   files. For a source file, in `guided` and `strict` modes, it blocks the edit
   until each scenario of the active task has a red run in the ledger:
-  `write a failing test for AUTH-005 first (sj test AUTH-005)`. In `advisory`
-  mode it only warns. If the hook itself fails, it warns and allows the edit,
+  `write a failing test for AUTH-005 first (sj test AUTH-005)`. Like `sj verify`
+  and `sj task done`, it asks only for scenarios that can have one: a `[keep]`
+  scenario, or one the gate classifies as unchanged or implemented against the
+  merge-base with the default branch (such as a `## MODIFIED` copy whose text
+  didn't change), needs no red run. Without a merge-base, every other scenario
+  needs one. In `advisory` mode it only warns. If the hook itself fails, it warns and allows the edit,
   so it never blocks work. CI's gate is the backstop for edits it can't see,
   such as shell redirects.
 
@@ -1257,6 +1567,21 @@ sj init --remove-agents codex,cursor,cline
 sj init --agents claude,codex --global   # the skills only, in your home folder, for every project
 sj doctor                        # one line per installed agent: hook, instructions or hook missing
 ```
+
+To remove an adapter you don't use, pass its name to `sj init --remove-agents`: a
+comma-separated list with the same names as `--agents`; for example,
+`sj init --remove-agents antigravity` drops the Antigravity hook from `.agents/hooks.json`
+if you don't use Antigravity. When at least one adapter is
+installed, `sj doctor` prints a reminder after its agent lines:
+
+```text
+claude: hook
+antigravity: hook
+hint    remove an adapter with sj init --remove-agents <agent>
+```
+
+The hint is not a problem and doesn't change the exit code. With no adapter installed
+there is no hint.
 
 `sj init --agents` takes `claude`, `codex`, `cursor`, `cline`, `copilot`,
 `gemini`, `windsurf`, `kiro`, `antigravity`, `agents-md` and `auto`. `auto` picks
@@ -1489,7 +1814,10 @@ two in step:
 - **Give a capability IDs before modifying it.** Run `sj ids --write <capability>`
   and commit it on its own. Otherwise a MODIFIED copy with an ID doesn't match its
   original by name, `openspec validate --strict` reads it as a dropped scenario plus
-  a new one, and `sj spec validate` says to run the same command.
+  a new one, and `sj spec validate` says to run the same command. A copy with a
+  different ID from its original is a `sj spec validate` error, since archive would drop
+  the original. `sj spec archive` accepts a reworded title under the same ID, which
+  `openspec archive` refuses.
 - **Declare test helper folders as `support`.** `sj adopt` does this for the
   folders it knows; add any other helper path by hand, or the gate fails tests that
   import it as `not-overlaid`. Support files aren't source and are overlaid on base,
@@ -1510,6 +1838,8 @@ two in step:
 | v0.5 | Copilot, Gemini CLI, Windsurf, Kiro and Antigravity adapters, shared `.agents/skills/` and `--global` skills; bulk archive, `sj update --dry-run`, shell completions and the `sj-onboard` skill; `specjutsu/` as the default spec root |
 | v0.5.1 | Trace baseline for gradual adoption, `sj ids prefixes`, `sj migrate --diff` and `--undo`; one-line installers, Homebrew and `cargo binstall`; `sj gain` |
 | v0.6 | Public token benchmark against the tools specjutsu replaces (`sj gain` is its local half: byte counts on your machine; the benchmark's agent runs and headline numbers live in a separate repo); `red_on_base = "assert"` and `green:linked` in the gate; `sj ids` for selected capabilities; brainstorming in `sj-explore` |
+| v0.6.1 | `sj spec infer` drafts `[keep]` scenarios from untraced tests; `FOR ALL` property scenarios that need a property test, with the shrunk counterexample as gate evidence; `sj watch` live feed with `Files:` scope lines and `[watch] stuck_after` |
+| v0.6.2 | `[assumed]` scenarios for unconfirmed outside contracts; slow tests in `sj test` and `sj verify` (`[test] slow_after`); `sj gate --base` records red-on-base proof in the ledger; reworded scenarios keep untouched tests green; `sj spec validate` reports archive refusals; `sj doctor` hint for removing adapters; skills cover hidden decisions in no-scenario tasks, infrastructure tests, fast tests and worktree cleanup; `sj ids` reuses a capability's existing prefix |
 | Beta | Opens once specjutsu has fully replaced OpenSpec and Superpowers in our own production monorepo |
 | v0.7 | Custom workflow schemas (OpenSpec `schema.yaml` read in place); spec stores and worksets for specs kept outside the code repo |
 

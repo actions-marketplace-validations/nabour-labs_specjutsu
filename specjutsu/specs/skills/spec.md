@@ -127,3 +127,101 @@ marker names, and replace both markers with a concrete WHEN and THEN before runn
 #### Scenario: SKILL-021 sj-propose names the infer workflow
 - **WHEN** the installed `sj-propose` skill is read
 - **THEN** it has a `From existing tests` section that names `sj spec infer`, `--write`, replacing the `[NEEDS CLARIFICATION` markers from the test, and `sj spec check`
+
+### Requirement: The planning and apply skills describe FOR ALL scenarios
+The `sj-propose` skill SHALL explain when to write a FOR ALL step and show its form, and the
+`sj-apply` skill SHALL say that a FOR ALL scenario needs a property test and name the
+library for each language: proptest for Rust, Hypothesis for Python and fast-check for
+TypeScript and JavaScript.
+
+#### Scenario: SKILL-022 The skills name FOR ALL and the property libraries
+- **WHEN** the installed `sj-propose` and `sj-apply` skills are read
+- **THEN** `sj-propose` shows a `- **FOR ALL**` step, and `sj-apply` names `proptest`, `Hypothesis` and `fast-check` and says a FOR ALL scenario fails the gate as `not-property` without one
+
+### Requirement: sj-propose names the Files line
+The installed `sj-propose` skill SHALL tell the agent to write a `Files:` line of globs under each task group in `tasks.md`, and say that `sj watch` flags edits outside it.
+
+#### Scenario: SKILL-023 sj-propose shows a Files line under a task group
+- **WHEN** the installed `sj-propose` skill is read
+- **THEN** its tasks.md example has a `Files:` line directly under a `## ` group heading, and it names `sj watch` and `out of scope`
+
+### Requirement: The planning skills describe assumed contracts
+The installed `sj-propose` skill SHALL show a scenario heading with `[assumed]`, say to use it
+when a behaviour depends on an outside system's contract that nobody has checked against a
+real sample, and say how to confirm it: record a real sample as a fixture, test the scenario
+against it, then drop the marker. The installed `sj-clarify` skill SHALL tell the agent to
+ask whether each outside contract a change relies on has been confirmed, and to mark the
+scenarios `[assumed]` when it hasn't.
+
+#### Scenario: SKILL-024 sj-propose explains the assumed marker
+- **WHEN** the installed `sj-propose` skill is read
+- **THEN** it shows a `#### Scenario:` heading with `[assumed]` after the ID, and names `fixture`, `real sample` and `sj verify`
+
+#### Scenario: SKILL-025 sj-clarify asks whether outside contracts are confirmed
+- **WHEN** the installed `sj-clarify` skill is read
+- **THEN** it tells the agent to ask whether each outside contract is confirmed and names `[assumed]`
+
+### Requirement: Writing good tests covers infrastructure scenarios
+The installed `sj-apply/writing-good-tests.md` SHALL have a section on infrastructure scenarios.
+It SHALL tell the agent to prove a scenario about deployed resources by asserting the
+synthesized template, naming CDK `Template.fromStack` with `hasResourceProperties` and
+`terraform show -json` of a plan, and to assert the properties the scenario names rather than
+snapshot the whole template. For a behaviour that only a live deployment shows, it SHALL tell
+the agent to put the test in a suite with `red_on_base = "skip"` and a `reason`, and say that
+the gate then reports such a test as `unverifiable` unless it runs with
+`--allow-unverifiable`, and that `sj test` must run where the deployment is reachable to record
+red and green.
+
+#### Scenario: SKILL-029 Infra scenarios are proven by template assertions
+- **WHEN** the installed `sj-apply/writing-good-tests.md` is read
+- **THEN** it has a section on infrastructure that names `Template.fromStack`, `hasResourceProperties` and `terraform show -json`, and says to assert the properties the scenario names rather than snapshot the whole template
+
+#### Scenario: SKILL-030 Deploy-only behaviour goes in a skipped suite
+- **WHEN** the installed `sj-apply/writing-good-tests.md` is read
+- **THEN** its infrastructure section names `red_on_base = "skip"`, `reason`, `unverifiable` and `--allow-unverifiable`, and says `sj test` must run where the deployment is reachable
+
+### Requirement: Tasks that make a decision need a scenario
+The installed `sj-propose` skill SHALL tell the agent not to mark a task `(no-scenario: …)` when
+it makes a decision, naming which source wins, a default or fallback order, and a branch on an
+environment variable or flag, and to give it a scenario instead, with an example. The installed
+`sj-clarify` skill SHALL tell the agent to read each `(no-scenario: …)` task in the change for
+such a decision and to add a scenario for each one it finds.
+
+#### Scenario: SKILL-026 sj-propose refuses no-scenario for a decision
+- **WHEN** the installed `sj-propose` skill is read
+- **THEN** its tasks.md section says a task that makes a decision is never `(no-scenario: …)`, names `which source wins`, `fallback order` and `environment variable or flag`, and gives the example `the dev server prefers the export when both are set`
+
+#### Scenario: SKILL-027 sj-clarify reads no-scenario tasks for hidden decisions
+- **WHEN** the installed `sj-clarify` skill is read
+- **THEN** it tells the agent to read each `(no-scenario: …)` task for a hidden decision and to add a scenario for each one
+
+### Requirement: sj-apply reviews no-scenario tasks that edit source
+The installed `sj-apply` skill SHALL send every `(no-scenario: …)` task that edits source files to
+a fresh reviewer, whatever its stated reason. Its `task-reviewer-prompt.md` SHALL tell the
+reviewer, for a task with no scenario, to work from the task line and to report any decision the
+diff makes that no scenario describes as a finding.
+
+#### Scenario: SKILL-028 A no-scenario task that edits source goes to a reviewer
+- **WHEN** the installed `sj-apply` skill and its `task-reviewer-prompt.md` are read
+- **THEN** `sj-apply` says to always review a `(no-scenario: …)` task that edits source files, and the prompt says to use the task line when there is no scenario and to report a decision no scenario describes
+
+### Requirement: Writing good tests keeps tests fast
+The installed `sj-apply/writing-good-tests.md` SHALL have a section on fast tests. It SHALL tell
+the agent to inject a clock or scheduler and advance it instead of waiting for real time, never
+to raise a timeout to make a test pass, and that `sj test` and `sj verify` list a test that
+takes at least `slow_after` seconds as slow.
+
+#### Scenario: SKILL-031 Writing good tests says to keep tests fast
+- **WHEN** the installed `sj-apply/writing-good-tests.md` is read
+- **THEN** it has a section on fast tests that says to inject a clock or scheduler and advance it, says never to raise a timeout to make a test pass, and names `slow_after`
+
+### Requirement: sj-finish removes every worktree the change used
+The installed `sj-finish` skill SHALL tell the agent, once the PR has merged, to remove every
+git worktree and local branch it used for the change: the change's own, one it used only to
+archive, and one an agent tool created, such as `.claude/worktrees/<name>`. It SHALL tell the
+agent to check `git worktree list` afterwards, so no copy of the project is left to show up in
+searches.
+
+#### Scenario: SKILL-032 sj-finish says to remove agent-made and archive worktrees
+- **WHEN** the installed `sj-finish/SKILL.md` is read
+- **THEN** it says to remove the worktree and branch used to archive and one an agent tool created, names `.claude/worktrees/`, and names `git worktree list`

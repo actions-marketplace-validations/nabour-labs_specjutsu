@@ -42,8 +42,9 @@ a release. If `install.sh` says to add the folder to your `PATH`, do that for th
 (`export PATH="$HOME/.local/bin:$PATH"`) and tell the user to add it to their shell
 profile; it never edits profiles itself.
 
-If the user prefers a package manager: `brew install nabour-labs/tap/specjutsu`, or
-`cargo binstall specjutsu`. On a platform with no release, build from source with
+If the user prefers a package manager: `brew trust --formula nabour-labs/tap/specjutsu`
+then `brew install nabour-labs/tap/specjutsu` (Homebrew 7+ refuses untrusted tap formulae),
+or `cargo binstall specjutsu`. On a platform with no release, build from source with
 `cargo install specjutsu`. Run `sj --version` again before going on.
 
 ## 3. Set up the project
@@ -100,7 +101,7 @@ Tell the user what was written (`specjutsu.toml`, the spec folders, the adapter 
 they can review and commit it.
 
 If the project has existing tests, they have no scenarios yet. Offer to draft them, one
-capability at a time (`sj` newer than 0.6.0; skip this if `sj spec infer` is not a
+capability at a time (`sj` 0.6.1 or newer; skip this if `sj spec infer` is not a
 command):
 
 ```bash
