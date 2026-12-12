@@ -50,6 +50,13 @@ fn gate_090_an_unspecified_change_shows_how_to_exempt_it() {
     assert!(fix.starts_with("        fix: "), "{out}");
     assert!(fix.contains(TRAILER), "{fix}");
     assert!(fix.contains(KINDS), "{fix}");
+    assert!(
+        fix.contains(
+            "for files with no behaviour to test (infrastructure, generated or build files), \
+             list them in non_source in specjutsu.toml"
+        ),
+        "{fix}"
+    );
 }
 
 #[test]
