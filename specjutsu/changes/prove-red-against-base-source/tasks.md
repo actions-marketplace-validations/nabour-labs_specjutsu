@@ -9,4 +9,4 @@ Files: crates/sj-core/src/agent_loop/**, crates/sj-core/src/git.rs, crates/sj-cl
 
 ## 2. Docs
 Files: docs/**, crates/sj-adapters/assets/skills/**, skills/**, CHANGELOG.md
-- [ ] 2.1 Explain the new unproven reason and fix in the docs, sj-verify skill and changelog (no-scenario: docs)
+- [x] 2.1 Explain the new unproven reason and fix in the docs, sj-verify skill and changelog (no-scenario: docs)
