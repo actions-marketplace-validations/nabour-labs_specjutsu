@@ -188,23 +188,27 @@ impl BaseSource {
     }
 
     /// The changed source files whose content at `tree` differs from the merge-base's, in
-    /// path order, or `None` when git no longer has `tree` (LOOP-085).
+    /// path order, or `None` when `tree` is not an object id git has (LOOP-085). A tree git
+    /// cannot diff counts as all of them differing.
     pub fn differing_at(&self, tree: &str) -> Result<Option<Vec<String>>> {
         if let Some(hit) = self.seen.borrow().get(tree) {
             return Ok(hit.clone());
         }
-        let differing = if !self.git.has_object(tree)? {
+        // Checked as a full hex id first: a malformed tree is gone, and never read as a flag.
+        let object_id =
+            matches!(tree.len(), 40 | 64) && tree.bytes().all(|b| b.is_ascii_hexdigit());
+        let differing = if !object_id || !self.git.has_object(tree)? {
             None
         } else if self.files.is_empty() {
             Some(Vec::new())
         } else {
-            Some(
-                self.git
-                    .diff_names(&self.mb, tree)?
+            Some(match self.git.diff_names(&self.mb, tree) {
+                Ok(names) => names
                     .into_iter()
                     .filter(|n| self.files.contains(n))
                     .collect(),
-            )
+                Err(_) => self.files.iter().cloned().collect(),
+            })
         };
         self.seen
             .borrow_mut()

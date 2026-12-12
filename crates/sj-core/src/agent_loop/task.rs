@@ -135,7 +135,10 @@ pub fn done(
     let for_all = ids.iter().any(|id| property.contains(id));
     let mut ledger_unproven = false;
     for id in &ids {
-        ledger_unproven |= why_unproven_against_base(&ledger, &keep, None, None, id)?.is_some();
+        if why_unproven_against_base(&ledger, &keep, None, None, id)?.is_some() {
+            ledger_unproven = true;
+            break;
+        }
     }
     let (changes, report) = if for_all || ledger_unproven {
         super::classify_against_base(root, spec_root).unwrap_or_else(|e| {
