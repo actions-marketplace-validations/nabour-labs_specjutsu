@@ -2342,6 +2342,9 @@ fn verify_cmd(
         for n in &r.notices {
             writeln!(out, "notice  {n}")?;
         }
+        if let Some(line) = sj_core::gate::excluded_line(&r.excluded) {
+            writeln!(out, "info    {line}")?;
+        }
         if r.ok {
             writeln!(out, "verify: ok")?;
         } else {

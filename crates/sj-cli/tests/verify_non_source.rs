@@ -16,8 +16,8 @@ fn verify(repo: &Repo) -> Command {
     cmd
 }
 
-#[test]
-fn loop_091_verify_lists_excluded_files_and_still_passes() {
+/// A branch that edits only `infra/main.tf`, with `non_source = ["infra/**"]`.
+fn infra_only_branch() -> Repo {
     let repo = Repo::with_lib(LIB);
     repo.write(
         "specjutsu.toml",
@@ -29,15 +29,20 @@ fn loop_091_verify_lists_excluded_files_and_still_passes() {
     repo.branch("feature");
     repo.write("infra/main.tf", "a = 1\n");
     repo.commit("infra");
+    repo
+}
 
-    verify(&repo)
+// Each run gets its own repo: verify writes its ledger into the work tree.
+#[test]
+fn loop_091_verify_lists_excluded_files_and_still_passes() {
+    verify(&infra_only_branch())
         .assert()
         .code(0)
         .stdout(predicate::str::contains(
             "info    excluded 1 file by non_source: infra/main.tf\nverify: ok\n",
         ));
 
-    let out = verify(&repo).arg("--json").assert().code(0);
+    let out = verify(&infra_only_branch()).arg("--json").assert().code(0);
     let json: serde_json::Value = serde_json::from_slice(&out.get_output().stdout).unwrap();
     assert_eq!(json["ok"], true);
     assert_eq!(json["excluded"], serde_json::json!(["infra/main.tf"]));
