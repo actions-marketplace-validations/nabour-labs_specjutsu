@@ -204,7 +204,7 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
     });
     for id in &passing {
         if let Some(why) =
-            why_unproven_against_base(&ledger, &keep, classified, source.as_ref(), id)
+            why_unproven_against_base(&ledger, &keep, classified, source.as_ref(), id)?
         {
             r.problems.push(Problem {
                 hint: fix_hint(&ledger, classified, &base, id),

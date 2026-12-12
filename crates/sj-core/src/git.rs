@@ -104,6 +104,11 @@ impl Git {
         self.run_yes_no(&["check-ignore", "-q", path])
     }
 
+    /// Whether the object `rev` names exists: `git gc` prunes unreachable trees.
+    pub fn has_object(&self, rev: &str) -> Result<bool> {
+        self.run_yes_no(&["cat-file", "-e", rev])
+    }
+
     /// Run a git command that answers by exit code: 0 is yes, 1 is no, anything else an error.
     fn run_yes_no(&self, args: &[&str]) -> Result<bool> {
         let out = Command::new("git")

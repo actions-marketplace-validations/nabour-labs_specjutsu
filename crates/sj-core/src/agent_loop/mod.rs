@@ -125,11 +125,11 @@ impl Ledger {
 
     /// Why `id`, proven by the ledger alone, is not proven on base source: no red record that
     /// counts precedes a pass on a different tree. A red record counts when the gate recorded
-    /// it on base, or when `source` finds no changed source file differing at its tree. `None`
-    /// when proven (LOOP-080).
-    pub fn why_unproven_on_base(&self, id: &str, source: &BaseSource) -> Option<String> {
+    /// it on base, or when `source` finds its tree and no changed source file differing at it.
+    /// The reason follows the latest red record. `None` when proven (LOOP-080, LOOP-085).
+    pub fn why_unproven_on_base(&self, id: &str, source: &BaseSource) -> Result<Option<String>> {
         let mut counting: BTreeSet<&str> = BTreeSet::new();
-        let mut latest_red: Option<Vec<String>> = None;
+        let mut latest_red: Option<Option<Vec<String>>> = None;
         for r in self
             .records
             .iter()
@@ -137,24 +137,25 @@ impl Ledger {
         {
             if r.result.is_red() {
                 let differing = if r.base.is_some() {
-                    Vec::new()
+                    Some(Vec::new())
                 } else {
-                    source.differing_at(&r.tree)
+                    source.differing_at(&r.tree)?
                 };
-                if differing.is_empty() {
+                if differing.as_ref().is_some_and(Vec::is_empty) {
                     counting.insert(r.tree.as_str());
                 }
                 latest_red = Some(differing);
             } else if r.result == LedgerResult::Passed && counting.iter().any(|t| *t != r.tree) {
-                return None;
+                return Ok(None);
             }
         }
-        Some(match latest_red {
-            Some(files) if !files.is_empty() => {
+        Ok(Some(match latest_red {
+            Some(None) => "red run's tree is gone".to_string(),
+            Some(Some(files)) if !files.is_empty() => {
                 format!("red only after source changed: {}", files.join(", "))
             }
             _ => "red only on the passing tree".to_string(),
-        })
+        }))
     }
 }
 
@@ -166,7 +167,7 @@ pub struct BaseSource {
     mb: String,
     files: BTreeSet<String>,
     /// [`BaseSource::differing_at`] by tree: one `sj test` run writes the same tree for many IDs.
-    seen: std::cell::RefCell<BTreeMap<String, Vec<String>>>,
+    seen: std::cell::RefCell<BTreeMap<String, Option<Vec<String>>>>,
 }
 
 impl BaseSource {
@@ -187,25 +188,28 @@ impl BaseSource {
     }
 
     /// The changed source files whose content at `tree` differs from the merge-base's, in
-    /// path order. An unreadable tree counts as all of them differing.
-    pub fn differing_at(&self, tree: &str) -> Vec<String> {
-        if self.files.is_empty() {
-            return Vec::new();
-        }
+    /// path order, or `None` when git no longer has `tree` (LOOP-085).
+    pub fn differing_at(&self, tree: &str) -> Result<Option<Vec<String>>> {
         if let Some(hit) = self.seen.borrow().get(tree) {
-            return hit.clone();
+            return Ok(hit.clone());
         }
-        let differing: Vec<String> = match self.git.diff_names(&self.mb, tree) {
-            Ok(names) => names
-                .into_iter()
-                .filter(|n| self.files.contains(n))
-                .collect(),
-            Err(_) => self.files.iter().cloned().collect(),
+        let differing = if !self.git.has_object(tree)? {
+            None
+        } else if self.files.is_empty() {
+            Some(Vec::new())
+        } else {
+            Some(
+                self.git
+                    .diff_names(&self.mb, tree)?
+                    .into_iter()
+                    .filter(|n| self.files.contains(n))
+                    .collect(),
+            )
         };
         self.seen
             .borrow_mut()
             .insert(tree.to_string(), differing.clone());
-        differing
+        Ok(differing)
     }
 }
 
@@ -271,10 +275,10 @@ pub fn why_unproven_against_base(
     changes: Option<&BTreeMap<String, crate::gate::Change>>,
     source: Option<&BaseSource>,
     id: &str,
-) -> Option<String> {
+) -> Result<Option<String>> {
     use crate::gate::Change as Scenario;
     if keep.contains(id) {
-        return None;
+        return Ok(None);
     }
     let needs_red = !matches!(
         changes.and_then(|c| c.get(id)),
@@ -284,12 +288,14 @@ pub fn why_unproven_against_base(
         .status(id)
         .is_some_and(|s| s.latest == LedgerResult::Passed);
     if !needs_red && green {
-        return None;
+        return Ok(None);
     }
     // Proven by the ledger means green, so from here on it needs red: check it on base.
-    ledger
-        .why_unproven(id)
-        .or_else(|| source.and_then(|s| ledger.why_unproven_on_base(id, s)))
+    match (ledger.why_unproven(id), source) {
+        (Some(why), _) => Ok(Some(why)),
+        (None, Some(s)) => ledger.why_unproven_on_base(id, s),
+        (None, None) => Ok(None),
+    }
 }
 
 /// How to prove an unproven `id` judged against `base`: run the gate there, or mark it `[keep]`.
