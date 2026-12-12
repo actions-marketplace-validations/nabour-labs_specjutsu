@@ -345,3 +345,58 @@ fn loop_087_an_implemented_keep_scenario_still_covers_a_source_change() {
         "unspecified change line in:\n{stdout}"
     );
 }
+
+#[test]
+fn loop_087_a_keep_scenario_archived_on_the_branch_still_covers_a_source_change() {
+    let web = |marker: &str| {
+        format!(
+            "### Requirement: Visible pages\nVisible pages SHALL answer 200.\n\n\
+             #### Scenario: WEB-002 {marker}A visible page answers 200\n\
+             - **WHEN** a user opens a visible page\n\
+             - **THEN** the answer is 200\n"
+        )
+    };
+    // `main`: WEB-002 marked `[keep]` with no test.
+    let repo = Repo::with_lib("pub fn visible() -> u16 { 200 }\n");
+    repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/ledger/\n");
+    repo.write(
+        "specjutsu.toml",
+        "schema = 1\nmode = \"strict\"\n\n[[package]]\npath = \".\"\nsources = [\"src/**\"]\n\n\
+         [[package.suite]]\nrunner = \"cargo\"\ntests = [\"tests/**/*.rs\"]\n",
+    );
+    repo.write(
+        "openspec/specs/web/spec.md",
+        &format!("# Web\n\n{}", web("[keep] ")),
+    );
+    repo.commit("chore: web");
+
+    // The branch archives a change that keeps WEB-002, which drops the marker from `specs/`
+    // (GATE-079), adds a test for it with only passed records, and edits `src/lib.rs`.
+    repo.branch("feature");
+    repo.write(
+        "openspec/changes/archive/2026-01-01-keep-web/specs/web/spec.md",
+        &format!("## MODIFIED Requirements\n\n{}", web("[keep] ")),
+    );
+    repo.write("openspec/specs/web/spec.md", &format!("# Web\n\n{}", web("")));
+    repo.write(
+        "tests/web.rs",
+        "#[test]\nfn web_002_visible_page_answers_200() {\n    \
+         assert_eq!(demo::visible(), 200);\n}\n",
+    );
+    sj(&repo, &["test", "WEB-002"]).assert().success();
+    repo.write(
+        "src/lib.rs",
+        "/// The answer to a visible page.\npub fn visible() -> u16 { 200 }\n",
+    );
+    sj(&repo, &["test", "WEB-002"]).assert().success();
+    repo.commit("test(WEB-002): keep visible pages");
+
+    // The gate counts WEB-002 as kept, so it covers the change.
+    sj(&repo, &["gate", "--base", "main"]).assert().success();
+    let out = sj(&repo, &["verify"]).output().unwrap();
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        !stdout.contains("unspecified change"),
+        "unspecified change line in:\n{stdout}"
+    );
+}
