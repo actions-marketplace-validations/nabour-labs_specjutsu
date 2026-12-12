@@ -352,7 +352,19 @@ or an exemption, unless it is a test, a spec, documentation or media (`*.md`,
 `*.txt`, images), repository metadata (`.github/`, `.gitignore`, `LICENSE`), tool
 configuration (`specjutsu.toml` and the root agent folders `.claude/`, `.agents/`,
 `.agent/`, `.codex/`, `.cursor/`, `.gemini/`, `.kiro/`, `.windsurf/`, `.clinerules/`), or a
-manifest or lockfile (`Cargo.toml`, `package.json`, `pyproject.toml`, …). A new
+manifest or lockfile (`Cargo.toml`, `package.json`, `pyproject.toml`, …). Files
+that hold no behaviour a scenario could check, such as infrastructure as code,
+generated files and build configuration, go in a top-level `non_source` list in
+`specjutsu.toml`:
+
+```toml
+non_source = ["sst.config.ts", "**/sst-env.d.ts", "**/Dockerfile", "infra/**"]
+```
+
+The gate, `sj verify` and the PR comment list the changed files these globs left
+out, as `info    excluded 9 files by non_source: …` (`file` when there is one), so
+the list never hides a change silently; `--json` lists them under `excluded`. Files
+the built-in rules already skip aren't listed. A new
 or edited scenario without an ID fails as `unidentified`. Existing scenarios
 without IDs are counted in one warning. With no test suite configured (no
 `specjutsu.toml` suites and no root `Cargo.toml`), the gate exits 2 and suggests
@@ -363,7 +375,7 @@ followed by its fix:
 
 ```text
 fail    unspecified change: src/lib.rs
-        fix: add or change a scenario for these files, or exempt the change with the commit trailer `Specjutsu-Exempt: <kind> — <why>` (or `Exempt: <kind> — <why>` in its proposal.md); kinds: refactor, docs, config, chore, spike
+        fix: add or change a scenario for these files, or exempt the change with the commit trailer `Specjutsu-Exempt: <kind> — <why>` (or `Exempt: <kind> — <why>` in its proposal.md); kinds: refactor, docs, config, chore, spike; or, for files with no behaviour to test (infrastructure, generated or build files), list them in non_source in specjutsu.toml
 ```
 
 `sj verify` prints the same fix, and the PR comment shows it under **Other problems**.
@@ -460,7 +472,7 @@ base, and any test of an added scenario that passes on base.
 
 When a package declares `sources`, only changed files matching them need a scenario,
 and files elsewhere in that package don't. A top-level `non_source = ["infra/**"]`
-adds globs to the built-in non-source list.
+adds globs to the built-in non-source list (see above).
 
 ### Adopting a baseline
 
