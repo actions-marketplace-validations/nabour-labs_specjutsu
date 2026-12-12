@@ -128,26 +128,43 @@ impl Ledger {
     /// it on base, or when `source` finds its tree and no changed source file differing at it.
     /// The reason follows the latest red record. `None` when proven (LOOP-080, LOOP-085).
     pub fn why_unproven_on_base(&self, id: &str, source: &BaseSource) -> Result<Option<String>> {
-        let mut counting: BTreeSet<&str> = BTreeSet::new();
-        let mut latest_red: Option<Option<Vec<String>>> = None;
-        for r in self
+        let records: Vec<&Record> = self
             .records
             .iter()
             .filter(|r| r.ids.iter().any(|i| i == id))
-        {
-            if r.result.is_red() {
-                let differing = if r.base.is_some() {
-                    Some(Vec::new())
-                } else {
-                    source.differing_at(&r.tree)?
-                };
-                if differing.as_ref().is_some_and(Vec::is_empty) {
-                    counting.insert(r.tree.as_str());
-                }
-                latest_red = Some(differing);
-            } else if r.result == LedgerResult::Passed && counting.iter().any(|t| *t != r.tree) {
+            .collect();
+        // One existence check for every red tree the gate didn't record.
+        source.find_trees(
+            records
+                .iter()
+                .filter(|r| r.result.is_red() && r.base.is_none())
+                .map(|r| r.tree.as_str()),
+        )?;
+        // Newest first: the latest red record gives the reason, and an older one is compared
+        // only when a later pass has another tree, so the usual proof costs one diff.
+        let mut later_passes: BTreeSet<&str> = BTreeSet::new();
+        let mut latest_red: Option<Option<Vec<String>>> = None;
+        for r in records.into_iter().rev() {
+            if r.result == LedgerResult::Passed {
+                later_passes.insert(r.tree.as_str());
+                continue;
+            }
+            if !r.result.is_red() {
+                continue;
+            }
+            let proves = later_passes.iter().any(|t| *t != r.tree);
+            if !proves && latest_red.is_some() {
+                continue;
+            }
+            let differing = if r.base.is_some() {
+                Some(Vec::new())
+            } else {
+                source.differing_at(&r.tree)?
+            };
+            if proves && differing.as_ref().is_some_and(Vec::is_empty) {
                 return Ok(None);
             }
+            latest_red.get_or_insert(differing);
         }
         Ok(Some(match latest_red {
             Some(None) => "red run's tree is gone".to_string(),
@@ -170,6 +187,8 @@ pub struct BaseSource {
     seen: std::cell::RefCell<BTreeMap<String, Option<Vec<String>>>>,
     /// [`Git::object_id_len`], asked once.
     id_len: std::cell::OnceCell<usize>,
+    /// Whether each id asked about names a tree git has, by [`BaseSource::find_trees`].
+    trees: std::cell::RefCell<BTreeMap<String, bool>>,
 }
 
 impl BaseSource {
@@ -187,6 +206,7 @@ impl BaseSource {
             files: changed.iter().filter(|f| is_source(f)).cloned().collect(),
             seen: Default::default(),
             id_len: Default::default(),
+            trees: Default::default(),
         }
     }
 
@@ -198,6 +218,36 @@ impl BaseSource {
         })
     }
 
+    /// Learn which of `ids` name a tree git has, in one `git cat-file --batch-check` for those
+    /// not yet asked about. An id that is not a full hex id of this repository's object format
+    /// is no tree, and never read as an abbreviation of another object (LOOP-085).
+    pub fn find_trees<'a>(&self, ids: impl IntoIterator<Item = &'a str>) -> Result<()> {
+        let len = *self.id_len.get_or_init(|| self.git.object_id_len());
+        let mut ask: Vec<&str> = Vec::new();
+        {
+            let mut trees = self.trees.borrow_mut();
+            for id in ids {
+                if trees.contains_key(id) || ask.contains(&id) {
+                    continue;
+                }
+                if id.len() == len && id.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    ask.push(id);
+                } else {
+                    trees.insert(id.to_string(), false);
+                }
+            }
+        }
+        if ask.is_empty() {
+            return Ok(());
+        }
+        let types = self.git.object_types(&ask)?;
+        let mut trees = self.trees.borrow_mut();
+        for (id, kind) in ask.into_iter().zip(types) {
+            trees.insert(id.to_string(), kind.as_deref() == Some("tree"));
+        }
+        Ok(())
+    }
+
     /// The changed source files whose content at `tree` differs from the merge-base's, in
     /// path order, or `None` when `tree` is not the full id of a tree git has (LOOP-085). A
     /// tree git cannot diff counts as all of them differing.
@@ -205,13 +255,8 @@ impl BaseSource {
         if let Some(hit) = self.seen.borrow().get(tree) {
             return Ok(hit.clone());
         }
-        // Checked as a full hex id of this repository's object format first: a malformed tree
-        // is gone, and never read as an abbreviation of another object.
-        let object_id = tree.len() == *self.id_len.get_or_init(|| self.git.object_id_len())
-            && tree.bytes().all(|b| b.is_ascii_hexdigit());
-        let is_tree =
-            object_id && self.git.object_types(&[tree])?[0].as_deref() == Some("tree");
-        let differing = if !is_tree {
+        self.find_trees([tree])?;
+        let differing = if !self.trees.borrow()[tree] {
             None
         } else if self.files.is_empty() {
             Some(Vec::new())
