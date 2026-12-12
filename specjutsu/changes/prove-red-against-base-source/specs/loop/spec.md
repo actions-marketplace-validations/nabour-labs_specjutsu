@@ -12,7 +12,7 @@ every red record SHALL count as today. An added or modified scenario with no cou
 record SHALL be reported `unproven <ID> (red only after source changed: <files>)`, listing the
 changed source files that differed at its latest red record, or
 `unproven <ID> (red run's tree is gone)`, followed by the same `fix:` line as other unproven
-scenarios. In verify's unspecified-change check, an implemented scenario with no counting red
+scenarios. In verify's unspecified-change check, an implemented scenario not marked `[keep]` with no counting red
 record SHALL NOT count as covering a source change, and the `unspecified change` line SHALL be
 followed by `        fix: run sj gate --base <base> to check <IDs> on the base code`, naming
 the implemented scenarios it did not count.
@@ -33,3 +33,7 @@ the implemented scenarios it did not count.
 #### Scenario: LOOP-086 Strict task done refuses a red run after the source changed
 - **WHEN** mode is `strict` and task 2.1 names AUTH-006 on the branch of LOOP-080
 - **THEN** `sj task done <change> 2.1` leaves `tasks.md` unchanged, prints `unproven AUTH-006 (red only after source changed: src/auth.rs)` followed by a line starting `        fix: run sj gate --base main`, and exits 1
+
+#### Scenario: LOOP-087 An implemented keep scenario still covers a source change
+- **WHEN** `main` has scenario WEB-002 marked `[keep]` with no test, and a branch adds a test for WEB-002 that has only `passed` records in the ledger, edits `src/lib.rs`, and names no other scenario
+- **THEN** `sj verify` prints no `unspecified change` line, as the gate never counts a `[keep]` scenario as linked
