@@ -276,29 +276,39 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
     }
     // Verify doesn't run base, so it can't see `green:linked`. An implemented scenario not
     // proven red on base source may be one, and a linked scenario covers no source change
-    // (GATE-060, LOOP-082). Without a merge-base, the ledger alone decides.
+    // (GATE-060, LOOP-082). Like the gate, a `[keep]` scenario is never linked (LOOP-087).
+    // Without a merge-base, the ledger alone decides.
+    let unspecified = |linked: &std::collections::BTreeSet<String>| {
+        gate::unspecified(
+            &prep.changes,
+            linked,
+            &prep.changed_files,
+            &prep.exemptions,
+            &prep.classifier,
+            &prep.spec_root,
+        )
+    };
+    let candidates: std::collections::BTreeSet<String> = prep
+        .changes
+        .iter()
+        .filter(|(id, c)| **c == gate::Change::Implemented && !keep.contains(*id))
+        .map(|(id, _)| id.clone())
+        .collect();
+    // Read the ledger only if the change would be unspecified with every candidate linked.
     let mut linked = std::collections::BTreeSet::new();
-    for (id, c) in &prep.changes {
-        if *c != gate::Change::Implemented {
-            continue;
-        }
-        let proven = ledger.status(id).is_some_and(|s| s.proven)
-            && match &source {
-                Some(src) => ledger.why_unproven_on_base(id, src)?.is_none(),
-                None => true,
-            };
-        if !proven {
-            linked.insert(id.clone());
+    if unspecified(&candidates).is_some() {
+        for id in candidates {
+            let proven = ledger.status(&id).is_some_and(|s| s.proven)
+                && match &source {
+                    Some(src) => ledger.why_unproven_on_base(&id, src)?.is_none(),
+                    None => true,
+                };
+            if !proven {
+                linked.insert(id);
+            }
         }
     }
-    if let Some(f) = gate::unspecified(
-        &prep.changes,
-        &linked,
-        &prep.changed_files,
-        &prep.exemptions,
-        &prep.classifier,
-        &prep.spec_root,
-    ) {
+    if let Some(f) = unspecified(&linked) {
         // The gate can check the scenarios not counted, given a merge-base to run them on.
         let hint = (source.is_some() && !linked.is_empty()).then(|| {
             let ids: Vec<&str> = linked.iter().map(String::as_str).collect();
