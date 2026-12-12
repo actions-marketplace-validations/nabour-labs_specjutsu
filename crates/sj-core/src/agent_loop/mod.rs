@@ -168,6 +168,8 @@ pub struct BaseSource {
     files: BTreeSet<String>,
     /// [`BaseSource::differing_at`] by tree: one `sj test` run writes the same tree for many IDs.
     seen: std::cell::RefCell<BTreeMap<String, Option<Vec<String>>>>,
+    /// [`Git::object_id_len`], asked once.
+    id_len: std::cell::OnceCell<usize>,
 }
 
 impl BaseSource {
@@ -184,6 +186,7 @@ impl BaseSource {
             mb: mb.to_string(),
             files: changed.iter().filter(|f| is_source(f)).cloned().collect(),
             seen: Default::default(),
+            id_len: Default::default(),
         }
     }
 
@@ -196,16 +199,19 @@ impl BaseSource {
     }
 
     /// The changed source files whose content at `tree` differs from the merge-base's, in
-    /// path order, or `None` when `tree` is not an object id git has (LOOP-085). A tree git
-    /// cannot diff counts as all of them differing.
+    /// path order, or `None` when `tree` is not the full id of a tree git has (LOOP-085). A
+    /// tree git cannot diff counts as all of them differing.
     pub fn differing_at(&self, tree: &str) -> Result<Option<Vec<String>>> {
         if let Some(hit) = self.seen.borrow().get(tree) {
             return Ok(hit.clone());
         }
-        // Checked as a full hex id first: a malformed tree is gone, and never read as a flag.
-        let object_id =
-            matches!(tree.len(), 40 | 64) && tree.bytes().all(|b| b.is_ascii_hexdigit());
-        let differing = if !object_id || !self.git.has_object(tree)? {
+        // Checked as a full hex id of this repository's object format first: a malformed tree
+        // is gone, and never read as an abbreviation of another object.
+        let object_id = tree.len() == *self.id_len.get_or_init(|| self.git.object_id_len())
+            && tree.bytes().all(|b| b.is_ascii_hexdigit());
+        let is_tree =
+            object_id && self.git.object_types(&[tree])?[0].as_deref() == Some("tree");
+        let differing = if !is_tree {
             None
         } else if self.files.is_empty() {
             Some(Vec::new())

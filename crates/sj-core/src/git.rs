@@ -104,9 +104,59 @@ impl Git {
         self.run_yes_no(&["check-ignore", "-q", path])
     }
 
-    /// Whether the object `rev` names exists: `git gc` prunes unreachable trees.
-    pub fn has_object(&self, rev: &str) -> Result<bool> {
-        self.run_yes_no(&["cat-file", "-e", rev])
+    /// The type of the object each of `ids` names (`tree`, `commit`, …), or `None` when git
+    /// has no such object, in one `git cat-file --batch-check`: `git gc` prunes unreachable
+    /// trees. Each id must be a full hex object id ([`Git::object_id_len`]): git reads a
+    /// shorter one as an abbreviation.
+    pub fn object_types(&self, ids: &[&str]) -> Result<Vec<Option<String>>> {
+        use std::io::Write;
+        let mut child = Command::new("git")
+            .args(["cat-file", "--batch-check"])
+            .current_dir(&self.root)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .context("running git (is it installed and on PATH?)")?;
+        let input: String = ids.iter().map(|id| format!("{id}\n")).collect();
+        // Written from a thread: git may fill its stdout pipe before reading all of stdin.
+        let mut stdin = child.stdin.take().context("git cat-file stdin")?;
+        let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
+        let out = child.wait_with_output().context("running git cat-file")?;
+        writer
+            .join()
+            .map_err(|_| anyhow::anyhow!("writing to git cat-file panicked"))?
+            .context("writing to git cat-file")?;
+        if !out.status.success() {
+            bail!(
+                "git cat-file --batch-check failed: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            );
+        }
+        // Each line is `<id> <type> <size>`, or `<id> missing` (or `ambiguous`).
+        let types: Vec<Option<String>> = String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .map(|l| {
+                let fields: Vec<&str> = l.split(' ').collect();
+                (fields.len() == 3).then(|| fields[1].to_string())
+            })
+            .collect();
+        if types.len() != ids.len() {
+            bail!(
+                "git cat-file --batch-check answered {} of {} ids",
+                types.len(),
+                ids.len()
+            );
+        }
+        Ok(types)
+    }
+
+    /// The length in hex digits of a full object id here: 64 in a SHA-256 repository, else 40.
+    pub fn object_id_len(&self) -> usize {
+        match self.run(&["rev-parse", "--show-object-format"]) {
+            Ok(f) if f.trim() == "sha256" => 64,
+            _ => 40,
+        }
     }
 
     /// Run a git command that answers by exit code: 0 is yes, 1 is no, anything else an error.
