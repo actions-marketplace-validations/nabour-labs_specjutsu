@@ -555,6 +555,9 @@ fn run() -> Result<ExitCode> {
                 for i in &report.info {
                     println!("info    {i}");
                 }
+                if let Some(line) = sj_core::gate::excluded_line(&report.excluded) {
+                    println!("info    {line}");
+                }
                 for e in &report.exemptions {
                     println!("exempt  {e}");
                 }
@@ -2338,6 +2341,9 @@ fn verify_cmd(
         }
         for n in &r.notices {
             writeln!(out, "notice  {n}")?;
+        }
+        if let Some(line) = sj_core::gate::excluded_line(&r.excluded) {
+            writeln!(out, "info    {line}")?;
         }
         if r.ok {
             writeln!(out, "verify: ok")?;

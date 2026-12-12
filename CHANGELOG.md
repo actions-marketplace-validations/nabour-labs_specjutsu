@@ -7,6 +7,12 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- The `unspecified change` fix also says that files with no behaviour to test
+  (infrastructure, generated or build files) can be listed in `non_source` in
+  `specjutsu.toml`.
+- `sj gate`, `sj verify` and the PR comment list the changed files `non_source` left out
+  (`info    excluded 3 files by non_source: …`), so an exclusion is never silent; `--json`
+  lists them under `excluded`.
 - A failed gate explains itself where people look. The action prints the result and one
   `::error` line per failure (with its fix) to the step log, not only `exit code 1`;
   `sj gate` and `sj audit` write those lines with `--annotations <file>`.

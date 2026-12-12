@@ -46,6 +46,10 @@ pub struct VerifyReport {
     /// warned about, never a problem (LOOP-055, LOOP-056).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub assumed: Vec<String>,
+    /// Changed files left out by the project's `non_source` globs alone, sorted; shown as the
+    /// gate's `excluded` info line, never a problem (LOOP-091).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub excluded: Vec<String>,
     /// Tests verify ran for the checked scenarios whose latest ledger record is at least
     /// `slow_after` seconds; warned about, never a problem (LOOP-064, LOOP-066).
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -297,6 +301,7 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
         p.hint = Some(gate::unspecified_hint());
         r.problems.push(p);
     }
+    r.excluded = gate::excluded_files(&prep.changed_files, &prep.classifier, &prep.spec_root);
 
     const START: &str = "start the agent in this repository so its hook runs";
     r.notices = match crate::hook::unchecked_edits(root, &prep.mb, &prep.classifier) {
