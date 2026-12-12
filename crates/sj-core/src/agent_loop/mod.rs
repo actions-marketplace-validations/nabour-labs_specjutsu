@@ -122,6 +122,81 @@ impl Ledger {
             "no red run recorded".to_string()
         })
     }
+
+    /// Why `id`, proven by the ledger alone, is not proven on base source: no red record that
+    /// counts precedes a pass on a different tree. A red record counts when the gate recorded
+    /// it on base, or when `source` finds no changed source file differing at its tree. `None`
+    /// when proven (LOOP-080).
+    pub fn why_unproven_on_base(&self, id: &str, source: &BaseSource) -> Option<String> {
+        let mut counting: BTreeSet<&str> = BTreeSet::new();
+        let mut latest_red: Option<Vec<String>> = None;
+        for r in self
+            .records
+            .iter()
+            .filter(|r| r.ids.iter().any(|i| i == id))
+        {
+            if r.result.is_red() {
+                let differing = if r.base.is_some() {
+                    Vec::new()
+                } else {
+                    source.differing_at(&r.tree)
+                };
+                if differing.is_empty() {
+                    counting.insert(r.tree.as_str());
+                }
+                latest_red = Some(differing);
+            } else if r.result == LedgerResult::Passed && counting.iter().any(|t| *t != r.tree) {
+                return None;
+            }
+        }
+        Some(match latest_red {
+            Some(files) if !files.is_empty() => {
+                format!("red only after source changed: {}", files.join(", "))
+            }
+            _ => "red only on the passing tree".to_string(),
+        })
+    }
+}
+
+/// The source files a branch changes and the merge-base they are judged against: an `sj test`
+/// red record proves a scenario on base only when these files had their merge-base content at
+/// its tree (LOOP-080).
+pub struct BaseSource {
+    git: Git,
+    mb: String,
+    files: BTreeSet<String>,
+}
+
+impl BaseSource {
+    /// `changed` are the files differing between `mb` and the working tree; only those
+    /// `is_source` accepts are compared.
+    pub fn new(
+        root: &Path,
+        mb: &str,
+        changed: &[String],
+        is_source: impl Fn(&str) -> bool,
+    ) -> BaseSource {
+        BaseSource {
+            git: Git::new(root),
+            mb: mb.to_string(),
+            files: changed.iter().filter(|f| is_source(f)).cloned().collect(),
+        }
+    }
+
+    /// The changed source files whose content at `tree` differs from the merge-base's, in
+    /// path order. An unreadable tree counts as all of them differing.
+    pub fn differing_at(&self, tree: &str) -> Vec<String> {
+        if self.files.is_empty() {
+            return Vec::new();
+        }
+        match self.git.diff_names(&self.mb, tree) {
+            Ok(names) => names
+                .into_iter()
+                .filter(|n| self.files.contains(n))
+                .collect(),
+            Err(_) => self.files.iter().cloned().collect(),
+        }
+    }
 }
 
 /// The classification to judge red runs by, or `None` when the merge-base is HEAD itself: a
@@ -178,18 +253,22 @@ pub(crate) fn not_property(
 /// `changes` is that classification, `None` without a merge-base. Only added and modified
 /// scenarios need red before green; an unchanged or implemented one needs only a green latest
 /// run (LOOP-034, LOOP-035), and a `[keep]` one needs nothing (LOOP-020). Shared by `sj verify`
-/// and `sj task done`.
+/// and `sj task done`. With `source`, an `sj test` red record counts only when the branch's
+/// changed source files matched the merge-base at its tree (LOOP-080).
 pub fn why_unproven_against_base(
     ledger: &Ledger,
     keep: &BTreeSet<String>,
     changes: Option<&BTreeMap<String, crate::gate::Change>>,
+    source: Option<&BaseSource>,
     id: &str,
 ) -> Option<String> {
     use crate::gate::Change as Scenario;
     if keep.contains(id) {
         return None;
     }
-    let why = ledger.why_unproven(id)?;
+    let why = ledger
+        .why_unproven(id)
+        .or_else(|| source.and_then(|s| ledger.why_unproven_on_base(id, s)))?;
     let needs_red = !matches!(
         changes.and_then(|c| c.get(id)),
         Some(Scenario::Unchanged | Scenario::Implemented)

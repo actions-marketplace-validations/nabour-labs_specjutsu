@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use super::{
     classification, default_base, fix_hint, not_property, targets, why_unproven_against_base,
-    Ledger,
+    BaseSource, Ledger,
 };
 use crate::authoring::{self, archive, check};
 use crate::gate;
@@ -196,8 +196,16 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
     let ledger = Ledger::load(root)?;
     let scenarios = crate::spec::load_scenarios(&spec_root)?;
     let keep = crate::spec::marked_ids(&scenarios, |s| s.keep);
+    // Without a classification there is no merge-base to compare red runs with (LOOP-080).
+    let source = classified.map(|_| {
+        BaseSource::new(root, &prep.mb, &prep.changed_files, |f| {
+            prep.classifier.is_impl(f)
+        })
+    });
     for id in &passing {
-        if let Some(why) = why_unproven_against_base(&ledger, &keep, classified, id) {
+        if let Some(why) =
+            why_unproven_against_base(&ledger, &keep, classified, source.as_ref(), id)
+        {
             r.problems.push(Problem {
                 hint: fix_hint(&ledger, classified, &base, id),
                 ..problem("unproven", Some(id), format!("unproven {id} ({why})"))

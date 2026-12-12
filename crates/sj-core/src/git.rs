@@ -138,6 +138,17 @@ impl Git {
         Ok(files)
     }
 
+    /// Files that differ between tree-ishes `from` and `to` (repo-relative).
+    pub fn diff_names(&self, from: &str, to: &str) -> Result<Vec<String>> {
+        // `-z`: git would otherwise quote names that aren't ASCII.
+        Ok(self
+            .run(&["diff", "--name-only", "--no-renames", "-z", from, to])?
+            .split('\0')
+            .filter(|p| !p.is_empty())
+            .map(str::to_string)
+            .collect())
+    }
+
     /// `git diff -U0` hunks of `path` from `from` to `to` (the working tree when `None`), as
     /// `(old_start, old_len, new_start, new_len)`.
     pub fn hunks(&self, from: &str, to: Option<&str>, path: &str) -> Result<Vec<Hunk>> {

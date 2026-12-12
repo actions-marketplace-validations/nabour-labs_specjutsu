@@ -136,7 +136,7 @@ pub fn done(
     let (changes, report) = if for_all
         || ids
             .iter()
-            .any(|id| why_unproven_against_base(&ledger, &keep, None, id).is_some())
+            .any(|id| why_unproven_against_base(&ledger, &keep, None, None, id).is_some())
     {
         super::classify_against_base(root, spec_root).unwrap_or_else(|e| {
             notes.push(format!(
@@ -157,7 +157,7 @@ pub fn done(
         if unproven.iter().any(|u: &Unproven| &u.id == id) {
             continue;
         }
-        if let Some(why) = why_unproven_against_base(&ledger, &keep, changes.as_ref(), id) {
+        if let Some(why) = why_unproven_against_base(&ledger, &keep, changes.as_ref(), None, id) {
             unproven.push(Unproven {
                 id: id.clone(),
                 why,
