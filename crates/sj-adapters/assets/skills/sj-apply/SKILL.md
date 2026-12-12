@@ -128,7 +128,7 @@ user any finding you won't fix, and why. Then continue with `sj-verify`.
 
 ## Red flags
 
-Stop and go back to the loop if:
+Go back to the loop if:
 
 - You're writing implementation code.
 - You're about to run `sj task done` without a fresh reviewer's `APPROVED`, except as
