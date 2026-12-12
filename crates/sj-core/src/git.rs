@@ -124,13 +124,15 @@ impl Git {
 
     /// Files that differ between `base` and the working tree, plus untracked files (repo-relative).
     pub fn changed_files(&self, base: &str) -> Result<Vec<String>> {
+        // `-z`: git would otherwise quote names that aren't ASCII.
         let mut files: Vec<String> = self
-            .run(&["diff", "--name-only", "--no-renames", base])?
-            .lines()
+            .run(&["diff", "--name-only", "--no-renames", "-z", base])?
+            .split('\0')
             .chain(
-                self.run(&["ls-files", "--others", "--exclude-standard"])?
-                    .lines(),
+                self.run(&["ls-files", "--others", "--exclude-standard", "-z"])?
+                    .split('\0'),
             )
+            .filter(|p| !p.is_empty())
             .map(str::to_string)
             .collect();
         files.sort();

@@ -165,6 +165,8 @@ pub struct BaseSource {
     git: Git,
     mb: String,
     files: BTreeSet<String>,
+    /// [`BaseSource::differing_at`] by tree: one `sj test` run writes the same tree for many IDs.
+    seen: std::cell::RefCell<BTreeMap<String, Vec<String>>>,
 }
 
 impl BaseSource {
@@ -180,6 +182,7 @@ impl BaseSource {
             git: Git::new(root),
             mb: mb.to_string(),
             files: changed.iter().filter(|f| is_source(f)).cloned().collect(),
+            seen: Default::default(),
         }
     }
 
@@ -189,13 +192,20 @@ impl BaseSource {
         if self.files.is_empty() {
             return Vec::new();
         }
-        match self.git.diff_names(&self.mb, tree) {
+        if let Some(hit) = self.seen.borrow().get(tree) {
+            return hit.clone();
+        }
+        let differing: Vec<String> = match self.git.diff_names(&self.mb, tree) {
             Ok(names) => names
                 .into_iter()
                 .filter(|n| self.files.contains(n))
                 .collect(),
             Err(_) => self.files.iter().cloned().collect(),
-        }
+        };
+        self.seen
+            .borrow_mut()
+            .insert(tree.to_string(), differing.clone());
+        differing
     }
 }
 
@@ -266,9 +276,6 @@ pub fn why_unproven_against_base(
     if keep.contains(id) {
         return None;
     }
-    let why = ledger
-        .why_unproven(id)
-        .or_else(|| source.and_then(|s| ledger.why_unproven_on_base(id, s)))?;
     let needs_red = !matches!(
         changes.and_then(|c| c.get(id)),
         Some(Scenario::Unchanged | Scenario::Implemented)
@@ -276,7 +283,13 @@ pub fn why_unproven_against_base(
     let green = ledger
         .status(id)
         .is_some_and(|s| s.latest == LedgerResult::Passed);
-    (needs_red || !green).then_some(why)
+    if !needs_red && green {
+        return None;
+    }
+    // Proven by the ledger means green, so from here on it needs red: check it on base.
+    ledger
+        .why_unproven(id)
+        .or_else(|| source.and_then(|s| ledger.why_unproven_on_base(id, s)))
 }
 
 /// How to prove an unproven `id` judged against `base`: run the gate there, or mark it `[keep]`.
