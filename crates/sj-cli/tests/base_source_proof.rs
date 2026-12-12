@@ -1,5 +1,5 @@
-//! LOOP-080 (specjutsu/changes/prove-red-against-base-source): `sj verify` counts an `sj test`
-//! red run only when the branch's changed source files still matched the merge-base.
+//! LOOP-080, LOOP-085, LOOP-086 (specjutsu/changes/prove-red-against-base-source): an `sj test`
+//! red run counts only when the branch's changed source files still matched the merge-base.
 
 #[path = "../../sj-core/tests/support/mod.rs"]
 mod support;
@@ -18,8 +18,9 @@ fn auth(body: &str) -> String {
     format!("pub fn refresh(ttl: i32) -> bool {{ {body} }}\n")
 }
 
-#[test]
-fn loop_080_a_red_run_after_the_source_changed_does_not_prove_an_added_scenario() {
+/// The branch of LOOP-080, committed green: AUTH-006 red only after `src/auth.rs` changed,
+/// AUTH-007 red while it still matched `main`, no gate run. `tasks` is the change's tasks.md.
+fn branch_with_auth_006_red_only_after_source_changed(tasks: &str) -> Repo {
     // `main`, strict, with `src/auth.rs` and `src/billing.rs`.
     let repo = Repo::with_lib("pub mod auth;\npub mod billing;\n");
     repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/ledger/\n");
@@ -41,10 +42,7 @@ fn loop_080_a_red_run_after_the_source_changed_does_not_prove_an_added_scenario(
             ("AUTH-007", "Rejects negative lifetimes"),
         ],
     );
-    repo.write(
-        "openspec/changes/auth/tasks.md",
-        "- [ ] 1.1 Reject expired tokens (AUTH-006)\n- [ ] 1.2 Reject negative lifetimes (AUTH-007)\n",
-    );
+    repo.write("openspec/changes/auth/tasks.md", tasks);
     repo.write(
         "tests/auth.rs",
         "#[test]\nfn auth_006_rejects_expired() {\n    assert!(!demo::auth::refresh(0));\n}\n\n\
@@ -78,6 +76,14 @@ fn loop_080_a_red_run_after_the_source_changed_does_not_prove_an_added_scenario(
     sj(&repo, &["test", "AUTH-006"]).assert().success();
     sj(&repo, &["test", "AUTH-007"]).assert().success();
     repo.commit("feat(AUTH-006, AUTH-007): green");
+    repo
+}
+
+#[test]
+fn loop_080_a_red_run_after_the_source_changed_does_not_prove_an_added_scenario() {
+    let repo = branch_with_auth_006_red_only_after_source_changed(
+        "- [ ] 1.1 Reject expired tokens (AUTH-006)\n- [ ] 1.2 Reject negative lifetimes (AUTH-007)\n",
+    );
 
     let out = sj(&repo, &["verify"])
         .assert()
@@ -112,6 +118,35 @@ fn loop_080_a_red_run_after_the_source_changed_does_not_prove_an_added_scenario(
         .assert()
         .success()
         .stdout("verify: ok\n");
+}
+
+#[test]
+fn loop_086_strict_task_done_refuses_a_red_run_after_the_source_changed() {
+    let repo = branch_with_auth_006_red_only_after_source_changed(
+        "- [ ] 1.1 Reject negative lifetimes (AUTH-007)\n- [ ] 2.1 Reject expired tokens (AUTH-006)\n",
+    );
+    let tasks = repo.path().join("openspec/changes/auth/tasks.md");
+    let before = std::fs::read(&tasks).unwrap();
+
+    let out = sj(&repo, &["task", "done", "auth", "2.1"])
+        .assert()
+        .code(1)
+        .get_output()
+        .stdout
+        .clone();
+    let out = String::from_utf8(out).unwrap();
+    let lines: Vec<&str> = out.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| *l == "unproven AUTH-006 (red only after source changed: src/auth.rs)")
+        .unwrap_or_else(|| panic!("no unproven AUTH-006 line in:\n{out}"));
+    assert!(
+        lines
+            .get(at + 1)
+            .is_some_and(|l| l.starts_with("        fix: run sj gate --base main")),
+        "no fix line after the unproven line in:\n{out}"
+    );
+    assert_eq!(std::fs::read(&tasks).unwrap(), before, "tasks.md changed");
 }
 
 #[test]
