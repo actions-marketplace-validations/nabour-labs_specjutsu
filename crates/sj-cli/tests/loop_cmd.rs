@@ -836,6 +836,8 @@ fn loop_067_verify_before_the_first_push() {
     let repo = verify_repo(
         "#[test]\nfn auth_005_refresh() { panic!(\"red\"); }\n\n#[test]\nfn auth_006_reject() { panic!(\"red\"); }\n",
     );
+    // The source changes before the red run: without a default branch, every red run counts.
+    repo.write("src/lib.rs", "pub fn refresh() {}\n");
     Command::cargo_bin("sj")
         .unwrap()
         .args(["test", "--root"])
