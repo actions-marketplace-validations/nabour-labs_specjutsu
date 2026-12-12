@@ -362,9 +362,11 @@ non_source = ["sst.config.ts", "**/sst-env.d.ts", "**/Dockerfile", "infra/**"]
 ```
 
 The gate, `sj verify` and the PR comment list the changed files these globs left
-out, as `info    excluded 9 files by non_source: …` (`file` when there is one), so
-the list never hides a change silently; `--json` lists them under `excluded`. Files
-the built-in rules already skip aren't listed. A new
+out, as `info    excluded 3 files by non_source: …` (`file` when there is one), so
+the list never hides a change silently; `--json` lists them under `excluded` (left
+out when empty), and the PR comment shows the line under **Info**. Files that would be
+skipped anyway (built-in rules, suite test and support globs, or outside a package's
+`sources`) aren't listed. A new
 or edited scenario without an ID fails as `unidentified`. Existing scenarios
 without IDs are counted in one warning. With no test suite configured (no
 `specjutsu.toml` suites and no root `Cargo.toml`), the gate exits 2 and suggests
