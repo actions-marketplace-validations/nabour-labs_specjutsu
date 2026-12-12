@@ -218,9 +218,8 @@ fn loop_085_a_red_run_whose_tree_is_gone_does_not_count() {
 
 #[test]
 fn loop_082_a_weak_test_for_an_existing_scenario_does_not_cover_a_source_change() {
-    let hidden = |answer: &str| {
-        format!("pub fn hidden() -> (u16, Option<&'static str>) {{ {answer} }}\n")
-    };
+    let hidden =
+        |answer: &str| format!("pub fn hidden() -> (u16, Option<&'static str>) {{ {answer} }}\n");
     // `main`: WEB-001 with no test, and `hidden()` answering `(403, None)`.
     let repo = Repo::with_lib(&hidden("(403, None)"));
     repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/ledger/\n");

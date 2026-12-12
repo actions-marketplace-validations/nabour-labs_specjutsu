@@ -24,7 +24,8 @@ pub struct Problem {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     pub message: String,
-    /// How to fix it, for an unproven scenario the gate can prove (LOOP-061).
+    /// How to fix it, for an unproven scenario the gate can prove (LOOP-061), or an
+    /// unspecified change its implemented scenarios might cover (LOOP-082).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hint: Option<String>,
 }
@@ -273,16 +274,23 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
     for f in gate::exemption_failures(&prep.exemptions, &base) {
         r.problems.push(problem("gate", None, f));
     }
-    // Verify doesn't run base, so it can't see `green:linked`. An implemented scenario never
-    // proven red may be one, and a linked scenario covers no source change (GATE-060).
-    let linked: std::collections::BTreeSet<String> = prep
-        .changes
-        .iter()
-        .filter(|(id, c)| {
-            **c == gate::Change::Implemented && !ledger.status(id).is_some_and(|s| s.proven)
-        })
-        .map(|(id, _)| id.clone())
-        .collect();
+    // Verify doesn't run base, so it can't see `green:linked`. An implemented scenario not
+    // proven red on base source may be one, and a linked scenario covers no source change
+    // (GATE-060, LOOP-082). Without a merge-base, the ledger alone decides.
+    let mut linked = std::collections::BTreeSet::new();
+    for (id, c) in &prep.changes {
+        if *c != gate::Change::Implemented {
+            continue;
+        }
+        let proven = ledger.status(id).is_some_and(|s| s.proven)
+            && match &source {
+                Some(src) => ledger.why_unproven_on_base(id, src)?.is_none(),
+                None => true,
+            };
+        if !proven {
+            linked.insert(id.clone());
+        }
+    }
     if let Some(f) = gate::unspecified(
         &prep.changes,
         &linked,
@@ -291,7 +299,18 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
         &prep.classifier,
         &prep.spec_root,
     ) {
-        r.problems.push(problem("gate", None, f));
+        // The gate can check the scenarios not counted, given a merge-base to run them on.
+        let hint = (source.is_some() && !linked.is_empty()).then(|| {
+            let ids: Vec<&str> = linked.iter().map(String::as_str).collect();
+            format!(
+                "run sj gate --base {base} to check {} on the base code",
+                ids.join(", ")
+            )
+        });
+        r.problems.push(Problem {
+            hint,
+            ..problem("gate", None, f)
+        });
     }
 
     r.assumed = crate::spec::assumed_ids(&scenarios).into_iter().collect();
