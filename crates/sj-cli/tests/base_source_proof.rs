@@ -1,4 +1,4 @@
-//! LOOP-080, LOOP-085, LOOP-086 (specjutsu/changes/prove-red-against-base-source): an `sj test`
+//! LOOP-080, LOOP-082, LOOP-085, LOOP-086 (specjutsu/changes/prove-red-against-base-source): an `sj test`
 //! red run counts only when the branch's changed source files still matched the merge-base.
 
 #[path = "../../sj-core/tests/support/mod.rs"]
@@ -213,5 +213,61 @@ fn loop_085_a_red_run_whose_tree_is_gone_does_not_count() {
             .get(at + 1)
             .is_some_and(|l| l.starts_with("        fix: run sj gate --base main")),
         "no fix line after the unproven line in:\n{out}"
+    );
+}
+
+#[test]
+fn loop_082_a_weak_test_for_an_existing_scenario_does_not_cover_a_source_change() {
+    let hidden = |answer: &str| {
+        format!("pub fn hidden() -> (u16, Option<&'static str>) {{ {answer} }}\n")
+    };
+    // `main`: WEB-001 with no test, and `hidden()` answering `(403, None)`.
+    let repo = Repo::with_lib(&hidden("(403, None)"));
+    repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/ledger/\n");
+    repo.write(
+        "specjutsu.toml",
+        "schema = 1\nmode = \"strict\"\n\n[[package]]\npath = \".\"\nsources = [\"src/**\"]\n\n\
+         [[package.suite]]\nrunner = \"cargo\"\ntests = [\"tests/**/*.rs\"]\n",
+    );
+    repo.write(
+        "openspec/specs/web/spec.md",
+        "# Web\n\n### Requirement: Hidden pages\nHidden pages SHALL answer 404.\n\n\
+         #### Scenario: WEB-001 A forbidden page answers 404\n\
+         - **WHEN** a user without access opens a hidden page\n\
+         - **THEN** the answer is 404 with no redirect\n",
+    );
+    repo.commit("chore: web");
+
+    // The branch: `(404, Some("/login"))`, a test asserting only the missing redirect, red.
+    repo.branch("feature");
+    repo.write("src/lib.rs", &hidden("(404, Some(\"/login\"))"));
+    repo.write(
+        "tests/web.rs",
+        "#[test]\nfn web_001_forbidden_page_has_no_redirect() {\n    \
+         assert_eq!(demo::hidden().1, None);\n}\n",
+    );
+    sj(&repo, &["test", "WEB-001"]).assert().code(1);
+
+    // Then `(404, None)`, green.
+    repo.write("src/lib.rs", &hidden("(404, None)"));
+    sj(&repo, &["test", "WEB-001"]).assert().success();
+    repo.commit("feat(WEB-001): green");
+
+    let out = sj(&repo, &["verify"])
+        .assert()
+        .code(1)
+        .get_output()
+        .stdout
+        .clone();
+    let out = String::from_utf8(out).unwrap();
+    let lines: Vec<&str> = out.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| *l == "unspecified change: src/lib.rs")
+        .unwrap_or_else(|| panic!("no unspecified change line in:\n{out}"));
+    assert_eq!(
+        lines.get(at + 1).copied(),
+        Some("        fix: run sj gate --base main to check WEB-001 on the base code"),
+        "no fix line after the unspecified change line in:\n{out}"
     );
 }
