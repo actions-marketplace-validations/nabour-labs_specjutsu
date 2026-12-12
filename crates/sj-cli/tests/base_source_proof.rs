@@ -149,8 +149,10 @@ fn loop_086_strict_task_done_refuses_a_red_run_after_the_source_changed() {
     assert_eq!(std::fs::read(&tasks).unwrap(), before, "tasks.md changed");
 }
 
-#[test]
-fn loop_085_a_red_run_whose_tree_is_gone_does_not_count() {
+/// The branch of LOOP-085, committed green: AUTH-006's only red record, written while
+/// `src/auth.rs` still matched `main`, with its tree rewritten to what `gone` returns. Returns
+/// the repo and `sj verify`'s stdout, asserting it exits 1.
+fn verify_with_red_tree_rewritten(gone: impl Fn(&Repo) -> String) -> (Repo, String) {
     let repo = Repo::with_lib("pub mod auth;\n");
     repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/ledger/\n");
     repo.write(
@@ -179,7 +181,6 @@ fn loop_085_a_red_run_whose_tree_is_gone_does_not_count() {
     sj(&repo, &["test", "AUTH-006"]).assert().success();
     repo.commit("feat(AUTH-006): green");
 
-    // The red record's tree is gone: rewrite it to a well-formed hash no object has.
     let runs = repo.path().join(".specjutsu/ledger/runs.jsonl");
     let ledger = std::fs::read_to_string(&runs).unwrap();
     let red = ledger
@@ -193,8 +194,7 @@ fn loop_085_a_red_run_whose_tree_is_gone_does_not_count() {
         .split('"')
         .next()
         .unwrap();
-    let gone = "0123456789abcdef0123456789abcdef01234567";
-    std::fs::write(&runs, ledger.replace(tree, gone)).unwrap();
+    std::fs::write(&runs, ledger.replace(tree, &gone(&repo))).unwrap();
 
     let out = sj(&repo, &["verify"])
         .assert()
@@ -202,7 +202,11 @@ fn loop_085_a_red_run_whose_tree_is_gone_does_not_count() {
         .get_output()
         .stdout
         .clone();
-    let out = String::from_utf8(out).unwrap();
+    (repo, String::from_utf8(out).unwrap())
+}
+
+/// Asserts `out` has `unproven AUTH-006 (red run's tree is gone)` followed by the fix line.
+fn assert_tree_gone(out: &str) {
     let lines: Vec<&str> = out.lines().collect();
     let at = lines
         .iter()
@@ -214,6 +218,29 @@ fn loop_085_a_red_run_whose_tree_is_gone_does_not_count() {
             .is_some_and(|l| l.starts_with("        fix: run sj gate --base main")),
         "no fix line after the unproven line in:\n{out}"
     );
+}
+
+#[test]
+fn loop_085_a_red_run_whose_tree_is_gone_does_not_count() {
+    // A well-formed SHA-1 id no object has.
+    let (_repo, out) =
+        verify_with_red_tree_rewritten(|_| "0123456789abcdef0123456789abcdef01234567".into());
+    assert_tree_gone(&out);
+}
+
+#[test]
+fn loop_085_a_red_run_whose_tree_is_a_sha256_id_in_a_sha1_repo_does_not_count() {
+    let (_repo, out) = verify_with_red_tree_rewritten(|_| "0123456789abcdef".repeat(4));
+    assert_tree_gone(&out);
+}
+
+#[test]
+fn loop_085_a_red_run_whose_tree_names_a_commit_does_not_count() {
+    // `main`'s commit, whose `src/auth.rs` matches `main`: an object, but not a tree.
+    let (_repo, out) = verify_with_red_tree_rewritten(|repo| {
+        repo.git(&["rev-parse", "main"]).trim().to_string()
+    });
+    assert_tree_gone(&out);
 }
 
 #[test]
