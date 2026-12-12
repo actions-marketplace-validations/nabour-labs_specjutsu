@@ -413,3 +413,44 @@ fn loop_087_a_keep_scenario_archived_on_the_branch_still_covers_a_source_change(
         "unspecified change line in:\n{stdout}"
     );
 }
+
+#[test]
+fn loop_088_on_the_default_branch_a_red_run_after_a_source_edit_still_counts() {
+    // `main`, strict, with `src/auth.rs`; the change is worked on `main` itself.
+    let repo = Repo::with_lib("pub mod auth;\n");
+    repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/ledger/\n");
+    repo.write(
+        "specjutsu.toml",
+        "schema = 1\nmode = \"strict\"\n\n[[package]]\npath = \".\"\nsources = [\"src/**\"]\n\n\
+         [[package.suite]]\nrunner = \"cargo\"\ntests = [\"tests/**/*.rs\"]\n",
+    );
+    repo.write("src/auth.rs", &auth("let _ = ttl; true"));
+    repo.commit("chore: auth");
+
+    repo.add_change("auth", &[("AUTH-006", "Rejects expired tokens")]);
+    repo.write(
+        "openspec/changes/auth/tasks.md",
+        "- [ ] 1.1 Reject expired tokens (AUTH-006)\n",
+    );
+    repo.write(
+        "tests/auth.rs",
+        "#[test]\nfn auth_006_rejects_expired() {\n    assert!(!demo::auth::refresh(0));\n}\n",
+    );
+    repo.commit("test(AUTH-006): red");
+
+    // `src/auth.rs` is edited before the red run, then fixed and run green.
+    repo.write("src/auth.rs", &auth("ttl >= 0"));
+    sj(&repo, &["test", "AUTH-006"]).assert().code(1);
+    repo.write("src/auth.rs", &auth("ttl > 0"));
+    sj(&repo, &["test", "AUTH-006"]).assert().success();
+    repo.commit("feat(AUTH-006): green");
+
+    let out = sj(&repo, &["verify"]).output().unwrap();
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        !stdout.lines().any(|l| l.starts_with("unproven AUTH-006")),
+        "unproven AUTH-006 line in:\n{stdout}"
+    );
+    assert_eq!(stdout, "verify: ok\n");
+    assert_eq!(out.status.code(), Some(0));
+}
