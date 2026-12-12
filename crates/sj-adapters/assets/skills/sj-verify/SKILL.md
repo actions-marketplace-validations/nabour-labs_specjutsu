@@ -56,6 +56,15 @@ fail on, except red-on-base:
   code and records the red run, and verify then accepts it. If the gate fails it as
   `green-on-base`, the test doesn't prove the change; fix the test, not the ledger. If the
   behaviour didn't change, mark the scenario `[keep]` instead (below).
+- **`unproven <ID> (red only after source changed: <files>)`** means the only red runs came
+  after the branch had already changed those source files, so they don't show the test
+  fails on the base code (a stub added first counts too). Run the `fix:` command; the gate
+  runs the test on base. `(red run's tree is gone)` means git no longer has the code of
+  that run: run the gate too.
+- **`fix: run sj gate --base <base> to check <IDs> …`** under `unspecified change` means
+  those existing scenarios got a test whose red runs came only after the source changed.
+  If the test passes on base, the gate links it to behaviour that already existed and the
+  source change has no scenario; strengthen the test or add a scenario for the change.
 - **`unproven` for a scenario whose behaviour didn't change**, often one reworded in a
   MODIFIED requirement, can't honestly fail first. Mark it `[keep]` in the delta spec
   (`#### Scenario: SEL-001 [keep] …`): it then needs a test that passes on base and head
