@@ -18,24 +18,13 @@ followed by `        fix: run sj gate --base <base> to check <IDs> on the base c
 the implemented scenarios it did not count.
 
 #### Scenario: LOOP-080 A red run after the source changed does not prove an added scenario
-- **WHEN** a branch off `main` adds AUTH-006, edits `src/auth.rs`, then runs its test red and, after another edit to `src/auth.rs`, green, with no gate run
-- **THEN** `sj verify` prints `unproven AUTH-006 (red only after source changed: src/auth.rs)` followed by a line starting `        fix: run sj gate --base main`, and exits 1
-
-#### Scenario: LOOP-081 A red run before the source changed proves an added scenario
-- **WHEN** a branch off `main` adds AUTH-006, runs its test red while `src/auth.rs` still matches `main`, then edits `src/auth.rs` and runs it green
-- **THEN** `sj verify` prints no unproven line for AUTH-006 and prints `verify: ok`
+- **WHEN** a branch off `main` adds AUTH-006 and AUTH-007, runs the AUTH-007 test red while `src/auth.rs` still matches `main`, merges a later `main` that changed `src/billing.rs`, edits `src/auth.rs`, runs the AUTH-006 test red, edits `src/auth.rs` again and runs both tests green, with no gate run
+- **THEN** `sj verify` prints `unproven AUTH-006 (red only after source changed: src/auth.rs)` followed by a line starting `        fix: run sj gate --base main`, prints no unproven line for AUTH-007, and exits 1
+- **AND** once `sj gate --base main` has proven AUTH-006 `red:assert`, `sj verify` prints `verify: ok`
 
 #### Scenario: LOOP-082 A weak test for an existing scenario does not cover a source change
 - **WHEN** `main` has scenario WEB-001 with no test and `hidden()` in `src/lib.rs` returning `(403, None)`, and a branch changes it to `(404, Some("/login"))`, adds a test for WEB-001 asserting only that the redirect is `None`, runs it red, changes `hidden()` to `(404, None)` and runs it green
 - **THEN** `sj verify` prints `unspecified change: src/lib.rs` followed by `        fix: run sj gate --base main to check WEB-001 on the base code`, and exits 1
-
-#### Scenario: LOOP-083 The gate's proof still satisfies verify after a stub
-- **WHEN** the branch of LOOP-080 instead adds a stub `refresh()` to `src/auth.rs`, runs the AUTH-006 test red, implements `refresh()`, runs it green, and `sj gate --base main` then proves AUTH-006 `red:compile`
-- **THEN** `sj verify` prints no unproven line for AUTH-006 and prints `verify: ok`
-
-#### Scenario: LOOP-084 Files the branch does not change are not compared
-- **WHEN** a branch off `main` runs the AUTH-006 test red while `src/auth.rs` matches `main`, then merges a later `main` that changed `src/billing.rs`, edits `src/auth.rs` and runs the test green
-- **THEN** `sj verify` prints no unproven line for AUTH-006
 
 #### Scenario: LOOP-085 A red run whose tree is gone does not count
 - **WHEN** the only red record for AUTH-006 names a tree that `git cat-file -e` does not find, and its latest record passed
