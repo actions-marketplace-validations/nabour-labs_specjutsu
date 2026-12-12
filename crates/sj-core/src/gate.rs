@@ -117,7 +117,8 @@ pub fn unspecified_hint() -> String {
     format!(
         "add or change a scenario for these files, or exempt the change with the commit trailer \
          `Specjutsu-Exempt: <kind> — <why>` (or `Exempt: <kind> — <why>` in its proposal.md); \
-         kinds: {}",
+         kinds: {}; or, for files with no behaviour to test (infrastructure, generated or \
+         build files), list them in non_source in specjutsu.toml",
         KINDS.join(", ")
     )
 }
