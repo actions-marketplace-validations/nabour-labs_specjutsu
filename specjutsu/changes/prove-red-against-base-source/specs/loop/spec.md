@@ -27,7 +27,7 @@ the implemented scenarios it did not count.
 - **THEN** `sj verify` prints `unspecified change: src/lib.rs` followed by `        fix: run sj gate --base main to check WEB-001 on the base code`, and exits 1
 
 #### Scenario: LOOP-085 A red run whose tree is gone does not count
-- **WHEN** the only red record for AUTH-006 names a tree that `git cat-file -e` does not find, and its latest record passed
+- **WHEN** the only red record for AUTH-006 names no tree the repository has (a missing object, an id that isn't a full id of the repository's object format, or another kind of object), and its latest record passed
 - **THEN** `sj verify` prints `unproven AUTH-006 (red run's tree is gone)` followed by a line starting `        fix: run sj gate --base main`, and exits 1
 
 #### Scenario: LOOP-086 Strict task done refuses a red run after the source changed
@@ -37,3 +37,7 @@ the implemented scenarios it did not count.
 #### Scenario: LOOP-087 An implemented keep scenario still covers a source change
 - **WHEN** `main` has scenario WEB-002 marked `[keep]` with no test, and a branch adds a test for WEB-002 that has only `passed` records in the ledger, edits `src/lib.rs`, and names no other scenario
 - **THEN** `sj verify` prints no `unspecified change` line, as the gate never counts a `[keep]` scenario as linked
+
+#### Scenario: LOOP-088 [keep] On the default branch a red run after a source edit still counts
+- **WHEN** a change that adds AUTH-006 is worked on `main` itself, so the merge-base is HEAD, and `src/auth.rs` is edited before the AUTH-006 test runs red and then green
+- **THEN** `sj verify` prints no unproven line for AUTH-006 and prints `verify: ok`
