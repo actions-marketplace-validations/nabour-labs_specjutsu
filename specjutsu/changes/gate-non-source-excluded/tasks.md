@@ -10,7 +10,7 @@ Files: crates/sj-cli/src/**, crates/sj-core/src/**, crates/sj-cli/tests/**
 
 ## 3. Skill
 Files: skills/sj-verify/**, crates/sj-adapters/assets/skills/sj-verify/**, crates/sj-adapters/tests/**, .agents/skills/sj-verify/**, .claude/skills/sj-verify/**
-- [ ] 3.1 sj-verify skill names non_source (SKILL-033)
+- [x] 3.1 sj-verify skill names non_source (SKILL-033)
 
 ## 4. Docs
 Files: README.md, site/manual.html, CHANGELOG.md, docs/**
