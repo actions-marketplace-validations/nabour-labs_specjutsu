@@ -85,6 +85,13 @@ sj task done <change> <task-number>
 The implementer never runs `sj task done`. In strict mode it refuses until each scenario is
 proven, and names what's missing. Don't edit the checkbox by hand.
 
+From the second task on, a scenario's red run usually comes after an earlier task changed
+source, so `sj verify` and `sj task done` report it `unproven <ID> (red only after source
+changed: …)`: that run doesn't show the test fails on the base code. Commit, run
+`sj gate --base <default branch>` once (it proves every scenario of the branch on the base
+code), then verify and close. If the gate fails a scenario as `green-on-base`, its test
+doesn't prove the change: send it back to the implementer.
+
 ## Parallel tasks
 
 ```bash

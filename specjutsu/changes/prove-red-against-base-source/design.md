@@ -19,7 +19,8 @@ Goals: `verify: ok` no longer hides an `unspecified change` or `green-on-base` t
 report for this reason; the check costs no test run; the fix is a command that exists.
 
 Non-goals: running base inside `sj verify` or `sj test`; changing the gate, the ledger format
-or `sj ledger`'s `proven` column; catching a test that is red on base for the wrong reason.
+or `sj ledger`'s `proven` column; catching a test that is red on base for the wrong reason, or a test weakened after its red run
+(only source files are compared, not the test).
 
 ## Decisions
 
@@ -45,8 +46,13 @@ or `sj ledger`'s `proven` column; catching a test that is red on base for the wr
 
 ## Risks / Trade-offs
 
-- Stub-first users now run `sj gate --base main` once per scenario before verify passes; its
-  time depends on the suite.
+- Every change with more than one task needs a local `sj gate --base <default branch>` run
+  before `sj verify` passes: from the second task on, a scenario's red run comes after an
+  earlier task's source edit, and the rule can't tell which changed files its test depends on
+  without running base. A stub written before the test needs it too. One gate run proves every
+  scenario of the branch, at about the cost of CI's base run; strict `sj task done` needs it
+  before closing each such task. Chosen over a warning so that `verify: ok` still means the
+  gate passes. The sj-apply and sj-verify skills say when to run it.
 - A merge-base moved by rebasing onto a `main` that changed the same source file makes old red
   runs stop counting. The gate run fixes it.
 - Without a merge-base (LOOP-067), or on `main` itself, nothing changes.
