@@ -30,15 +30,14 @@ Start a new subagent with `implementer-prompt.md`, `writing-good-tests.md`, the 
 output, and only the interfaces or decisions from earlier tasks it can't see in the code.
 It writes the failing test, records red with `sj test <ID>`, makes it pass, refactors, and
 commits `test(<ID>): red` and `feat(<ID>): green`. A `**FOR ALL**` scenario needs
-a property test: `proptest` (Rust), `Hypothesis` (Python) or `fast-check` (TS/JS); without
-one the gate fails it as `not-property`. It reports one status:
+a property test (`proptest`, `Hypothesis`, `fast-check`), or the gate fails it as
+`not-property`. It reports one status:
 
 - `DONE`: go to review.
 - `DONE_WITH_CONCERNS`: read the concerns. If one is about correctness or scope, settle it
   before review; otherwise pass it to the reviewer.
 - `NEEDS_CONTEXT`: answer it fully, then send it back to the same implementer. If the test
-  passed because code came first, have it commit and run
-  `sj gate --base <default branch>` to record red on base.
+  passed because code came first, have it commit and run the gate (step 5).
 - `BLOCKED`: if the scenario is wrong, stop and fix the spec with `sj-propose`. If the task
   is too big, split it in tasks.md. Otherwise tell the user.
 
@@ -64,8 +63,7 @@ as written, to the implementer. When it reports back, start another fresh subage
 `re-review-prompt.md`, the earlier findings and the new commits `PREVIOUS_HEAD..HEAD`. It
 checks only those findings and the new diff.
 
-The first review is round 1. If the third still says `CHANGES_REQUESTED`, stop after
-3 rounds without approval. Tell the user the open findings and what each side says. Don't
+The first review is round 1. If the third still says `CHANGES_REQUESTED`, stop. Tell the user the open findings and what each side says. Don't
 close the task or start the next one.
 
 If you think a finding is wrong, check it against the scenario and code and say why in
@@ -82,15 +80,12 @@ sj verify <change>
 sj task done <change> <task-number>
 ```
 
-The implementer never runs `sj task done`. In strict mode it refuses until each scenario is
-proven, and names what's missing. Don't edit the checkbox by hand.
+The implementer never runs `sj task done`; strict mode refuses until each scenario is
+proven. Don't edit the checkbox by hand.
 
-From the second task on, a scenario's red run usually comes after an earlier task changed
-source, so `sj verify` and `sj task done` report it `unproven <ID> (red only after source
-changed: …)`: that run doesn't show the test fails on the base code. Commit, run
-`sj gate --base <default branch>` once (it proves every scenario of the branch on the base
-code), then verify and close. If the gate fails a scenario as `green-on-base`, its test
-doesn't prove the change: send it back to the implementer.
+From the second task on, red runs usually come after source changed (`unproven <ID> (red
+only after source changed …)`): commit and run `sj gate --base <default branch>`. A
+`green-on-base` there goes back to the implementer.
 
 ## Parallel tasks
 
@@ -128,7 +123,6 @@ user any finding you won't fix, and why. Then continue with `sj-verify`.
 | "The task is small, skip the reviewer." | Small tasks hide tests that assert nothing. Review it. |
 | "I watched the work, I can review it." | You saw its reasoning; the reviewer must not. |
 | "The ledger says proven, so it's right." | It proves order, not that the test checks the THEN. |
-| "The implementer says tests pass." | A report is not evidence. The reviewer runs `sj verify`. |
 | "One more round will fix it." | After 3 rounds the user settles it. |
 
 ## Red flags
