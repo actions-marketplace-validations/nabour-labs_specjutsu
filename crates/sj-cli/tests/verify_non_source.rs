@@ -32,7 +32,8 @@ fn infra_only_branch() -> Repo {
     repo
 }
 
-// Each run gets its own repo: verify writes its ledger into the work tree.
+// Each run gets its own repo: verify writes .specjutsu/ledger/gain.jsonl into the work tree,
+// and a second run in the same repo would report that file as an unspecified change.
 #[test]
 fn loop_091_verify_lists_excluded_files_and_still_passes() {
     verify(&infra_only_branch())
