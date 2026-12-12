@@ -2,7 +2,7 @@
 Files: crates/sj-core/src/gate.rs, crates/sj-core/src/ci.rs, crates/sj-cli/src/**, crates/sj-core/tests/**, crates/sj-cli/tests/**
 - [x] 1.1 non_source in the unspecified-change hint (GATE-090, GATE-091, GATE-092)
 - [x] 1.2 Keep non_source globs apart in Classifier and report excluded files (GATE-093, GATE-094)
-- [ ] 1.3 PR comment lists excluded files (CI-019)
+- [x] 1.3 PR comment lists excluded files (CI-019)
 
 ## 2. sj verify
 Files: crates/sj-cli/src/**, crates/sj-core/src/**, crates/sj-cli/tests/**
