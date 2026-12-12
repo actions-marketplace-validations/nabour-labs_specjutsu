@@ -951,6 +951,12 @@ pub fn is_impl_file(rel: &str, spec_root: &str) -> bool {
     if rel == crate::config::FILE {
         return false;
     }
+    // specjutsu's own run records, which `sj test` and `sj verify` write next to the project
+    // file: untracked but not ignored in a repo that never ran `sj adopt` (GATE-095). Root
+    // only, like the project file (GATE-096).
+    if rel.starts_with(crate::config::LEDGER_IGNORE) {
+        return false;
+    }
     let top = rel.split('/').next().unwrap_or(rel);
     if rel.contains('/') && TOOL_DIRS.contains(&top) {
         return false;
