@@ -151,8 +151,8 @@ fn loop_086_strict_task_done_refuses_a_red_run_after_the_source_changed() {
 
 /// The branch of LOOP-085, committed green: AUTH-006's only red record, written while
 /// `src/auth.rs` still matched `main`, with its tree rewritten to what `gone` returns. Returns
-/// the repo and `sj verify`'s stdout, asserting it exits 1.
-fn verify_with_red_tree_rewritten(gone: impl Fn(&Repo) -> String) -> (Repo, String) {
+/// `sj verify`'s exit code and stdout.
+fn verify_with_red_tree_rewritten(gone: impl Fn(&Repo) -> String) -> (Option<i32>, String) {
     let repo = Repo::with_lib("pub mod auth;\n");
     repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/ledger/\n");
     repo.write(
@@ -196,22 +196,25 @@ fn verify_with_red_tree_rewritten(gone: impl Fn(&Repo) -> String) -> (Repo, Stri
         .unwrap();
     std::fs::write(&runs, ledger.replace(tree, &gone(&repo))).unwrap();
 
-    let out = sj(&repo, &["verify"])
-        .assert()
-        .code(1)
-        .get_output()
-        .stdout
-        .clone();
-    (repo, String::from_utf8(out).unwrap())
+    let out = sj(&repo, &["verify"]).output().unwrap();
+    (out.status.code(), String::from_utf8(out.stdout).unwrap())
 }
 
-/// Asserts `out` has `unproven AUTH-006 (red run's tree is gone)` followed by the fix line.
-fn assert_tree_gone(out: &str) {
-    let lines: Vec<&str> = out.lines().collect();
-    let at = lines
+/// The index of `unproven AUTH-006 (red run's tree is gone)` in `lines`, if any.
+fn tree_gone_at(lines: &[&str]) -> Option<usize> {
+    lines
         .iter()
         .position(|l| *l == "unproven AUTH-006 (red run's tree is gone)")
-        .unwrap_or_else(|| panic!("no unproven AUTH-006 line in:\n{out}"));
+}
+
+#[test]
+fn loop_085_a_red_run_whose_tree_is_gone_does_not_count() {
+    // A well-formed SHA-1 id no object has.
+    let (code, out) =
+        verify_with_red_tree_rewritten(|_| "0123456789abcdef0123456789abcdef01234567".into());
+    assert_eq!(code, Some(1), "verify did not exit 1:\n{out}");
+    let lines: Vec<&str> = out.lines().collect();
+    let at = tree_gone_at(&lines).unwrap_or_else(|| panic!("no unproven AUTH-006 line in:\n{out}"));
     assert!(
         lines
             .get(at + 1)
@@ -221,26 +224,33 @@ fn assert_tree_gone(out: &str) {
 }
 
 #[test]
-fn loop_085_a_red_run_whose_tree_is_gone_does_not_count() {
-    // A well-formed SHA-1 id no object has.
-    let (_repo, out) =
-        verify_with_red_tree_rewritten(|_| "0123456789abcdef0123456789abcdef01234567".into());
-    assert_tree_gone(&out);
-}
-
-#[test]
 fn loop_085_a_red_run_whose_tree_is_a_sha256_id_in_a_sha1_repo_does_not_count() {
-    let (_repo, out) = verify_with_red_tree_rewritten(|_| "0123456789abcdef".repeat(4));
-    assert_tree_gone(&out);
+    let (code, out) = verify_with_red_tree_rewritten(|_| "0123456789abcdef".repeat(4));
+    assert_eq!(code, Some(1), "verify did not exit 1:\n{out}");
+    let lines: Vec<&str> = out.lines().collect();
+    let at = tree_gone_at(&lines).unwrap_or_else(|| panic!("no unproven AUTH-006 line in:\n{out}"));
+    assert!(
+        lines
+            .get(at + 1)
+            .is_some_and(|l| l.starts_with("        fix: run sj gate --base main")),
+        "no fix line after the unproven line in:\n{out}"
+    );
 }
 
 #[test]
 fn loop_085_a_red_run_whose_tree_names_a_commit_does_not_count() {
     // `main`'s commit, whose `src/auth.rs` matches `main`: an object, but not a tree.
-    let (_repo, out) = verify_with_red_tree_rewritten(|repo| {
-        repo.git(&["rev-parse", "main"]).trim().to_string()
-    });
-    assert_tree_gone(&out);
+    let (code, out) =
+        verify_with_red_tree_rewritten(|repo| repo.git(&["rev-parse", "main"]).trim().to_string());
+    assert_eq!(code, Some(1), "verify did not exit 1:\n{out}");
+    let lines: Vec<&str> = out.lines().collect();
+    let at = tree_gone_at(&lines).unwrap_or_else(|| panic!("no unproven AUTH-006 line in:\n{out}"));
+    assert!(
+        lines
+            .get(at + 1)
+            .is_some_and(|l| l.starts_with("        fix: run sj gate --base main")),
+        "no fix line after the unproven line in:\n{out}"
+    );
 }
 
 #[test]
@@ -377,7 +387,10 @@ fn loop_087_a_keep_scenario_archived_on_the_branch_still_covers_a_source_change(
         "openspec/changes/archive/2026-01-01-keep-web/specs/web/spec.md",
         &format!("## MODIFIED Requirements\n\n{}", web("[keep] ")),
     );
-    repo.write("openspec/specs/web/spec.md", &format!("# Web\n\n{}", web("")));
+    repo.write(
+        "openspec/specs/web/spec.md",
+        &format!("# Web\n\n{}", web("")),
+    );
     repo.write(
         "tests/web.rs",
         "#[test]\nfn web_002_visible_page_answers_200() {\n    \
