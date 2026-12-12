@@ -1,4 +1,4 @@
-//! LOOP-080, LOOP-082, LOOP-085, LOOP-086 (specjutsu/changes/prove-red-against-base-source): an `sj test`
+//! LOOP-080, LOOP-082, LOOP-085, LOOP-086, LOOP-087 (specjutsu/changes/prove-red-against-base-source): an `sj test`
 //! red run counts only when the branch's changed source files still matched the merge-base.
 
 #[path = "../../sj-core/tests/support/mod.rs"]
@@ -268,5 +268,53 @@ fn loop_082_a_weak_test_for_an_existing_scenario_does_not_cover_a_source_change(
         lines.get(at + 1).copied(),
         Some("        fix: run sj gate --base main to check WEB-001 on the base code"),
         "no fix line after the unspecified change line in:\n{out}"
+    );
+}
+
+#[test]
+fn loop_087_an_implemented_keep_scenario_still_covers_a_source_change() {
+    // `main`: WEB-002 marked `[keep]` with no test.
+    let repo = Repo::with_lib("pub fn visible() -> u16 { 200 }\n");
+    repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/ledger/\n");
+    repo.write(
+        "specjutsu.toml",
+        "schema = 1\nmode = \"strict\"\n\n[[package]]\npath = \".\"\nsources = [\"src/**\"]\n\n\
+         [[package.suite]]\nrunner = \"cargo\"\ntests = [\"tests/**/*.rs\"]\n",
+    );
+    repo.write(
+        "openspec/specs/web/spec.md",
+        "# Web\n\n### Requirement: Visible pages\nVisible pages SHALL answer 200.\n\n\
+         #### Scenario: WEB-002 [keep] A visible page answers 200\n\
+         - **WHEN** a user opens a visible page\n\
+         - **THEN** the answer is 200\n",
+    );
+    repo.commit("chore: web");
+
+    // The branch: a test for WEB-002 with only passed records, and an edit of `src/lib.rs`.
+    repo.branch("feature");
+    repo.write(
+        "tests/web.rs",
+        "#[test]\nfn web_002_visible_page_answers_200() {\n    \
+         assert_eq!(demo::visible(), 200);\n}\n",
+    );
+    sj(&repo, &["test", "WEB-002"]).assert().success();
+    repo.write(
+        "src/lib.rs",
+        "/// The answer to a visible page.\npub fn visible() -> u16 { 200 }\n",
+    );
+    sj(&repo, &["test", "WEB-002"]).assert().success();
+    repo.commit("test(WEB-002): keep visible pages");
+
+    let ledger = std::fs::read_to_string(repo.path().join(".specjutsu/ledger/runs.jsonl")).unwrap();
+    assert!(
+        !ledger.contains("\"result\":\"failed\""),
+        "a red record in:\n{ledger}"
+    );
+
+    let out = sj(&repo, &["verify"]).output().unwrap();
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        !stdout.contains("unspecified change"),
+        "unspecified change line in:\n{stdout}"
     );
 }
