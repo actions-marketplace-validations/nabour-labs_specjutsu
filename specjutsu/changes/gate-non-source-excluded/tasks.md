@@ -6,7 +6,7 @@ Files: crates/sj-core/src/gate.rs, crates/sj-core/src/ci.rs, crates/sj-cli/src/*
 
 ## 2. sj verify
 Files: crates/sj-cli/src/**, crates/sj-core/src/**, crates/sj-cli/tests/**
-- [ ] 2.1 Verify lists excluded files (LOOP-091)
+- [x] 2.1 Verify lists excluded files (LOOP-091)
 
 ## 3. Skill
 Files: skills/sj-verify/**, crates/sj-adapters/assets/skills/sj-verify/**, crates/sj-adapters/tests/**, .agents/skills/sj-verify/**, .claude/skills/sj-verify/**
@@ -14,4 +14,4 @@ Files: skills/sj-verify/**, crates/sj-adapters/assets/skills/sj-verify/**, crate
 
 ## 4. Docs
 Files: README.md, site/manual.html, CHANGELOG.md, docs/**
-- [ ] 4.1 Document non_source with the source rules, the hint and the excluded line; CHANGELOG entry (no-scenario: docs)
+- [x] 4.1 Document non_source with the source rules, the hint and the excluded line; CHANGELOG entry (no-scenario: docs)
