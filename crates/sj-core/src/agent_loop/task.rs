@@ -127,8 +127,9 @@ pub fn done(
     let keep = crate::spec::keep_ids(spec_root)?;
     let ids = blocks::task_ids(&task.text);
     // The gate's classification and the base source it judges red runs by (LOOP-086), worked
-    // out when the task names a scenario. A FOR ALL one's tests are then scanned (LOOP-039).
-    // Unreadable, it falls back to the stricter ledger-only rule.
+    // out (one `gate::prepare`) whenever the task names a scenario. A FOR ALL one's tests are
+    // then scanned (LOOP-039). Unreadable, every scenario needs a red run, but red runs are not
+    // checked against base source.
     let mut notes = Vec::new();
     let scenarios = crate::spec::load_scenarios(spec_root)?;
     let property = crate::spec::property_ids(&scenarios);
@@ -138,13 +139,14 @@ pub fn done(
     } else {
         super::classify_with_source(root, spec_root).unwrap_or_else(|e| {
             notes.push(format!(
-                "cannot classify scenarios against the merge-base, so every one needs a red run \
-                 and every FOR ALL one a property test: {e:#}"
+                "cannot classify scenarios against the merge-base, so every one needs a red run, \
+                 red runs are not checked against base source and every FOR ALL one needs a \
+                 property test: {e:#}"
             ));
             ((None, None), None)
         })
     };
-    // The base `classify_against_base` judged against, when it classified.
+    // The base `classify_with_source` judged against, when it classified.
     let base = changes
         .as_ref()
         .and_then(|_| super::default_base(root, None));

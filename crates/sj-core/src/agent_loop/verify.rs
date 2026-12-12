@@ -197,7 +197,7 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
     let scenarios = crate::spec::load_scenarios(&spec_root)?;
     let keep = crate::spec::marked_ids(&scenarios, |s| s.keep);
     // Without a classification there is no merge-base to compare red runs with (LOOP-080).
-    let source = BaseSource::of(root, &prep);
+    let source = classified.map(|_| BaseSource::of(root, &prep));
     for id in &passing {
         if let Some(why) =
             why_unproven_against_base(&ledger, &keep, classified, source.as_ref(), id)?

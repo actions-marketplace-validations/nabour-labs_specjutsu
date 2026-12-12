@@ -187,14 +187,11 @@ impl BaseSource {
         }
     }
 
-    /// The gate's changed source files and merge-base in `prep`, or `None` without a
-    /// classification to judge red runs by (see [`classification`]). Shared by `sj verify` and
-    /// `sj task done` (LOOP-086).
-    pub fn of(root: &Path, prep: &crate::gate::Prepared) -> Option<BaseSource> {
-        classification(root, prep).map(|_| {
-            BaseSource::new(root, &prep.mb, &prep.changed_files, |f| {
-                prep.classifier.is_impl(f)
-            })
+    /// The gate's changed source files and merge-base in `prep`; judge red runs by it only when
+    /// [`classification`] is `Some`. Shared by `sj verify` and `sj task done` (LOOP-086).
+    pub fn of(root: &Path, prep: &crate::gate::Prepared) -> BaseSource {
+        BaseSource::new(root, &prep.mb, &prep.changed_files, |f| {
+            prep.classifier.is_impl(f)
         })
     }
 
@@ -265,11 +262,9 @@ pub fn classify_with_source(
     let config = crate::config::load(root)?;
     let rel = spec_root.strip_prefix(root).unwrap_or(spec_root);
     let prep = crate::gate::prepare(root, rel, &config, &base)?;
-    let source = BaseSource::of(root, &prep);
-    Ok((
-        (classification(root, &prep).cloned(), Some(prep.report)),
-        source,
-    ))
+    let changes = classification(root, &prep).cloned();
+    let source = changes.as_ref().map(|_| BaseSource::of(root, &prep));
+    Ok(((changes, Some(prep.report)), source))
 }
 
 /// `not-property` lines for `id` when it is a FOR ALL scenario whose tests are all example
