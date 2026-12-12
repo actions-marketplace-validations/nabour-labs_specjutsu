@@ -187,6 +187,17 @@ impl BaseSource {
         }
     }
 
+    /// The gate's changed source files and merge-base in `prep`, or `None` without a
+    /// classification to judge red runs by (see [`classification`]). Shared by `sj verify` and
+    /// `sj task done` (LOOP-086).
+    pub fn of(root: &Path, prep: &crate::gate::Prepared) -> Option<BaseSource> {
+        classification(root, prep).map(|_| {
+            BaseSource::new(root, &prep.mb, &prep.changed_files, |f| {
+                prep.classifier.is_impl(f)
+            })
+        })
+    }
+
     /// The changed source files whose content at `tree` differs from the merge-base's, in
     /// path order, or `None` when `tree` is not an object id git has (LOOP-085). A tree git
     /// cannot diff counts as all of them differing.
@@ -239,13 +250,26 @@ pub type Classified = (
 /// gate's trace report, `None` without a default branch. Shared by `sj task done` and the
 /// pre-edit hook (ADAPT-048).
 pub fn classify_against_base(root: &Path, spec_root: &Path) -> Result<Classified> {
+    Ok(classify_with_source(root, spec_root)?.0)
+}
+
+/// [`classify_against_base`], with the [`BaseSource`] its classification judges red runs by
+/// (LOOP-086).
+pub fn classify_with_source(
+    root: &Path,
+    spec_root: &Path,
+) -> Result<(Classified, Option<BaseSource>)> {
     let Some(base) = default_base(root, None) else {
-        return Ok((None, None));
+        return Ok(((None, None), None));
     };
     let config = crate::config::load(root)?;
     let rel = spec_root.strip_prefix(root).unwrap_or(spec_root);
     let prep = crate::gate::prepare(root, rel, &config, &base)?;
-    Ok((classification(root, &prep).cloned(), Some(prep.report)))
+    let source = BaseSource::of(root, &prep);
+    Ok((
+        (classification(root, &prep).cloned(), Some(prep.report)),
+        source,
+    ))
 }
 
 /// `not-property` lines for `id` when it is a FOR ALL scenario whose tests are all example

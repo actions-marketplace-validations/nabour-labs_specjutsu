@@ -126,30 +126,23 @@ pub fn done(
     let ledger = Ledger::load(root)?;
     let keep = crate::spec::keep_ids(spec_root)?;
     let ids = blocks::task_ids(&task.text);
-    // The gate's classification, worked out only when the ledger alone leaves an ID unproven
-    // or the task names a FOR ALL scenario (LOOP-039), whose tests are then scanned.
+    // The gate's classification and the base source it judges red runs by (LOOP-086), worked
+    // out when the task names a scenario. A FOR ALL one's tests are then scanned (LOOP-039).
     // Unreadable, it falls back to the stricter ledger-only rule.
     let mut notes = Vec::new();
     let scenarios = crate::spec::load_scenarios(spec_root)?;
     let property = crate::spec::property_ids(&scenarios);
     let for_all = ids.iter().any(|id| property.contains(id));
-    let mut ledger_unproven = false;
-    for id in &ids {
-        if why_unproven_against_base(&ledger, &keep, None, None, id)?.is_some() {
-            ledger_unproven = true;
-            break;
-        }
-    }
-    let (changes, report) = if for_all || ledger_unproven {
-        super::classify_against_base(root, spec_root).unwrap_or_else(|e| {
+    let ((changes, report), source) = if ids.is_empty() {
+        ((None, None), None)
+    } else {
+        super::classify_with_source(root, spec_root).unwrap_or_else(|e| {
             notes.push(format!(
                 "cannot classify scenarios against the merge-base, so every one needs a red run \
                  and every FOR ALL one a property test: {e:#}"
             ));
-            (None, None)
+            ((None, None), None)
         })
-    } else {
-        (None, None)
     };
     // The base `classify_against_base` judged against, when it classified.
     let base = changes
@@ -160,7 +153,9 @@ pub fn done(
         if unproven.iter().any(|u: &Unproven| &u.id == id) {
             continue;
         }
-        if let Some(why) = why_unproven_against_base(&ledger, &keep, changes.as_ref(), None, id)? {
+        if let Some(why) =
+            why_unproven_against_base(&ledger, &keep, changes.as_ref(), source.as_ref(), id)?
+        {
             unproven.push(Unproven {
                 id: id.clone(),
                 why,
