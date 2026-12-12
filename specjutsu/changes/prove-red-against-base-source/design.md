@@ -50,3 +50,7 @@ or `sj ledger`'s `proven` column; catching a test that is red on base for the wr
 - A merge-base moved by rebasing onto a `main` that changed the same source file makes old red
   runs stop counting. The gate run fixes it.
 - Without a merge-base (LOOP-067), or on `main` itself, nothing changes.
+- `sj task done` now runs the gate's classification against the merge-base whenever the task
+  names a scenario, not only when the ledger leaves one unproven.
+- When that classification fails, `sj task done` notes it and does not check red runs against
+  base source; `sj verify` fails on the same error, so `verify: ok` still covers it.
