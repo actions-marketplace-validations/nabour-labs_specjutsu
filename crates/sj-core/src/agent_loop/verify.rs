@@ -276,7 +276,8 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
     }
     // Verify doesn't run base, so it can't see `green:linked`. An implemented scenario not
     // proven red on base source may be one, and a linked scenario covers no source change
-    // (GATE-060, LOOP-082). Like the gate, a `[keep]` scenario is never linked (LOOP-087).
+    // (GATE-060, LOOP-082). Like the gate, a `[keep]` scenario is never linked, by the gate's
+    // reading of `[keep]`, which counts markers archived since the merge-base (LOOP-087).
     // Without a merge-base, the ledger alone decides.
     let unspecified = |linked: &std::collections::BTreeSet<String>| {
         gate::unspecified(
@@ -291,7 +292,7 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
     let candidates: std::collections::BTreeSet<String> = prep
         .changes
         .iter()
-        .filter(|(id, c)| **c == gate::Change::Implemented && !keep.contains(*id))
+        .filter(|(id, c)| **c == gate::Change::Implemented && !prep.keep.contains(*id))
         .map(|(id, _)| id.clone())
         .collect();
     // Read the ledger only if the change would be unspecified with every candidate linked.
