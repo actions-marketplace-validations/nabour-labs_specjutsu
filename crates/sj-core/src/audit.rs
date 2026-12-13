@@ -429,10 +429,11 @@ impl Side {
 type HelperCounts = BTreeMap<(String, String), usize>;
 
 /// The tests and same-file helper counts of both sides. A file's helpers are the union of its
-/// helpers at base and at head, so a call counts on both sides when its function is a helper
-/// on either (AUDIT-034). The union is a fixed point across the sides: each side's helpers are
-/// found again seeded with the union, so a function that only calls a helper of the other side
-/// is a helper too, until no side adds a name.
+/// helpers at base and at head, so a call counts on a side when its function is a helper on
+/// either (AUDIT-034), but only where that side's file still defines a function of that name
+/// (AUDIT-035). The union is a fixed point across the sides: each side's helpers are found
+/// again seeded with the union names that side defines, so a function that only calls a helper
+/// of the other side is a helper too, until no side adds a name.
 fn scan_sides(base: &Side, head: &Side, helpers: &[String]) -> [(Vec<AuditTest>, HelperCounts); 2] {
     let files = [base.files(), head.files()];
     let mut out: [(Vec<AuditTest>, HelperCounts); 2] = Default::default();
@@ -445,26 +446,34 @@ fn scan_sides(base: &Side, head: &Side, helpers: &[String]) -> [(Vec<AuditTest>,
                 None => Vec::new(),
             })
             .collect();
+        // The union names a side defines.
+        let defined = |names: &BTreeSet<String>, side: &[LocalFn]| -> BTreeSet<String> {
+            side.iter()
+                .filter(|f| names.contains(&f.name))
+                .map(|f| f.name.clone())
+                .collect()
+        };
         let mut names: BTreeSet<String> = BTreeSet::new();
         loop {
             let next: BTreeSet<String> = fns
                 .iter()
-                .flat_map(|f| helper_names(rel, f, &names))
+                .flat_map(|f| helper_names(rel, f, &defined(&names, f)))
                 .collect();
             if next == names {
                 break;
             }
             names = next;
         }
-        let local: Vec<Regex> = names.iter().filter_map(|n| call_re(rel, n)).collect();
         for (i, side) in files.iter().enumerate() {
             let Some((content, tests)) = side.get(rel) else {
                 continue;
             };
+            let here = defined(&names, &fns[i]);
+            let local: Vec<Regex> = here.iter().filter_map(|n| call_re(rel, n)).collect();
             for t in tests {
                 out[i].0.push(AuditTest::from(t, content, helpers, &local));
             }
-            for f in fns[i].iter().filter(|f| names.contains(&f.name)) {
+            for f in fns[i].iter().filter(|f| here.contains(&f.name)) {
                 *out[i]
                     .1
                     .entry((rel.to_string(), f.name.clone()))
@@ -911,6 +920,29 @@ mod tests {
         assert_eq!(
             lines,
             ["weakened-test tests/a.rs › check (1 → 0 assertions)"]
+        );
+    }
+
+    #[test]
+    fn a_python_caller_of_a_deleted_helper_replaced_by_an_import_is_weakened() {
+        let rel = "tests/test_cart.py";
+        let py = |content: &str| Side {
+            contents: BTreeMap::from([(rel.to_string(), content.to_string())]),
+            tests: testscan::scan_python(Path::new(rel), content),
+        };
+        let test = "def test_total():\n    check(total([]), 0)\n";
+        let (base, head) = (
+            py(&format!("from cart import total\n\n\ndef check(got, want):\n    assert got == want\n\n\n{test}")),
+            py(&format!("from cart import total\nfrom helpers import check\n\n\n{test}")),
+        );
+        let [(b, _), (h, _)] = scan_sides(&base, &head, &[]);
+        let lines: Vec<String> = check_tests(&b, &h, false)
+            .iter()
+            .map(Finding::line)
+            .collect();
+        assert_eq!(
+            lines,
+            ["weakened-test tests/test_cart.py › test_total (1 → 0 assertions)"]
         );
     }
 
