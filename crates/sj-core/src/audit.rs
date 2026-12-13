@@ -304,8 +304,8 @@ fn attributes_above<'a>(lines: &[&'a str], start: usize) -> Vec<&'a str> {
 }
 
 impl AuditTest {
-    /// `local` names the same-file helpers; each call to one counts one assertion.
-    fn from(t: &TestFn, content: &str, helpers: &[String], local: &[String]) -> Self {
+    /// `local` matches calls to same-file helpers; each call counts one assertion.
+    fn from(t: &TestFn, content: &str, helpers: &[String], local: &[Regex]) -> Self {
         let lines: Vec<&str> = content.lines().collect();
         let start = t.line.saturating_sub(1).min(lines.len());
         let end = t.end_line.max(t.line).min(lines.len());
@@ -413,22 +413,22 @@ fn scan_side(
     Ok(out)
 }
 
-/// The non-test functions in `rel` whose body asserts directly or calls a configured assertion
-/// helper (design decisions 1 and 6). The declaration up to and including the name is left
-/// out, so a helper named like an assertion does not count itself.
+/// Call patterns for the non-test functions in `rel` whose body asserts directly or calls a
+/// configured assertion helper (design decisions 1 and 6). The declaration up to and including
+/// the name is left out, so a helper named like an assertion does not count itself.
 fn same_file_helpers(
     rel: &str,
     content: &str,
     tests: &[&TestFn],
     helpers: &[String],
-) -> Vec<String> {
+) -> Vec<Regex> {
     let lines: Vec<&str> = content.lines().collect();
     testscan::functions(Path::new(rel), content)
         .into_iter()
         .filter(|f| !tests.iter().any(|t| t.line == f.line))
         .filter(|f| {
             let decl = lines[f.line - 1];
-            let rest = decl.find(&f.name).map_or("", |i| &decl[i + f.name.len()..]);
+            let rest = decl.get(f.name_end..).unwrap_or("");
             let end = f.end_line.max(f.line).min(lines.len());
             let mut body = rest.to_string();
             for l in &lines[f.line..end] {
@@ -437,23 +437,23 @@ fn same_file_helpers(
             }
             count_assertions(rel, &body, &[], helpers) > 0
         })
-        .map(|f| f.name)
+        .filter_map(|f| call_re(&f.name))
         .collect()
 }
 
-/// Calls in `text` to the functions named in `local`, not after a `.` (design decision 2).
-fn helper_calls(text: &str, local: &[String]) -> usize {
-    local
-        .iter()
-        .filter_map(|h| {
-            Regex::new(&format!(
-                r"(?:^|[^.\w]){}\s*(?:::<[^>]*>\s*)?\(",
-                regex::escape(h)
-            ))
-            .ok()
-        })
-        .map(|r| r.find_iter(text).count())
-        .sum()
+/// A call to `name`, not after a `.`, with an optional turbofish one generic level deep
+/// (design decision 2).
+fn call_re(name: &str) -> Option<Regex> {
+    Regex::new(&format!(
+        r"(?:^|[^.\w]){}\s*(?:::<(?:[^<>]|<[^<>]*>)*>\s*)?\(",
+        regex::escape(name)
+    ))
+    .ok()
+}
+
+/// Calls in `text` to the same-file helpers whose call patterns are `local`.
+fn helper_calls(text: &str, local: &[Regex]) -> usize {
+    local.iter().map(|r| r.find_iter(text).count()).sum()
 }
 
 /// Lines of `text` that hold an assertion, by the file's language.
@@ -693,4 +693,21 @@ pub fn run(opts: &Options) -> Result<AuditReport> {
         .collect();
     apply_allows(&mut findings, &allows);
     Ok(AuditReport::from_findings(findings))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_helper_call_with_a_nested_turbofish_counts() {
+        let re = call_re("check").unwrap();
+        assert_eq!(helper_calls("check::<Vec<u8>>(x); check(y);", &[re]), 2);
+    }
+
+    #[test]
+    fn a_method_call_with_a_helper_name_does_not_count() {
+        let re = call_re("check").unwrap();
+        assert_eq!(helper_calls("v.check(x);", &[re]), 0);
+    }
 }

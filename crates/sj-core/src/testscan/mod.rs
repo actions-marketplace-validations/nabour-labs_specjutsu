@@ -138,7 +138,7 @@ pub fn scan_rust(file: &Path, content: &str) -> Vec<TestFn> {
 fn rust_fn_re() -> &'static Regex {
     static FN: OnceLock<Regex> = OnceLock::new();
     FN.get_or_init(|| {
-        Regex::new(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+([A-Za-z_][A-Za-z0-9_]*)")
+        Regex::new(r#"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?(?:extern\s+(?:"[^"]*"\s+)?)?fn\s+([A-Za-z_][A-Za-z0-9_]*)"#)
             .unwrap()
     })
 }
@@ -149,6 +149,8 @@ pub struct FnDef {
     pub name: String,
     /// 1-based line of the declaration.
     pub line: usize,
+    /// Byte offset in the declaration line just past the name, where the body's text starts.
+    pub name_end: usize,
     /// 1-based last line of the body.
     pub end_line: usize,
 }
@@ -170,9 +172,11 @@ fn rust_functions(content: &str) -> Vec<FnDef> {
         .enumerate()
         .filter_map(|(i, line)| {
             let c = fn_re.captures(line)?;
+            let name = c.get(1)?;
             Some(FnDef {
-                name: c[1].to_string(),
+                name: name.as_str().to_string(),
                 line: i + 1,
+                name_end: name.end(),
                 end_line: rust_body_end(content, i),
             })
         })
@@ -183,7 +187,7 @@ fn rust_functions(content: &str) -> Vec<FnDef> {
 ///
 /// Lexes from the header to the end of the file, keeping string, raw string, char literal and
 /// comment state across lines, so braces and quotes inside literals and comments are skipped.
-/// Falls back to `start + 1`.
+/// An item with no body (`fn f(&self);`) ends at its `;`. Falls back to `start + 1`.
 fn rust_body_end(content: &str, start: usize) -> usize {
     let from: usize = content
         .split_inclusive('\n')
@@ -194,6 +198,8 @@ fn rust_body_end(content: &str, start: usize) -> usize {
     let ident = |c: u8| c == b'_' || c.is_ascii_alphanumeric() || c >= 0x80;
     let mut depth = 0usize;
     let mut opened = false;
+    // Unclosed `(` and `[` before the body opens, so `[u8; 4]` in a signature is not its end.
+    let mut nesting = 0usize;
     let mut j = 0;
     while j < b.len() {
         let c = b[j];
@@ -215,6 +221,11 @@ fn rust_body_end(content: &str, start: usize) -> usize {
             b'\'' => {
                 j = skip_char_or_lifetime(b, j);
                 continue;
+            }
+            b'(' | b'[' if !opened => nesting += 1,
+            b')' | b']' if !opened => nesting = nesting.saturating_sub(1),
+            b';' if !opened && nesting == 0 => {
+                return start + 1 + b[..j].iter().filter(|&&x| x == b'\n').count();
             }
             b'{' => {
                 depth += 1;
