@@ -1,4 +1,4 @@
-//! TRACE-030, TRACE-031, TRACE-033..038 from specjutsu/changes/language-neutral-test-discovery:
+//! TRACE-030..038 from specjutsu/changes/language-neutral-test-discovery:
 //! `sj trace` reads tests in languages without a dedicated reader inside a `junit` suite.
 //!
 //! Fixture sources are built from single-line strings so no line of this file starts with a
@@ -126,6 +126,26 @@ fn trace_031_any_comment_marker_introduces_a_spec_comment() {
     assert_eq!(
         linked(&v, "PAY-003"),
         vec![("test_refund".to_string(), "test/refund.lua".to_string())]
+    );
+}
+
+#[test]
+fn trace_032_ids_in_a_configured_test_name_pattern() {
+    let rb = "describe Refund do\n  it \"PAY-004 refunds the charge\" do\n    refund\n  end\nend\n";
+    let dir = project(&[("spec/refund_spec.rb", rb)]);
+    let config = CONFIG.replace(
+        "command = ",
+        r#"test_pattern = '^\s*it\s+"([^"]+)"'
+command = "#,
+    );
+    write(dir.path(), "specjutsu.toml", &config);
+    let v = trace_json(dir.path());
+    assert_eq!(
+        linked(&v, "PAY-004"),
+        vec![(
+            "PAY-004 refunds the charge".to_string(),
+            "spec/refund_spec.rb".to_string()
+        )]
     );
 }
 
