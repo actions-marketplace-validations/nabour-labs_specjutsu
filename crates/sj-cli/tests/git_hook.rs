@@ -845,28 +845,31 @@ fn adapt_077_removing_git_outside_a_git_repository_is_a_no_op() {
     assert!(!repo.path().join(".git").exists());
 }
 
-/// `sj init` in a repo with the block installed, with no `git` on `PATH`.
-fn init_without_git(args: &[&str]) -> (Repo, assert_cmd::assert::Assert) {
+/// `sj init` with `args` in a repo with the block installed and no `git` on `PATH`: it
+/// exits 2 with `cannot run git` on stderr and leaves the hook's bytes unchanged.
+fn init_without_git_is_an_error(args: &[&str]) {
     let repo = repo();
     init(&repo, &["--agents", "git"]);
-    let out = sj(&repo).env("PATH", "/nonexistent").arg("init").args(args).assert();
-    (repo, out)
+    let before = std::fs::read(repo.path().join(HOOK)).unwrap();
+    let out = sj(&repo)
+        .env("PATH", "/nonexistent")
+        .arg("init")
+        .args(args)
+        .assert()
+        .code(2);
+    let stderr = String::from_utf8_lossy(&out.get_output().stderr).to_string();
+    assert!(stderr.contains("cannot run git"), "{stderr}");
+    assert_eq!(std::fs::read(repo.path().join(HOOK)).unwrap(), before);
 }
 
-// spec: ADAPT-077
+// spec: ADAPT-079
 #[test]
-fn adapt_077_init_fails_when_git_cannot_run() {
-    let (_repo, out) = init_without_git(&["--agents", "git"]);
-    let stdout = String::from_utf8_lossy(&out.get_output().stdout).to_string();
-    assert!(!stdout.contains("not a git repository"), "{stdout}");
-    out.failure();
+fn adapt_079_init_exits_2_when_git_cannot_run() {
+    init_without_git_is_an_error(&["--agents", "git"]);
 }
 
-// spec: ADAPT-077
+// spec: ADAPT-079
 #[test]
-fn adapt_077_removal_fails_when_git_cannot_run() {
-    let (repo, out) = init_without_git(&["--remove-agents", "git"]);
-    out.failure();
-    let text = std::fs::read_to_string(repo.path().join(HOOK)).unwrap();
-    assert!(text.contains("# specjutsu:begin"), "{text}");
+fn adapt_079_removal_exits_2_when_git_cannot_run() {
+    init_without_git_is_an_error(&["--remove-agents", "git"]);
 }
