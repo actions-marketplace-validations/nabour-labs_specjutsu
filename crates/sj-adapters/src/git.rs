@@ -76,6 +76,11 @@ fn block_range(text: &str) -> Option<(usize, usize)> {
     Some((b, e))
 }
 
+/// Whether `root` is inside a git repository.
+pub fn is_repo(root: &Path) -> bool {
+    path(root).is_ok()
+}
+
 /// Whether the pre-commit hook holds the specjutsu block.
 pub fn is_installed(root: &Path) -> bool {
     path(root)

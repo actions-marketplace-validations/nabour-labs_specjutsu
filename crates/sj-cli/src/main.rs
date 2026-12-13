@@ -685,10 +685,17 @@ fn run() -> Result<ExitCode> {
                 println!("hint    remove an adapter with sj init --remove-agents <agent>");
             }
             let agent_hook = levels.iter().any(|&(a, l)| a != "git" && l == "hook");
-            if agent_hook && !levels.iter().any(|&(a, _)| a == "git") {
-                println!(
-                    "hint    back the agent hooks with a git pre-commit: sj init --agents git"
-                );
+            let git_hint = agent_hook
+                && !levels.iter().any(|&(a, _)| a == "git")
+                && sj_adapters::git::is_repo(&root);
+            if git_hint {
+                if let Some(notice) = sj_adapters::git::notice(&root) {
+                    println!("hint    {notice}");
+                } else {
+                    println!(
+                        "hint    back the agent hooks with a git pre-commit: sj init --agents git"
+                    );
+                }
             }
             let mut skills = Vec::new();
             if sj_adapters::global::has_skills(&root) {

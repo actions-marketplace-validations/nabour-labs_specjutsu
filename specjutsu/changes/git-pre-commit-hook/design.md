@@ -34,6 +34,11 @@ already exposes it by exit code. Adapters are installed and removed by name thro
 - **Fail open.** Same rule as ADAPT-009: a broken config or missing `sj` must not stop commits.
 - **Print, don't write, under `core.hooksPath`.** Those files belong to another tool that may
   regenerate them.
+- **Doctor under `core.hooksPath` shows the hooksPath line, not the init hint.** Git ignores a
+  block in `.git/hooks` once `core.hooksPath` is set, so doctor prints no `git: hook` there, and
+  `sj init --agents git` cannot write there, so it prints the hint `git: core.hooksPath is
+  <path>; add "sj hook git pre-commit" to its pre-commit hook` instead. Outside a git repository
+  it prints no git hint at all.
 
 ## Risks / Trade-offs
 
