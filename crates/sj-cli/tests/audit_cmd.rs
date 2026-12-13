@@ -551,3 +551,39 @@ fn audit_030_a_rust_test_that_asserts_through_a_same_file_helper_is_not_assertio
     assert!(!out.contains("totals"), "{out}");
     assert_eq!(code, Some(1), "{out}");
 }
+
+#[test]
+fn audit_031_helpers_are_followed_through_other_helpers_but_not_into_other_files() {
+    let f = Fixture::new(&[
+        ("tests/cart.rs", "use demo::Cart;\n"),
+        ("tests/orders.rs", "mod common;\n\nfn cart() -> u32 { 1 }\n"),
+        (
+            "tests/common/mod.rs",
+            "pub fn check_cart(c: &u32) { assert_eq!(*c, 1); }\n",
+        ),
+    ]);
+    f.write(
+        "tests/cart.rs",
+        "use demo::Cart;\n\nfn check(got: u32, want: u32) { assert_eq!(got, want); }\n\nfn check_all(xs: &[u32]) { for x in xs { check(*x, 1); } }\n\n#[test]\nfn ones() { check_all(&[1, 1]); }\n",
+    );
+    f.write(
+        "tests/orders.rs",
+        "mod common;\n\nfn cart() -> u32 { 1 }\n\n#[test]\nfn shared() { common::check_cart(&cart()); }\n",
+    );
+    f.commit("add tests");
+    let (code, out) = f.audit(&[]);
+    let lines: Vec<&str> = out.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| l.ends_with("assertion-free-test tests/orders.rs › shared"))
+        .unwrap_or_else(|| panic!("no finding for shared: {out}"));
+    assert_eq!(
+        lines.get(at + 1).copied(),
+        Some(
+            "        fix: assert the behaviour the test exercises; for an assertion helper in another file, list it in `[audit] assert_helpers`"
+        ),
+        "{out}"
+    );
+    assert!(!out.contains("ones"), "{out}");
+    assert_eq!(code, Some(1), "{out}");
+}
