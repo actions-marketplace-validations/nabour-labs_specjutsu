@@ -192,6 +192,81 @@ fn adapt_075_a_plain_sh_hook_still_gets_the_block() {
     assert!(block(&text).is_some(), "{text}");
 }
 
+/// stdout of `sj <args>` in `repo`, asserting exit 0.
+fn stdout_of(repo: &Repo, args: &[&str]) -> String {
+    let out = sj(repo).args(args).assert().code(0).get_output().stdout.clone();
+    String::from_utf8(out).unwrap()
+}
+
+// spec: ADAPT-075
+#[test]
+fn adapt_075_an_exec_after_the_block_still_lets_update_refresh_it() {
+    let repo = repo();
+    let user = "#!/bin/sh\nnpm run lint\n\n";
+    let tail = "exec npx lint-staged\n";
+    repo.write(
+        HOOK,
+        &format!("{user}# specjutsu:begin\nstale\n# specjutsu:end\n{tail}"),
+    );
+    let stdout = stdout_of(&repo, &["update"]);
+    assert!(!stdout.contains(FOREIGN), "{stdout}");
+    let text = std::fs::read_to_string(repo.path().join(HOOK)).unwrap();
+    assert!(text.starts_with(user), "{text}");
+    assert!(text.ends_with(tail), "{text}");
+    assert!(
+        block(&text).unwrap().contains("sj hook git pre-commit"),
+        "{text}"
+    );
+}
+
+// spec: ADAPT-075
+#[test]
+fn adapt_075_update_prints_the_notice_when_exec_is_added_above_the_block() {
+    let repo = repo();
+    repo.write(HOOK, "#!/bin/sh\nnpm run lint\n");
+    init(&repo, &["--agents", "git"]);
+    let text = std::fs::read_to_string(repo.path().join(HOOK)).unwrap();
+    let edited = text.replace("npm run lint\n", "exec npx lint-staged\n");
+    repo.write(HOOK, &edited);
+    for args in [&["update"][..], &["update", "--dry-run"][..]] {
+        let stdout = stdout_of(&repo, args);
+        assert!(stdout.lines().any(|l| l == FOREIGN), "{args:?}: {stdout}");
+        assert!(!stdout.contains("adapters up to date"), "{args:?}: {stdout}");
+    }
+    assert_eq!(
+        std::fs::read_to_string(repo.path().join(HOOK)).unwrap(),
+        edited
+    );
+}
+
+// spec: ADAPT-075
+#[test]
+fn adapt_075_update_prints_the_notice_when_hooks_path_is_set_later() {
+    let repo = repo();
+    init(&repo, &["--agents", "git"]);
+    git(&repo, &["config", "core.hooksPath", ".husky"]);
+    let notice =
+        "git: core.hooksPath is .husky; add \"sj hook git pre-commit\" to its pre-commit hook";
+    for args in [&["update"][..], &["update", "--dry-run"][..]] {
+        let stdout = stdout_of(&repo, args);
+        assert!(stdout.lines().any(|l| l == notice), "{args:?}: {stdout}");
+        assert!(!stdout.contains("adapters up to date"), "{args:?}: {stdout}");
+    }
+}
+
+// spec: ADAPT-075
+#[test]
+fn adapt_075_a_line_starting_with_exit_but_not_the_command_gets_the_block() {
+    let repo = repo();
+    let original = "#!/bin/sh\nexitcode=0\nexit_hook() { :; }\n";
+    repo.write(HOOK, original);
+    let stdout = stdout_of(&repo, &["init", "--agents", "git"]);
+    assert!(!stdout.contains(FOREIGN), "{stdout}");
+    let text = std::fs::read_to_string(repo.path().join(HOOK)).unwrap();
+    assert!(text.starts_with(original), "{text}");
+    assert!(block(&text).is_some(), "{text}");
+}
+
 #[test]
 fn adapt_067_hooks_path_does_not_also_say_up_to_date() {
     let repo = repo();
