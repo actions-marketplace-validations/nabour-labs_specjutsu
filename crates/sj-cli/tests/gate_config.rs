@@ -1,5 +1,6 @@
 //! GATE-048..049 CLI scenarios from specjutsu/changes/migrate-ready: project and agent
-//! configuration is not source.
+//! configuration is not source. GATE-095..096 from specjutsu/changes/fix-ledger-not-source:
+//! nor is specjutsu's own ledger.
 
 #[path = "../../sj-core/tests/support/mod.rs"]
 mod support;
@@ -50,5 +51,47 @@ fn gate_049_keep_a_nested_config_named_folder_is_still_source() {
         .code(1)
         .stdout(predicate::str::contains(
             "unspecified change: src/.claude/tool.rs",
+        ));
+}
+
+/// `sj verify --base main` in the repository.
+fn verify(repo: &Repo) -> Command {
+    let mut cmd = Command::cargo_bin("sj").unwrap();
+    cmd.args(["verify", "--base", "main", "--root"])
+        .arg(repo.path());
+    cmd
+}
+
+#[test]
+fn gate_095_specjutsus_own_ledger_is_not_an_unspecified_change() {
+    // `with_lib`'s `.gitignore` doesn't cover `.specjutsu/`, as in a repo that never ran
+    // `sj adopt`.
+    let repo = Repo::with_lib(LIB);
+    repo.branch("feature");
+    repo.write("notes.md", "# Notes\n");
+    repo.commit("notes");
+    for _ in 0..2 {
+        verify(&repo)
+            .assert()
+            .success()
+            .stdout(predicate::str::starts_with("verify: ok"));
+    }
+    assert!(repo.path().join(".specjutsu/ledger/gain.jsonl").is_file());
+    let status = repo.git(&["status", "--porcelain", "--untracked-files=all"]);
+    assert!(status.contains(".specjutsu/ledger/gain.jsonl"), "{status}");
+    gate(&repo).assert().success();
+}
+
+#[test]
+fn gate_096_keep_a_nested_ledger_named_folder_is_still_source() {
+    let repo = Repo::with_lib(LIB);
+    repo.branch("feature");
+    repo.write("src/.specjutsu/ledger/cache.rs", "pub fn cache() {}\n");
+    repo.commit("cache");
+    gate(&repo)
+        .assert()
+        .code(1)
+        .stdout(predicate::str::contains(
+            "unspecified change: src/.specjutsu/ledger/cache.rs",
         ));
 }

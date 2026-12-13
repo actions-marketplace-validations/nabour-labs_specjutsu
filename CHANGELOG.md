@@ -47,6 +47,11 @@ All notable changes are recorded here. The format follows
   work tree; `sj status` and `sj next` print one `notice:` line. Notices never fail anything.
 
 ### Fixed
+- `sj verify` and `sj gate` no longer report specjutsu's own ledger as
+  `unspecified change: .specjutsu/ledger/gain.jsonl`. In a repository whose `.gitignore`
+  doesn't cover `.specjutsu/` (one that never ran `sj adopt`), the second `sj verify` failed on
+  the gain record the first one wrote. Files under the root `.specjutsu/ledger/` are now
+  non-source.
 - `sj adopt` gives a JS package a vitest or jest suite when its `test` script names the
   runner, or when the workspace root's dependencies list it and the package holds a test
   file. It used to look only at the package's own dependencies and config file, so most
