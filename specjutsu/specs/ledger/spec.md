@@ -27,7 +27,7 @@ When the build fails, the run SHALL record a `build-failed` record for each test
 - **THEN** the ledger gains one `build-failed` record for that test with AUTH-003
 
 ### Requirement: The tree hash identifies the code that ran
-The tree hash SHALL identify the working tree's contents, including uncommitted and untracked files that git does not ignore, and SHALL leave out the project's own `.specjutsu/ledger/` folder whether or not git ignores it. Computing it SHALL NOT change the user's index, staged changes or working tree.
+The tree hash SHALL identify the working tree's contents, including uncommitted and untracked files that git does not ignore, and SHALL leave out the project's own `.specjutsu/ledger/` folder and `.specjutsu/coverage-map.json` whether or not git ignores them. Computing it SHALL NOT change the user's index, staged changes or working tree.
 
 #### Scenario: LEDGER-004 Uncommitted edits change the tree hash
 - **WHEN** `sj test` runs, a source file is edited without committing, and `sj test` runs again
