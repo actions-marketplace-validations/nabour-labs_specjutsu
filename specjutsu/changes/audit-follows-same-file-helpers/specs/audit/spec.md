@@ -41,7 +41,7 @@ A same-file helper SHALL be a function defined in the same file as the test, tha
 - **THEN** `sj audit` prints `audit: clean` and exits 0
 
 ### Requirement: Helper calls and helpers themselves can be weakened
-A test present at base and head SHALL count each helper call as one assertion on both sides, so removing calls reports `weakened-test` for the test. A call SHALL count on both sides when its function is a same-file helper at base or at head, so a helper that stops asserting does not lower its callers' counts. A same-file helper present at base and head whose own count dropped SHALL be reported once as `weakened-test <file> › <helper> (<before> → <after> assertions)`, which a `Specjutsu-Allow:` trailer may allow like any `weakened-test`.
+A test present at base and head SHALL count each helper call as one assertion on both sides, so removing calls reports `weakened-test` for the test. A call SHALL count on a side when its function is a same-file helper at base or at head and the file defines a function of that name on that side, so a helper that stops asserting does not lower its callers' counts, while callers of a helper whose definition was removed lose those calls. A same-file helper present at base and head whose own count dropped SHALL be reported once as `weakened-test <file> › <helper> (<before> → <after> assertions)`, which a `Specjutsu-Allow:` trailer may allow like any `weakened-test`.
 
 #### Scenario: AUDIT-033 Dropping helper calls weakens the test
 - **WHEN** `tests/cart.rs` has `fn check(got: u32, want: u32) { assert_eq!(got, want); }` and the change edits `#[test] fn totals()` from three `check(…)` calls to one
@@ -50,3 +50,7 @@ A test present at base and head SHALL count each helper call as one assertion on
 #### Scenario: AUDIT-034 A helper that loses assertions is reported once
 - **WHEN** `tests/cart.rs` has `fn check(got: u32, want: u32) { assert_eq!(got, want); }` called once by each of four tests, and the change replaces the body of `check` with `let _ = (got, want);`
 - **THEN** `sj audit` reports exactly one finding, `weakened-test tests/cart.rs › check (1 → 0 assertions)`, and exits 1
+
+#### Scenario: AUDIT-035 Callers of a deleted helper are weakened
+- **WHEN** `tests/cart.rs` has `fn check(got: u32, want: u32) { assert_eq!(got, want); }` and `#[test] fn totals() { check(total(&Cart::default()), 0); }`, and the change deletes `check` and adds `use cart::check;`, leaving `totals` unchanged
+- **THEN** `sj audit` reports `weakened-test tests/cart.rs › totals (1 → 0 assertions)` and exits 1

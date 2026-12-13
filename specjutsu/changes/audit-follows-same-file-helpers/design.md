@@ -39,7 +39,10 @@ find body ends: `rust_body_end` (Rust), `block_end` (Python), and the JS tokeniz
 3. **Callers count against the union of base and head helpers.** For a file present on both
    sides, a name is a helper if it is one at base or at head. So a helper that stops asserting
    does not lower its callers' counts (no per-caller noise); it is reported once itself.
-   Rejected: per-side helper sets, which turn one helper edit into a finding on every caller.
+   A call counts on a side only if that side's file still defines a function of that name, so
+   deleting a helper (and importing a non-asserting function of the same name) weakens its
+   callers (AUDIT-035). Rejected: per-side helper sets, which turn one helper edit into a
+   finding on every caller.
 
 4. **Helpers are checked for weakening like tests.** `scan_side` returns helpers alongside
    tests; `check_tests` compares a helper present at base and head by `(file, name)` and reports
