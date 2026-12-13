@@ -15,6 +15,10 @@
 - **WHEN** the branch from LOOP-101 also has a commit with the trailer `Specjutsu-Allow: skipped-test tests/parse.rs › parses_empty_input — flaky on Windows, tracked in #88`
 - **THEN** `sj verify add-numbers` prints `verify: ok` and exits 0
 
+#### Scenario: LOOP-105 An audit warning is a verify warning
+- **WHEN** every scenario of the change is proven, the branch changes `src/lib.rs`, and in the existing test `doubles_two` in `tests/math.rs` it changes `assert_eq!(fx::double(2), 4)` to `assert_eq!(fx::double(2), 5)`
+- **THEN** `sj verify` prints the warning `warn    rewritten-expectation tests/math.rs › doubles_two: 4 → 5`, prints `verify: ok` and exits 0
+
 #### Scenario: LOOP-103 Verify never looks up package registries
 - **WHEN** every scenario of the change is proven and the branch adds a dependency `left-padd` to `Cargo.toml`, a name no registry has
 - **THEN** `sj verify` makes no network request, prints no `unknown-package` line, prints `verify: ok` and exits 0
