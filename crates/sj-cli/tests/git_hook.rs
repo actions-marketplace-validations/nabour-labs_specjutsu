@@ -163,14 +163,30 @@ const BLOCKED: &str =
     "specjutsu: src/auth.rs: write a failing test for AUTH-005 first (sj test AUTH-005)";
 const BYPASS: &str = "specjutsu: to commit anyway, git commit --no-verify";
 
-/// A guided cargo package whose active task names AUTH-005, with no red record, and
-/// `src/auth.rs` and `tests/auth.rs` written but not staged.
+/// A guided cargo package with `src/auth.rs` and `tests/auth.rs` committed, then an
+/// uncommitted change whose active task names AUTH-005 with no red record, and both files
+/// modified but not staged.
 fn gated() -> Repo {
     let repo = repo();
     repo.write(
         "specjutsu.toml",
         "schema = 1\nmode = \"guided\"\n\n[[package]]\npath = \".\"\nsources = [\"src/**\"]\n\n\
          [[package.suite]]\nrunner = \"cargo\"\ntests = [\"tests/**/*.rs\"]\n",
+    );
+    repo.write("src/auth.rs", "pub fn auth() {}\n");
+    repo.write("tests/auth.rs", "#[test]\nfn auth_005() {}\n");
+    git(&repo, &["add", "."]);
+    git(
+        &repo,
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-qm",
+            "base",
+        ],
     );
     repo.write("specjutsu/specs/.gitkeep", "");
     repo.write(
@@ -182,8 +198,11 @@ fn gated() -> Repo {
         "specjutsu/changes/add-oauth-login/tasks.md",
         "- [ ] 2.1 Refresh tokens (AUTH-005)\n",
     );
-    repo.write("src/auth.rs", "pub fn auth() {}\n");
-    repo.write("tests/auth.rs", "#[test]\nfn auth_005() {}\n");
+    repo.write("src/auth.rs", "pub fn auth() -> u8 {\n    5\n}\n");
+    repo.write(
+        "tests/auth.rs",
+        "#[test]\nfn auth_005() {\n    assert_eq!(1, 1);\n}\n",
+    );
     repo
 }
 
