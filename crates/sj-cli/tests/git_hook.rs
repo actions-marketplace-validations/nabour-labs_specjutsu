@@ -74,3 +74,50 @@ fn adapt_066_an_existing_pre_commit_is_kept_and_restored_on_removal() {
         original.as_bytes()
     );
 }
+
+/// Every file under `dir` with its bytes, sorted by path.
+fn snapshot(dir: &std::path::Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
+    let mut out = Vec::new();
+    let mut todo = vec![dir.to_path_buf()];
+    while let Some(d) = todo.pop() {
+        for e in std::fs::read_dir(&d).unwrap() {
+            let p = e.unwrap().path();
+            if p.is_dir() {
+                todo.push(p);
+            } else {
+                let bytes = std::fs::read(&p).unwrap();
+                out.push((p, bytes));
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+#[test]
+fn adapt_067_a_hooks_path_set_by_another_tool_is_left_alone() {
+    let repo = repo();
+    repo.git(&["config", "core.hooksPath", ".husky"]);
+    repo.write(".husky/pre-commit", "#!/bin/sh\nnpx lint-staged\n");
+    let husky = snapshot(&repo.path().join(".husky"));
+    let hooks = snapshot(&repo.path().join(".git/hooks"));
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .current_dir(repo.path())
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .args(["init", "--agents", "git"])
+        .assert()
+        .code(0)
+        .get_output()
+        .stdout
+        .clone();
+    let stdout = String::from_utf8(out).unwrap();
+    assert!(
+        stdout.lines().any(|l| l
+            == "git: core.hooksPath is .husky; add \"sj hook git pre-commit\" to its pre-commit hook"),
+        "{stdout}"
+    );
+    assert_eq!(snapshot(&repo.path().join(".husky")), husky);
+    assert_eq!(snapshot(&repo.path().join(".git/hooks")), hooks);
+    assert!(!repo.path().join(HOOK).exists());
+}
