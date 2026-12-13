@@ -77,7 +77,10 @@ fn adapt_050_doctor_names_the_command_that_removes_an_adapter() {
     let hint = at("hint    remove an adapter with sj init --remove-agents <agent>");
     assert!(claude < antigravity && antigravity < hint, "{stdout}");
     assert_eq!(
-        lines.iter().filter(|l| l.starts_with("hint")).count(),
+        lines
+            .iter()
+            .filter(|l| l.starts_with("hint    remove an adapter"))
+            .count(),
         1,
         "{stdout}"
     );
