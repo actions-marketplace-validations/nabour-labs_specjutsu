@@ -534,3 +534,20 @@ fn audit_026_pasting_the_suggested_trailer_unchanged_does_not_allow_the_removal(
     );
     assert_eq!(code, Some(1), "{out}");
 }
+
+// AUDIT-030..034 from specjutsu/changes/audit-follows-same-file-helpers.
+
+#[test]
+fn audit_030_a_rust_test_that_asserts_through_a_same_file_helper_is_not_assertion_free() {
+    let (code, out) = audit_new_test(
+        "tests/cart.rs",
+        "use demo::{total, Cart};\n",
+        "use demo::{total, Cart};\n\nfn check(got: u32, want: u32) { assert_eq!(got, want); }\n\nfn setup() -> Cart { Cart::default() }\n\n#[test]\nfn totals() { check(total(&setup()), 0); }\n\n#[test]\nfn builds() { let _ = setup(); }\n",
+    );
+    assert!(
+        out.contains("assertion-free-test tests/cart.rs › builds"),
+        "{out}"
+    );
+    assert!(!out.contains("totals"), "{out}");
+    assert_eq!(code, Some(1), "{out}");
+}
