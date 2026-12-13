@@ -48,6 +48,43 @@ fn ledger_008_red_then_green_is_reported_proven() {
 }
 
 #[test]
+fn ledger_023_red_then_green_without_a_code_change_is_not_proven() {
+    // `with_lib`'s `.gitignore` doesn't cover `.specjutsu/`.
+    let repo = Repo::with_lib("");
+    let outside = tempfile::tempdir().unwrap();
+    let marker = outside.path().join("marker");
+    std::fs::write(&marker, "").unwrap();
+    repo.write(
+        "openspec/specs/math/spec.md",
+        &spec_md(&[("FOO-001", "Add")]),
+    );
+    repo.write(
+        "tests/math.rs",
+        &format!(
+            "#[test]\nfn foo_001_adds() {{ assert!(!std::path::Path::new({marker:?}).exists()); }}\n"
+        ),
+    );
+    sj(repo.path(), "test").assert().code(1);
+    std::fs::remove_file(&marker).unwrap();
+    sj(repo.path(), "test").assert().success();
+
+    let runs = std::fs::read_to_string(repo.path().join(".specjutsu/ledger/runs.jsonl")).unwrap();
+    let trees: Vec<String> = runs
+        .lines()
+        .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap()["tree"].to_string())
+        .collect();
+    assert_eq!(trees.len(), 2, "{runs}");
+    assert_eq!(trees[0], trees[1]);
+    sj(repo.path(), "ledger")
+        .arg("FOO-001")
+        .assert()
+        .success()
+        .stdout(predicate::str::ends_with(
+            "open    FOO-001  latest passed\n",
+        ));
+}
+
+#[test]
 fn ledger_011_json_has_an_entry_per_scenario() {
     let repo = red_then_green();
     let out = sj(repo.path(), "ledger")

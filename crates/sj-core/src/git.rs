@@ -317,7 +317,9 @@ impl Git {
     }
 
     /// Tree hash of the working tree as it is now: tracked, modified and untracked-but-not-ignored
-    /// files. Uses a throwaway copy of the index, so the user's index and files are never touched.
+    /// files, without the project's own ledger. Every run appends to the ledger, so counting it
+    /// where git doesn't ignore it would make the same code hash differently (LEDGER-023).
+    /// Uses a throwaway copy of the index, so the user's index and files are never touched.
     pub fn worktree_tree_hash(&self) -> Result<String> {
         let real = self.run(&["rev-parse", "--git-path", "index"])?;
         let real = self.root.join(real.trim());
@@ -328,6 +330,21 @@ impl Git {
         }
         let env = [("GIT_INDEX_FILE", tmp.as_os_str())];
         self.run_env(&["add", "-A", "--", ":/"], &env)?;
+        // Removed after `add` rather than excluded from it, so a committed ledger goes too. The
+        // path is relative to the root, which can be a subfolder of the repository (LEDGER-024).
+        self.run_env(
+            &[
+                "rm",
+                "-r",
+                "-f",
+                "-q",
+                "--cached",
+                "--ignore-unmatch",
+                "--",
+                crate::config::LEDGER_IGNORE,
+            ],
+            &env,
+        )?;
         Ok(self.run_env(&["write-tree"], &env)?.trim().to_string())
     }
 }

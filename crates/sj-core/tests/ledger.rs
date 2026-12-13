@@ -166,6 +166,30 @@ fn ledger_005_hashing_leaves_the_index_untouched() {
 }
 
 #[test]
+fn ledger_024_a_committed_or_subfolder_ledger_does_not_change_the_hash() {
+    const RUNS: &str = ".specjutsu/ledger/runs.jsonl";
+    let repo = Repo::with_lib("pub fn a() {}\n");
+    repo.write(RUNS, "one\n");
+    repo.commit("ledger");
+    let hash = || Git::new(repo.path()).worktree_tree_hash().unwrap();
+    let before = hash();
+    repo.write(RUNS, "one\ntwo\n");
+    assert_eq!(before, hash(), "committed, then grown");
+    repo.git(&["add", "-A"]);
+    assert_eq!(before, hash(), "staged");
+
+    repo.write("app/src/lib.rs", "pub fn b() {}\n");
+    let hash = || {
+        Git::new(&repo.path().join("app"))
+            .worktree_tree_hash()
+            .unwrap()
+    };
+    let before = hash();
+    repo.write(&format!("app/{RUNS}"), "one\n");
+    assert_eq!(before, hash(), "project in a subfolder");
+}
+
+#[test]
 fn ledger_007_outside_git_recording_is_skipped() {
     let dir = tempfile::tempdir().unwrap();
     assert!(!Git::new(dir.path()).is_repo());
