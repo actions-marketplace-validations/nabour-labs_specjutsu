@@ -1,4 +1,4 @@
-//! LOOP-080, LOOP-082, LOOP-085, LOOP-086, LOOP-087 (specjutsu/changes/prove-red-against-base-source): an `sj test`
+//! LOOP-080, LOOP-082, LOOP-085, LOOP-086, LOOP-087, LOOP-088 (specjutsu/changes/prove-red-against-base-source): an `sj test`
 //! red run counts only when the branch's changed source files still matched the merge-base.
 
 #[path = "../../sj-core/tests/support/mod.rs"]
