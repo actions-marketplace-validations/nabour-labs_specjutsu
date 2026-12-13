@@ -1,5 +1,5 @@
-//! LOOP-100 from specjutsu/changes/verify-runs-audit-and-drift: `sj verify` reports the
-//! audit's failures, with the gate's line and fix.
+//! LOOP-100 and LOOP-101 from specjutsu/changes/verify-runs-audit-and-drift: `sj verify`
+//! reports the audit's failures on the whole branch, with the gate's line, fix and trailer.
 
 #[path = "../../sj-core/tests/support/mod.rs"]
 mod support;
@@ -14,6 +14,10 @@ const MATH_TEST: &str = concat!(
     "fn check(got: i32, want: i32) {\n    assert_eq!(got, want);\n}\n\n",
     "#[test]\nfn math_001_two_plus_two_is_four() {\n    check(demo::add(2, 2), 4);\n}\n",
 );
+
+/// A test linked to no scenario, on `main`. No line of this file may start with a test
+/// attribute, or the audit would read this file's own functions as tests.
+const PARSE_TEST: &str = "#[test]\nfn parses_empty_input() {\n    assert_eq!(\"\".len(), 0);\n}\n";
 
 fn sj(repo: &Repo, args: &[&str]) -> std::process::Output {
     Command::cargo_bin("sj")
@@ -52,5 +56,47 @@ fn loop_100_verify_fails_on_a_test_that_asserts_only_through_an_unlisted_helper(
         "{stdout}"
     );
     assert!(!stdout.contains("verify: ok"), "{stdout}");
+    assert_eq!(out.status.code(), Some(1), "{stdout}");
+}
+
+#[test]
+fn loop_101_verify_audits_tests_outside_the_change_s_scenarios() {
+    let repo = Repo::with_lib(ADD_BUG);
+    repo.write("tests/parse.rs", PARSE_TEST);
+    repo.commit("test: parse");
+    repo.branch("feature");
+    repo.add_change("add-numbers", &[("MATH-001", "Two plus two is four")]);
+    repo.write(
+        "openspec/changes/add-numbers/tasks.md",
+        "- [ ] 1.1 Add (MATH-001)\n",
+    );
+    repo.write(
+        "tests/math.rs",
+        concat!(
+            "#[test]\nfn math_001_two_plus_two_is_four() ",
+            "{\n    assert_eq!(demo::add(2, 2), 4);\n}\n",
+        ),
+    );
+    repo.commit("test(MATH-001): red");
+    assert_eq!(sj(&repo, &["test", "MATH-001"]).status.code(), Some(1));
+    repo.write("src/lib.rs", ADD_OK);
+    repo.commit("feat(MATH-001): green");
+    let out = sj(&repo, &["test", "MATH-001"]);
+    assert!(out.status.success(), "{out:?}");
+    repo.write(
+        "tests/parse.rs",
+        &PARSE_TEST.replace("#[test]\n", "#[test]\n#[ignore]\n"),
+    );
+    repo.commit("test: skip parse");
+
+    let out = sj(&repo, &["verify", "add-numbers"]);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let want = concat!(
+        "skipped-test tests/parse.rs › parses_empty_input\n",
+        "        fix: remove the skip marker, or allow it with a `Specjutsu-Allow:` trailer ",
+        "and a reason\n",
+        "        Specjutsu-Allow: skipped-test tests/parse.rs › parses_empty_input — <reason>\n",
+    );
+    assert!(stdout.contains(want), "{stdout}");
     assert_eq!(out.status.code(), Some(1), "{stdout}");
 }
