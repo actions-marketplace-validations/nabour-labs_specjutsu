@@ -139,3 +139,22 @@ fn adapt_067_a_hooks_path_set_by_another_tool_is_left_alone() {
     assert_eq!(snapshot(&repo.path().join(".git/hooks")), hooks);
     assert!(!repo.path().join(HOOK).exists());
 }
+
+#[test]
+fn adapt_068_auto_never_installs_the_git_hook() {
+    let repo = repo();
+    std::fs::create_dir_all(repo.path().join(".claude")).unwrap();
+    init(&repo, &["--agents", "auto"]);
+    assert!(
+        repo.path().join(".claude/settings.json").exists(),
+        "auto should have installed the claude adapter"
+    );
+    assert!(!repo.path().join(HOOK).exists());
+    // Contrast: the hook can be installed here, so auto chose not to.
+    init(&repo, &["--agents", "git"]);
+    let text = std::fs::read_to_string(repo.path().join(HOOK)).unwrap();
+    assert!(
+        block(&text).unwrap().contains("sj hook git pre-commit"),
+        "{text}"
+    );
+}
