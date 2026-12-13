@@ -33,7 +33,7 @@ struct Tool {
 }
 
 /// Tools adopt declares as `non_source`, in output order.
-const TOOLS: [Tool; 3] = [
+const TOOLS: [Tool; 4] = [
     Tool {
         detect: |f| f == "sst.config.ts",
         globs: &["**/sst.config.ts", "**/sst-env.d.ts"],
@@ -45,6 +45,25 @@ const TOOLS: [Tool; 3] = [
     Tool {
         detect: |f| f == "cdk.json",
         globs: &["**/cdk.json", "**/cdk.context.json"],
+    },
+    Tool {
+        detect: |f| {
+            f == "Dockerfile"
+                || f.starts_with("Dockerfile.")
+                || (f.starts_with("docker-compose")
+                    && (f.ends_with(".yml") || f.ends_with(".yaml")))
+                || f == "compose.yml"
+                || f == "compose.yaml"
+        },
+        globs: &[
+            "**/Dockerfile",
+            "**/Dockerfile.*",
+            "**/.dockerignore",
+            "**/docker-compose*.yml",
+            "**/docker-compose*.yaml",
+            "**/compose.yml",
+            "**/compose.yaml",
+        ],
     },
 ];
 
