@@ -378,3 +378,61 @@ fn adapt_072_cherry_picks_and_rebases_are_not_judged() {
         assert_eq!(String::from_utf8(out.stdout).unwrap(), "", "{marker}");
     }
 }
+
+#[test]
+fn adapt_073_a_broken_config_lets_the_commit_through_with_a_warning() {
+    let repo = gated();
+    git(&repo, &["add", "src/auth.rs"]);
+    // Contrast: with a valid config the same staged file blocks.
+    pre_commit(&repo).code(1);
+    repo.write("specjutsu.toml", "schema = = 1\n[[package\n");
+    let out = pre_commit(&repo).code(0).get_output().stderr.clone();
+    let stderr = String::from_utf8(out).unwrap();
+    assert!(
+        stderr
+            .lines()
+            .any(|l| l.starts_with("specjutsu: hook error:") && l.contains("specjutsu.toml")),
+        "{stderr}"
+    );
+}
+
+// spec: ADAPT-073
+#[cfg(unix)]
+#[test]
+fn adapt_073_the_installed_hook_lets_the_commit_through_when_sj_is_not_on_path() {
+    let repo = gated();
+    init(&repo, &["--agents", "git"]);
+    let hook = std::fs::read_to_string(git_dir(&repo).join("hooks/pre-commit")).unwrap();
+    assert!(hook.contains("sj hook git pre-commit"), "{hook}");
+    let path = "/usr/bin:/bin";
+    for dir in path.split(':') {
+        assert!(
+            !std::path::Path::new(dir).join("sj").exists(),
+            "sj in {dir}"
+        );
+    }
+    git(&repo, &["add", "src/auth.rs"]);
+    let before = git_out(&repo, &["rev-parse", "HEAD"]);
+    let out = isolate(std::process::Command::new("git").current_dir(repo.path()))
+        .env("PATH", path)
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-qm",
+            "auth",
+        ])
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(out.status.success(), "{stderr}");
+    assert_ne!(git_out(&repo, &["rev-parse", "HEAD"]), before);
+    assert!(
+        stderr
+            .lines()
+            .any(|l| l == "specjutsu: sj not on PATH; commit not checked"),
+        "{stderr}"
+    );
+}
