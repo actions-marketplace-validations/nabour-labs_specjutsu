@@ -12,14 +12,10 @@ use super::TestFn;
 pub const DEFAULT_TEST_PATTERN: &str =
     r"^\s*(?:func|fun|def|fn|function)\s+(?:\([^)]*\)\s*)?([A-Za-z_][A-Za-z0-9_]*)";
 
-/// Find tests in one file with the built-in [`DEFAULT_TEST_PATTERN`].
-pub fn scan_generic_default(file: &Path, content: &str) -> Vec<TestFn> {
+/// The compiled [`DEFAULT_TEST_PATTERN`].
+pub fn default_pattern() -> &'static Regex {
     static DEFAULT: OnceLock<Regex> = OnceLock::new();
-    scan_generic(
-        file,
-        content,
-        DEFAULT.get_or_init(|| Regex::new(DEFAULT_TEST_PATTERN).unwrap()),
-    )
+    DEFAULT.get_or_init(|| Regex::new(DEFAULT_TEST_PATTERN).unwrap())
 }
 
 /// Find tests in one file: each line `pattern` matches is a test named by its capture group.
@@ -89,11 +85,19 @@ pub fn scan_generic(file: &Path, content: &str, pattern: &Regex) -> Vec<TestFn> 
     out
 }
 
-/// IDs in a test name: a run of capital letters closing an `_`-separated segment followed by a
-/// number segment, so `Test_AUTH_003_x` and `TestAUTH_003_x` give `AUTH-003`.
+/// IDs in a test name: `AUTH-003` written as is, or a run of capital letters closing an
+/// `_`-separated segment followed by a number segment, so `Test_AUTH_003_x` and
+/// `TestAUTH_003_x` give `AUTH-003`.
 fn name_ids(name: &str) -> Vec<String> {
+    static LITERAL: OnceLock<Regex> = OnceLock::new();
+    let literal = LITERAL.get_or_init(|| Regex::new(r"\b[A-Z][A-Z0-9]*-[0-9]+\b").unwrap());
+    let mut ids: Vec<String> = Vec::new();
+    for m in literal.find_iter(name) {
+        if !ids.iter().any(|i| i == m.as_str()) {
+            ids.push(m.as_str().to_string());
+        }
+    }
     let segs: Vec<&str> = name.split('_').collect();
-    let mut ids = Vec::new();
     for w in segs.windows(2) {
         let start = w[0]
             .trim_end_matches(|c: char| c.is_ascii_uppercase())
