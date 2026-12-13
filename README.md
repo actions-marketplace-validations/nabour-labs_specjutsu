@@ -351,7 +351,8 @@ The gate fails closed. Any changed file counts as source, so it needs a scenario
 or an exemption, unless it is a test, a spec, documentation or media (`*.md`,
 `*.txt`, images), repository metadata (`.github/`, `.gitignore`, `LICENSE`), tool
 configuration (`specjutsu.toml` and the root agent folders `.claude/`, `.agents/`,
-`.agent/`, `.codex/`, `.cursor/`, `.gemini/`, `.kiro/`, `.windsurf/`, `.clinerules/`), or a
+`.agent/`, `.codex/`, `.cursor/`, `.gemini/`, `.kiro/`, `.windsurf/`, `.clinerules/`),
+specjutsu's own run records (the root `.specjutsu/ledger/`, even when it isn't gitignored), or a
 manifest or lockfile (`Cargo.toml`, `package.json`, `pyproject.toml`, …). Files
 that hold no behaviour a scenario could check, such as infrastructure as code,
 generated files and build configuration, go in a top-level `non_source` list in
