@@ -79,3 +79,29 @@ fn conf_052_terraform_files_become_non_source() {
         "{config}"
     );
 }
+
+#[test]
+fn conf_053_cdk_config_is_non_source_and_its_app_stays_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = dir.path();
+    write(
+        r,
+        "package.json",
+        r#"{"name":"x","devDependencies":{"vitest":"^3.0.0"}}"#,
+    );
+    write(r, "infra/cdk.json", r#"{"app":"npx ts-node bin/app.ts"}"#);
+    write(r, "infra/bin/app.ts", "new App();\n");
+    write(r, "infra/lib/api-stack.ts", "export class ApiStack {}\n");
+    let (config, stderr) = dry_run(r);
+    assert_eq!(
+        non_source(&config),
+        Some(vec!["**/cdk.json".into(), "**/cdk.context.json".into()]),
+        "{config}"
+    );
+    assert!(classifier(&config).is_impl("infra/lib/api-stack.ts"));
+    assert!(
+        stderr.lines().any(|l| l
+            == "note    non_source: CDK app code in infra stays source; add its folders to non_source if it will have no scenarios"),
+        "{stderr}"
+    );
+}
