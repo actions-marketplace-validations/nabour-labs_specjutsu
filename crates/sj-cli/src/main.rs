@@ -1261,12 +1261,39 @@ fn git_pre_commit(root: &Path) -> ExitCode {
             return ExitCode::SUCCESS;
         }
     };
-    // Only advisory mode prints warnings: guided and strict print just what they block.
-    let advisory =
-        sj_core::config::load(&top).is_ok_and(|c| c.mode == sj_core::config::Mode::Advisory);
+    // Each project's mode, by its folder relative to `top`: `None` when its config is broken,
+    // reported once.
+    let mut modes: std::collections::BTreeMap<PathBuf, Option<sj_core::config::Mode>> =
+        std::collections::BTreeMap::new();
     let mut blocked = false;
     for path in staged {
-        let (reasons, block) = match hook::decide_untraced(&top, &path) {
+        // The project whose `specjutsu.toml` is the path's nearest ancestor; none, not judged.
+        let Some(dir) = Path::new(&path)
+            .ancestors()
+            .skip(1)
+            .find(|d| top.join(d).join(sj_core::config::FILE).is_file())
+        else {
+            continue;
+        };
+        let project = top.join(dir);
+        let mode = *modes.entry(dir.to_path_buf()).or_insert_with(|| {
+            match sj_core::config::load(&project) {
+                Ok(c) => Some(c.mode),
+                Err(e) => {
+                    eprintln!("specjutsu: hook error: {}: {e:#}", project.display());
+                    None
+                }
+            }
+        });
+        let Some(mode) = mode else {
+            continue;
+        };
+        // Only advisory mode prints warnings: guided and strict print just what they block.
+        let advisory = mode == sj_core::config::Mode::Advisory;
+        let rel = Path::new(&path)
+            .strip_prefix(dir)
+            .expect("dir is an ancestor of path");
+        let (reasons, block) = match hook::decide_untraced(&project, &rel.to_string_lossy()) {
             Ok(Decision::Allow) => continue,
             Ok(Decision::Warn(_)) if !advisory => continue,
             Ok(Decision::Warn(reasons)) => (reasons, false),
