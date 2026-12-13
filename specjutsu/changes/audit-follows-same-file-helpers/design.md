@@ -59,6 +59,16 @@ find body ends: `rust_body_end` (Rust), `block_end` (Python), and the JS tokeniz
 6. **`assert_helpers` entries also count inside helper bodies.** A same-file helper that calls a
    configured helper is itself a helper.
 
+7. **A moved or renamed test is compared by body.** Its unchanged body no longer implies
+   unchanged assertions, since its helper may have changed. The same-file match comes first, so
+   renaming a test is not compared with a lookalike in another file; otherwise the match with the
+   most assertions is used, which can only over-report. Rejected: matching moved helpers too,
+   which would report the same loss twice.
+
+8. **`Type::name(` needs an `impl` for that type in the file.** A fixture constructor that
+   asserts would otherwise make every `Vec::new()` an assertion. Rejected: never following
+   associated functions, which would flag tests that assert through `Fx::check(`.
+
 ## Risks / Trade-offs
 
 - [A function name shared with an unrelated call, e.g. a helper `len` and `v.len()`] → calls

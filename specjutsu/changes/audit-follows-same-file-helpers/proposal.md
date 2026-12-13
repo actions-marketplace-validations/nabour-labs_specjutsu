@@ -23,6 +23,8 @@ audit is there to catch tests an agent emptied or weakened, not tests that facto
 - A call counts on a side only where that side's file still defines the helper, so callers of
   a helper whose definition was removed (for example replaced by an import) are reported as
   `weakened-test`.
+- A test that is moved or renamed is compared with the base test it matches, so a helper
+  emptied in the same change is still reported.
 - The `assertion-free-test` fix line names `[audit] assert_helpers` for helpers defined in
   another file, which the audit does not follow.
 - README and CHANGELOG document helper following.

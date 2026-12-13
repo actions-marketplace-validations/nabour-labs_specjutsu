@@ -12,6 +12,9 @@ Files: crates/sj-core/src/audit.rs, crates/sj-core/tests/**, crates/sj-cli/tests
 - [x] 2.1 Dropping helper calls weakens the test (AUDIT-033)
 - [x] 2.2 Report a helper whose own count dropped as weakened-test once; callers count against base ∪ head helpers (AUDIT-034)
 - [x] 2.3 A call counts on a side only where that side still defines the helper (AUDIT-035)
+- [ ] 2.4 Compare a moved or renamed test's count with the base test it matches (AUDIT-036)
+- [ ] 2.5 `Type::name(` counts only for types implemented in the file (AUDIT-037)
+- [ ] 2.6 Comment lines and a test's own declaration are not calls; generic TS helpers are followed (AUDIT-032, AUDIT-033)
 
 ## 3. Docs
 Files: README.md, site/manual.html, CHANGELOG.md, docs/**
