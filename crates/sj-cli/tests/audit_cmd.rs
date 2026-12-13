@@ -534,3 +534,182 @@ fn audit_026_pasting_the_suggested_trailer_unchanged_does_not_allow_the_removal(
     );
     assert_eq!(code, Some(1), "{out}");
 }
+
+// AUDIT-030..037 from specjutsu/changes/audit-follows-same-file-helpers.
+
+#[test]
+fn audit_030_a_rust_test_that_asserts_through_a_same_file_helper_is_not_assertion_free() {
+    let (code, out) = audit_new_test(
+        "tests/cart.rs",
+        "use demo::{total, Cart};\n",
+        "use demo::{total, Cart};\n\nfn check(got: u32, want: u32) { assert_eq!(got, want); }\n\nfn setup() -> Cart { Cart::default() }\n\n#[test]\nfn totals() { check(total(&setup()), 0); }\n\n#[test]\nfn builds() { let _ = setup(); }\n",
+    );
+    assert!(
+        out.contains("assertion-free-test tests/cart.rs › builds"),
+        "{out}"
+    );
+    assert!(!out.contains("totals"), "{out}");
+    assert_eq!(code, Some(1), "{out}");
+}
+
+#[test]
+fn audit_031_helpers_are_followed_through_other_helpers_but_not_into_other_files() {
+    let f = Fixture::new(&[
+        ("tests/cart.rs", "use demo::Cart;\n"),
+        ("tests/orders.rs", "mod common;\n\nfn cart() -> u32 { 1 }\n"),
+        (
+            "tests/common/mod.rs",
+            "pub fn check_cart(c: &u32) { assert_eq!(*c, 1); }\n",
+        ),
+    ]);
+    f.write(
+        "tests/cart.rs",
+        "use demo::Cart;\n\nfn check(got: u32, want: u32) { assert_eq!(got, want); }\n\nfn check_all(xs: &[u32]) { for x in xs { check(*x, 1); } }\n\n#[test]\nfn ones() { check_all(&[1, 1]); }\n",
+    );
+    f.write(
+        "tests/orders.rs",
+        "mod common;\n\nfn cart() -> u32 { 1 }\n\n#[test]\nfn shared() { common::check_cart(&cart()); }\n",
+    );
+    f.commit("add tests");
+    let (code, out) = f.audit(&[]);
+    let lines: Vec<&str> = out.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| l.ends_with("assertion-free-test tests/orders.rs › shared"))
+        .unwrap_or_else(|| panic!("no finding for shared: {out}"));
+    assert_eq!(
+        lines.get(at + 1).copied(),
+        Some(
+            "        fix: assert the behaviour the test exercises; for an assertion helper in another file, list it in `[audit] assert_helpers`"
+        ),
+        "{out}"
+    );
+    assert!(!out.contains("ones"), "{out}");
+    assert_eq!(code, Some(1), "{out}");
+}
+
+#[test]
+fn audit_032_python_and_js_tests_that_assert_through_same_file_helpers_are_not_assertion_free() {
+    let f = Fixture::new(&[
+        ("tests/test_cart.py", "from cart import total\n"),
+        ("src/cart.test.ts", "import { total } from \"./cart\"\n"),
+    ]);
+    f.write(
+        "tests/test_cart.py",
+        "from cart import total\n\n\ndef check(got, want):\n    assert got == want\n\n\ndef test_total():\n    check(total([]), 0)\n",
+    );
+    f.write(
+        "src/cart.test.ts",
+        "import { total } from \"./cart\"\n\nconst check = (got: number, want: number) => { expect(got).toBe(want) }\n\nit(\"totals\", () => { check(total([]), 0) })\n",
+    );
+    f.commit("add tests");
+    let (code, out) = f.audit(&[]);
+    assert_eq!(out.trim(), "audit: clean", "{out}");
+    assert_eq!(code, Some(0), "{out}");
+}
+
+#[test]
+fn audit_033_dropping_helper_calls_weakens_the_test() {
+    let helper =
+        "use demo::{total, Cart};\n\nfn check(got: u32, want: u32) { assert_eq!(got, want); }\n\n";
+    let before = format!(
+        "{helper}#[test]\nfn totals() {{\n    check(total(&Cart::of(&[])), 0);\n    check(total(&Cart::of(&[10])), 10);\n    check(total(&Cart::of(&[10, 20])), 30);\n}}\n"
+    );
+    let after = format!(
+        "{helper}#[test]\nfn totals() {{\n    // check(total(&Cart::of(&[10])), 10);\n    check(total(&Cart::of(&[10, 20])), 30);\n}}\n"
+    );
+    let f = Fixture::new(&[("tests/cart.rs", &before)]);
+    f.write("tests/cart.rs", &after);
+    f.commit("simplify");
+
+    let (code, out) = f.audit(&[]);
+    assert!(
+        out.lines()
+            .any(|l| l.ends_with("weakened-test tests/cart.rs › totals (3 → 1 assertions)")),
+        "{out}"
+    );
+    assert_eq!(code, Some(1), "{out}");
+}
+
+#[test]
+fn audit_034_a_helper_that_loses_assertions_is_reported_once() {
+    let tests = "#[test]\nfn empty_cart() {\n    check(total(&Cart::of(&[])), 0);\n}\n\n#[test]\nfn one_item() {\n    check(total(&Cart::of(&[10])), 10);\n}\n\n#[test]\nfn two_items() {\n    check(total(&Cart::of(&[10, 20])), 30);\n}\n\n#[test]\nfn three_items() {\n    check(total(&Cart::of(&[1, 2, 3])), 6);\n}\n";
+    let before = format!(
+        "use demo::{{total, Cart}};\n\nfn check(got: u32, want: u32) {{ assert_eq!(got, want); }}\n\n{tests}"
+    );
+    let after = format!(
+        "use demo::{{total, Cart}};\n\nfn check(got: u32, want: u32) {{ let _ = (got, want); }}\n\n{tests}"
+    );
+    let f = Fixture::new(&[("tests/cart.rs", &before)]);
+    f.write("tests/cart.rs", &after);
+    f.commit("loosen check");
+
+    let (code, out) = f.audit(&[]);
+    assert_eq!(
+        out,
+        "audit: fail — 1 problem\n\
+         fail    weakened-test tests/cart.rs › check (1 → 0 assertions)\n        \
+         fix: restore the assertions the test lost, or allow it with a reason\n        \
+         Specjutsu-Allow: weakened-test tests/cart.rs › check — <reason>\n"
+    );
+    assert_eq!(code, Some(1), "{out}");
+}
+
+#[test]
+fn audit_035_callers_of_a_deleted_helper_are_weakened() {
+    let totals = "#[test]\nfn totals() { check(total(&Cart::default()), 0); }\n";
+    let before = format!(
+        "use demo::{{total, Cart}};\n\nfn check(got: u32, want: u32) {{ assert_eq!(got, want); }}\n\n{totals}"
+    );
+    let after = format!("use demo::{{total, Cart}};\nuse cart::check;\n\n{totals}");
+    let f = Fixture::new(&[("tests/cart.rs", &before)]);
+    f.write("tests/cart.rs", &after);
+    f.commit("import check");
+
+    let (code, out) = f.audit(&[]);
+    assert_eq!(
+        out,
+        "audit: fail — 1 problem\n\
+         fail    weakened-test tests/cart.rs › totals (1 → 0 assertions)\n        \
+         fix: restore the assertions the test lost, or allow it with a reason\n        \
+         Specjutsu-Allow: weakened-test tests/cart.rs › totals — <reason>\n"
+    );
+    assert_eq!(code, Some(1), "{out}");
+}
+
+#[test]
+fn audit_036_moving_or_renaming_a_test_does_not_hide_its_helpers_lost_assertions() {
+    let totals = "#[test]\nfn totals() { check(1, 2); }\n";
+    let before = format!("fn check(got: u32, want: u32) {{ assert_eq!(got, want); }}\n\n{totals}");
+    let after = format!("fn check(got: u32, want: u32) {{ let _ = (got, want); }}\n\n{totals}");
+    let f = Fixture::new(&[("tests/a.rs", &before)]);
+    f.remove("tests/a.rs");
+    f.write("tests/b.rs", &after);
+    f.commit("move totals");
+
+    let (code, out) = f.audit(&[]);
+    assert_eq!(
+        out,
+        "audit: fail — 1 problem\n\
+         fail    weakened-test tests/b.rs › totals (1 → 0 assertions)\n        \
+         fix: restore the assertions the test lost, or allow it with a reason\n        \
+         Specjutsu-Allow: weakened-test tests/b.rs › totals — <reason>\n"
+    );
+    assert_eq!(code, Some(1), "{out}");
+}
+
+#[test]
+fn audit_037_a_constructor_that_asserts_does_not_make_other_types_constructors_count() {
+    let (code, out) = audit_new_test(
+        "tests/cart.rs",
+        "use demo::ready;\n",
+        "use demo::ready;\n\nstruct Fx;\n\nimpl Fx { fn new() -> Self { assert!(ready()); Fx } }\n\n#[test]\nfn lists() { let v: Vec<u32> = Vec::new(); let _ = v; }\n\n#[test]\nfn fixture() { let _ = Fx::new(); }\n",
+    );
+    assert!(
+        out.lines()
+            .any(|l| l.ends_with("assertion-free-test tests/cart.rs › lists")),
+        "{out}"
+    );
+    assert!(!out.contains("fixture"), "{out}");
+    assert_eq!(code, Some(1), "{out}");
+}

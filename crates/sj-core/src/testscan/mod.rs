@@ -57,16 +57,12 @@ pub struct TestFn {
 /// carrying a `#[proptest]` attribute is a property test.
 pub fn scan_rust(file: &Path, content: &str) -> Vec<TestFn> {
     static ATTR: OnceLock<Regex> = OnceLock::new();
-    static FN: OnceLock<Regex> = OnceLock::new();
     static SPEC: OnceLock<Regex> = OnceLock::new();
     static PROPTEST_BLOCK: OnceLock<Regex> = OnceLock::new();
     static PROPTEST_ATTR: OnceLock<Regex> = OnceLock::new();
     let attr = ATTR.get_or_init(|| Regex::new(r"^\s*#\[").unwrap());
     let test_attr = |l: &str| attr.is_match(l) && l.contains("test") && !l.contains("cfg(test)");
-    let fn_re = FN.get_or_init(|| {
-        Regex::new(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+([A-Za-z_][A-Za-z0-9_]*)")
-            .unwrap()
-    });
+    let fn_re = rust_fn_re();
     let spec_re = SPEC.get_or_init(|| {
         Regex::new(r"^\s*//+\s*spec:\s*([A-Z][A-Z0-9]*-[0-9]+(?:\s*,\s*[A-Z][A-Z0-9]*-[0-9]+)*)")
             .unwrap()
@@ -138,10 +134,78 @@ pub fn scan_rust(file: &Path, content: &str) -> Vec<TestFn> {
     out
 }
 
+/// A Rust `fn` item header; group 1 is the name.
+fn rust_fn_re() -> &'static Regex {
+    static FN: OnceLock<Regex> = OnceLock::new();
+    FN.get_or_init(|| {
+        Regex::new(r#"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?(?:extern\s+(?:"[^"]*"\s+)?)?fn\s+([A-Za-z_][A-Za-z0-9_]*)"#)
+            .unwrap()
+    })
+}
+
+/// A function definition found in source, tests included.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FnDef {
+    pub name: String,
+    /// 1-based line of the declaration.
+    pub line: usize,
+    /// Byte offset in the declaration line just past the name, where the body's text starts.
+    pub name_end: usize,
+    /// 1-based last line of the body.
+    pub end_line: usize,
+    /// Byte offset in the last line just past the body; `None` when the body takes the whole
+    /// line.
+    pub body_end: Option<usize>,
+}
+
+/// Every function definition in one file with its extent, by the file's language (Rust,
+/// Python, JS/TS); other languages list none.
+pub fn functions(file: &Path, content: &str) -> Vec<FnDef> {
+    match file.extension().and_then(|e| e.to_str()) {
+        Some("rs") => rust_functions(content),
+        Some("py") => python::python_functions(content),
+        Some("ts" | "tsx" | "js" | "jsx" | "mts" | "cts" | "mjs" | "cjs") => {
+            js::js_functions(content)
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Every `fn` item in a Rust file, at any indent, and those on the line that opens their
+/// `impl`, `trait` or `mod` block (`impl Fx { fn new() {} }`).
+fn rust_functions(content: &str) -> Vec<FnDef> {
+    static BLOCK: OnceLock<Regex> = OnceLock::new();
+    static INNER: OnceLock<Regex> = OnceLock::new();
+    let block = BLOCK.get_or_init(|| {
+        Regex::new(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:unsafe\s+)?(?:impl|trait|mod)\b").unwrap()
+    });
+    let inner = INNER.get_or_init(|| Regex::new(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)").unwrap());
+    let mut out = Vec::new();
+    let mut from = 0;
+    for (i, raw) in content.split_inclusive('\n').enumerate() {
+        let re = if block.is_match(raw) {
+            inner
+        } else {
+            rust_fn_re()
+        };
+        for name in re.captures_iter(raw).filter_map(|c| c.get(1)) {
+            let end = rust_item_end(content, from + name.end());
+            let before = &content[..end.unwrap_or(from)];
+            let newlines = before.matches('\n').count();
+            out.push(FnDef {
+                name: name.as_str().to_string(),
+                line: i + 1,
+                name_end: name.end(),
+                end_line: newlines + 1,
+                body_end: end.map(|e| e - before.rfind('\n').map_or(0, |n| n + 1)),
+            });
+        }
+        from += raw.len();
+    }
+    out
+}
+
 /// The 1-based line of the `}` closing the item whose header is on 0-based line `start`.
-///
-/// Lexes from the header to the end of the file, keeping string, raw string, char literal and
-/// comment state across lines, so braces and quotes inside literals and comments are skipped.
 /// Falls back to `start + 1`.
 fn rust_body_end(content: &str, start: usize) -> usize {
     let from: usize = content
@@ -149,10 +213,22 @@ fn rust_body_end(content: &str, start: usize) -> usize {
         .take(start)
         .map(str::len)
         .sum();
+    rust_item_end(content, from).map_or(start + 1, |end| content[..end].matches('\n').count() + 1)
+}
+
+/// The byte offset just past the `}` closing the item whose header, or rest of it, starts at
+/// byte `from`.
+///
+/// Lexes from the header to the end of the file, keeping string, raw string, char literal and
+/// comment state across lines, so braces and quotes inside literals and comments are skipped.
+/// An item with no body (`fn f(&self);`) ends at its `;`.
+fn rust_item_end(content: &str, from: usize) -> Option<usize> {
     let b = &content.as_bytes()[from..];
     let ident = |c: u8| c == b'_' || c.is_ascii_alphanumeric() || c >= 0x80;
     let mut depth = 0usize;
     let mut opened = false;
+    // Unclosed `(` and `[` before the body opens, so `[u8; 4]` in a signature is not its end.
+    let mut nesting = 0usize;
     let mut j = 0;
     while j < b.len() {
         let c = b[j];
@@ -175,6 +251,11 @@ fn rust_body_end(content: &str, start: usize) -> usize {
                 j = skip_char_or_lifetime(b, j);
                 continue;
             }
+            b'(' | b'[' if !opened => nesting += 1,
+            b')' | b']' if !opened => nesting = nesting.saturating_sub(1),
+            b';' if !opened && nesting == 0 => {
+                return Some(from + j + 1);
+            }
             b'{' => {
                 depth += 1;
                 opened = true;
@@ -182,7 +263,7 @@ fn rust_body_end(content: &str, start: usize) -> usize {
             b'}' => {
                 depth = depth.saturating_sub(1);
                 if opened && depth == 0 {
-                    return start + 1 + b[..j].iter().filter(|&&x| x == b'\n').count();
+                    return Some(from + j + 1);
                 }
             }
             _ if ident(c) && (j == 0 || !ident(b[j - 1])) => {
@@ -199,7 +280,7 @@ fn rust_body_end(content: &str, start: usize) -> usize {
         }
         j += 1;
     }
-    start + 1
+    None
 }
 
 /// Index just past the `"` closing a normal string whose body starts at `j`.

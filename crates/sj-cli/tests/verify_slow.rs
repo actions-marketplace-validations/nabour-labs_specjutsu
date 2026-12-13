@@ -17,7 +17,8 @@ use support::Repo;
 const SLOW: &str =
     "warn    slow AUTO-007 app/src/window.test.ts::auto_007 holds the window 31.2s (over 5s)";
 
-const TEST_FILE: &str = "// spec: AUTO-007\nit(\"auto_007 holds the window\", () => {})\n";
+const TEST_FILE: &str =
+    "// spec: AUTO-007\nit(\"auto_007 holds the window\", () => { expect(1 + 1).toBe(2) })\n";
 
 fn report(time: &str, body: &str) -> String {
     report_named("auto_007 holds the window", time, body)
@@ -169,7 +170,7 @@ fn loop_066_a_renamed_slow_test_stops_warning() {
     );
     repo.write(
         "app/src/window.test.ts",
-        "// spec: AUTO-007\nit(\"auto_007 keeps the window open\", () => {})\n",
+        "// spec: AUTO-007\nit(\"auto_007 keeps the window open\", () => { expect(1 + 1).toBe(2) })\n",
     );
     repo.write(
         "app/report.src.xml",

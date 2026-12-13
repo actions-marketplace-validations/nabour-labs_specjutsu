@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
-use super::TestFn;
+use super::{FnDef, TestFn};
 
 #[derive(Debug, Clone, PartialEq)]
 enum Tok {
@@ -260,14 +260,209 @@ fn calls_fast_check(body: &[Token], names: &[String]) -> bool {
     })
 }
 
+/// Named functions in a JS/TS file: `function name(` declarations (`async`, generator, with or
+/// without type parameters) and `const`, `let` or `var` bindings to an arrow or `function`
+/// expression.
+pub(super) fn js_functions(content: &str) -> Vec<FnDef> {
+    let toks = tokenize(content);
+    let parens = matching(&toks, '(', ')');
+    let braces = matching(&toks, '{', '}');
+    let lines: Vec<&str> = content.lines().collect();
+    let tok = |k: usize| toks.get(k).map(|t| &t.tok);
+    let punct = |k: usize, c: char| tok(k) == Some(&Tok::Punct(c));
+    let ident = |k: usize, w: &str| matches!(tok(k), Some(Tok::Ident(x)) if x == w);
+    let name_at = |k: usize| match tok(k) {
+        Some(Tok::Ident(x)) => Some(x.clone()),
+        _ => None,
+    };
+    // The token after the type parameters (`<T, U = Map<string, T>>`) that open at `k`, or `k`.
+    let after_type_params = |k: usize| {
+        let mut depth = 0usize;
+        for (j, t) in toks.iter().enumerate().skip(k) {
+            match t.tok {
+                Tok::Punct('<') => depth += 1,
+                Tok::Punct('>') => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            if depth == 0 {
+                return if j == k { k } else { j + 1 };
+            }
+        }
+        k
+    };
+    // The last token of a `function` whose parameter list opens at `open`. A declaration with
+    // no body (`declare function f(): void`, an overload) ends at its `;` or at the end of its
+    // line when the next line does not open the body.
+    let function_end = |open: usize| {
+        let close = parens.get(open).copied().flatten()?;
+        let mut k = close + 1;
+        while k < toks.len() {
+            if punct(k, '{') {
+                return braces.get(k).copied().flatten();
+            }
+            if punct(k, ';') || toks[k].line > toks[k - 1].line {
+                return Some(k - usize::from(!punct(k, ';')));
+            }
+            k += 1;
+        }
+        Some(toks.len() - 1)
+    };
+    // The `=` of a binding whose name is at `n`, after an optional `: <type>`. A type that
+    // reaches a `;`, a `,` or a new line outside brackets has no initialiser: not a binding.
+    let binding_eq = |n: usize| {
+        if punct(n + 1, '=') {
+            return Some(n + 1);
+        }
+        if !punct(n + 1, ':') {
+            return None;
+        }
+        let mut depth = 0usize;
+        for (k, t) in toks.iter().enumerate().skip(n + 2) {
+            if depth == 0 && k > n + 2 && t.line > toks[k - 1].line {
+                return None;
+            }
+            match t.tok {
+                Tok::Punct('(' | '[' | '{') => depth += 1,
+                Tok::Punct(')' | ']' | '}') => depth = depth.checked_sub(1)?,
+                Tok::Punct(';' | ',') if depth == 0 => return None,
+                Tok::Punct('=') if depth == 0 => return Some(k),
+                _ => {}
+            }
+        }
+        None
+    };
+    let mut out = Vec::new();
+    for i in 0..toks.len() {
+        if i > 0 && punct(i - 1, '.') {
+            continue;
+        }
+        let found = if ident(i, "function") {
+            let n = if punct(i + 1, '*') { i + 2 } else { i + 1 };
+            let open = after_type_params(n + 1);
+            name_at(n)
+                .filter(|_| punct(open, '('))
+                .and_then(|name| Some((name, n, function_end(open)?)))
+        } else if let Some(eq) = ["const", "let", "var"]
+            .iter()
+            .any(|w| ident(i, w))
+            .then(|| binding_eq(i + 1))
+            .flatten()
+        {
+            let mut v = eq + 1;
+            if ident(v, "async") {
+                v += 1;
+            }
+            let end = if ident(v, "function") {
+                let p = if punct(v + 1, '*') { v + 2 } else { v + 1 };
+                // A named function expression: `function name(`.
+                let p = if matches!(tok(p), Some(Tok::Ident(_))) {
+                    p + 1
+                } else {
+                    p
+                };
+                let p = after_type_params(p);
+                punct(p, '(').then(|| function_end(p)).flatten()
+            } else {
+                arrow_at(&toks, &parens, after_type_params(v))
+                    .and_then(|a| arrow_end(&toks, &braces, a))
+            };
+            name_at(i + 1).and_then(|name| Some((name, i + 1, end?)))
+        } else {
+            None
+        };
+        let Some((name, at, end)) = found else {
+            continue;
+        };
+        let line = toks[at].line;
+        let decl = lines.get(line - 1).copied().unwrap_or("");
+        out.push(FnDef {
+            name_end: name_end(decl, &name),
+            name,
+            line,
+            end_line: toks[end].line,
+            body_end: None,
+        });
+    }
+    out
+}
+
+/// The `=>` of an arrow function whose parameters start at token `k` (`(…)`, with an optional
+/// return type, or a single identifier).
+fn arrow_at(toks: &[Token], parens: &[Option<usize>], k: usize) -> Option<usize> {
+    match toks.get(k).map(|t| &t.tok)? {
+        Tok::Ident(_) => (toks.get(k + 1)?.tok == Tok::Arrow).then_some(k + 1),
+        Tok::Punct('(') => {
+            let close = parens.get(k).copied().flatten()?;
+            match toks.get(close + 1).map(|t| &t.tok)? {
+                Tok::Arrow => Some(close + 1),
+                // A return type annotation, up to the arrow.
+                Tok::Punct(':') => (close + 2..toks.len())
+                    .take_while(|&j| !matches!(toks[j].tok, Tok::Punct(';' | '=' | '{' | '}')))
+                    .find(|&j| toks[j].tok == Tok::Arrow),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+/// The last token of the arrow function body after the `=>` at `arrow`: its closing `}`, or
+/// the end of its expression (a `;` or `,` or an unmatched closer at depth 0, or a new line
+/// that starts a new statement).
+fn arrow_end(toks: &[Token], braces: &[Option<usize>], arrow: usize) -> Option<usize> {
+    let start = arrow + 1;
+    if toks.get(start)?.tok == Tok::Punct('{') {
+        return braces.get(start).copied().flatten();
+    }
+    let mut depth = 0usize;
+    let mut last = start;
+    for j in start..toks.len() {
+        let t = &toks[j].tok;
+        if j > start && depth == 0 && toks[j].line > toks[j - 1].line {
+            let ends_operand = matches!(
+                toks[j - 1].tok,
+                Tok::Ident(_) | Tok::Str { .. } | Tok::Punct(')' | ']' | '}')
+            );
+            if ends_operand && matches!(t, Tok::Ident(_) | Tok::Str { .. }) {
+                return Some(last);
+            }
+        }
+        match t {
+            Tok::Punct('(' | '[' | '{') => depth += 1,
+            Tok::Punct(')' | ']' | '}') if depth == 0 => return Some(last),
+            Tok::Punct(')' | ']' | '}') => depth -= 1,
+            Tok::Punct(';' | ',') if depth == 0 => return Some(last),
+            _ => {}
+        }
+        last = j;
+    }
+    Some(last)
+}
+
+/// Byte offset in `decl` just past the first whole-word occurrence of `name`.
+fn name_end(decl: &str, name: &str) -> usize {
+    let word = |c: char| c == '_' || c == '$' || c.is_alphanumeric();
+    decl.match_indices(name)
+        .find(|&(at, _)| {
+            !decl[..at].chars().next_back().is_some_and(word)
+                && !decl[at + name.len()..].chars().next().is_some_and(word)
+        })
+        .map_or(decl.len(), |(at, _)| at + name.len())
+}
+
 /// For each `(`, the index of its matching `)`.
 fn matching_parens(toks: &[Token]) -> Vec<Option<usize>> {
+    matching(toks, '(', ')')
+}
+
+/// For each `open` punctuation token, the index of its matching `close`.
+fn matching(toks: &[Token], open: char, close: char) -> Vec<Option<usize>> {
     let mut out = vec![None; toks.len()];
     let mut stack = Vec::new();
     for (i, t) in toks.iter().enumerate() {
         match t.tok {
-            Tok::Punct('(') => stack.push(i),
-            Tok::Punct(')') => {
+            Tok::Punct(c) if c == open => stack.push(i),
+            Tok::Punct(c) if c == close => {
                 if let Some(o) = stack.pop() {
                     out[o] = Some(i);
                 }

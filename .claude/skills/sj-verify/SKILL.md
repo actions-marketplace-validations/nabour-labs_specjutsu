@@ -42,6 +42,7 @@ fail on, except red-on-base:
 | `uncovered` / `unknown` / `clarify` | `sj spec check` problems | `sj-propose` or `sj-clarify` |
 | `archive <change>: <reason>` | `sj spec archive` would refuse the delta | fix the delta (`sj-propose`) |
 | `unspecified change: <files>` | source changed with no scenario | add a scenario, or with the user's OK an exemption or a `non_source` entry for files with no behaviour to test |
+| audit or drift line | CI fails too | its `fix:`; drift: fix spec or test |
 
 ## 2. Judge the result
 
@@ -56,6 +57,16 @@ fail on, except red-on-base:
   code and records the red run, and verify then accepts it. If the gate fails it as
   `green-on-base`, the test doesn't prove the change; fix the test, not the ledger. If the
   behaviour didn't change, mark the scenario `[keep]` instead (below).
+- **`unproven <ID> (red only after source changed: <files>)`** means the only red runs came
+  after the branch had already changed those source files, so they don't show the test
+  fails on the base code. In a change with several tasks this is normal from the second
+  task on, and so is a stub written before the test. Commit and run the `fix:` command once:
+  the gate runs every scenario's tests on the base code and records their red runs.
+  `(red run's tree is gone)` means git no longer has the code of that run: run the gate too.
+- **`fix: run sj gate --base <base> to check <IDs> …`** under `unspecified change` means
+  those existing scenarios got a test whose red runs came only after the source changed.
+  If the test passes on base, the gate links it to behaviour that already existed and the
+  source change has no scenario; strengthen the test or add a scenario for the change.
 - **`unproven` for a scenario whose behaviour didn't change**, often one reworded in a
   MODIFIED requirement, can't honestly fail first. Mark it `[keep]` in the delta spec
   (`#### Scenario: SEL-001 [keep] …`): it then needs a test that passes on base and head
@@ -78,8 +89,7 @@ it or act on it:
 ## 4. Report
 
 Quote the summary line and every problem line. Never summarize "tests pass" without having
-run `sj verify` in this session after the last edit. If you edited anything after the run,
-run it again.
+run `sj verify` in this session after the last edit.
 
 ## Rationalizations
 
@@ -101,4 +111,4 @@ Stop and run the gate if you're about to:
 - pass on a subagent's success report without having looked at its diff,
 - report only the lines that passed,
 - describe a problem line as "just the gate being strict".
-<!-- specjutsu:generated 5ab530714b84cf86 -->
+<!-- specjutsu:generated 3e67ee3551a5d767 -->
