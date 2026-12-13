@@ -155,11 +155,15 @@ pub struct FnDef {
     pub end_line: usize,
 }
 
-/// Every function definition in one file with its extent, by the file's language. Only Rust
-/// is read so far; other languages list none.
+/// Every function definition in one file with its extent, by the file's language (Rust,
+/// Python, JS/TS); other languages list none.
 pub fn functions(file: &Path, content: &str) -> Vec<FnDef> {
     match file.extension().and_then(|e| e.to_str()) {
         Some("rs") => rust_functions(content),
+        Some("py") => python::python_functions(content),
+        Some("ts" | "tsx" | "js" | "jsx" | "mts" | "cts" | "mjs" | "cjs") => {
+            js::js_functions(content)
+        }
         _ => Vec::new(),
     }
 }

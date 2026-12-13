@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
-use super::{ids_in_name, TestFn};
+use super::{ids_in_name, FnDef, TestFn};
 
 struct Block {
     indent: usize,
@@ -149,6 +149,33 @@ pub fn scan_python(file: &Path, content: &str) -> Vec<TestFn> {
 
         pending = Pending::default();
         docstring = opens_docstring(t);
+    }
+    out
+}
+
+/// Every `def` (and `async def`) in a Python file at any depth, methods and nested functions
+/// included, skipping lines inside triple-quoted strings.
+pub(super) fn python_functions(content: &str) -> Vec<FnDef> {
+    static DEF: OnceLock<Regex> = OnceLock::new();
+    let def_re = DEF.get_or_init(|| {
+        Regex::new(r"^\s*(?:async\s+)?def\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(").unwrap()
+    });
+    let mut out = Vec::new();
+    let mut open: Option<u8> = None;
+    for (i, line) in content.lines().enumerate() {
+        let inside = open.is_some();
+        open = triple_quote_after(line, open);
+        if inside {
+            continue;
+        }
+        if let Some(name) = def_re.captures(line).and_then(|c| c.get(1)) {
+            out.push(FnDef {
+                name: name.as_str().to_string(),
+                line: i + 1,
+                name_end: name.end(),
+                end_line: block_end(content, i, indent_of(line)),
+            });
+        }
     }
     out
 }

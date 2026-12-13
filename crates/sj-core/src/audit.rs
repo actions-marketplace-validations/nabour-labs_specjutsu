@@ -434,7 +434,7 @@ fn same_file_helpers(
         if tests.iter().any(|t| t.line == f.line) {
             continue;
         }
-        let Some(re) = call_re(&f.name) else {
+        let Some(re) = call_re(rel, &f.name) else {
             continue;
         };
         let decl = lines[f.line - 1];
@@ -464,11 +464,16 @@ fn same_file_helpers(
     found
 }
 
-/// A call to `name`, not after a `.`, with an optional turbofish one generic level deep
-/// (design decision 2).
-fn call_re(name: &str) -> Option<Regex> {
+/// A call to `name` in file `rel`, not after a `.` (except Python's `self.<name>(`), with an
+/// optional turbofish one generic level deep (design decision 2).
+fn call_re(rel: &str, name: &str) -> Option<Regex> {
+    let before = if rel.ends_with(".py") {
+        r"(?:^|[^.\w]|\bself\.)"
+    } else {
+        r"(?:^|[^.\w])"
+    };
     Regex::new(&format!(
-        r"(?:^|[^.\w]){}\s*(?:::<(?:[^<>]|<[^<>]*>)*>\s*)?\(",
+        r"{before}{}\s*(?:::<(?:[^<>]|<[^<>]*>)*>\s*)?\(",
         regex::escape(name)
     ))
     .ok()
@@ -724,14 +729,26 @@ mod tests {
 
     #[test]
     fn a_helper_call_with_a_nested_turbofish_counts() {
-        let re = call_re("check").unwrap();
+        let re = call_re("tests/a.rs", "check").unwrap();
         assert_eq!(helper_calls("check::<Vec<u8>>(x); check(y);", &[re]), 2);
     }
 
     #[test]
     fn a_method_call_with_a_helper_name_does_not_count() {
-        let re = call_re("check").unwrap();
+        let re = call_re("tests/a.rs", "check").unwrap();
         assert_eq!(helper_calls("v.check(x);", &[re]), 0);
+    }
+
+    #[test]
+    fn a_python_self_call_counts_but_another_objects_method_does_not() {
+        let re = call_re("tests/test_a.py", "check").unwrap();
+        assert_eq!(helper_calls("self.check(x)\nobj.check(y)\n", &[re]), 1);
+    }
+
+    #[test]
+    fn a_self_call_outside_python_does_not_count() {
+        let re = call_re("src/a.test.ts", "check").unwrap();
+        assert_eq!(helper_calls("self.check(x)", &[re]), 0);
     }
 
     fn helper_count(content: &str) -> usize {
