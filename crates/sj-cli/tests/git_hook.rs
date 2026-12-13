@@ -332,3 +332,49 @@ fn adapt_071_guided_mode_prints_nothing_for_a_staged_file_no_task_gates() {
     let out = pre_commit(&repo).code(0).get_output().stderr.clone();
     assert_eq!(String::from_utf8(out).unwrap(), "");
 }
+
+/// What `git <args>` prints in `repo`, trimmed.
+fn git_out(repo: &Repo, args: &[&str]) -> String {
+    let out = isolate(std::process::Command::new("git").current_dir(repo.path()))
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "git {args:?}");
+    String::from_utf8(out.stdout).unwrap().trim().to_string()
+}
+
+/// The repository's git directory, as git reports it.
+fn git_dir(repo: &Repo) -> std::path::PathBuf {
+    repo.path().join(git_out(repo, &["rev-parse", "--git-dir"]))
+}
+
+#[test]
+fn adapt_072_a_merge_in_progress_is_not_judged() {
+    let repo = gated();
+    git(&repo, &["add", "src/auth.rs"]);
+    // Contrast: without a merge in progress the same staged file blocks.
+    pre_commit(&repo).code(1);
+    let head = git_out(&repo, &["rev-parse", "HEAD"]);
+    std::fs::write(git_dir(&repo).join("MERGE_HEAD"), format!("{head}\n")).unwrap();
+    pre_commit(&repo).code(0).stdout("").stderr("");
+}
+
+// spec: ADAPT-072
+#[test]
+fn adapt_072_cherry_picks_and_rebases_are_not_judged() {
+    for marker in ["CHERRY_PICK_HEAD", "rebase-merge", "rebase-apply"] {
+        let repo = gated();
+        git(&repo, &["add", "src/auth.rs"]);
+        pre_commit(&repo).code(1);
+        let path = git_dir(&repo).join(marker);
+        if marker.starts_with("rebase") {
+            std::fs::create_dir(&path).unwrap();
+        } else {
+            let head = git_out(&repo, &["rev-parse", "HEAD"]);
+            std::fs::write(&path, format!("{head}\n")).unwrap();
+        }
+        let out = pre_commit(&repo).code(0).get_output().clone();
+        assert_eq!(String::from_utf8(out.stderr).unwrap(), "", "{marker}");
+        assert_eq!(String::from_utf8(out.stdout).unwrap(), "", "{marker}");
+    }
+}
