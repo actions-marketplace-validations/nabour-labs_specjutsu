@@ -26,6 +26,7 @@ const SUITE_ORDER: [Runner; 5] = [
 const SKIP_DIRS: [&str; 5] = ["node_modules", ".venv", "venv", "target", ".git"];
 
 /// Tool downloads and build output, skipped for tool detection only (CONF-057).
+/// The walker already skips hidden `.terraform` and `.sst`; they guard against a later `.hidden(false)`.
 const TOOL_SKIP_DIRS: [&str; 3] = [".terraform", "cdk.out", ".sst"];
 
 /// An infrastructure or build tool: its name, whether a file name shows it is used, and the
@@ -159,7 +160,14 @@ pub fn detect(root: &Path) -> Result<Detected> {
         })
         .collect::<Result<_>>()?;
 
-    let tools = detected_tools(&manifests.files);
+    // Files that can show a tool: not under tool downloads or build output.
+    let tool_files: Vec<&str> = manifests
+        .files
+        .iter()
+        .map(String::as_str)
+        .filter(|f| !f.split('/').any(|p| TOOL_SKIP_DIRS.contains(&p)))
+        .collect();
+    let tools = detected_tools(&tool_files);
     // CONF-056: name what each tool's globs take out of the scenario check.
     for t in &tools {
         notes.push(format!(
@@ -169,8 +177,7 @@ pub fn detect(root: &Path) -> Result<Detected> {
         ));
     }
     // CONF-053: the CDK app is ordinary code and stays source; say where it is.
-    for dir in manifests
-        .files
+    for dir in tool_files
         .iter()
         .filter(|f| file_name(f) == "cdk.json")
         .map(|f| parent(f))
@@ -292,13 +299,8 @@ fn setup_for(root: &Path, dir: &str, runner: Runner) -> Option<String> {
     }
 }
 
-/// The tools one of the files shows, in table order, ignoring files under tool downloads
-/// and build output.
-fn detected_tools(files: &[String]) -> Vec<&'static Tool> {
-    let files: Vec<&String> = files
-        .iter()
-        .filter(|f| !f.split('/').any(|p| TOOL_SKIP_DIRS.contains(&p)))
-        .collect();
+/// The tools one of the files shows, in table order.
+fn detected_tools(files: &[&str]) -> Vec<&'static Tool> {
     TOOLS
         .iter()
         .filter(|t| files.iter().any(|f| (t.detect)(file_name(f))))
