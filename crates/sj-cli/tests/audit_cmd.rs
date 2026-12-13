@@ -607,3 +607,26 @@ fn audit_032_python_and_js_tests_that_assert_through_same_file_helpers_are_not_a
     assert_eq!(out.trim(), "audit: clean", "{out}");
     assert_eq!(code, Some(0), "{out}");
 }
+
+#[test]
+fn audit_033_dropping_helper_calls_weakens_the_test() {
+    let helper =
+        "use demo::{total, Cart};\n\nfn check(got: u32, want: u32) { assert_eq!(got, want); }\n\n";
+    let before = format!(
+        "{helper}#[test]\nfn totals() {{\n    check(total(&Cart::of(&[])), 0);\n    check(total(&Cart::of(&[10])), 10);\n    check(total(&Cart::of(&[10, 20])), 30);\n}}\n"
+    );
+    let after = format!(
+        "{helper}#[test]\nfn totals() {{\n    check(total(&Cart::of(&[10, 20])), 30);\n}}\n"
+    );
+    let f = Fixture::new(&[("tests/cart.rs", &before)]);
+    f.write("tests/cart.rs", &after);
+    f.commit("simplify");
+
+    let (code, out) = f.audit(&[]);
+    assert!(
+        out.lines()
+            .any(|l| l.ends_with("weakened-test tests/cart.rs › totals (3 → 1 assertions)")),
+        "{out}"
+    );
+    assert_eq!(code, Some(1), "{out}");
+}
