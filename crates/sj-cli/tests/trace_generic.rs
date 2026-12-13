@@ -1,5 +1,6 @@
-//! TRACE-030..038 from specjutsu/changes/language-neutral-test-discovery:
-//! `sj trace` reads tests in languages without a dedicated reader inside a `junit` suite.
+//! TRACE-030..038 and AUDIT-028..029 from specjutsu/changes/language-neutral-test-discovery:
+//! `sj trace` reads tests in languages without a dedicated reader inside a `junit` suite, and
+//! `sj audit` counts their assertions.
 //!
 //! Fixture sources are built from single-line strings so no line of this file starts with a
 //! `spec:` comment that specjutsu's own trace would read.
@@ -234,6 +235,11 @@ fn git(root: &Path, args: &[&str]) {
 
 /// `sj audit --base main` on a change that adds `files` to [`project`]; returns its output.
 fn audit_adding(files: &[(&str, &str)]) -> String {
+    audit_adding_status(files).0
+}
+
+/// [`audit_adding`] with the exit code.
+fn audit_adding_status(files: &[(&str, &str)]) -> (String, Option<i32>) {
     let dir = project(&[]);
     let r = dir.path();
     git(r, &["init", "-q", "-b", "main"]);
@@ -251,11 +257,12 @@ fn audit_adding(files: &[(&str, &str)]) -> String {
         .arg(r)
         .output()
         .unwrap();
-    format!(
+    let text = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
-    )
+    );
+    (text, out.status.code())
 }
 
 #[test]
@@ -303,4 +310,51 @@ fn trace_038_lowercase_name_segments_carry_no_id() {
         out.contains("assertion-free-test spec/other.rb › test_refund"),
         "{out}"
     );
+}
+
+#[test]
+fn audit_028_go_testing_failures_count_as_assertions() {
+    let go = "// spec: PAY-001\nfunc TestRefund(t *testing.T) {\n\tif got := refund(5); got != 5 { t.Errorf(\"got %d\", got) }\n}\n";
+    let (out, code) = audit_adding_status(&[("pay/refund_test.go", go)]);
+    assert!(out.contains("audit: clean"), "{out}");
+    assert_eq!(code, Some(0), "{out}");
+    // Control: the same suite with an unchecked sibling is reported, so the clean result above
+    // comes from counting `t.Errorf`, not from the Go file going unread.
+    let control = "// spec: PAY-002\nfunc TestVoid(t *testing.T) {\n\tvoid(5)\n}\n";
+    let out = audit_adding(&[("pay/refund_test.go", go), ("pay/void_test.go", control)]);
+    assert!(
+        out.contains("assertion-free-test pay/void_test.go › TestVoid"),
+        "{out}"
+    );
+    assert!(!out.contains("TestRefund"), "{out}");
+}
+
+#[test]
+fn audit_029_ruby_and_kotlin_assertions_count() {
+    let rb = "# spec: PAY-002\ndef test_refund\n  assert_equal 5, refund(5)\nend\n";
+    let kt = "// spec: PAY-003\n@Test\nfun refundsFive() {\n    assertEquals(5, refund(5))\n}\n";
+    let files = [("spec/refund.rb", rb), ("src/test/RefundTest.kt", kt)];
+    let (out, code) = audit_adding_status(&files);
+    assert!(out.contains("audit: clean"), "{out}");
+    assert_eq!(code, Some(0), "{out}");
+    // Control: unchecked siblings in both languages are reported, so the clean result above
+    // comes from counting the assertions, not from the files going unread.
+    let rb_control = "# spec: PAY-004\ndef test_void\n  void(5)\nend\n";
+    let kt_control = "// spec: PAY-005\n@Test\nfun voidsFive() {\n    void(5)\n}\n";
+    let out = audit_adding(&[
+        files[0],
+        files[1],
+        ("spec/void.rb", rb_control),
+        ("src/test/VoidTest.kt", kt_control),
+    ]);
+    assert!(
+        out.contains("assertion-free-test spec/void.rb › test_void"),
+        "{out}"
+    );
+    assert!(
+        out.contains("assertion-free-test src/test/VoidTest.kt › voidsFive"),
+        "{out}"
+    );
+    assert!(!out.contains("test_refund"), "{out}");
+    assert!(!out.contains("refundsFive"), "{out}");
 }
