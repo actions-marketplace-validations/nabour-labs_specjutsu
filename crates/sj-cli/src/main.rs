@@ -555,6 +555,9 @@ fn run() -> Result<ExitCode> {
                 for i in &report.info {
                     println!("info    {i}");
                 }
+                if let Some(line) = sj_core::gate::excluded_line(&report.excluded) {
+                    println!("info    {line}");
+                }
                 for e in &report.exemptions {
                     println!("exempt  {e}");
                 }
@@ -2212,6 +2215,9 @@ fn status_cmd(change: Option<String>, args: &SpecArgs, json: bool) -> Result<Exi
             }
             Err(e) => eprintln!("warn    could not read specs for assumed scenarios: {e:#}"),
         }
+        if let Some(l) = sj_core::hook::unchecked_notice(&root, &spec_root, None) {
+            writeln!(out, "{l}")?;
+        }
     }
     let raw = changes
         .iter()
@@ -2274,6 +2280,11 @@ fn next_cmd(
             }
         }
     };
+    if !json {
+        if let Some(l) = sj_core::hook::unchecked_notice(&root, &spec_root, base.as_deref()) {
+            writeln!(out, "{l}")?;
+        }
+    }
     // Raw is the change folder reported on; with no open task none was, so 0. A failed
     // lookup also counts 0, so recording never changes the output or the exit code.
     let raw = name
@@ -2327,6 +2338,12 @@ fn verify_cmd(
                 sj_core::run::format_secs(s.ms),
                 r.slow_after
             )?;
+        }
+        for n in &r.notices {
+            writeln!(out, "notice  {n}")?;
+        }
+        if let Some(line) = sj_core::gate::excluded_line(&r.excluded) {
+            writeln!(out, "info    {line}")?;
         }
         if r.ok {
             writeln!(out, "verify: ok")?;
