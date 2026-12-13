@@ -203,7 +203,7 @@ sj test GATE-004    # run only the tests mapped to one scenario (or pass a packa
 sj ledger           # per scenario: latest result, red-before-green proven or not
 sj gain             # bytes sj printed vs the raw output it replaced, per command
 sj init             # new project: write specjutsu.toml, create specjutsu/specs and changes
-sj adopt --dry-run  # existing project: detect packages and runners, print the config
+sj adopt --dry-run  # existing project: detect packages, runners and infra files, print the config
 sj doctor           # check the config, runner executables and spec folders
 sj ids              # list scenarios without IDs and the IDs they would get
 sj ids --write      # assign them in place
@@ -351,7 +351,8 @@ The gate fails closed. Any changed file counts as source, so it needs a scenario
 or an exemption, unless it is a test, a spec, documentation or media (`*.md`,
 `*.txt`, images), repository metadata (`.github/`, `.gitignore`, `LICENSE`), tool
 configuration (`specjutsu.toml` and the root agent folders `.claude/`, `.agents/`,
-`.agent/`, `.codex/`, `.cursor/`, `.gemini/`, `.kiro/`, `.windsurf/`, `.clinerules/`), or a
+`.agent/`, `.codex/`, `.cursor/`, `.gemini/`, `.kiro/`, `.windsurf/`, `.clinerules/`),
+specjutsu's own run records (the root `.specjutsu/ledger/`, even when it isn't gitignored), or a
 manifest or lockfile (`Cargo.toml`, `package.json`, `pyproject.toml`, …). Files
 that hold no behaviour a scenario could check, such as infrastructure as code,
 generated files and build configuration, go in a top-level `non_source` list in
@@ -360,6 +361,10 @@ generated files and build configuration, go in a top-level `non_source` list in
 ```toml
 non_source = ["sst.config.ts", "**/sst-env.d.ts", "**/Dockerfile", "infra/**"]
 ```
+
+`sj adopt` fills this list for the infrastructure and container tools it detects (see
+[The project file](#the-project-file)); add or remove globs by hand
+afterwards.
 
 The gate, `sj verify` and the PR comment list the changed files these globs left
 out, as `info    excluded 3 files by non_source: …` (`file` when there is one), so
@@ -806,6 +811,32 @@ note    support: apps/api/src/testing/** (not source; overlaid on base; remove i
 Support files are not source: they need no scenario, and the gate runs the head copy
 against the base code. Don't mark a folder of product code as support; remove the glob if
 one is. A helper folder adopt can't read stops it with the error.
+
+Adopt also writes `non_source` globs for the infrastructure and container tools it finds,
+so changes to their files need no scenario. It reads only file names, honours
+`.gitignore` in a git repository, and skips hidden files and folders (so a
+`.devcontainer/Dockerfile` alone doesn't count) and `node_modules`, `.venv`, `venv`,
+`target`, `.terraform`, `cdk.out` and `.sst`:
+
+| Tool | Detected by | Globs |
+| --- | --- | --- |
+| SST | `sst.config.ts` | `**/sst.config.ts`, `**/sst-env.d.ts` |
+| Terraform | any `*.tf` | `**/*.tf`, `**/.terraform.lock.hcl` |
+| AWS CDK | `cdk.json` | `**/cdk.json`, `**/cdk.context.json` |
+| Docker | `Dockerfile`, `Dockerfile.*`, `docker-compose*.yml`/`.yaml`, `compose.yml`/`.yaml` | `**/Dockerfile`, `**/Dockerfile.*`, `**/.dockerignore`, `**/docker-compose*.yml`, `**/docker-compose*.yaml`, `**/compose.yml`, `**/compose.yaml` |
+
+Globs follow the table's order, each once; with no tool found there is no `non_source`
+key. A tool's globs are the same whichever of its files was found. The CDK app itself
+(`bin/`, `lib/`) is ordinary code with its own tests, so it stays source. Adopt prints a
+note on stderr for each tool, and one for each CDK app, in `--dry-run` too:
+
+```
+note    non_source: Terraform detected: **/*.tf, **/.terraform.lock.hcl (need no scenario; remove any you want specified)
+note    non_source: CDK app code in infra stays source; add its folders to non_source if it will have no scenarios
+```
+
+Remove a glob if your project keeps behaviour in those files, for example logic in
+`sst.config.ts` you want specified.
 
 Every command reads the file first. An unknown key or runner exits 2 and names
 the problem. `--spec-root` still overrides `spec_root`. `sj doctor` lists config
@@ -1709,7 +1740,7 @@ The hint is not a problem and doesn't change the exit code. With no adapter inst
 there is no hint.
 
 `sj init --agents` takes `claude`, `codex`, `cursor`, `cline`, `copilot`,
-`gemini`, `windsurf`, `kiro`, `antigravity`, `agents-md` and `auto`. `auto` picks
+`gemini`, `windsurf`, `kiro`, `antigravity`, `git`, `agents-md` and `auto`. `auto` picks
 Copilot when the repo has `.github/copilot-instructions.md` or `.github/hooks/`,
 Gemini CLI for `.gemini/` or `GEMINI.md`, Windsurf for `.windsurf/`, Kiro for
 `.kiro/`, and Antigravity for `.agents/rules/` or `.agent/rules/`. Every agent
@@ -1783,6 +1814,51 @@ and instruction blocks stay per repository. `sj update --global` refreshes the
 global copies and `sj init --remove-agents <list> --global` removes them.
 `sj doctor` prints where the skills come from: `skills: project`,
 `skills: global` or `skills: project, global`.
+
+## The git pre-commit hook
+
+An agent loads its edit hook only when its session starts inside the repository. The `git`
+adapter is a backstop that holds whichever agent, folder or editor made the change:
+
+```bash
+sj init --agents git             # opt in; `auto` never installs it
+sj init --remove-agents git      # gives the hook file back byte for byte
+```
+
+It appends a block marked `# specjutsu:begin` / `# specjutsu:end` to `pre-commit` in the
+hooks folder of the common git directory, so linked worktrees share it. A missing file is
+created with `#!/bin/sh` and made executable; an existing one keeps its mode, and your own
+script stays first and unchanged. Init writes nothing for `git`, prints the line to add and
+exits 0 when the block could not run there:
+
+- `core.hooksPath` is set, as husky does: `git: core.hooksPath is <path>; add "sj hook git pre-commit" to its pre-commit hook`.
+- The existing hook is in another language, or runs `exec` or `exit` at its top level before
+  the block, as the pre-commit framework's hook and copies of `pre-commit.sample` do:
+  `git: .git/hooks/pre-commit would not run an appended block; add "sj hook git pre-commit" to it`.
+  Lefthook and the pre-commit framework write `.git/hooks/pre-commit` themselves, so add the
+  command to their config instead.
+
+Outside a git repository init prints `git: not a git repository; skipped` and installs the
+other agents named.
+
+The block runs `sj hook git pre-commit`, which makes the same decision as the agents'
+pre-edit hooks for every staged path (`git diff --cached`), deletions and renames included,
+each in the project whose `specjutsu.toml` is its nearest folder above it. In `guided` and
+`strict` modes a staged source file before its red run stops the commit:
+
+```text
+specjutsu: src/auth.rs: write a failing test for AUTH-005 first (sj test AUTH-005)
+specjutsu: to commit anyway, git commit --no-verify
+```
+
+`git commit --no-verify` is the way around it; the CI gate stays the hard line. The check
+uses the active task, so commit a task's code before `sj task done` closes it. In `advisory`
+mode it prints the same lines and lets the commit through. Unstaged files are not judged,
+merges, rebases and cherry-picks are skipped, and a broken setup (an invalid
+`specjutsu.toml`, an `sj` that fails or isn't on `PATH`) lets the commit through with a
+warning. `sj doctor` prints `git: hook` when the block is installed, and when an agent's
+edit hook is installed without it, `hint    back the agent hooks with a git pre-commit: sj init --agents git`
+(under `core.hooksPath`, the line to add there instead).
 
 ## Importing Spec Kit
 

@@ -318,7 +318,8 @@ When `specs/` and an open change both hold a scenario, `sj gate` SHALL take its 
 - **THEN** AUTH-001 is unchanged and the gate passes, while a pull request that adds an open change modifying AUTH-001 still classifies it modified
 
 ### Requirement: Project and agent configuration is not source
-The gate's built-in rule SHALL treat `specjutsu.toml` at the repository root, and every file
+The gate's built-in rule SHALL treat `specjutsu.toml` at the repository root, every file under
+the root `.specjutsu/ledger/` folder that specjutsu writes its run records to, and every file
 under a root `.claude/`, `.agents/`, `.agent/`, `.codex/`, `.cursor/`, `.gemini/`, `.kiro/`,
 `.windsurf/` or `.clinerules/` folder, as non-source, the same as `.github/`.
 
@@ -326,9 +327,17 @@ under a root `.claude/`, `.agents/`, `.agent/`, `.codex/`, `.cursor/`, `.gemini/
 - **WHEN** a change edits only `specjutsu.toml`, `.claude/settings.json`, `.agents/hooks.json` and `.cursor/hooks.json`
 - **THEN** the gate passes with `gate: pass — no changed scenarios to prove`
 
-#### Scenario: GATE-049 [keep] A nested config-named folder is still source
+#### Scenario: GATE-049 A nested config-named folder is still source
 - **WHEN** a change edits `src/.claude/tool.rs` with no scenario or exemption
 - **THEN** the gate fails with `unspecified change: src/.claude/tool.rs`
+
+#### Scenario: GATE-095 specjutsu's own ledger is not an unspecified change
+- **WHEN** a repository whose `.gitignore` doesn't cover `.specjutsu/` is on a branch that only adds `notes.md`, and `sj verify` runs twice
+- **THEN** both runs print `verify: ok`, and `sj gate --base main` then passes, though `.specjutsu/ledger/gain.jsonl` is an untracked file
+
+#### Scenario: GATE-096 A nested ledger-named folder is still source
+- **WHEN** a change adds `src/.specjutsu/ledger/cache.rs` with no scenario or exemption
+- **THEN** the gate fails with `unspecified change: src/.specjutsu/ledger/cache.rs`
 
 ### Requirement: A base suite that writes no report is an environment error
 When a non-Cargo suite's base run writes no parsable report, the gate SHALL treat it as an
@@ -532,13 +541,15 @@ When a non-Cargo suite's `setup` is a lockfile install (`pnpm install --frozen-l
 ### Requirement: Exemption failures say how to exempt
 The `unspecified change` failure SHALL carry a fix hint that says to add or change a scenario
 for the files, or to exempt the change with the commit trailer `Specjutsu-Exempt: <kind> — <why>`
-or an `Exempt:` line in the change's `proposal.md`, and SHALL list the valid kinds. The failure
-line itself SHALL stay `unspecified change: <files>`. An unknown exemption kind SHALL be
-reported with the valid kinds, and `sj gate --help` SHALL list them.
+or an `Exempt:` line in the change's `proposal.md`, and SHALL list the valid kinds. It SHALL also
+say that files with no behaviour to test, such as infrastructure, generated or build files, can
+be listed in `non_source` in `specjutsu.toml`. The failure line itself SHALL stay
+`unspecified change: <files>`. An unknown exemption kind SHALL be reported with the valid kinds,
+and `sj gate --help` SHALL list them.
 
 #### Scenario: GATE-090 An unspecified change shows how to exempt it
 - **WHEN** the change edits `src/auth.rs`, adds or modifies no scenario and declares no exemption, and `sj gate --base main` runs
-- **THEN** the output has the line `fail    unspecified change: src/auth.rs` followed by a `fix:` line containing `Specjutsu-Exempt: <kind> — <why>` and `kinds: refactor, docs, config, chore, spike`
+- **THEN** the output has the line `fail    unspecified change: src/auth.rs` followed by a `fix:` line containing `Specjutsu-Exempt: <kind> — <why>`, `kinds: refactor, docs, config, chore, spike` and `for files with no behaviour to test (infrastructure, generated or build files), list them in non_source in specjutsu.toml`
 
 #### Scenario: GATE-091 An unknown exemption kind lists the valid kinds
 - **WHEN** a commit carries the trailer `Specjutsu-Exempt: hotfix — urgent`
@@ -547,3 +558,19 @@ reported with the valid kinds, and `sj gate --help` SHALL list them.
 #### Scenario: GATE-092 The gate's help lists the exemption kinds
 - **WHEN** `sj gate --help` runs
 - **THEN** the output lists `refactor`, `docs`, `config`, `chore` and `spike` and shows `Specjutsu-Exempt: <kind> — <reason>`
+
+### Requirement: Files excluded by non_source are reported
+When changed files match the project's `non_source` globs and would otherwise be implementation
+files, the gate SHALL print one `info` line with their count and paths, sorted, so an exclusion
+is never silent. Files left out by the built-in rules (tests, docs, manifests, configuration),
+by suite test and support globs, or by package `sources` SHALL NOT be listed. With no such files
+it SHALL print no line. The line SHALL NOT change the result or exit code. `--json` SHALL list the
+files under `excluded`, left out when empty.
+
+#### Scenario: GATE-093 Excluded files are listed on a passing gate
+- **WHEN** `specjutsu.toml` has `non_source = ["sst.config.ts", "**/sst-env.d.ts"]` and a change edits only `sst.config.ts`, `sst-env.d.ts` and `apps/admin/sst-env.d.ts`
+- **THEN** the gate passes with `gate: pass — no changed scenarios to prove` and prints `info    excluded 3 files by non_source: apps/admin/sst-env.d.ts, sst-env.d.ts, sst.config.ts`
+
+#### Scenario: GATE-094 Built-in non-source files are not listed as excluded
+- **WHEN** `specjutsu.toml` has `non_source = ["**/*.md", "Cargo.toml", "infra/**"]` and a change edits only `README.md`, `Cargo.toml` and `infra/main.tf`
+- **THEN** the gate passes and prints `info    excluded 1 file by non_source: infra/main.tf`, leaving out `README.md` and `Cargo.toml`, which the built-in rules already treat as non-source

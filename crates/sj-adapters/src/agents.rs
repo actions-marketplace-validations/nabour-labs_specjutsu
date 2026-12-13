@@ -7,12 +7,12 @@ use std::path::Path;
 use anyhow::Result;
 
 use crate::{
-    agents_md, antigravity, claude, codex, copilot, cursor, gemini, kiro, plan::Step,
+    agents_md, antigravity, claude, codex, copilot, cursor, gemini, git, kiro, plan::Step,
     shared_skills, windsurf,
 };
 
 /// Every name `--agents` accepts.
-pub const ALL: [&str; 11] = [
+pub const ALL: [&str; 12] = [
     "claude",
     "codex",
     "cursor",
@@ -22,6 +22,7 @@ pub const ALL: [&str; 11] = [
     "windsurf",
     "kiro",
     "antigravity",
+    "git",
     "agents-md",
     "auto",
 ];
@@ -134,6 +135,9 @@ pub fn installed(root: &Path) -> Vec<String> {
     if antigravity::is_installed(root) {
         out.push("antigravity".to_string());
     }
+    if git::is_installed(root) {
+        out.push("git".to_string());
+    }
     if agents_md::is_installed(root) {
         out.push("agents-md".to_string());
     }
@@ -154,6 +158,7 @@ pub fn plan(root: &Path, agents: &[String], force: bool) -> Result<Vec<Step>> {
             "windsurf" => steps.extend(windsurf::plan(root)?),
             "kiro" => steps.extend(kiro::plan(root)?),
             "antigravity" => steps.extend(antigravity::plan(root)?),
+            "git" => steps.extend(git::plan(root)?),
             // Cline's hooks run only in its CLI, so it gets the shared instructions only.
             "cline" => {}
             "agents-md" => steps.extend(agents_md::plan(root)?),

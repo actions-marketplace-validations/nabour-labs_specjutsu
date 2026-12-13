@@ -122,6 +122,158 @@ impl Ledger {
             "no red run recorded".to_string()
         })
     }
+
+    /// Why `id`, proven by the ledger alone, is not proven on base source: no red record that
+    /// counts precedes a pass on a different tree. A red record counts when the gate recorded
+    /// it on base, or when `source` finds its tree and no changed source file differing at it.
+    /// The reason follows the latest red record. `None` when proven (LOOP-080, LOOP-085).
+    pub fn why_unproven_on_base(&self, id: &str, source: &BaseSource) -> Result<Option<String>> {
+        let records: Vec<&Record> = self
+            .records
+            .iter()
+            .filter(|r| r.ids.iter().any(|i| i == id))
+            .collect();
+        // One existence check for every red tree the gate didn't record.
+        source.find_trees(
+            records
+                .iter()
+                .filter(|r| r.result.is_red() && r.base.is_none())
+                .map(|r| r.tree.as_str()),
+        )?;
+        // Newest first: the latest red record gives the reason, and an older one is compared
+        // only when a later pass has another tree, so the usual proof costs one diff.
+        let mut later_passes: BTreeSet<&str> = BTreeSet::new();
+        let mut latest_red: Option<Option<Vec<String>>> = None;
+        for r in records.into_iter().rev() {
+            if r.result == LedgerResult::Passed {
+                later_passes.insert(r.tree.as_str());
+                continue;
+            }
+            if !r.result.is_red() {
+                continue;
+            }
+            let proves = later_passes.iter().any(|t| *t != r.tree);
+            if !proves && latest_red.is_some() {
+                continue;
+            }
+            let differing = if r.base.is_some() {
+                Some(Vec::new())
+            } else {
+                source.differing_at(&r.tree)?
+            };
+            if proves && differing.as_ref().is_some_and(Vec::is_empty) {
+                return Ok(None);
+            }
+            latest_red.get_or_insert(differing);
+        }
+        Ok(Some(match latest_red {
+            Some(None) => "red run's tree is gone".to_string(),
+            Some(Some(files)) if !files.is_empty() => {
+                format!("red only after source changed: {}", files.join(", "))
+            }
+            _ => "red only on the passing tree".to_string(),
+        }))
+    }
+}
+
+/// The source files a branch changes and the merge-base they are judged against: an `sj test`
+/// red record proves a scenario on base only when these files had their merge-base content at
+/// its tree (LOOP-080).
+pub struct BaseSource {
+    git: Git,
+    mb: String,
+    files: BTreeSet<String>,
+    /// [`BaseSource::differing_at`] by tree: one `sj test` run writes the same tree for many IDs.
+    seen: std::cell::RefCell<BTreeMap<String, Option<Vec<String>>>>,
+    /// [`Git::object_id_len`], asked once.
+    id_len: std::cell::OnceCell<usize>,
+    /// Whether each id asked about names a tree git has, by [`BaseSource::find_trees`].
+    trees: std::cell::RefCell<BTreeMap<String, bool>>,
+}
+
+impl BaseSource {
+    /// `changed` are the files differing between `mb` and the working tree; only those
+    /// `is_source` accepts are compared.
+    pub fn new(
+        root: &Path,
+        mb: &str,
+        changed: &[String],
+        is_source: impl Fn(&str) -> bool,
+    ) -> BaseSource {
+        BaseSource {
+            git: Git::new(root),
+            mb: mb.to_string(),
+            files: changed.iter().filter(|f| is_source(f)).cloned().collect(),
+            seen: Default::default(),
+            id_len: Default::default(),
+            trees: Default::default(),
+        }
+    }
+
+    /// The gate's changed source files and merge-base in `prep`; judge red runs by it only when
+    /// [`classification`] is `Some`. Shared by `sj verify` and `sj task done` (LOOP-086).
+    pub fn of(root: &Path, prep: &crate::gate::Prepared) -> BaseSource {
+        BaseSource::new(root, &prep.mb, &prep.changed_files, |f| {
+            prep.classifier.is_impl(f)
+        })
+    }
+
+    /// Learn which of `ids` name a tree git has, in one `git cat-file --batch-check` for those
+    /// not yet asked about. An id that is not a full hex id of this repository's object format
+    /// is no tree, and never read as an abbreviation of another object (LOOP-085).
+    pub fn find_trees<'a>(&self, ids: impl IntoIterator<Item = &'a str>) -> Result<()> {
+        let len = *self.id_len.get_or_init(|| self.git.object_id_len());
+        let mut ask: Vec<&str> = Vec::new();
+        {
+            let mut trees = self.trees.borrow_mut();
+            for id in ids {
+                if trees.contains_key(id) || ask.contains(&id) {
+                    continue;
+                }
+                if id.len() == len && id.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    ask.push(id);
+                } else {
+                    trees.insert(id.to_string(), false);
+                }
+            }
+        }
+        if ask.is_empty() {
+            return Ok(());
+        }
+        let types = self.git.object_types(&ask)?;
+        let mut trees = self.trees.borrow_mut();
+        for (id, kind) in ask.into_iter().zip(types) {
+            trees.insert(id.to_string(), kind.as_deref() == Some("tree"));
+        }
+        Ok(())
+    }
+
+    /// The changed source files whose content at `tree` differs from the merge-base's, in
+    /// path order, or `None` when `tree` is not the full id of a tree git has (LOOP-085). A
+    /// tree git cannot diff counts as all of them differing.
+    pub fn differing_at(&self, tree: &str) -> Result<Option<Vec<String>>> {
+        if let Some(hit) = self.seen.borrow().get(tree) {
+            return Ok(hit.clone());
+        }
+        self.find_trees([tree])?;
+        let differing = if !self.trees.borrow()[tree] {
+            None
+        } else if self.files.is_empty() {
+            Some(Vec::new())
+        } else {
+            Some(match self.git.diff_names(&self.mb, tree) {
+                Ok(names) => names
+                    .into_iter()
+                    .filter(|n| self.files.contains(n))
+                    .collect(),
+                Err(_) => self.files.iter().cloned().collect(),
+            })
+        };
+        self.seen
+            .borrow_mut()
+            .insert(tree.to_string(), differing.clone());
+        Ok(differing)
+    }
 }
 
 /// The classification to judge red runs by, or `None` when the merge-base is HEAD itself: a
@@ -146,13 +298,24 @@ pub type Classified = (
 /// gate's trace report, `None` without a default branch. Shared by `sj task done` and the
 /// pre-edit hook (ADAPT-048).
 pub fn classify_against_base(root: &Path, spec_root: &Path) -> Result<Classified> {
+    Ok(classify_with_source(root, spec_root)?.0)
+}
+
+/// [`classify_against_base`], with the [`BaseSource`] its classification judges red runs by
+/// (LOOP-086).
+pub fn classify_with_source(
+    root: &Path,
+    spec_root: &Path,
+) -> Result<(Classified, Option<BaseSource>)> {
     let Some(base) = default_base(root, None) else {
-        return Ok((None, None));
+        return Ok(((None, None), None));
     };
     let config = crate::config::load(root)?;
     let rel = spec_root.strip_prefix(root).unwrap_or(spec_root);
     let prep = crate::gate::prepare(root, rel, &config, &base)?;
-    Ok((classification(root, &prep).cloned(), Some(prep.report)))
+    let changes = classification(root, &prep).cloned();
+    let source = changes.as_ref().map(|_| BaseSource::of(root, &prep));
+    Ok(((changes, Some(prep.report)), source))
 }
 
 /// `not-property` lines for `id` when it is a FOR ALL scenario whose tests are all example
@@ -178,18 +341,19 @@ pub(crate) fn not_property(
 /// `changes` is that classification, `None` without a merge-base. Only added and modified
 /// scenarios need red before green; an unchanged or implemented one needs only a green latest
 /// run (LOOP-034, LOOP-035), and a `[keep]` one needs nothing (LOOP-020). Shared by `sj verify`
-/// and `sj task done`.
+/// and `sj task done`. With `source`, an `sj test` red record counts only when the branch's
+/// changed source files matched the merge-base at its tree (LOOP-080).
 pub fn why_unproven_against_base(
     ledger: &Ledger,
     keep: &BTreeSet<String>,
     changes: Option<&BTreeMap<String, crate::gate::Change>>,
+    source: Option<&BaseSource>,
     id: &str,
-) -> Option<String> {
+) -> Result<Option<String>> {
     use crate::gate::Change as Scenario;
     if keep.contains(id) {
-        return None;
+        return Ok(None);
     }
-    let why = ledger.why_unproven(id)?;
     let needs_red = !matches!(
         changes.and_then(|c| c.get(id)),
         Some(Scenario::Unchanged | Scenario::Implemented)
@@ -197,7 +361,15 @@ pub fn why_unproven_against_base(
     let green = ledger
         .status(id)
         .is_some_and(|s| s.latest == LedgerResult::Passed);
-    (needs_red || !green).then_some(why)
+    if !needs_red && green {
+        return Ok(None);
+    }
+    // Proven by the ledger means green, so from here on it needs red: check it on base.
+    match (ledger.why_unproven(id), source) {
+        (Some(why), _) => Ok(Some(why)),
+        (None, Some(s)) => ledger.why_unproven_on_base(id, s),
+        (None, None) => Ok(None),
+    }
 }
 
 /// How to prove an unproven `id` judged against `base`: run the gate there, or mark it `[keep]`.

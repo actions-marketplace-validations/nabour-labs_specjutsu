@@ -7,6 +7,17 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `sj init --agents git` installs an opt-in git pre-commit hook that runs
+  `sj hook git pre-commit`: the pre-edit decision for every staged file, blocking the commit
+  in `guided` and `strict` modes with `git commit --no-verify` named as the way around it.
+  Advisory mode only warns; merges, rebases and cherry-picks are skipped; a broken setup lets
+  the commit through. Each staged file is judged in its nearest project. `auto` never installs
+  it; under `core.hooksPath`, or over a hook in another language or one that `exec`s first,
+  init prints the line to add instead; outside a repository it skips `git`. `sj doctor` prints
+  `git: hook` or a hint to install it.
+- `sj adopt` writes `non_source` globs for SST, Terraform, AWS CDK and Docker when it
+  finds their files (`sst.config.ts`, `*.tf`, `cdk.json`, `Dockerfile`, compose files), and
+  prints a note naming each tool's globs. A CDK app's own code stays source.
 - The `unspecified change` fix also says that files with no behaviour to test
   (infrastructure, generated or build files) can be listed in `non_source` in
   `specjutsu.toml`.
@@ -36,6 +47,11 @@ All notable changes are recorded here. The format follows
   work tree; `sj status` and `sj next` print one `notice:` line. Notices never fail anything.
 
 ### Fixed
+- `sj verify` and `sj gate` no longer report specjutsu's own ledger as
+  `unspecified change: .specjutsu/ledger/gain.jsonl`. In a repository whose `.gitignore`
+  doesn't cover `.specjutsu/` (one that never ran `sj adopt`), the second `sj verify` failed on
+  the gain record the first one wrote. Files under the root `.specjutsu/ledger/` are now
+  non-source.
 - `sj adopt` gives a JS package a vitest or jest suite when its `test` script names the
   runner, or when the workspace root's dependencies list it and the package holds a test
   file. It used to look only at the package's own dependencies and config file, so most
@@ -55,6 +71,17 @@ All notable changes are recorded here. The format follows
   asserts only with `prop_assert!`, `prop_assert_eq!` or `prop_assert_ne!`.
 
 ### Changed
+- **Breaking:** `sj verify` and `sj task done` count an `sj test` red run only if every
+  source file the branch changes still matched the merge-base at that run (`sj task done`
+  refuses in strict mode and warns in guided and advisory modes). A red run made
+  after the code changed is reported `unproven <ID> (red only after source changed: <files>)`
+  (or `(red run's tree is gone)`) with the `fix: run sj gate --base …` line, and an existing
+  scenario with only such red runs no longer covers a source change: `unspecified change` gets
+  a `fix:` line naming it. `verify: ok` no longer hides an `unspecified change` or
+  `green-on-base` the gate finds for this reason. In a change with several tasks, red runs after
+  the first task's source edits no longer count, nor does a stub written before the test: run
+  `sj gate --base <default branch>` once before `sj verify`; it proves every scenario of the
+  branch on the base code.
 - `sj spec infer` names a JS/TS test by its own title, keeping its `describe` titles only
   when two tests in a file would otherwise share a heading, and turns `it.each`
   placeholders (`%s`, `%#`, `$name`) into words. The drafted `proposal.md` no longer

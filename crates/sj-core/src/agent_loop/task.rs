@@ -126,29 +126,27 @@ pub fn done(
     let ledger = Ledger::load(root)?;
     let keep = crate::spec::keep_ids(spec_root)?;
     let ids = blocks::task_ids(&task.text);
-    // The gate's classification, worked out only when the ledger alone leaves an ID unproven
-    // or the task names a FOR ALL scenario (LOOP-039), whose tests are then scanned.
-    // Unreadable, it falls back to the stricter ledger-only rule.
+    // The gate's classification and the base source it judges red runs by (LOOP-086), worked
+    // out (one `gate::prepare`) whenever the task names a scenario. A FOR ALL one's tests are
+    // then scanned (LOOP-039). Unreadable, every scenario needs a red run, but red runs are not
+    // checked against base source.
     let mut notes = Vec::new();
     let scenarios = crate::spec::load_scenarios(spec_root)?;
     let property = crate::spec::property_ids(&scenarios);
     let for_all = ids.iter().any(|id| property.contains(id));
-    let (changes, report) = if for_all
-        || ids
-            .iter()
-            .any(|id| why_unproven_against_base(&ledger, &keep, None, id).is_some())
-    {
-        super::classify_against_base(root, spec_root).unwrap_or_else(|e| {
-            notes.push(format!(
-                "cannot classify scenarios against the merge-base, so every one needs a red run \
-                 and every FOR ALL one a property test: {e:#}"
-            ));
-            (None, None)
-        })
+    let ((changes, report), source) = if ids.is_empty() {
+        ((None, None), None)
     } else {
-        (None, None)
+        super::classify_with_source(root, spec_root).unwrap_or_else(|e| {
+            notes.push(format!(
+                "cannot classify scenarios against the merge-base, so every one needs a red run, \
+                 red runs are not checked against base source and every FOR ALL one needs a \
+                 property test: {e:#}"
+            ));
+            ((None, None), None)
+        })
     };
-    // The base `classify_against_base` judged against, when it classified.
+    // The base `classify_with_source` judged against, when it classified.
     let base = changes
         .as_ref()
         .and_then(|_| super::default_base(root, None));
@@ -157,7 +155,9 @@ pub fn done(
         if unproven.iter().any(|u: &Unproven| &u.id == id) {
             continue;
         }
-        if let Some(why) = why_unproven_against_base(&ledger, &keep, changes.as_ref(), id) {
+        if let Some(why) =
+            why_unproven_against_base(&ledger, &keep, changes.as_ref(), source.as_ref(), id)?
+        {
             unproven.push(Unproven {
                 id: id.clone(),
                 why,
