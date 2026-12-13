@@ -37,6 +37,25 @@ fn path(root: &Path) -> Result<PathBuf> {
     Ok(root.join(dir).join("hooks").join("pre-commit"))
 }
 
+/// `core.hooksPath` as git reports it, when another tool has set it.
+fn hooks_path(root: &Path) -> Option<String> {
+    let out = std::process::Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["config", "core.hooksPath"])
+        .output()
+        .ok()?;
+    let value = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    (out.status.success() && !value.is_empty()).then_some(value)
+}
+
+/// What `sj init --agents git` prints instead of writing when `core.hooksPath` is set.
+pub fn notice(root: &Path) -> Option<String> {
+    hooks_path(root).map(|h| {
+        format!("git: core.hooksPath is {h}; add \"sj hook git pre-commit\" to its pre-commit hook")
+    })
+}
+
 /// The byte range of the block, its trailing newline included.
 fn block_range(text: &str) -> Option<(usize, usize)> {
     let b = text.find(BEGIN)?;
@@ -58,8 +77,12 @@ pub fn is_installed(root: &Path) -> bool {
 }
 
 /// Append the block to the hook, or refresh it in place; a missing hook is created with a
-/// `#!/bin/sh` line and made executable.
+/// `#!/bin/sh` line and made executable. Nothing is written when `core.hooksPath` is set:
+/// those hooks belong to another tool.
 pub fn plan(root: &Path) -> Result<Vec<crate::plan::Step>> {
+    if hooks_path(root).is_some() {
+        return Ok(Vec::new());
+    }
     let p = path(root)?;
     let old = read_opt(&p)?;
     let new = match old.as_deref() {

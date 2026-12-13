@@ -610,6 +610,11 @@ fn run() -> Result<ExitCode> {
             if agents.iter().any(|a| a == "copilot") {
                 println!("{}", sj_adapters::copilot::NOTICE);
             }
+            if agents.iter().any(|a| a == "git") {
+                if let Some(notice) = sj_adapters::git::notice(&root) {
+                    println!("{notice}");
+                }
+            }
             Ok(code)
         }
         Command::Hook { agent, event, root } => Ok(hook_cmd(&agent, &event, root)),
