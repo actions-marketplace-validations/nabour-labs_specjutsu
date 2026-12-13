@@ -12,10 +12,17 @@ const BEGIN: &str = "# specjutsu:begin";
 const END: &str = "# specjutsu:end";
 const SHEBANG: &str = "#!/bin/sh\n";
 
-/// The block as written. Without `sj` on `PATH` the commit goes through with a warning.
+/// The block as written. Only exit 1 from `sj` blocks; any other failure (a panic, a usage
+/// error, a signal) or no `sj` on `PATH` lets the commit through with a warning.
 const BLOCK: &str = "# specjutsu:begin
 if command -v sj >/dev/null 2>&1; then
-  sj hook git pre-commit || exit $?
+  sj hook git pre-commit
+  specjutsu_status=$?
+  if [ \"$specjutsu_status\" -eq 1 ]; then
+    exit 1
+  elif [ \"$specjutsu_status\" -ne 0 ]; then
+    echo \"specjutsu: sj hook failed ($specjutsu_status); commit not checked\" >&2
+  fi
 else
   echo \"specjutsu: sj not on PATH; commit not checked\" >&2
 fi
