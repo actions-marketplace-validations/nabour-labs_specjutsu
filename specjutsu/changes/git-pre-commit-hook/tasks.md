@@ -19,4 +19,4 @@ Files: crates/sj-adapters/src/enforcement.rs, crates/sj-cli/src/main.rs, crates/
 
 ## 4. Docs
 Files: site/manual.html, CHANGELOG.md, README.md
-- [ ] 4.1 Document the git adapter and `--no-verify` in site/manual.html, README and CHANGELOG (no-scenario: docs)
+- [x] 4.1 Document the git adapter and `--no-verify` in site/manual.html, README and CHANGELOG (no-scenario: docs)
