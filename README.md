@@ -352,7 +352,8 @@ or an exemption, unless it is a test, a spec, documentation or media (`*.md`,
 `*.txt`, images), repository metadata (`.github/`, `.gitignore`, `LICENSE`), tool
 configuration (`specjutsu.toml` and the root agent folders `.claude/`, `.agents/`,
 `.agent/`, `.codex/`, `.cursor/`, `.gemini/`, `.kiro/`, `.windsurf/`, `.clinerules/`),
-specjutsu's own run records (the root `.specjutsu/ledger/`, even when it isn't gitignored), or a
+specjutsu's own files (the root `.specjutsu/ledger/` and `.specjutsu/coverage-map.json`, even
+when they aren't gitignored), or a
 manifest or lockfile (`Cargo.toml`, `package.json`, `pyproject.toml`, …). Files
 that hold no behaviour a scenario could check, such as infrastructure as code,
 generated files and build configuration, go in a top-level `non_source` list in
@@ -723,6 +724,10 @@ coverage = "npx jest --coverage --coverageReporters=lcov --coverageDirectory=.sj
 runner = "pytest"
 coverage = "uv run pytest --cov --cov-report=lcov:{lcov} {tests}"
 ```
+
+With no edit since the last map, `sj coverage map` runs nothing and prints
+`coverage map up to date`. The map's own file doesn't count as an edit, whether or not
+git ignores it.
 
 The map runs each scenario's tests once, so build it on the default branch and
 reuse it on pull requests:
@@ -1389,7 +1394,7 @@ Each run appends one line per test to `.specjutsu/ledger/runs.jsonl`
 (gitignored, local only). Each line holds the run ID, the time, the git tree hash
 of the working tree, the test, its scenario IDs and the result, and the test's time in
 milliseconds as `ms` when the runner reports one (never for Cargo). The tree hash leaves
-out `.specjutsu/ledger/` even when git doesn't ignore it, so running the same code twice
+out `.specjutsu/ledger/` and the coverage map even when git doesn't ignore them, so running the same code twice
 records the same hash. `sj ledger`
 reads it back. A scenario is **proven** when a failing run was recorded before
 a passing one, on different code. When a property test fails, `sj test` stores
