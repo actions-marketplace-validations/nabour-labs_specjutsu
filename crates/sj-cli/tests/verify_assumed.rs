@@ -62,8 +62,9 @@ fn change(repo: &Repo, change: &str, capability: &str, spec: &str, task: &str) {
     );
 }
 
-/// Write `tests` failing, record a red `sj test` run, then make them pass and record green.
-fn prove(repo: &Repo, file: &str, tests: &[&str], body: &str) {
+/// Write `tests` failing, record a red `sj test` run, then write `lib` as `src/lib.rs`, make
+/// them pass and record green. The source changes after the red run, so it counts (LOOP-080).
+fn prove(repo: &Repo, file: &str, tests: &[&str], lib: &str, body: &str) {
     let write = |body: &str| {
         let src: Vec<String> = tests
             .iter()
@@ -74,6 +75,7 @@ fn prove(repo: &Repo, file: &str, tests: &[&str], body: &str) {
     write("panic!(\"red\");");
     repo.commit("red");
     sj(repo.path(), &["test"]).assert().code(1);
+    repo.write("src/lib.rs", lib);
     write(body);
     repo.commit("green");
     sj(repo.path(), &["test"]).assert().success();
@@ -96,7 +98,6 @@ fn loop_055_verify_warns_about_an_assumed_scenario_and_still_passes() {
         &spec,
         "Feed (MYOS-001, MYOS-003)",
     );
-    repo.write("src/lib.rs", "pub fn feed() {}\n");
     prove(
         &repo,
         "tests/feed.rs",
@@ -104,6 +105,7 @@ fn loop_055_verify_warns_about_an_assumed_scenario_and_still_passes() {
             "myos_001_feed_has_a_title",
             "myos_003_feed_lists_items_by_sku",
         ],
+        "pub fn feed() {}\n",
         "demo::feed();",
     );
 
@@ -143,11 +145,11 @@ fn loop_056_verify_warns_about_assumed_scenarios_already_archived() {
         &delta("ADDED", "Limits", "PHOT-001 Reject a photo over 10 MB"),
         "Limits (PHOT-001)",
     );
-    repo.write("src/lib.rs", "pub fn limit() {}\n");
     prove(
         &repo,
         "tests/photos.rs",
         &["phot_001_reject_a_photo_over_10_mb"],
+        "pub fn limit() {}\n",
         "demo::limit();",
     );
 
