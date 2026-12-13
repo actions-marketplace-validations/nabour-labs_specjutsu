@@ -7,6 +7,12 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `sj audit` and the gate count a call to an assertion helper defined in the test's own
+  file as an assertion (Rust, Python, JS/TS; followed through other helpers), so a test
+  that asserts through `check(got, want)` is no longer `assertion-free-test`. Dropping a
+  call is `weakened-test`; a helper that loses assertions is reported once as
+  `weakened-test <file> › <helper>`; callers of a deleted helper lose those calls. The
+  `assertion-free-test` fix names `[audit] assert_helpers` for helpers in other files.
 - `sj init --agents git` installs an opt-in git pre-commit hook that runs
   `sj hook git pre-commit`: the pre-edit decision for every staged file, blocking the commit
   in `guided` and `strict` modes with `git commit --no-verify` named as the way around it.
