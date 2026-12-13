@@ -134,6 +134,16 @@ fn loop_101_verify_audits_tests_outside_the_change_s_scenarios() {
     );
     assert!(stdout.contains(want), "{stdout}");
     assert_eq!(out.status.code(), Some(1), "{stdout}");
+
+    let out = sj(&repo, &["verify", "--json", "add-numbers"]);
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let found = json["problems"].as_array().into_iter().flatten().any(|p| {
+        p["kind"] == "audit"
+            && p["message"] == "skipped-test tests/parse.rs › parses_empty_input"
+            && p["allow"]
+                == "Specjutsu-Allow: skipped-test tests/parse.rs › parses_empty_input — <reason>"
+    });
+    assert!(found, "{json}");
 }
 
 #[test]
@@ -279,4 +289,12 @@ fn loop_105_an_audit_warning_is_a_verify_warning() {
     let ok = at("verify: ok");
     assert!(warn.is_some() && ok.is_some() && warn < ok, "{stdout}");
     assert_eq!(out.status.code(), Some(0), "{stdout}");
+
+    let out = sj(&repo, &["verify", "--json"]);
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        json["gate_warnings"],
+        serde_json::json!(["rewritten-expectation tests/math.rs › doubles_two: 4 → 5"]),
+        "{json}"
+    );
 }
