@@ -3,30 +3,51 @@
 #[path = "../../sj-core/tests/support/mod.rs"]
 mod support;
 
+use assert_cmd::cargo::CommandCargoExt;
 use assert_cmd::Command;
 use support::Repo;
 
 const CONFIG: &str = "schema = 1\nmode = \"guided\"\n";
 const HOOK: &str = ".git/hooks/pre-commit";
 
+/// Point git at no global or system config, so a developer's `core.hooksPath` can't leak in.
+fn isolate(cmd: &mut std::process::Command) -> &mut std::process::Command {
+    cmd.env("GIT_CONFIG_GLOBAL", "/nonexistent/specjutsu-test-gitconfig")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+}
+
+fn git(repo: &Repo, args: &[&str]) {
+    let out = isolate(std::process::Command::new("git").current_dir(repo.path()))
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+/// `sj` in `repo`, isolated from the developer's git config and Claude session.
+fn sj(repo: &Repo) -> Command {
+    let mut cmd = std::process::Command::cargo_bin("sj").unwrap();
+    isolate(&mut cmd)
+        .current_dir(repo.path())
+        .env_remove("CLAUDE_PROJECT_DIR");
+    Command::from_std(cmd)
+}
+
 fn repo() -> Repo {
     let repo = Repo {
         dir: tempfile::tempdir().unwrap(),
     };
-    repo.git(&["init", "-q", "-b", "main"]);
+    git(&repo, &["init", "-q", "-b", "main"]);
     repo.write("specjutsu.toml", CONFIG);
     repo
 }
 
 fn init(repo: &Repo, args: &[&str]) {
-    Command::cargo_bin("sj")
-        .unwrap()
-        .current_dir(repo.path())
-        .env_remove("CLAUDE_PROJECT_DIR")
-        .arg("init")
-        .args(args)
-        .assert()
-        .success();
+    sj(repo).arg("init").args(args).assert().success();
 }
 
 /// The text between `# specjutsu:begin` and `# specjutsu:end`, or `None`.
@@ -97,14 +118,11 @@ fn snapshot(dir: &std::path::Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
 #[test]
 fn adapt_067_a_hooks_path_set_by_another_tool_is_left_alone() {
     let repo = repo();
-    repo.git(&["config", "core.hooksPath", ".husky"]);
+    git(&repo, &["config", "core.hooksPath", ".husky"]);
     repo.write(".husky/pre-commit", "#!/bin/sh\nnpx lint-staged\n");
     let husky = snapshot(&repo.path().join(".husky"));
     let hooks = snapshot(&repo.path().join(".git/hooks"));
-    let out = Command::cargo_bin("sj")
-        .unwrap()
-        .current_dir(repo.path())
-        .env_remove("CLAUDE_PROJECT_DIR")
+    let out = sj(&repo)
         .args(["init", "--agents", "git"])
         .assert()
         .code(0)
