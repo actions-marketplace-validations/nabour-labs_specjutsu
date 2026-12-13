@@ -2354,6 +2354,9 @@ fn verify_cmd(
                 if let Some(h) = &p.hint {
                     writeln!(out, "        fix: {h}")?;
                 }
+                if let Some(a) = &p.allow {
+                    writeln!(out, "        {a}")?;
+                }
             }
         }
     }

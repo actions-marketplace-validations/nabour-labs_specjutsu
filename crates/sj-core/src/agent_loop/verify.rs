@@ -29,6 +29,10 @@ pub struct Problem {
     /// unspecified change (LOOP-082, LOOP-090).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hint: Option<String>,
+    /// The `Specjutsu-Allow:` trailer that would allow an audit finding, printed under the
+    /// fix as the gate does (LOOP-101).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub allow: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -88,6 +92,7 @@ fn problem(kind: &'static str, id: Option<&str>, message: String) -> Problem {
         id: id.map(str::to_string),
         message,
         hint: None,
+        allow: None,
     }
 }
 
@@ -346,6 +351,7 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
         match f.severity {
             crate::audit::Severity::Fail => r.problems.push(Problem {
                 hint: Some(f.hint.clone()).filter(|h| !h.is_empty()),
+                allow: Some(f.allow.clone()).filter(|a| !a.is_empty()),
                 ..problem("audit", None, f.line())
             }),
             crate::audit::Severity::Warn | crate::audit::Severity::Allowed => {}
