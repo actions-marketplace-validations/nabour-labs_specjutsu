@@ -1,10 +1,11 @@
-//! TRACE-030, TRACE-031, TRACE-033..036 from specjutsu/changes/language-neutral-test-discovery:
+//! TRACE-030, TRACE-031, TRACE-033..038 from specjutsu/changes/language-neutral-test-discovery:
 //! `sj trace` reads tests in languages without a dedicated reader inside a `junit` suite.
 //!
 //! Fixture sources are built from single-line strings so no line of this file starts with a
 //! `spec:` comment that specjutsu's own trace would read.
 
 use std::path::Path;
+use std::process::Command as Std;
 
 use assert_cmd::Command;
 use serde_json::Value;
@@ -191,4 +192,82 @@ fn trace_036_functions_without_an_id_are_not_tests() {
         tests_in(&v, "pay/other_test.go"),
         vec!["TestPAY_004_x".to_string()]
     );
+}
+
+fn git(root: &Path, args: &[&str]) {
+    let out = Std::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(args)
+        .env("GIT_AUTHOR_NAME", "t")
+        .env("GIT_AUTHOR_EMAIL", "t@example.com")
+        .env("GIT_COMMITTER_NAME", "t")
+        .env("GIT_COMMITTER_EMAIL", "t@example.com")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+/// `sj audit --base main` on a change that adds `files` to [`project`]; returns its output.
+fn audit_adding(files: &[(&str, &str)]) -> String {
+    let dir = project(&[]);
+    let r = dir.path();
+    git(r, &["init", "-q", "-b", "main"]);
+    git(r, &["add", "-A"]);
+    git(r, &["commit", "-q", "-m", "init"]);
+    git(r, &["checkout", "-q", "-b", "feature"]);
+    for (rel, content) in files {
+        write(r, rel, content);
+    }
+    git(r, &["add", "-A"]);
+    git(r, &["commit", "-q", "-m", "change"]);
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .args(["audit", "--base", "main", "--root"])
+        .arg(r)
+        .output()
+        .unwrap();
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    )
+}
+
+#[test]
+fn trace_037_a_generic_tests_body_runs_until_the_next_declaration() {
+    let go = [
+        "// spec: PAY-001",
+        "func TestRefund(t *testing.T) {",
+        "got := refund(5)",
+        "assert.Equal(t, 5, got)",
+        "}",
+        "",
+        "// spec: PAY-002",
+        "func TestVoid(t *testing.T) {",
+        "void(5)",
+        "}",
+        "",
+    ]
+    .join("\n");
+    let out = audit_adding(&[("pay/refund_test.go", &go)]);
+    assert!(
+        out.contains("assertion-free-test pay/refund_test.go › TestVoid"),
+        "{out}"
+    );
+    assert!(!out.contains("TestRefund"), "{out}");
+}
+
+#[test]
+fn trace_038_lowercase_name_segments_carry_no_id() {
+    let rb = "def test_refund_2\n  refund(2)\nend\n\ndef helper_v_2\n  2\nend\n";
+    let dir = project(&[("spec/refund.rb", rb)]);
+    let v = trace_json(dir.path());
+    assert_eq!(tests_in(&v, "spec/refund.rb"), Vec::<String>::new(), "{v}");
+    let out = audit_adding(&[("spec/refund.rb", rb)]);
+    assert!(!out.contains("spec/refund.rb"), "{out}");
 }
