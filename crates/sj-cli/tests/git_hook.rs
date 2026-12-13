@@ -509,3 +509,34 @@ fn adapt_073_the_installed_hook_lets_the_commit_through_when_sj_crashes() {
         );
     }
 }
+
+// spec: ADAPT-073
+#[cfg(unix)]
+#[test]
+fn adapt_073_a_crash_lets_the_commit_through_under_a_user_hook_with_set_e() {
+    for (code, lands) in [(1, false), (101, true)] {
+        let repo = gated();
+        repo.write(HOOK, "#!/bin/sh\nset -e\n");
+        init(&repo, &["--agents", "git"]);
+        git(&repo, &["add", "src/auth.rs"]);
+        let hook = std::fs::read_to_string(git_dir(&repo).join("hooks/pre-commit")).unwrap();
+        assert!(hook.starts_with("#!/bin/sh\nset -e\n"), "{hook}");
+        let sj = shim(code);
+        let before = git_out(&repo, &["rev-parse", "HEAD"]);
+        let out = commit_with_path(&repo, &path_with(sj.path()));
+        let stderr = String::from_utf8(out.stderr).unwrap();
+        assert_eq!(out.status.success(), lands, "exit {code}: {stderr}");
+        assert_eq!(
+            git_out(&repo, &["rev-parse", "HEAD"]) != before,
+            lands,
+            "exit {code}"
+        );
+        if lands {
+            let warning = format!("specjutsu: sj hook failed ({code}); commit not checked");
+            assert!(
+                stderr.lines().any(|l| l == warning),
+                "exit {code}: {stderr}"
+            );
+        }
+    }
+}
