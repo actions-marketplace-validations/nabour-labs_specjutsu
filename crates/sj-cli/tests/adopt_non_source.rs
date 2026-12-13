@@ -105,3 +105,29 @@ fn conf_053_cdk_config_is_non_source_and_its_app_stays_source() {
         "{stderr}"
     );
 }
+
+/// The seven Docker globs, in the order adopt writes them.
+const DOCKER_GLOBS: [&str; 7] = [
+    "**/Dockerfile",
+    "**/Dockerfile.*",
+    "**/.dockerignore",
+    "**/docker-compose*.yml",
+    "**/docker-compose*.yaml",
+    "**/compose.yml",
+    "**/compose.yaml",
+];
+
+#[test]
+fn conf_054_docker_files_become_non_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = dir.path();
+    write(r, "Cargo.toml", CARGO_TOML);
+    write(r, "Dockerfile", "FROM scratch\n");
+    write(r, "services/api/docker-compose.dev.yml", "services: {}\n");
+    let (config, _) = dry_run(r);
+    assert_eq!(
+        non_source(&config),
+        Some(DOCKER_GLOBS.iter().map(|g| g.to_string()).collect()),
+        "{config}"
+    );
+}
