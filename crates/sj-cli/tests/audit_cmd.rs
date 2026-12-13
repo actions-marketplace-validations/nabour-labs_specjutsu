@@ -535,7 +535,7 @@ fn audit_026_pasting_the_suggested_trailer_unchanged_does_not_allow_the_removal(
     assert_eq!(code, Some(1), "{out}");
 }
 
-// AUDIT-030..035 from specjutsu/changes/audit-follows-same-file-helpers.
+// AUDIT-030..037 from specjutsu/changes/audit-follows-same-file-helpers.
 
 #[test]
 fn audit_030_a_rust_test_that_asserts_through_a_same_file_helper_is_not_assertion_free() {
@@ -673,6 +673,27 @@ fn audit_035_callers_of_a_deleted_helper_are_weakened() {
          fail    weakened-test tests/cart.rs › totals (1 → 0 assertions)\n        \
          fix: restore the assertions the test lost, or allow it with a reason\n        \
          Specjutsu-Allow: weakened-test tests/cart.rs › totals — <reason>\n"
+    );
+    assert_eq!(code, Some(1), "{out}");
+}
+
+#[test]
+fn audit_036_moving_or_renaming_a_test_does_not_hide_its_helpers_lost_assertions() {
+    let totals = "#[test]\nfn totals() { check(1, 2); }\n";
+    let before = format!("fn check(got: u32, want: u32) {{ assert_eq!(got, want); }}\n\n{totals}");
+    let after = format!("fn check(got: u32, want: u32) {{ let _ = (got, want); }}\n\n{totals}");
+    let f = Fixture::new(&[("tests/a.rs", &before)]);
+    f.remove("tests/a.rs");
+    f.write("tests/b.rs", &after);
+    f.commit("move totals");
+
+    let (code, out) = f.audit(&[]);
+    assert_eq!(
+        out,
+        "audit: fail — 1 problem\n\
+         fail    weakened-test tests/b.rs › totals (1 → 0 assertions)\n        \
+         fix: restore the assertions the test lost, or allow it with a reason\n        \
+         Specjutsu-Allow: weakened-test tests/b.rs › totals — <reason>\n"
     );
     assert_eq!(code, Some(1), "{out}");
 }
