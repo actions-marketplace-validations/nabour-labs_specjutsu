@@ -33,7 +33,7 @@ struct Tool {
 }
 
 /// Tools adopt declares as `non_source`, in output order.
-const TOOLS: [Tool; 2] = [
+const TOOLS: [Tool; 3] = [
     Tool {
         detect: |f| f == "sst.config.ts",
         globs: &["**/sst.config.ts", "**/sst-env.d.ts"],
@@ -41,6 +41,10 @@ const TOOLS: [Tool; 2] = [
     Tool {
         detect: |f| f.ends_with(".tf"),
         globs: &["**/*.tf", "**/.terraform.lock.hcl"],
+    },
+    Tool {
+        detect: |f| f == "cdk.json",
+        globs: &["**/cdk.json", "**/cdk.context.json"],
     },
 ];
 
@@ -127,6 +131,18 @@ pub fn detect(root: &Path) -> Result<Detected> {
             })
         })
         .collect::<Result<_>>()?;
+
+    // CONF-053: the CDK app is ordinary code and stays source; say where it is.
+    for dir in manifests
+        .files
+        .iter()
+        .filter(|f| file_name(f) == "cdk.json")
+        .map(|f| parent(f))
+    {
+        notes.push(format!(
+            "non_source: CDK app code in {dir} stays source; add its folders to non_source if it will have no scenarios"
+        ));
+    }
 
     Ok(Detected {
         config: Config {
@@ -237,17 +253,17 @@ fn setup_for(root: &Path, dir: &str, runner: Runner) -> Option<String> {
     }
 }
 
-/// The globs of each tool one of the file names shows, in table order.
+/// The globs of each tool one of the files shows, in table order.
 fn non_source_for(files: &[String]) -> Vec<String> {
     TOOLS
         .iter()
-        .filter(|t| files.iter().any(|f| (t.detect)(f)))
+        .filter(|t| files.iter().any(|f| (t.detect)(file_name(f))))
         .flat_map(|t| t.globs.iter().map(|g| (*g).to_string()))
         .collect()
 }
 
 /// Directories (relative, forward slashes, `.` for the root) holding each kind of manifest,
-/// and the names of all files seen, for tool detection.
+/// and every file seen (root-relative), for tool detection.
 struct Manifests {
     package_json: Vec<String>,
     pyproject: Vec<String>,
@@ -275,9 +291,7 @@ fn scan(root: &Path) -> Result<Manifests> {
         if !entry.file_type().is_some_and(|t| t.is_file()) {
             continue;
         }
-        if let Some(name) = entry.file_name().to_str() {
-            m.files.push(name.to_string());
-        }
+        m.files.push(rel(root, entry.path()));
         let list = match entry.file_name().to_str() {
             Some("package.json") => &mut m.package_json,
             Some("pyproject.toml") => &mut m.pyproject,
@@ -581,6 +595,16 @@ fn join(dir: &str, file: &str) -> String {
 
 fn read(root: &Path, rel: &str) -> Result<String> {
     std::fs::read_to_string(root.join(rel)).with_context(|| format!("cannot read {rel}"))
+}
+
+/// The last component of a root-relative path.
+fn file_name(rel: &str) -> &str {
+    rel.rsplit('/').next().unwrap_or(rel)
+}
+
+/// The folder of a root-relative path, `.` for the root.
+fn parent(rel: &str) -> &str {
+    rel.rsplit_once('/').map_or(".", |(dir, _)| dir)
 }
 
 fn rel(root: &Path, p: &Path) -> String {
