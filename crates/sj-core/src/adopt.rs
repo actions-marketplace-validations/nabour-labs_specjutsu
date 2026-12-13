@@ -25,6 +25,19 @@ const SUITE_ORDER: [Runner; 5] = [
 /// Directories never searched for packages.
 const SKIP_DIRS: [&str; 5] = ["node_modules", ".venv", "venv", "target", ".git"];
 
+/// An infrastructure or build tool: whether a file name shows it is used, and the
+/// `non_source` globs adopt writes for it.
+struct Tool {
+    detect: fn(&str) -> bool,
+    globs: &'static [&'static str],
+}
+
+/// Tools adopt declares as `non_source`, in output order.
+const TOOLS: [Tool; 1] = [Tool {
+    detect: |f| f == "sst.config.ts",
+    globs: &["**/sst.config.ts", "**/sst-env.d.ts"],
+}];
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Detected {
     pub config: Config,
@@ -114,7 +127,7 @@ pub fn detect(root: &Path) -> Result<Detected> {
             schema: SCHEMA,
             spec_root: default_spec_root(root),
             mode: Default::default(),
-            non_source: Vec::new(),
+            non_source: non_source_for(&manifests.files),
             id_prefixes: Default::default(),
             packages,
             assert_helpers: Vec::new(),
@@ -218,10 +231,21 @@ fn setup_for(root: &Path, dir: &str, runner: Runner) -> Option<String> {
     }
 }
 
-/// Directories (relative, forward slashes, `.` for the root) holding each kind of manifest.
+/// The globs of each tool one of the file names shows, in table order.
+fn non_source_for(files: &[String]) -> Vec<String> {
+    TOOLS
+        .iter()
+        .filter(|t| files.iter().any(|f| (t.detect)(f)))
+        .flat_map(|t| t.globs.iter().map(|g| (*g).to_string()))
+        .collect()
+}
+
+/// Directories (relative, forward slashes, `.` for the root) holding each kind of manifest,
+/// and the names of all files seen, for tool detection.
 struct Manifests {
     package_json: Vec<String>,
     pyproject: Vec<String>,
+    files: Vec<String>,
 }
 
 fn scan(root: &Path) -> Result<Manifests> {
@@ -238,11 +262,15 @@ fn scan(root: &Path) -> Result<Manifests> {
     let mut m = Manifests {
         package_json: Vec::new(),
         pyproject: Vec::new(),
+        files: Vec::new(),
     };
     for entry in walker {
         let entry = entry?;
         if !entry.file_type().is_some_and(|t| t.is_file()) {
             continue;
+        }
+        if let Some(name) = entry.file_name().to_str() {
+            m.files.push(name.to_string());
         }
         let list = match entry.file_name().to_str() {
             Some("package.json") => &mut m.package_json,
