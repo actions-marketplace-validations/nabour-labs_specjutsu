@@ -26,7 +26,7 @@ find body ends: `rust_body_end` (Rust), `block_end` (Python), and the JS tokeniz
    function definition with its extent (Rust `fn` at any indent, Python `def` at any depth, JS/TS
    `function name(` and `const|let|var name = (…) =>` / `= function`). Functions that are tests
    (same file and line as a `TestFn`) are left out. Each remaining function's direct count is
-   `count_assertions` over its body without its declaration line. Then a fixed point: a function
+   `count_assertions` over its text after its own name (so a one-line helper keeps its body, and the name does not match itself). Then a fixed point: a function
    that calls a helper becomes a helper, until nothing changes. Cycles end because the set only
    grows. Rejected: one level only. A helper that delegates (`check_all` → `check`) is common and
    would still be flagged.
