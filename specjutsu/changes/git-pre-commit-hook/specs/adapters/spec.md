@@ -45,6 +45,10 @@ nothing and exit 0. A failure to run `git` at all SHALL still be an error.
 - **WHEN** a folder that is not in a git repository has `.claude/` and `sj init --agents claude,git` runs
 - **THEN** the claude adapter is installed, it prints `git: not a git repository; skipped`, and it exits 0; a following `sj init --remove-agents git` prints `no adapter files to remove` and exits 0
 
+#### Scenario: ADAPT-079 A git that cannot run is an error
+- **WHEN** the repository has the block installed and `git` is not on `PATH`, and `sj init --agents git` and `sj init --remove-agents git` run
+- **THEN** each exits 2 with `cannot run git` on stderr, and `.git/hooks/pre-commit` is unchanged
+
 ### Requirement: sj hook git pre-commit checks the staged files
 `sj hook git pre-commit` SHALL make the pre-edit decision (ADAPT-006) for every path in
 `git diff --cached --name-only --no-renames --diff-filter=ACMRTD`, each in the project whose
