@@ -161,7 +161,7 @@ fn conf_055_several_tools_combine_in_a_fixed_order_and_none_means_no_key() {
 }
 
 #[test]
-fn conf_057_ignored_and_vendored_folders_do_not_trigger_detection() {
+fn conf_057_ignored_vendored_and_tool_output_folders_do_not_trigger_detection() {
     let dir = tempfile::tempdir().unwrap();
     let r = dir.path();
     // A git repository, so the walker honours `.gitignore` as `sj adopt` does in one.
@@ -180,8 +180,14 @@ fn conf_057_ignored_and_vendored_folders_do_not_trigger_detection() {
         "export default $config({});\n",
     );
     write(r, ".terraform/modules/vpc/main.tf", "terraform {}\n");
+    write(r, "cdk.out/asset.abc123/Dockerfile", "FROM scratch\n");
+    write(r, "infra/main.tf", "terraform {}\n");
     let (config, _) = dry_run(r);
-    assert_eq!(non_source(&config), None, "{config}");
+    assert_eq!(
+        non_source(&config),
+        Some(vec!["**/*.tf".into(), "**/.terraform.lock.hcl".into()]),
+        "{config}"
+    );
 }
 
 #[test]
