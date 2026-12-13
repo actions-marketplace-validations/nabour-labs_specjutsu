@@ -62,8 +62,9 @@ find body ends: `rust_body_end` (Rust), `block_end` (Python), and the JS tokeniz
 7. **A moved or renamed test is compared by body.** Its unchanged body no longer implies
    unchanged assertions, since its helper may have changed. The same-file match comes first, so
    renaming a test is not compared with a lookalike in another file; otherwise the match with the
-   most assertions is used, which can only over-report. Rejected: matching moved helpers too,
-   which would report the same loss twice.
+   most assertions is used, which can only over-report. Rejected for now: matching moved
+   helpers too, which needs a rule for which base file a helper came from and must not report a
+   loss to zero twice. See the moved-helper risk below.
 
 8. **`Type::name(` needs an `impl` for that type in the file.** A fixture constructor that
    asserts would otherwise make every `Vec::new()` an assertion. Rejected: never following
@@ -79,4 +80,11 @@ find body ends: `rust_body_end` (Rust), `block_end` (Python), and the JS tokeniz
 - [Tests that passed only because the audit didn't see their helper now count calls] → their
   base count rises too (both sides use the same rules), so no spurious `weakened-test` appears
   the first time a branch is audited with the new rules.
+- [A helper moved to another file that loses some, but not all, of its assertions] → not
+  reported: helpers are compared within one file, and its callers still count one per call.
+  `main` does not report it either. A loss to zero is reported on the callers (AUDIT-036).
+- [A helper call in a comment after code, `foo(); // check(1)`, or a JS method named like a
+  helper] → still counts, as a direct assertion in a comment does today.
+- [Type arguments holding a function type or nested two deep, `check<() => void>(f)`] → the
+  call is not counted: a false failure, never a false pass.
 - [Cost] → one extra regex pass per function per file; files are already in memory.

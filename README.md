@@ -639,9 +639,10 @@ A test may also assert through a helper defined in its own file, such as
 `fn check(got: u32, want: u32) { assert_eq!(got, want); }`: each call to a function in the
 same file that asserts, directly or through another such function, counts as one assertion
 (Rust `fn`, Python `def` and `self.<name>(` calls, JS/TS `function` and `const name = (…) =>`).
-So dropping a call weakens the test. A helper that loses assertions is reported once, as
+So dropping a call, or commenting it out, weakens the test. A helper that loses assertions is reported once, as
 `weakened-test <file> › <helper>`, not once per test that calls it. If a helper's definition
-is removed, its callers lose those calls. Helpers in other files are not followed; list them
+is removed, its callers lose those calls. A moved or renamed test is compared with the base
+test that has the same body. Helpers in other files are not followed; list them
 in `specjutsu.toml`:
 
 ```toml

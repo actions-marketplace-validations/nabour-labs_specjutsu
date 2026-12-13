@@ -8,7 +8,7 @@ Files: crates/sj-core/src/testscan/**, crates/sj-core/src/audit.rs, crates/sj-co
 - [x] 1.4 Existing assertion counting unchanged (AUDIT-005, AUDIT-006, AUDIT-007, AUDIT-014, AUDIT-027)
 
 ## 2. Weakening
-Files: crates/sj-core/src/audit.rs, crates/sj-core/tests/**, crates/sj-cli/tests/**
+Files: crates/sj-core/src/audit.rs, crates/sj-core/src/testscan/**, crates/sj-core/tests/**, crates/sj-cli/tests/**
 - [x] 2.1 Dropping helper calls weakens the test (AUDIT-033)
 - [x] 2.2 Report a helper whose own count dropped as weakened-test once; callers count against base ∪ head helpers (AUDIT-034)
 - [x] 2.3 A call counts on a side only where that side still defines the helper (AUDIT-035)
