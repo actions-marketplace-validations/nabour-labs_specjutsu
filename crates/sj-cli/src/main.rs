@@ -1010,6 +1010,9 @@ fn hook_cmd(agent: &str, event: &str, root: Option<PathBuf>) -> ExitCode {
     if agent == "check-edit" {
         return check_edit(&root, event);
     }
+    if agent == "git" && event == "pre-commit" {
+        return git_pre_commit(&root);
+    }
     if agent == "cursor" && event == "pre-edit" {
         return cursor_pre_edit(&root);
     }
@@ -1222,6 +1225,68 @@ fn check_edit(root: &Path, path: &str) -> ExitCode {
         Err(e) => eprintln!("specjutsu: hook error: {e:#}"),
     }
     ExitCode::SUCCESS
+}
+
+/// `sj hook git pre-commit`: the pre-edit decision for every staged path; exit 1 when any is
+/// blocked. Like the agent hooks, an internal error warns and allows.
+fn git_pre_commit(root: &Path) -> ExitCode {
+    use sj_core::hook::{self, Decision};
+    let staged = match staged_paths(root) {
+        Ok(staged) => staged,
+        Err(e) => {
+            eprintln!("specjutsu: hook error: {e:#}");
+            return ExitCode::SUCCESS;
+        }
+    };
+    let mut blocked = false;
+    for (path, abs) in staged {
+        match hook::decide(root, &abs.to_string_lossy()) {
+            Ok(Decision::Block(reasons)) => {
+                blocked = true;
+                for r in reasons {
+                    eprintln!("specjutsu: {path}: {r}");
+                }
+            }
+            Ok(_) => {}
+            Err(e) => eprintln!("specjutsu: hook error: {path}: {e:#}"),
+        }
+    }
+    if !blocked {
+        return ExitCode::SUCCESS;
+    }
+    eprintln!("specjutsu: to commit anyway, git commit --no-verify");
+    ExitCode::from(1)
+}
+
+/// The staged paths of the repository holding `root`, as git names them (relative to its
+/// top level) and as absolute paths.
+fn staged_paths(root: &Path) -> Result<Vec<(String, PathBuf)>> {
+    let git = |args: &[&str]| -> Result<String> {
+        let out = std::process::Command::new("git")
+            .current_dir(root)
+            .args(args)
+            .output()?;
+        anyhow::ensure!(
+            out.status.success(),
+            "git {}: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    };
+    let top = PathBuf::from(git(&["rev-parse", "--show-toplevel"])?.trim_end());
+    let names = git(&[
+        "diff",
+        "--cached",
+        "--name-only",
+        "--diff-filter=ACMRD",
+        "-z",
+    ])?;
+    Ok(names
+        .split('\0')
+        .filter(|p| !p.is_empty())
+        .map(|p| (p.to_string(), top.join(p)))
+        .collect())
 }
 
 /// The home folder for `--global`, or an error saying how to set it.
