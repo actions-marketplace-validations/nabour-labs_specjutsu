@@ -899,3 +899,61 @@ fn adapt_079_removal_exits_2_when_git_cannot_run() {
     assert!(r.stderr.contains("cannot run git"), "{}", r.stderr);
     assert_eq!(r.after, r.before);
 }
+
+/// `gated()` with the project moved into `pkg/` of a repository that has no project file at
+/// its top, and `pkg/src/auth.rs` staged.
+fn gated_in_pkg() -> Repo {
+    let repo = Repo {
+        dir: tempfile::tempdir().unwrap(),
+    };
+    git(&repo, &["init", "-q", "-b", "main"]);
+    repo.write(
+        "pkg/specjutsu.toml",
+        "schema = 1\nmode = \"guided\"\n\n[[package]]\npath = \".\"\nsources = [\"src/**\"]\n\n\
+         [[package.suite]]\nrunner = \"cargo\"\ntests = [\"tests/**/*.rs\"]\n",
+    );
+    repo.write("pkg/src/auth.rs", "pub fn auth() {}\n");
+    repo.write("pkg/tests/auth.rs", "#[test]\nfn auth_005() {}\n");
+    git(&repo, &["add", "."]);
+    git(
+        &repo,
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-qm",
+            "base",
+        ],
+    );
+    repo.write("pkg/specjutsu/specs/.gitkeep", "");
+    repo.write(
+        "pkg/specjutsu/changes/add-oauth-login/specs/auth/spec.md",
+        "## ADDED Requirements\n\n### Requirement: Tokens\nThe system SHALL refresh tokens.\n\n\
+         #### Scenario: AUTH-005 Refresh\n- **WHEN** a token expires\n- **THEN** it is refreshed\n",
+    );
+    repo.write(
+        "pkg/specjutsu/changes/add-oauth-login/tasks.md",
+        "- [ ] 2.1 Refresh tokens (AUTH-005)\n",
+    );
+    repo.write("pkg/src/auth.rs", "pub fn auth() -> u8 {\n    5\n}\n");
+    git(&repo, &["add", "pkg/src/auth.rs"]);
+    repo
+}
+
+#[test]
+fn adapt_078_a_project_in_a_subfolder_is_judged() {
+    let repo = gated_in_pkg();
+    assert!(!repo.path().join("specjutsu.toml").exists());
+    let out = pre_commit(&repo).code(1).get_output().stderr.clone();
+    let stderr = String::from_utf8(out).unwrap();
+    assert_eq!(
+        stderr.lines().collect::<Vec<_>>(),
+        [
+            "specjutsu: pkg/src/auth.rs: write a failing test for AUTH-005 first (sj test AUTH-005)",
+            BYPASS,
+        ],
+        "{stderr}"
+    );
+}
