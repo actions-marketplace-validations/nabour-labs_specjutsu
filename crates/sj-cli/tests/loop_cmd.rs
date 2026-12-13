@@ -472,7 +472,7 @@ fn loop_007_verify_passes_a_finished_change() {
     repo.write("src/lib.rs", "pub fn refresh() {}\n");
     repo.write(
         "tests/auth.rs",
-        "#[test]\nfn auth_005_refresh() {}\n\n#[test]\nfn auth_006_reject() {}\n",
+        "#[test]\nfn auth_005_refresh() { assert_eq!(1 + 1, 2); }\n\n#[test]\nfn auth_006_reject() { assert_eq!(1 + 1, 2); }\n",
     );
     repo.commit("green");
     Command::cargo_bin("sj")
@@ -723,7 +723,10 @@ fn regression_a_linked_scenario_proven_red_covers_a_source_change() {
     );
     repo.commit("red");
     sj(repo.path(), &["test", "STAFF-063"]).assert().code(1);
-    repo.write("tests/staff.rs", "#[test]\nfn staff_063_lists_staff() {}\n");
+    repo.write(
+        "tests/staff.rs",
+        "#[test]\nfn staff_063_lists_staff() { assert_eq!(1 + 1, 2); }\n",
+    );
     repo.write("src/lib.rs", "pub fn staff() { let _ = 1; }\n");
     repo.commit("green");
     sj(repo.path(), &["test", "STAFF-063"]).assert().success();

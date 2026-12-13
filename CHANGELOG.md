@@ -53,6 +53,11 @@ All notable changes are recorded here. The format follows
   work tree; `sj status` and `sj next` print one `notice:` line. Notices never fail anything.
 
 ### Fixed
+- `sj verify` runs the gate's test audit and spec drift check, so it no longer prints
+  `verify: ok` while CI fails on a skipped, focused, removed, weakened or assertion-free
+  test, or on drift under `[drift] fail = true`. Failures print with the gate's line, `fix:`
+  hint and `Specjutsu-Allow:` trailer; warnings print as `warn    …` lines before the
+  result, and `--json` lists them under `gate_warnings`. Registry lookups stay off.
 - A test that fails and then passes with no code change is no longer reported as proven in a
   repository that doesn't gitignore `.specjutsu/ledger/`. The tree hash on each ledger record
   included the ledger itself, so every `sj test` run looked like different code. The hash now

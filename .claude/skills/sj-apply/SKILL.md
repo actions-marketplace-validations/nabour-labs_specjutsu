@@ -30,15 +30,14 @@ Start a new subagent with `implementer-prompt.md`, `writing-good-tests.md`, the 
 output, and only the interfaces or decisions from earlier tasks it can't see in the code.
 It writes the failing test, records red with `sj test <ID>`, makes it pass, refactors, and
 commits `test(<ID>): red` and `feat(<ID>): green`. A `**FOR ALL**` scenario needs
-a property test: `proptest` (Rust), `Hypothesis` (Python) or `fast-check` (TS/JS); without
-one the gate fails it as `not-property`. It reports one status:
+a property test (`proptest`, `Hypothesis`, `fast-check`), or the gate fails it as
+`not-property`. It reports one status:
 
 - `DONE`: go to review.
 - `DONE_WITH_CONCERNS`: read the concerns. If one is about correctness or scope, settle it
   before review; otherwise pass it to the reviewer.
 - `NEEDS_CONTEXT`: answer it fully, then send it back to the same implementer. If the test
-  passed because code came first, have it commit and run
-  `sj gate --base <default branch>` to record red on base.
+  passed because code came first, have it commit and run the gate (step 5).
 - `BLOCKED`: if the scenario is wrong, stop and fix the spec with `sj-propose`. If the task
   is too big, split it in tasks.md. Otherwise tell the user.
 
@@ -53,8 +52,8 @@ implementer's work or reasoning. Start it with `task-reviewer-prompt.md` and giv
   batch commit to the same branch,
 - the principles file path.
 
-Don't give it the implementer's report, and don't tell it what to ignore or how serious a
-finding may be. It runs `git diff` and `sj verify <change>` itself and answers `APPROVED` or
+Don't give it the implementer's report, or say what to ignore or how serious a finding
+may be. It runs `git diff` and `sj verify <change>` itself and answers `APPROVED` or
 `CHANGES_REQUESTED` with `file:line` findings.
 
 ### 4. The fix loop: at most 3 rounds
@@ -64,9 +63,8 @@ as written, to the implementer. When it reports back, start another fresh subage
 `re-review-prompt.md`, the earlier findings and the new commits `PREVIOUS_HEAD..HEAD`. It
 checks only those findings and the new diff.
 
-The first review is round 1. If the third still says `CHANGES_REQUESTED`, stop after
-3 rounds without approval. Tell the user the open findings and what each side says. Don't
-close the task or start the next one.
+The first review is round 1. If the third still says `CHANGES_REQUESTED`, stop. Tell the
+user the open findings and what each side says. Don't close the task or start the next one.
 
 If you think a finding is wrong, check it against the scenario and code and say why in
 the next round; don't drop it quietly.
@@ -82,8 +80,12 @@ sj verify <change>
 sj task done <change> <task-number>
 ```
 
-The implementer never runs `sj task done`. In strict mode it refuses until each scenario is
-proven, and names what's missing. Don't edit the checkbox by hand.
+The implementer never runs `sj task done`; strict mode refuses until each scenario is
+proven. Don't edit the checkbox by hand.
+
+From the second task on, red runs often come after source changed (`red only after source
+changed`): commit and run `sj gate --base <default branch>`; send a `green-on-base` back to
+the implementer.
 
 ## Parallel tasks
 
@@ -91,9 +93,9 @@ proven, and names what's missing. Don't edit the checkbox by hand.
 sj next --parallel
 ```
 
-It lists open `[P]` tasks in batches whose tests share no file. Dispatch one implementer per
+It lists open `[P]` tasks in batches sharing no test file. Dispatch one implementer per
 task in a batch at once, each with its own fresh reviewer subagent and fix loop. Close each
-task yourself. Run one batch at a time.
+task yourself. One batch at a time.
 
 ## Tasks with no scenario
 
@@ -111,7 +113,7 @@ the task from step 1.
 
 When every task is done, start a fresh subagent with `sj-review` over the change
 (`git diff <base>...HEAD`). Send its blocking and should-fix findings to an implementer
-and a fresh re-reviewer, as in the fix loop; there is no task to close. Put to the
+and a fresh re-reviewer, as in the fix loop; there is no task to close. Tell the
 user any finding you won't fix, and why. Then continue with `sj-verify`.
 
 ## Rationalizations
@@ -120,22 +122,21 @@ user any finding you won't fix, and why. Then continue with `sj-verify`.
 | --- | --- |
 | "The task is small, skip the reviewer." | Small tasks hide tests that assert nothing. Review it. |
 | "I watched the work, I can review it." | You saw its reasoning; the reviewer must not. |
-| "The ledger says proven, so it's right." | It proves order, not that the test checks the THEN. |
 | "The implementer says tests pass." | A report is not evidence. The reviewer runs `sj verify`. |
+| "The ledger says proven, so it's right." | It proves order, not that the test checks the THEN. |
 | "One more round will fix it." | After 3 rounds the user settles it. |
 
 ## Red flags
 
-Stop and go back to the loop if:
+Go back to the loop if:
 
 - You're writing implementation code.
 - You're about to run `sj task done` without a fresh reviewer's `APPROVED`, except as
   in Tasks with no scenario.
 - Your reviewer prompt contains the implementer's summary or "don't flag".
-- You're on round 4 of a fix loop.
 - A test you didn't touch fails. Use `sj-debug`.
 - The scenario is wrong, incomplete or missing. Fix the spec first with
   `sj-propose`; don't implement behaviour no scenario describes.
 - Code with no scenario (a refactor, a build script) needs an exemption line in the
   proposal. Ask the user first.
-<!-- specjutsu:generated 9ac4bfbc4e57315d -->
+<!-- specjutsu:generated 85fb53b83e71ffc4 -->

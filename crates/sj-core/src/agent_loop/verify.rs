@@ -20,7 +20,7 @@ use crate::run::{self, Outcome, Scope};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Problem {
     /// `untested`, `not-property`, `failing`, `build-failed`, `unproven`, `orphan`, `baseline-added`,
-    /// `uncovered`, `unknown`, `clarify`, `archive` or `gate`.
+    /// `uncovered`, `unknown`, `clarify`, `archive`, `gate`, `audit` or `drift`.
     pub kind: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
@@ -29,6 +29,10 @@ pub struct Problem {
     /// unspecified change (LOOP-082, LOOP-090).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hint: Option<String>,
+    /// The `Specjutsu-Allow:` trailer that would allow an audit finding, printed under the
+    /// fix as the gate does (LOOP-101).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub allow: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -39,6 +43,10 @@ pub struct VerifyReport {
     /// reported, never failing.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
+    /// Warnings the gate would print for the same tree, e.g. the audit's (LOOP-105); shown
+    /// on stdout with the result, never failing.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub gate_warnings: Vec<String>,
     /// What verify couldn't check and why, e.g. with no default branch (LOOP-067); never failing.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<String>,
@@ -88,6 +96,7 @@ fn problem(kind: &'static str, id: Option<&str>, message: String) -> Problem {
         id: id.map(str::to_string),
         message,
         hint: None,
+        allow: None,
     }
 }
 
@@ -335,6 +344,37 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
             hint: Some(hint),
             ..problem("gate", None, f)
         });
+    }
+    // LOOP-100: the gate's audit checks (AUDIT-013), never the registry ones, on the same range.
+    let audit = crate::audit::run(&crate::audit::Options {
+        root: root.to_path_buf(),
+        base: base.clone(),
+        registry: false,
+    })?;
+    for f in &audit.findings {
+        match f.severity {
+            crate::audit::Severity::Fail => r.problems.push(Problem {
+                hint: Some(f.hint.clone()).filter(|h| !h.is_empty()),
+                allow: Some(f.allow.clone()).filter(|a| !a.is_empty()),
+                ..problem("audit", None, f.line())
+            }),
+            // LOOP-105: a warning in the gate is a warning here.
+            crate::audit::Severity::Warn => r.gate_warnings.push(f.line()),
+            crate::audit::Severity::Allowed => {}
+        }
+    }
+    // LOOP-104: drift as the gate reports it (DRIFT-010/011); its info lines never fail.
+    let drift = crate::drift::run(&crate::drift::Options {
+        root: root.to_path_buf(),
+        spec_root: opts.spec_root.clone(),
+        base: base.clone(),
+    })?;
+    for f in &drift.findings {
+        match f.severity {
+            crate::drift::Severity::Fail => r.problems.push(problem("drift", None, f.reason())),
+            crate::drift::Severity::Warn => r.gate_warnings.push(f.text()),
+            crate::drift::Severity::Info => {}
+        }
     }
     r.excluded = gate::excluded_files(&prep.changed_files, &prep.classifier, &prep.spec_root);
 

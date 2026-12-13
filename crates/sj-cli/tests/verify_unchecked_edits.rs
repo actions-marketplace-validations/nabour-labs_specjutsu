@@ -75,7 +75,10 @@ fn project_with(dir: &str, install: (&str, &str), on_main: &[&str], sources: &[&
     );
     repo.commit("red");
     sj(&root, &["test"]).assert().code(1);
-    w("tests/auth.rs", "#[test]\nfn math_001_sign_in() {}\n");
+    w(
+        "tests/auth.rs",
+        "#[test]\nfn math_001_sign_in() { assert_eq!(1 + 1, 2); }\n",
+    );
     for s in sources {
         w(s, "pub fn f() {}\n");
     }
