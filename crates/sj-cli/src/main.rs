@@ -1242,15 +1242,18 @@ fn git_pre_commit(root: &Path) -> ExitCode {
     };
     let mut blocked = false;
     for path in staged {
-        match hook::decide_untraced(&top, &path) {
-            Ok(Decision::Block(reasons)) => {
-                blocked = true;
-                for r in reasons {
-                    eprintln!("specjutsu: {path}: {r}");
-                }
+        let (reasons, block) = match hook::decide_untraced(&top, &path) {
+            Ok(Decision::Allow) => continue,
+            Ok(Decision::Warn(reasons)) => (reasons, false),
+            Ok(Decision::Block(reasons)) => (reasons, true),
+            Err(e) => {
+                eprintln!("specjutsu: hook error: {path}: {e:#}");
+                continue;
             }
-            Ok(_) => {}
-            Err(e) => eprintln!("specjutsu: hook error: {path}: {e:#}"),
+        };
+        blocked |= block;
+        for r in reasons {
+            eprintln!("specjutsu: {path}: {r}");
         }
     }
     if !blocked {
