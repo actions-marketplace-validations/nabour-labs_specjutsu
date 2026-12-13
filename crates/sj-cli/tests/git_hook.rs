@@ -614,4 +614,9 @@ fn adapt_074_doctor_outside_a_git_repository_has_no_git_hint() {
     let out = doctor(&repo);
     assert!(out.lines().any(|l| l == "claude: hook"), "{out}");
     assert!(!out.contains("git"), "{out}");
+
+    git(&repo, &["init", "-q", "-b", "main"]);
+    let out = doctor(&repo);
+    let hint = "hint    back the agent hooks with a git pre-commit: sj init --agents git";
+    assert_eq!(out.lines().filter(|l| *l == hint).count(), 1, "{out}");
 }
