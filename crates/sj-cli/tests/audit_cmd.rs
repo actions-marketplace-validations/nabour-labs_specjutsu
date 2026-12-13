@@ -630,3 +630,29 @@ fn audit_033_dropping_helper_calls_weakens_the_test() {
     );
     assert_eq!(code, Some(1), "{out}");
 }
+
+#[test]
+fn audit_034_a_helper_that_loses_assertions_is_reported_once() {
+    let tests = "#[test]\nfn empty_cart() {\n    check(total(&Cart::of(&[])), 0);\n}\n\n#[test]\nfn one_item() {\n    check(total(&Cart::of(&[10])), 10);\n}\n\n#[test]\nfn two_items() {\n    check(total(&Cart::of(&[10, 20])), 30);\n}\n\n#[test]\nfn three_items() {\n    check(total(&Cart::of(&[1, 2, 3])), 6);\n}\n";
+    let before = format!(
+        "use demo::{{total, Cart}};\n\nfn check(got: u32, want: u32) {{ assert_eq!(got, want); }}\n\n{tests}"
+    );
+    let after = format!(
+        "use demo::{{total, Cart}};\n\nfn check(got: u32, want: u32) {{ let _ = (got, want); }}\n\n{tests}"
+    );
+    let f = Fixture::new(&[("tests/cart.rs", &before)]);
+    f.write("tests/cart.rs", &after);
+    f.commit("loosen check");
+
+    let (code, out) = f.audit(&[]);
+    assert!(out.contains("audit: fail — 1 problem\n"), "{out}");
+    assert!(
+        out.lines()
+            .any(|l| l.ends_with("weakened-test tests/cart.rs › check (1 → 0 assertions)")),
+        "{out}"
+    );
+    for name in ["empty_cart", "one_item", "two_items", "three_items"] {
+        assert!(!out.contains(name), "{name} reported:\n{out}");
+    }
+    assert_eq!(code, Some(1), "{out}");
+}
