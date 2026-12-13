@@ -44,8 +44,19 @@ file. `sj adopt` only looks for `package.json`, `pyproject.toml` and a root `Car
 - **`test_pattern` is per suite and junit-only**, validated at load (compiles, exactly one
   capture group), mirroring how `report` is junit-only. Rejected: a project-wide setting,
   since one repo can hold several languages in several suites.
-- **Name IDs** come from `ids_in_name` (underscore segments) plus literal `ABC-123` tokens,
-  so both `TestPAY_005_x` and an RSpec title `PAY-004 refunds` link.
+- **Name IDs need capitals.** A name segment's closing run of capital letters followed by a
+  number segment (`TestPAY_005_x` → PAY-005), or a literal `ABC-123` token (an RSpec title
+  `PAY-004 refunds`). Rejected: reusing `ids_in_name`, which turns lowercase helpers such as
+  `helper_v_2` into V-2 and reports them as tests; and filtering by the prefixes the specs use,
+  which would need the spec set inside the scanner.
+- **Body extent without parsing.** A generic test runs to the line before the next pattern
+  match (trailing blank, comment and annotation lines dropped) or the end of the file, so
+  audit counts its assertions and the untouched-test key sees its body. Rejected: brace
+  counting, which fails for Ruby, Lua and Python-like languages.
+- **Audit assertions for other languages** use one generic pattern (`expect`, `assert*`,
+  `should*`, Go's `t.Error*`/`t.Fatal*`/`t.Fail*`) for files outside Rust, Python and JS/TS.
+  Without it every Go `t.Errorf` test would fail the gate as assertion-free. `[audit]
+  assert_helpers` still covers anything else.
 - **Adopt placeholders are fixed strings** (`TODO: a command that writes a JUnit report`,
   `TODO-junit.xml`) so `sj doctor` recognises them exactly and the config still loads
   (junit requires `command` and `report`). Rejected: leaving them empty, which fails config
@@ -56,6 +67,8 @@ file. `sj adopt` only looks for `package.json`, `pyproject.toml` and a root `Car
 - [Unlinked tests in generic languages are invisible] → `sj spec infer` cannot draft from
   them. Acceptable for now; a user can add `spec:` comments, and dedicated readers can come
   later.
+- [Block comments (`/* … */`, KDoc) between a `spec:` line and its test break the link] →
+  documented; put the `spec:` line directly above the test.
 - [Default pattern misses a language's test syntax, e.g. C# `public void X()`] → documented
   `test_pattern` examples for C#, RSpec and JUnit-style Java.
 - [Gradle/Maven globs only cover `src/test`] → adopt's note tells the user to review them.

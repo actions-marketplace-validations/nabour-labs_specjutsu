@@ -6,9 +6,13 @@ Files: crates/sj-core/src/config.rs, crates/sj-core/src/doctor.rs, crates/sj-cor
 
 ## 2. Generic reader
 Files: crates/sj-core/src/testscan/**, crates/sj-core/src/run/**, crates/sj-core/tests/**, crates/sj-cli/tests/**, fixtures/**
-- [ ] 2.1 Generic reader with default pattern and any-marker spec comments (TRACE-030, TRACE-031, TRACE-033..036)
+- [ ] 2.1 Generic reader with default pattern and any-marker spec comments (TRACE-030, TRACE-031, TRACE-033..038)
 - [ ] 2.2 Use the suite's `test_pattern` in the generic reader (TRACE-032)
 - [ ] 2.3 A Go test's JUnit case joins the generic test (RUN-026)
+
+## 2b. Audit for other languages
+Files: crates/sj-core/src/audit.rs, crates/sj-core/tests/**, crates/sj-cli/tests/**
+- [ ] 2.4 Count Go, Ruby and Kotlin assertions (AUDIT-005..007, AUDIT-014, AUDIT-027..029)
 
 ## 3. Adopt and doctor
 Files: crates/sj-core/src/adopt.rs, crates/sj-core/src/doctor.rs, crates/sj-core/tests/**, crates/sj-cli/tests/**, fixtures/**

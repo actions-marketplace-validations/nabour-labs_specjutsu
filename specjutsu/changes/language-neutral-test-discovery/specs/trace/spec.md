@@ -8,8 +8,12 @@ when none is set; each line it matches is a test named by its capture group. A `
 comment written with any line-comment marker (`//`, `#`, `--`, `;`) SHALL link the next test
 when only blank lines, comment lines and annotation lines (starting with `@` or `[`) lie
 between them. The system SHALL also read IDs from the test's name: `AUTH-003` written as is,
-or as segments such as `Test_AUTH_003_x`. A match that carries no ID SHALL NOT be reported as
-a test.
+or a run of capital letters closing a name segment followed by a number segment, so
+`Test_AUTH_003_x` and `TestAUTH_003_x` give AUTH-003; lowercase segments such as
+`test_refund_2` give no ID. A match that carries no ID SHALL NOT be reported as a test. A
+test's body SHALL run from its matched line to the line before the next line the pattern
+matches, or to the end of the file, leaving out blank, comment and annotation lines at its
+end.
 
 #### Scenario: TRACE-030 A spec comment links a Go test
 - **WHEN** a junit suite with tests `**/*_test.go` holds `pay/refund_test.go` whose line 7 is `// spec: PAY-001` and line 8 is `func TestRefund(t *testing.T) {`
@@ -38,3 +42,11 @@ a test.
 #### Scenario: TRACE-036 Functions without an ID are not tests
 - **WHEN** `pay/refund_test.go` in a junit suite contains only `func helper() int {` and `func TestRefund(t *testing.T) {`, neither with an ID
 - **THEN** `sj trace --json` lists no test from that file
+
+#### Scenario: TRACE-037 A generic test's body runs until the next declaration
+- **WHEN** the change adds `pay/refund_test.go` to a junit suite with, in order, the lines `// spec: PAY-001`, `func TestRefund(t *testing.T) {`, `got := refund(5)`, `assert.Equal(t, 5, got)`, `}`, a blank line, `// spec: PAY-002`, `func TestVoid(t *testing.T) {`, `void(5)` and `}`
+- **THEN** `sj audit` reports `assertion-free-test pay/refund_test.go › TestVoid` and no finding for `TestRefund`
+
+#### Scenario: TRACE-038 Lowercase name segments carry no ID
+- **WHEN** `spec/refund.rb` in a junit suite contains `def test_refund_2` and `def helper_v_2`, with no spec comment
+- **THEN** `sj trace --json` lists no test from that file, and `sj audit` on a change adding the file reports no finding for it
