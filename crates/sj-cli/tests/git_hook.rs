@@ -233,3 +233,75 @@ fn adapt_070_only_staged_files_are_judged() {
     let stderr = String::from_utf8(out).unwrap();
     assert!(stderr.lines().any(|l| l == BLOCKED), "{stderr}");
 }
+
+/// The `specjutsu: ...` lines of a blocked `sj hook git pre-commit` run from `dir`.
+fn blocked_lines(repo: &Repo, dir: &std::path::Path, env: &[(&str, &std::path::Path)]) -> String {
+    let mut cmd = sj(repo);
+    cmd.current_dir(dir).args(["hook", "git", "pre-commit"]);
+    for (k, v) in env {
+        cmd.env(k, v);
+    }
+    let out = cmd.assert().code(1).get_output().stderr.clone();
+    String::from_utf8(out).unwrap()
+}
+
+// spec: ADAPT-069
+#[test]
+fn adapt_069_the_repository_git_runs_the_hook_in_is_judged_not_claude_project_dir() {
+    let repo = gated();
+    git(&repo, &["add", "src/auth.rs"]);
+    let other = gated();
+    let stderr = blocked_lines(&repo, repo.path(), &[("CLAUDE_PROJECT_DIR", other.path())]);
+    assert!(stderr.lines().any(|l| l == BLOCKED), "{stderr}");
+}
+
+// spec: ADAPT-069
+#[test]
+fn adapt_069_a_run_from_a_subdirectory_judges_the_whole_repository() {
+    let repo = gated();
+    git(&repo, &["add", "src/auth.rs"]);
+    let stderr = blocked_lines(&repo, &repo.path().join("src"), &[]);
+    assert!(stderr.lines().any(|l| l == BLOCKED), "{stderr}");
+}
+
+// spec: ADAPT-069
+#[test]
+fn adapt_069_a_staged_rename_judges_the_deleted_source_path() {
+    let repo = gated();
+    git(&repo, &["checkout", "--", "src/auth.rs"]);
+    git(&repo, &["mv", "src/auth.rs", "lib.rs"]);
+    let stderr = blocked_lines(&repo, repo.path(), &[]);
+    assert!(stderr.lines().any(|l| l == BLOCKED), "{stderr}");
+}
+
+// spec: ADAPT-069
+#[cfg(unix)]
+#[test]
+fn adapt_069_a_staged_type_change_is_judged() {
+    let repo = gated();
+    std::fs::remove_file(repo.path().join("src/auth.rs")).unwrap();
+    std::os::unix::fs::symlink("../tests/auth.rs", repo.path().join("src/auth.rs")).unwrap();
+    git(&repo, &["add", "src/auth.rs"]);
+    let stderr = blocked_lines(&repo, repo.path(), &[]);
+    assert!(stderr.lines().any(|l| l == BLOCKED), "{stderr}");
+}
+
+// spec: ADAPT-069
+#[test]
+fn adapt_069_the_pre_commit_check_leaves_no_edit_trace() {
+    let repo = gated();
+    git(&repo, &["add", "src/auth.rs"]);
+    blocked_lines(&repo, repo.path(), &[]);
+    let trace = repo.path().join(".git/specjutsu/edits");
+    assert!(
+        !trace.exists(),
+        "{}",
+        std::fs::read_to_string(&trace).unwrap_or_default()
+    );
+    // Contrast: the agents' edit check on the same path does record it.
+    sj(&repo)
+        .args(["hook", "check-edit", "src/auth.rs"])
+        .assert()
+        .code(2);
+    assert_eq!(std::fs::read_to_string(&trace).unwrap(), "src/auth.rs\n");
+}
