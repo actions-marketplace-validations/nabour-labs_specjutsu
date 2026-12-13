@@ -183,3 +183,31 @@ fn conf_057_ignored_and_vendored_folders_do_not_trigger_detection() {
     let (config, _) = dry_run(r);
     assert_eq!(non_source(&config), None, "{config}");
 }
+
+#[test]
+fn conf_056_adopt_names_each_tools_globs_in_a_note() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = dir.path();
+    write(r, "Cargo.toml", CARGO_TOML);
+    write(r, "infra/main.tf", "terraform {}\n");
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .args(["adopt", "--root"])
+        .arg(r)
+        .assert()
+        .success()
+        .get_output()
+        .clone();
+    let written = std::fs::read_to_string(r.join("specjutsu.toml")).unwrap();
+    assert_eq!(
+        non_source(&written),
+        Some(vec!["**/*.tf".into(), "**/.terraform.lock.hcl".into()]),
+        "{written}"
+    );
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        stderr.lines().any(|l| l
+            == "note    non_source: Terraform detected: **/*.tf, **/.terraform.lock.hcl (need no scenario; remove any you want specified)"),
+        "{stderr}"
+    );
+}
