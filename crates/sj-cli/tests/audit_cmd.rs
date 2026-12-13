@@ -535,7 +535,7 @@ fn audit_026_pasting_the_suggested_trailer_unchanged_does_not_allow_the_removal(
     assert_eq!(code, Some(1), "{out}");
 }
 
-// AUDIT-030..034 from specjutsu/changes/audit-follows-same-file-helpers.
+// AUDIT-030..035 from specjutsu/changes/audit-follows-same-file-helpers.
 
 #[test]
 fn audit_030_a_rust_test_that_asserts_through_a_same_file_helper_is_not_assertion_free() {
@@ -651,6 +651,28 @@ fn audit_034_a_helper_that_loses_assertions_is_reported_once() {
          fail    weakened-test tests/cart.rs › check (1 → 0 assertions)\n        \
          fix: restore the assertions the test lost, or allow it with a reason\n        \
          Specjutsu-Allow: weakened-test tests/cart.rs › check — <reason>\n"
+    );
+    assert_eq!(code, Some(1), "{out}");
+}
+
+#[test]
+fn audit_035_callers_of_a_deleted_helper_are_weakened() {
+    let totals = "#[test]\nfn totals() { check(total(&Cart::default()), 0); }\n";
+    let before = format!(
+        "use demo::{{total, Cart}};\n\nfn check(got: u32, want: u32) {{ assert_eq!(got, want); }}\n\n{totals}"
+    );
+    let after = format!("use demo::{{total, Cart}};\nuse cart::check;\n\n{totals}");
+    let f = Fixture::new(&[("tests/cart.rs", &before)]);
+    f.write("tests/cart.rs", &after);
+    f.commit("import check");
+
+    let (code, out) = f.audit(&[]);
+    assert_eq!(
+        out,
+        "audit: fail — 1 problem\n\
+         fail    weakened-test tests/cart.rs › totals (1 → 0 assertions)\n        \
+         fix: restore the assertions the test lost, or allow it with a reason\n        \
+         Specjutsu-Allow: weakened-test tests/cart.rs › totals — <reason>\n"
     );
     assert_eq!(code, Some(1), "{out}");
 }
