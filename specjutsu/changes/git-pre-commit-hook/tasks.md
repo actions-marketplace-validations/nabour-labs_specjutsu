@@ -9,7 +9,7 @@ Files: crates/sj-adapters/src/**, crates/sj-cli/src/main.rs, crates/sj-cli/tests
 ## 2. Check
 Files: crates/sj-cli/src/main.rs, crates/sj-core/src/hook.rs, crates/sj-cli/tests/**
 - [x] 2.1 `sj hook git pre-commit` blocks staged source files before red (ADAPT-069, ADAPT-070)
-- [ ] 2.2 Advisory mode warns and exits 0 (ADAPT-071)
+- [x] 2.2 Advisory mode warns and exits 0 (ADAPT-071)
 - [ ] 2.3 Merges, rebases and cherry-picks are skipped (ADAPT-072)
 - [ ] 2.4 A broken config or missing `sj` lets the commit through (ADAPT-073)
 
