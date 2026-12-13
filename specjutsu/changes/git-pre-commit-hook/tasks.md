@@ -26,5 +26,5 @@ Files: crates/sj-adapters/src/**, crates/sj-cli/src/main.rs, crates/sj-core/src/
 - [x] 5.1 Init leaves a hook that would not run the block alone (ADAPT-075)
 - [x] 5.2 Init keeps an existing hook's mode (ADAPT-076)
 - [x] 5.3 Init skips `git` outside a git repository (ADAPT-077, ADAPT-079)
-- [ ] 5.4 The pre-commit check judges each path in its nearest project (ADAPT-078)
+- [x] 5.4 The pre-commit check judges each path in its nearest project (ADAPT-078)
 - [ ] 5.5 Update the docs for 5.1–5.4, husky-only hooksPath wording, committing before `sj task done`, and the README section order (no-scenario: docs)
