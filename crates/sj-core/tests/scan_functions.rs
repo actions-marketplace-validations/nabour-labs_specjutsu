@@ -84,3 +84,21 @@ fn a_bodiless_js_declaration_ends_on_its_own_line() {
     let fns = functions(Path::new("src/a.test.ts"), src);
     assert_eq!(extent(&fns, "setup"), (1, 1));
 }
+
+#[test]
+fn an_unbalanced_pytest_signature_does_not_run_to_the_end_of_the_file() {
+    let src = "def test_a(x=\"\"\"(\n\"\"\"):\n    pass\n\ndef test_b():\n    assert True\n";
+    let tests = sj_core::testscan::scan_python(Path::new("tests/test_cart.py"), src);
+    assert_eq!(tests[0].name, "test_a");
+    assert_eq!((tests[0].line, tests[0].end_line), (1, 1));
+}
+
+#[test]
+fn an_uninitialised_typed_let_is_not_bound_to_the_next_statement() {
+    let src = "let setup: () => void\nbeforeEach(() => { setup = () => {} })\nconst verify = () => { expect(1).toBe(1) }\nit(\"b\", () => { setup() })\n";
+    let names: Vec<String> = functions(Path::new("src/a.test.ts"), src)
+        .into_iter()
+        .map(|f| f.name)
+        .collect();
+    assert_eq!(names, ["verify"]);
+}

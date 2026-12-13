@@ -291,7 +291,8 @@ pub(super) fn js_functions(content: &str) -> Vec<FnDef> {
         }
         Some(toks.len() - 1)
     };
-    // The `=` of a binding whose name is at `n`, after an optional `: <type>`.
+    // The `=` of a binding whose name is at `n`, after an optional `: <type>`. A type that
+    // reaches a `;`, a `,` or a new line outside brackets has no initialiser: not a binding.
     let binding_eq = |n: usize| {
         if punct(n + 1, '=') {
             return Some(n + 1);
@@ -301,10 +302,13 @@ pub(super) fn js_functions(content: &str) -> Vec<FnDef> {
         }
         let mut depth = 0usize;
         for (k, t) in toks.iter().enumerate().skip(n + 2) {
+            if depth == 0 && k > n + 2 && t.line > toks[k - 1].line {
+                return None;
+            }
             match t.tok {
                 Tok::Punct('(' | '[' | '{') => depth += 1,
                 Tok::Punct(')' | ']' | '}') => depth = depth.checked_sub(1)?,
-                Tok::Punct(';') => return None,
+                Tok::Punct(';' | ',') if depth == 0 => return None,
                 Tok::Punct('=') if depth == 0 => return Some(k),
                 _ => {}
             }
