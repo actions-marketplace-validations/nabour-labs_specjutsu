@@ -20,7 +20,7 @@ use crate::run::{self, Outcome, Scope};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Problem {
     /// `untested`, `not-property`, `failing`, `build-failed`, `unproven`, `orphan`, `baseline-added`,
-    /// `uncovered`, `unknown`, `clarify`, `archive` or `gate`.
+    /// `uncovered`, `unknown`, `clarify`, `archive`, `gate` or `audit`.
     pub kind: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
@@ -335,6 +335,22 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
             hint: Some(hint),
             ..problem("gate", None, f)
         });
+    }
+    // LOOP-100: the gate's audit checks (AUDIT-013), never the registry ones, on the same range.
+    let audit = crate::audit::run(&crate::audit::Options {
+        root: root.to_path_buf(),
+        base: base.clone(),
+        registry: false,
+    })?;
+    for f in &audit.findings {
+        match f.severity {
+            crate::audit::Severity::Fail => r.problems.push(Problem {
+                hint: Some(f.hint.clone()).filter(|h| !h.is_empty()),
+                ..problem("audit", None, f.line())
+            }),
+            crate::audit::Severity::Warn => r.warnings.push(f.line()),
+            crate::audit::Severity::Allowed => {}
+        }
     }
     r.excluded = gate::excluded_files(&prep.changed_files, &prep.classifier, &prep.spec_root);
 
