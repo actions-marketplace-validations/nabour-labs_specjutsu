@@ -57,16 +57,12 @@ pub struct TestFn {
 /// carrying a `#[proptest]` attribute is a property test.
 pub fn scan_rust(file: &Path, content: &str) -> Vec<TestFn> {
     static ATTR: OnceLock<Regex> = OnceLock::new();
-    static FN: OnceLock<Regex> = OnceLock::new();
     static SPEC: OnceLock<Regex> = OnceLock::new();
     static PROPTEST_BLOCK: OnceLock<Regex> = OnceLock::new();
     static PROPTEST_ATTR: OnceLock<Regex> = OnceLock::new();
     let attr = ATTR.get_or_init(|| Regex::new(r"^\s*#\[").unwrap());
     let test_attr = |l: &str| attr.is_match(l) && l.contains("test") && !l.contains("cfg(test)");
-    let fn_re = FN.get_or_init(|| {
-        Regex::new(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+([A-Za-z_][A-Za-z0-9_]*)")
-            .unwrap()
-    });
+    let fn_re = rust_fn_re();
     let spec_re = SPEC.get_or_init(|| {
         Regex::new(r"^\s*//+\s*spec:\s*([A-Z][A-Z0-9]*-[0-9]+(?:\s*,\s*[A-Z][A-Z0-9]*-[0-9]+)*)")
             .unwrap()
@@ -136,6 +132,51 @@ pub fn scan_rust(file: &Path, content: &str) -> Vec<TestFn> {
         pending_ids.clear();
     }
     out
+}
+
+/// A Rust `fn` item header; group 1 is the name.
+fn rust_fn_re() -> &'static Regex {
+    static FN: OnceLock<Regex> = OnceLock::new();
+    FN.get_or_init(|| {
+        Regex::new(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+([A-Za-z_][A-Za-z0-9_]*)")
+            .unwrap()
+    })
+}
+
+/// A function definition found in source, tests included.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FnDef {
+    pub name: String,
+    /// 1-based line of the declaration.
+    pub line: usize,
+    /// 1-based last line of the body.
+    pub end_line: usize,
+}
+
+/// Every function definition in one file with its extent, by the file's language. Only Rust
+/// is read so far; other languages list none.
+pub fn functions(file: &Path, content: &str) -> Vec<FnDef> {
+    match file.extension().and_then(|e| e.to_str()) {
+        Some("rs") => rust_functions(content),
+        _ => Vec::new(),
+    }
+}
+
+/// Every `fn` item in a Rust file, at any indent.
+fn rust_functions(content: &str) -> Vec<FnDef> {
+    let fn_re = rust_fn_re();
+    content
+        .lines()
+        .enumerate()
+        .filter_map(|(i, line)| {
+            let c = fn_re.captures(line)?;
+            Some(FnDef {
+                name: c[1].to_string(),
+                line: i + 1,
+                end_line: rust_body_end(content, i),
+            })
+        })
+        .collect()
 }
 
 /// The 1-based line of the `}` closing the item whose header is on 0-based line `start`.

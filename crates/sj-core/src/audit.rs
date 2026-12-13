@@ -304,7 +304,8 @@ fn attributes_above<'a>(lines: &[&'a str], start: usize) -> Vec<&'a str> {
 }
 
 impl AuditTest {
-    fn from(t: &TestFn, content: &str, helpers: &[String]) -> Self {
+    /// `local` names the same-file helpers; each call to one counts one assertion.
+    fn from(t: &TestFn, content: &str, helpers: &[String], local: &[String]) -> Self {
         let lines: Vec<&str> = content.lines().collect();
         let start = t.line.saturating_sub(1).min(lines.len());
         let end = t.end_line.max(t.line).min(lines.len());
@@ -324,7 +325,8 @@ impl AuditTest {
             || above.iter().any(|l| l.trim().starts_with("#[ignore"))
             || text.contains("pytest.skip(");
         let file = t.file.to_string_lossy().replace('\\', "/");
-        let assertions = count_assertions(&file, &text, &above, helpers);
+        let assertions =
+            count_assertions(&file, &text, &above, helpers) + helper_calls(&text, local);
         AuditTest {
             file,
             name: t.name.clone(),
@@ -392,13 +394,66 @@ fn scan_side(
             .flatten()
             .collect(),
     };
+    let mut by_file: BTreeMap<String, Vec<&TestFn>> = BTreeMap::new();
     for t in &tests {
-        let rel = t.file.to_string_lossy().replace('\\', "/");
-        if let Some(content) = contents.get(&rel) {
-            out.push(AuditTest::from(t, content, helpers));
+        by_file
+            .entry(t.file.to_string_lossy().replace('\\', "/"))
+            .or_default()
+            .push(t);
+    }
+    for (rel, file_tests) in &by_file {
+        let Some(content) = contents.get(rel) else {
+            continue;
+        };
+        let local = same_file_helpers(rel, content, file_tests, helpers);
+        for t in file_tests {
+            out.push(AuditTest::from(t, content, helpers, &local));
         }
     }
     Ok(out)
+}
+
+/// The non-test functions in `rel` whose body asserts directly or calls a configured assertion
+/// helper (design decisions 1 and 6). The declaration up to and including the name is left
+/// out, so a helper named like an assertion does not count itself.
+fn same_file_helpers(
+    rel: &str,
+    content: &str,
+    tests: &[&TestFn],
+    helpers: &[String],
+) -> Vec<String> {
+    let lines: Vec<&str> = content.lines().collect();
+    testscan::functions(Path::new(rel), content)
+        .into_iter()
+        .filter(|f| !tests.iter().any(|t| t.line == f.line))
+        .filter(|f| {
+            let decl = lines[f.line - 1];
+            let rest = decl.find(&f.name).map_or("", |i| &decl[i + f.name.len()..]);
+            let end = f.end_line.max(f.line).min(lines.len());
+            let mut body = rest.to_string();
+            for l in &lines[f.line..end] {
+                body.push('\n');
+                body.push_str(l);
+            }
+            count_assertions(rel, &body, &[], helpers) > 0
+        })
+        .map(|f| f.name)
+        .collect()
+}
+
+/// Calls in `text` to the functions named in `local`, not after a `.` (design decision 2).
+fn helper_calls(text: &str, local: &[String]) -> usize {
+    local
+        .iter()
+        .filter_map(|h| {
+            Regex::new(&format!(
+                r"(?:^|[^.\w]){}\s*(?:::<[^>]*>\s*)?\(",
+                regex::escape(h)
+            ))
+            .ok()
+        })
+        .map(|r| r.find_iter(text).count())
+        .sum()
 }
 
 /// Lines of `text` that hold an assertion, by the file's language.
