@@ -9,6 +9,7 @@ pub mod copilot;
 pub mod cursor;
 pub mod enforcement;
 pub mod gemini;
+pub mod git;
 pub mod global;
 pub(crate) mod hook_file;
 pub mod jsonedit;
