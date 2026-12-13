@@ -25,9 +25,10 @@ const SUITE_ORDER: [Runner; 5] = [
 /// Directories never searched for packages.
 const SKIP_DIRS: [&str; 5] = ["node_modules", ".venv", "venv", "target", ".git"];
 
-/// An infrastructure or build tool: whether a file name shows it is used, and the
+/// An infrastructure or build tool: its name, whether a file name shows it is used, and the
 /// `non_source` globs adopt writes for it.
 struct Tool {
+    name: &'static str,
     detect: fn(&str) -> bool,
     globs: &'static [&'static str],
 }
@@ -35,18 +36,22 @@ struct Tool {
 /// Tools adopt declares as `non_source`, in output order.
 const TOOLS: [Tool; 4] = [
     Tool {
+        name: "SST",
         detect: |f| f == "sst.config.ts",
         globs: &["**/sst.config.ts", "**/sst-env.d.ts"],
     },
     Tool {
+        name: "Terraform",
         detect: |f| f.ends_with(".tf"),
         globs: &["**/*.tf", "**/.terraform.lock.hcl"],
     },
     Tool {
+        name: "AWS CDK",
         detect: |f| f == "cdk.json",
         globs: &["**/cdk.json", "**/cdk.context.json"],
     },
     Tool {
+        name: "Docker",
         detect: |f| {
             f == "Dockerfile"
                 || f.starts_with("Dockerfile.")
@@ -151,6 +156,15 @@ pub fn detect(root: &Path) -> Result<Detected> {
         })
         .collect::<Result<_>>()?;
 
+    let tools = detected_tools(&manifests.files);
+    // CONF-056: name what each tool's globs take out of the scenario check.
+    for t in &tools {
+        notes.push(format!(
+            "non_source: {} detected: {} (need no scenario; remove any you want specified)",
+            t.name,
+            t.globs.join(", ")
+        ));
+    }
     // CONF-053: the CDK app is ordinary code and stays source; say where it is.
     for dir in manifests
         .files
@@ -168,7 +182,10 @@ pub fn detect(root: &Path) -> Result<Detected> {
             schema: SCHEMA,
             spec_root: default_spec_root(root),
             mode: Default::default(),
-            non_source: non_source_for(&manifests.files),
+            non_source: tools
+                .iter()
+                .flat_map(|t| t.globs.iter().map(|g| (*g).to_string()))
+                .collect(),
             id_prefixes: Default::default(),
             packages,
             assert_helpers: Vec::new(),
@@ -272,12 +289,11 @@ fn setup_for(root: &Path, dir: &str, runner: Runner) -> Option<String> {
     }
 }
 
-/// The globs of each tool one of the files shows, in table order.
-fn non_source_for(files: &[String]) -> Vec<String> {
+/// The tools one of the files shows, in table order.
+fn detected_tools(files: &[String]) -> Vec<&'static Tool> {
     TOOLS
         .iter()
         .filter(|t| files.iter().any(|f| (t.detect)(file_name(f))))
-        .flat_map(|t| t.globs.iter().map(|g| (*g).to_string()))
         .collect()
 }
 
