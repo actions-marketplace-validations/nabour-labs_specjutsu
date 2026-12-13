@@ -196,3 +196,35 @@ fn drift_004_an_up_to_date_map_is_not_rebuilt() {
     assert!(out.contains("coverage map up to date"), "{out}");
     assert_eq!(p.runs(), 2, "the second run ran tests");
 }
+
+/// A project whose `.gitignore` covers only the ledger, as `sj adopt` writes it.
+fn ledger_only_ignore() -> Project {
+    let p = Project::new(&[
+        ("AUTH-003", lcov("src/auth.rs", &[(10, 30)])),
+        ("AUTH-004", lcov("src/auth.rs", &[(40, 55)])),
+    ]);
+    write(p.dir.path(), ".gitignore", ".specjutsu/ledger/\n");
+    git(p.dir.path(), &["commit", "-qam", "ignore only the ledger"]);
+    p
+}
+
+#[test]
+fn drift_013_a_map_git_does_not_ignore_is_not_rebuilt() {
+    let p = ledger_only_ignore();
+    p.map();
+    assert_eq!(p.runs(), 2);
+    let status = git(p.dir.path(), &["status", "--porcelain", "-uall"]);
+    assert!(status.contains(".specjutsu/coverage-map.json"), "{status}");
+    let out = p.map();
+    assert!(out.contains("coverage map up to date"), "{out}");
+    assert_eq!(p.runs(), 2, "the second run ran tests");
+}
+
+#[test]
+fn drift_014_keep_an_edit_makes_the_map_out_of_date() {
+    let p = ledger_only_ignore();
+    p.map();
+    write(p.dir.path(), "src/lib.rs", "// edited\n");
+    p.map();
+    assert_eq!(p.runs(), 4);
+}
