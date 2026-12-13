@@ -58,3 +58,10 @@ Before this change verify ran no audit, so "an allowed finding doesn't fail veri
 makes no registry lookups" were true on main. A test of either alone can't fail on base, and the
 gate would fail it as `green-on-base`. LOOP-102 and LOOP-103 therefore each pair the guarded
 behaviour with an audit failure that only this change reports, so their tests fail on base.
+
+## Skill size
+
+The sj-verify skill body has a 6000-byte limit (SKILL-002). To fit the new table row, its
+Report section drops "If you edited anything after the run, run it again.", which repeats
+"after the last edit" in the sentence before it and the gate's "Did it run after my last edit"
+question.

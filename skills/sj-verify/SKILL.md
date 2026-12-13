@@ -42,7 +42,7 @@ fail on, except red-on-base:
 | `uncovered` / `unknown` / `clarify` | `sj spec check` problems | `sj-propose` or `sj-clarify` |
 | `archive <change>: <reason>` | `sj spec archive` would refuse the delta | fix the delta (`sj-propose`) |
 | `unspecified change: <files>` | source changed with no scenario | add a scenario, or with the user's OK an exemption or a `non_source` entry for files with no behaviour to test |
-| audit or drift (`skipped-test`, `code-drift` …) | the gate's too | its `fix:` |
+| audit or drift line | CI fails too | its `fix:`; drift: fix spec or test |
 
 ## 2. Judge the result
 
