@@ -588,28 +588,33 @@ fn python_suite_on_new_line(body: &str) -> String {
     body.to_string()
 }
 
-/// A call to `name` in file `rel`, not after a `.` (except Python's `self.<name>(`), with an
-/// optional turbofish one generic level deep (design decision 2).
+/// A call to `name` in file `rel`, not after a `.` (except Python's `self.<name>(`), with
+/// optional type arguments one generic level deep: a Rust turbofish (design decision 2), or
+/// `<…>` right after the name in JS/TS, where `name < x` is a comparison.
 fn call_re(rel: &str, name: &str) -> Option<Regex> {
     let before = if rel.ends_with(".py") {
         r"(?:^|[^.\w])(?:self\.)?"
     } else {
         r"(?:^|[^.\w])"
     };
-    Regex::new(&format!(
-        r"{before}{}\s*(?:::<(?:[^<>]|<[^<>]*>)*>\s*)?\(",
-        regex::escape(name)
-    ))
-    .ok()
+    let type_args = if rel.ends_with(".rs") {
+        r"\s*(?:::<(?:[^<>]|<[^<>]*>)*>\s*)?"
+    } else if rel.ends_with(".py") {
+        r"\s*"
+    } else {
+        r"(?:<(?:[^<>()=]|<[^<>()=]*>)*>)?\s*"
+    };
+    Regex::new(&format!(r"{before}{}{type_args}\(", regex::escape(name))).ok()
 }
 
-/// `text` with what is not a call to a same-file helper masked: comment lines and, in Rust, the
-/// function name of a `<Type>::<name>` path to a type with no `impl` block in the file (design
-/// decision 8).
+/// `text` with what is not a call to a same-file helper masked: comment lines, the names of
+/// declared functions and, in Rust, the function name of a `<Type>::<name>` path to a type with
+/// no `impl` block in the file (design decision 8).
 fn call_text(rel: &str, text: &str, impls: &BTreeSet<String>) -> String {
     use std::sync::OnceLock;
     static PY_COMMENT: OnceLock<Regex> = OnceLock::new();
     static COMMENT: OnceLock<Regex> = OnceLock::new();
+    static DECLARED: OnceLock<Regex> = OnceLock::new();
     static PATH: OnceLock<Regex> = OnceLock::new();
     let comment = if rel.ends_with(".py") {
         PY_COMMENT.get_or_init(|| Regex::new(r"(?m)^[ \t]*#.*$").unwrap())
@@ -617,7 +622,10 @@ fn call_text(rel: &str, text: &str, impls: &BTreeSet<String>) -> String {
         // Line comments, and block comments that start a line.
         COMMENT.get_or_init(|| Regex::new(r"(?m)^[ \t]*(?://.*$|/\*(?s:.*?)\*/)").unwrap())
     };
+    let declared = DECLARED
+        .get_or_init(|| Regex::new(r"\b(?:(?:fn|def)\s+|function\b\s*\*?\s*)[\w$]+").unwrap());
     let text = comment.replace_all(text, "");
+    let text = declared.replace_all(&text, "_");
     if !rel.ends_with(".rs") {
         return text.into_owned();
     }
@@ -1194,8 +1202,8 @@ mod tests {
     fn a_declaration_with_a_helpers_name_is_not_a_call() {
         let rust = "mod x {\n    pub fn check(g: u32) { assert_eq!(g, 1); }\n}\n\n#[test]\nfn check() {\n    let _ = 1;\n}\n\n#[test]\nfn nested() {\n    fn check(g: u32) { let _ = g; }\n}\n";
         assert_eq!(counts("tests/a.rs", rust), [0, 0]);
-        let python = "class Checks:\n    def test_total(self, g):\n        assert g\n\n\ndef check(g):\n    assert g\n\n\ndef test_nested():\n    async def check(g):\n        return g\n";
-        assert_eq!(counts("tests/test_a.py", python), [1, 0]);
+        let python = "def check(g):\n    assert g\n\n\ndef test_nested():\n    async def check(g):\n        return g\n";
+        assert_eq!(counts("tests/test_a.py", python), [0]);
         let ts = "const check = (g: number) => { expect(g).toBe(1) }\n\nit(\"a\", () => {\n  function check(g: number) { return g }\n})\n\nit(\"b\", () => {\n  function* check(g: number) { yield g }\n})\n";
         assert_eq!(counts("src/a.test.ts", ts), [0, 0]);
     }

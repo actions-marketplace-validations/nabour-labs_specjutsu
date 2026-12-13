@@ -260,8 +260,9 @@ fn calls_fast_check(body: &[Token], names: &[String]) -> bool {
     })
 }
 
-/// Named functions in a JS/TS file: `function name(` declarations (`async`, generator) and
-/// `const`, `let` or `var` bindings to an arrow or `function` expression.
+/// Named functions in a JS/TS file: `function name(` declarations (`async`, generator, with or
+/// without type parameters) and `const`, `let` or `var` bindings to an arrow or `function`
+/// expression.
 pub(super) fn js_functions(content: &str) -> Vec<FnDef> {
     let toks = tokenize(content);
     let parens = matching(&toks, '(', ')');
@@ -273,6 +274,21 @@ pub(super) fn js_functions(content: &str) -> Vec<FnDef> {
     let name_at = |k: usize| match tok(k) {
         Some(Tok::Ident(x)) => Some(x.clone()),
         _ => None,
+    };
+    // The token after the type parameters (`<T, U = Map<string, T>>`) that open at `k`, or `k`.
+    let after_type_params = |k: usize| {
+        let mut depth = 0usize;
+        for (j, t) in toks.iter().enumerate().skip(k) {
+            match t.tok {
+                Tok::Punct('<') => depth += 1,
+                Tok::Punct('>') => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            if depth == 0 {
+                return if j == k { k } else { j + 1 };
+            }
+        }
+        k
     };
     // The last token of a `function` whose parameter list opens at `open`. A declaration with
     // no body (`declare function f(): void`, an overload) ends at its `;` or at the end of its
@@ -322,9 +338,10 @@ pub(super) fn js_functions(content: &str) -> Vec<FnDef> {
         }
         let found = if ident(i, "function") {
             let n = if punct(i + 1, '*') { i + 2 } else { i + 1 };
+            let open = after_type_params(n + 1);
             name_at(n)
-                .filter(|_| punct(n + 1, '('))
-                .and_then(|name| Some((name, n, function_end(n + 1)?)))
+                .filter(|_| punct(open, '('))
+                .and_then(|name| Some((name, n, function_end(open)?)))
         } else if let Some(eq) = ["const", "let", "var"]
             .iter()
             .any(|w| ident(i, w))
@@ -343,9 +360,11 @@ pub(super) fn js_functions(content: &str) -> Vec<FnDef> {
                 } else {
                     p
                 };
+                let p = after_type_params(p);
                 punct(p, '(').then(|| function_end(p)).flatten()
             } else {
-                arrow_at(&toks, &parens, v).and_then(|a| arrow_end(&toks, &braces, a))
+                arrow_at(&toks, &parens, after_type_params(v))
+                    .and_then(|a| arrow_end(&toks, &braces, a))
             };
             name_at(i + 1).and_then(|name| Some((name, i + 1, end?)))
         } else {
