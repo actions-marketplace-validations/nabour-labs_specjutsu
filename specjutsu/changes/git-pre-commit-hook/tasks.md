@@ -15,7 +15,7 @@ Files: crates/sj-cli/src/main.rs, crates/sj-core/src/hook.rs, crates/sj-cli/test
 
 ## 3. Doctor
 Files: crates/sj-adapters/src/enforcement.rs, crates/sj-cli/src/main.rs, crates/sj-cli/tests/**
-- [ ] 3.1 `git: hook` line and the hint when agent hooks lack it (ADAPT-074)
+- [x] 3.1 `git: hook` line and the hint when agent hooks lack it (ADAPT-074)
 
 ## 4. Docs
 Files: site/manual.html, CHANGELOG.md, README.md
