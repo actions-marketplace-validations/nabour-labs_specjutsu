@@ -3,7 +3,7 @@
 ## 1. Find helpers
 Files: crates/sj-core/src/testscan/**, crates/sj-core/src/audit.rs, crates/sj-core/tests/**, crates/sj-cli/tests/**
 - [x] 1.1 List function definitions with their extents per language and count Rust same-file helper calls (AUDIT-030)
-- [ ] 1.2 Follow helpers transitively; fix line names assert_helpers (AUDIT-031)
+- [x] 1.2 Follow helpers transitively; fix line names assert_helpers (AUDIT-031)
 - [ ] 1.3 [P] Python and JS/TS helpers (AUDIT-032)
 - [ ] 1.4 Existing assertion counting unchanged (AUDIT-005, AUDIT-006, AUDIT-007, AUDIT-014, AUDIT-027)
 
