@@ -833,7 +833,9 @@ fn adapt_077_outside_a_git_repository_git_is_skipped() {
         .code(0);
     let stdout = String::from_utf8_lossy(&out.get_output().stdout).to_string();
     assert!(
-        stdout.lines().any(|l| l == "git: not a git repository; skipped"),
+        stdout
+            .lines()
+            .any(|l| l == "git: not a git repository; skipped"),
         "{stdout}"
     );
     let settings = std::fs::read_to_string(repo.path().join(".claude/settings.json")).unwrap();
