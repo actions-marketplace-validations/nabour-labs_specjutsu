@@ -14,4 +14,4 @@ Files: crates/sj-core/src/agent_loop/verify.rs, crates/sj-cli/tests/**
 
 ## 3. Docs
 Files: crates/sj-adapters/assets/skills/**, skills/**, .claude/skills/**, .agents/skills/**, docs/**, CHANGELOG.md
-- [ ] 3.1 sj-verify skill table lists audit and drift lines; CHANGELOG entry; regenerate adapters with `sj update` (no-scenario: docs)
+- [x] 3.1 sj-verify skill table lists audit and drift lines; CHANGELOG entry; regenerate adapters with `sj update` (no-scenario: docs)
