@@ -143,36 +143,46 @@ fn adapt_067_a_hooks_path_set_by_another_tool_is_left_alone() {
 const FOREIGN: &str =
     "git: .git/hooks/pre-commit would not run an appended block; add \"sj hook git pre-commit\" to it";
 
-/// Run `sj init --agents git` over a hook holding `original`; assert the file is unchanged,
-/// the notice is printed and init exits 0. Returns stdout.
-fn init_leaves_hook_alone(original: &str) -> String {
+/// What `sj init --agents git` does over a hook holding `original`: its exit code, its
+/// stdout, and the hook's bytes after.
+struct OverHook {
+    code: Option<i32>,
+    stdout: String,
+    after: Vec<u8>,
+}
+
+fn init_over_hook(original: &str) -> OverHook {
     let repo = repo();
     repo.write(HOOK, original);
     let out = sj(&repo)
         .args(["init", "--agents", "git"])
-        .assert()
-        .code(0)
-        .get_output()
-        .stdout
-        .clone();
-    let stdout = String::from_utf8(out).unwrap();
-    assert!(stdout.lines().any(|l| l == FOREIGN), "{stdout}");
-    assert!(!stdout.contains("adapters up to date"), "{stdout}");
-    assert_eq!(
-        std::fs::read(repo.path().join(HOOK)).unwrap(),
-        original.as_bytes()
-    );
-    stdout
+        .output()
+        .unwrap();
+    OverHook {
+        code: out.status.code(),
+        stdout: String::from_utf8(out.stdout).unwrap(),
+        after: std::fs::read(repo.path().join(HOOK)).unwrap(),
+    }
 }
 
 #[test]
 fn adapt_075_a_python_hook_is_left_alone() {
-    init_leaves_hook_alone("#!/usr/bin/env python3\nprint('lint')\n");
+    let original = "#!/usr/bin/env python3\nprint('lint')\n";
+    let r = init_over_hook(original);
+    assert_eq!(r.code, Some(0), "{}", r.stdout);
+    assert!(r.stdout.lines().any(|l| l == FOREIGN), "{}", r.stdout);
+    assert!(!r.stdout.contains("adapters up to date"), "{}", r.stdout);
+    assert_eq!(r.after, original.as_bytes());
 }
 
 #[test]
 fn adapt_075_a_hook_that_execs_is_left_alone() {
-    init_leaves_hook_alone("#!/bin/sh\nexec npx lint-staged\n");
+    let original = "#!/bin/sh\nexec npx lint-staged\n";
+    let r = init_over_hook(original);
+    assert_eq!(r.code, Some(0), "{}", r.stdout);
+    assert!(r.stdout.lines().any(|l| l == FOREIGN), "{}", r.stdout);
+    assert!(!r.stdout.contains("adapters up to date"), "{}", r.stdout);
+    assert_eq!(r.after, original.as_bytes());
 }
 
 #[test]
