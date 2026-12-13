@@ -845,9 +845,16 @@ fn adapt_077_removing_git_outside_a_git_repository_is_a_no_op() {
     assert!(!repo.path().join(".git").exists());
 }
 
-/// `sj init` with `args` in a repo with the block installed and no `git` on `PATH`: it
-/// exits 2 with `cannot run git` on stderr and leaves the hook's bytes unchanged.
-fn init_without_git_is_an_error(args: &[&str]) {
+/// What `sj init` with `args` does in a repo with the block installed and no `git` on
+/// `PATH`: its exit code, its stderr, and the hook's bytes before and after.
+struct WithoutGit {
+    code: Option<i32>,
+    stderr: String,
+    before: Vec<u8>,
+    after: Vec<u8>,
+}
+
+fn init_without_git(args: &[&str]) -> WithoutGit {
     let repo = repo();
     init(&repo, &["--agents", "git"]);
     let before = std::fs::read(repo.path().join(HOOK)).unwrap();
@@ -855,21 +862,30 @@ fn init_without_git_is_an_error(args: &[&str]) {
         .env("PATH", "/nonexistent")
         .arg("init")
         .args(args)
-        .assert()
-        .code(2);
-    let stderr = String::from_utf8_lossy(&out.get_output().stderr).to_string();
-    assert!(stderr.contains("cannot run git"), "{stderr}");
-    assert_eq!(std::fs::read(repo.path().join(HOOK)).unwrap(), before);
+        .output()
+        .unwrap();
+    WithoutGit {
+        code: out.status.code(),
+        stderr: String::from_utf8_lossy(&out.stderr).to_string(),
+        before,
+        after: std::fs::read(repo.path().join(HOOK)).unwrap(),
+    }
 }
 
 // spec: ADAPT-079
 #[test]
 fn adapt_079_init_exits_2_when_git_cannot_run() {
-    init_without_git_is_an_error(&["--agents", "git"]);
+    let r = init_without_git(&["--agents", "git"]);
+    assert_eq!(r.code, Some(2), "{}", r.stderr);
+    assert!(r.stderr.contains("cannot run git"), "{}", r.stderr);
+    assert_eq!(r.after, r.before);
 }
 
 // spec: ADAPT-079
 #[test]
 fn adapt_079_removal_exits_2_when_git_cannot_run() {
-    init_without_git_is_an_error(&["--remove-agents", "git"]);
+    let r = init_without_git(&["--remove-agents", "git"]);
+    assert_eq!(r.code, Some(2), "{}", r.stderr);
+    assert!(r.stderr.contains("cannot run git"), "{}", r.stderr);
+    assert_eq!(r.after, r.before);
 }
