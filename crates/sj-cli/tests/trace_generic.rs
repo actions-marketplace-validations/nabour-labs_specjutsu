@@ -84,9 +84,19 @@ fn tests_in(v: &Value, file: &str) -> Vec<String> {
 
 #[test]
 fn trace_030_a_spec_comment_links_a_go_test() {
-    let go = ["package pay", "", "import \"testing\"", "", "// Refunds.", "",
-              "// spec: PAY-001", "func TestRefund(t *testing.T) {", "}", ""]
-        .join("\n");
+    let go = [
+        "package pay",
+        "",
+        "import \"testing\"",
+        "",
+        "// Refunds.",
+        "",
+        "// spec: PAY-001",
+        "func TestRefund(t *testing.T) {",
+        "}",
+        "",
+    ]
+    .join("\n");
     let dir = project(&[("pay/refund_test.go", &go)]);
     let v = trace_json(dir.path());
     let pay = v["mapped"]
@@ -125,18 +135,25 @@ fn trace_033_an_id_in_a_go_tests_name_links_it() {
     let v = trace_json(dir.path());
     assert_eq!(
         linked(&v, "PAY-005"),
-        vec![("TestPAY_005_partial".to_string(), "pay/refund_test.go".to_string())]
+        vec![(
+            "TestPAY_005_partial".to_string(),
+            "pay/refund_test.go".to_string()
+        )]
     );
 }
 
 #[test]
 fn trace_034_annotations_between_the_comment_and_the_test_keep_the_link() {
-    let kt = "class RefundTest {\n    // spec: PAY-006\n    @Test\n    fun refundsTwice() {\n    }\n}\n";
+    let kt =
+        "class RefundTest {\n    // spec: PAY-006\n    @Test\n    fun refundsTwice() {\n    }\n}\n";
     let dir = project(&[("src/test/kotlin/RefundTest.kt", kt)]);
     let v = trace_json(dir.path());
     assert_eq!(
         linked(&v, "PAY-006"),
-        vec![("refundsTwice".to_string(), "src/test/kotlin/RefundTest.kt".to_string())]
+        vec![(
+            "refundsTwice".to_string(),
+            "src/test/kotlin/RefundTest.kt".to_string()
+        )]
     );
 }
 
@@ -150,17 +167,28 @@ fn trace_035_code_between_the_comment_and_the_test_breaks_the_link() {
     assert_eq!(linked(&v, "PAY-007"), Vec::<(String, String)>::new(), "{v}");
     assert_eq!(
         linked(&v, "PAY-008"),
-        vec![("TestRefundTwice".to_string(), "pay/refund_test.go".to_string())]
+        vec![(
+            "TestRefundTwice".to_string(),
+            "pay/refund_test.go".to_string()
+        )]
     );
 }
 
 #[test]
 fn trace_036_functions_without_an_id_are_not_tests() {
     // A sibling file in the same suite with an ID shows the suite's files are read.
-    let go = "package pay\n\nfunc helper() int {\n\treturn 1\n}\n\nfunc TestRefund(t *testing.T) {\n}\n";
+    let go =
+        "package pay\n\nfunc helper() int {\n\treturn 1\n}\n\nfunc TestRefund(t *testing.T) {\n}\n";
     let other = "package pay\n\nfunc TestPAY_004_x(t *testing.T) {\n}\n";
     let dir = project(&[("pay/refund_test.go", go), ("pay/other_test.go", other)]);
     let v = trace_json(dir.path());
-    assert_eq!(tests_in(&v, "pay/refund_test.go"), Vec::<String>::new(), "{v}");
-    assert_eq!(tests_in(&v, "pay/other_test.go"), vec!["TestPAY_004_x".to_string()]);
+    assert_eq!(
+        tests_in(&v, "pay/refund_test.go"),
+        Vec::<String>::new(),
+        "{v}"
+    );
+    assert_eq!(
+        tests_in(&v, "pay/other_test.go"),
+        vec!["TestPAY_004_x".to_string()]
+    );
 }

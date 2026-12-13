@@ -1,8 +1,10 @@
 //! Test discovery: per-language scanners that find test functions and the scenario IDs they name.
 
+mod generic;
 mod js;
 mod python;
 
+use generic::scan_generic_default;
 pub use js::scan_js;
 pub use python::scan_python;
 
@@ -477,12 +479,13 @@ impl<'a> Placer<'a> {
             Runner::Vitest | Runner::Jest | Runner::Playwright => scan_js,
             Runner::Pytest if rel.ends_with(".py") => scan_python,
             Runner::Pytest => return Place::None,
-            // A generic JUnit suite can hold any language: pick by extension.
+            // A generic JUnit suite can hold any language: pick by extension, else the generic
+            // pattern reader.
             Runner::Junit => match rel.rsplit('.').next() {
                 Some("rs") => scan_rust,
                 Some("py") => scan_python,
                 Some("ts" | "tsx" | "js" | "jsx" | "mts" | "cts" | "mjs" | "cjs") => scan_js,
-                _ => return Place::None,
+                _ => scan_generic_default,
             },
         };
         Place::Test(idx, runner, scanner)
