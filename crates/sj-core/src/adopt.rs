@@ -25,6 +25,9 @@ const SUITE_ORDER: [Runner; 5] = [
 /// Directories never searched for packages.
 const SKIP_DIRS: [&str; 5] = ["node_modules", ".venv", "venv", "target", ".git"];
 
+/// Tool downloads and build output, skipped for tool detection only (CONF-057).
+const TOOL_SKIP_DIRS: [&str; 3] = [".terraform", "cdk.out", ".sst"];
+
 /// An infrastructure or build tool: its name, whether a file name shows it is used, and the
 /// `non_source` globs adopt writes for it.
 struct Tool {
@@ -289,8 +292,13 @@ fn setup_for(root: &Path, dir: &str, runner: Runner) -> Option<String> {
     }
 }
 
-/// The tools one of the files shows, in table order.
+/// The tools one of the files shows, in table order, ignoring files under tool downloads
+/// and build output.
 fn detected_tools(files: &[String]) -> Vec<&'static Tool> {
+    let files: Vec<&String> = files
+        .iter()
+        .filter(|f| !f.split('/').any(|p| TOOL_SKIP_DIRS.contains(&p)))
+        .collect();
     TOOLS
         .iter()
         .filter(|t| files.iter().any(|f| (t.detect)(file_name(f))))
