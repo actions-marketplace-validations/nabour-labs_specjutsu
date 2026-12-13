@@ -158,3 +158,59 @@ fn adapt_068_auto_never_installs_the_git_hook() {
         "{text}"
     );
 }
+
+const BLOCKED: &str =
+    "specjutsu: src/auth.rs: write a failing test for AUTH-005 first (sj test AUTH-005)";
+const BYPASS: &str = "specjutsu: to commit anyway, git commit --no-verify";
+
+/// A guided cargo package whose active task names AUTH-005, with no red record, and
+/// `src/auth.rs` and `tests/auth.rs` written but not staged.
+fn gated() -> Repo {
+    let repo = repo();
+    repo.write(
+        "specjutsu.toml",
+        "schema = 1\nmode = \"guided\"\n\n[[package]]\npath = \".\"\nsources = [\"src/**\"]\n\n\
+         [[package.suite]]\nrunner = \"cargo\"\ntests = [\"tests/**/*.rs\"]\n",
+    );
+    repo.write("specjutsu/specs/.gitkeep", "");
+    repo.write(
+        "specjutsu/changes/add-oauth-login/specs/auth/spec.md",
+        "## ADDED Requirements\n\n### Requirement: Tokens\nThe system SHALL refresh tokens.\n\n\
+         #### Scenario: AUTH-005 Refresh\n- **WHEN** a token expires\n- **THEN** it is refreshed\n",
+    );
+    repo.write(
+        "specjutsu/changes/add-oauth-login/tasks.md",
+        "- [ ] 2.1 Refresh tokens (AUTH-005)\n",
+    );
+    repo.write("src/auth.rs", "pub fn auth() {}\n");
+    repo.write("tests/auth.rs", "#[test]\nfn auth_005() {}\n");
+    repo
+}
+
+fn pre_commit(repo: &Repo) -> assert_cmd::assert::Assert {
+    sj(repo).args(["hook", "git", "pre-commit"]).assert()
+}
+
+#[test]
+fn adapt_069_a_staged_source_file_before_red_blocks_the_commit() {
+    let repo = gated();
+    git(&repo, &["add", "src/auth.rs"]);
+    let out = pre_commit(&repo).code(1).get_output().stderr.clone();
+    let stderr = String::from_utf8(out).unwrap();
+    let lines: Vec<&str> = stderr.lines().collect();
+    assert!(lines.contains(&BLOCKED), "{stderr}");
+    assert_eq!(lines.last(), Some(&BYPASS), "{stderr}");
+}
+
+#[test]
+fn adapt_070_only_staged_files_are_judged() {
+    let repo = gated();
+    git(&repo, &["add", "tests/auth.rs"]);
+    pre_commit(&repo).code(0);
+    // Contrast: the same unstaged src/auth.rs blocks once it is staged, so the 0 came from
+    // judging only what the commit contains.
+    git(&repo, &["add", "src/auth.rs"]);
+    let out = pre_commit(&repo).code(1).get_output().stderr.clone();
+    let stderr = String::from_utf8(out).unwrap();
+    assert!(stderr.lines().any(|l| l == BLOCKED), "{stderr}");
+}
