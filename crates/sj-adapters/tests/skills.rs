@@ -1357,3 +1357,25 @@ fn skill_032_sj_finish_says_to_remove_agent_made_and_archive_worktrees() {
         assert!(text.contains(want), "sj-finish lacks {want:?}: {text}");
     }
 }
+
+// spec: SKILL-033
+#[test]
+fn skill_033_sj_verify_offers_non_source_for_files_with_no_behaviour() {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-verify")
+        .unwrap();
+    let row = text
+        .lines()
+        .find(|line| line.starts_with("| `unspecified change: <files>` |"))
+        .expect("sj-verify has no `unspecified change: <files>` row");
+    for want in [
+        "add a scenario",
+        "an exemption",
+        "a `non_source` entry",
+        "the user's OK",
+        "no behaviour to test",
+    ] {
+        assert!(row.contains(want), "the row lacks {want:?}: {row}");
+    }
+}

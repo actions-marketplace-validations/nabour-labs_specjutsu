@@ -1,6 +1,6 @@
 //! PR-facing output: the gate as a markdown comment (CI-001..003).
 
-use crate::gate::{GateReport, Row};
+use crate::gate::{excluded_line, GateReport, Row};
 
 /// First line of every gate comment; the action finds the comment to update by it.
 pub const GATE_MARKER: &str = "<!-- specjutsu:gate -->";
@@ -92,6 +92,7 @@ pub fn render_markdown(report: &GateReport, base: &str) -> String {
         Linked(String),
         Other(String),
         Warn(String),
+        Info(String),
         Exempt(String),
     }
     // GATE-043: passing keep scenarios get their own section; failing ones stay in the table
@@ -117,6 +118,8 @@ pub fn render_markdown(report: &GateReport, base: &str) -> String {
         })
     }));
     items.extend(report.warnings.iter().cloned().map(Item::Warn));
+    // CI-019: files excluded by non_source.
+    items.extend(excluded_line(&report.excluded).map(Item::Info));
     items.extend(report.exemptions.iter().cloned().map(Item::Exempt));
 
     let budget = MAX_BYTES - FOOTER_ROOM;
@@ -137,6 +140,7 @@ pub fn render_markdown(report: &GateReport, base: &str) -> String {
                 format!("- {}", cell(l)),
             ),
             Item::Warn(l) => ("warn", "\n**Warnings**\n\n", format!("- {}", cell(l))),
+            Item::Info(l) => ("info", "\n**Info**\n\n", format!("- {}", cell(l))),
             Item::Exempt(l) => ("exempt", "\n**Exemptions**\n\n", format!("- {}", cell(l))),
         };
         let head = if section == name { "" } else { header };
