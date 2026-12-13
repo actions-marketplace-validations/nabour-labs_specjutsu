@@ -976,6 +976,79 @@ mod tests {
         assert_eq!(check_tests(&b, &h, false), []);
     }
 
+    /// The assertion counts of the tests in a Rust file holding `fixture` and, one per entry
+    /// of `bodies`, a test with that body.
+    fn rust_counts(fixture: &str, bodies: &[&str]) -> Vec<usize> {
+        let mut content = format!("{fixture}\n");
+        for (i, b) in bodies.iter().enumerate() {
+            content.push_str(&format!("\n#[test]\nfn t{i}() {{\n    {b}\n}}\n"));
+        }
+        let [_, (tests, _)] =
+            scan_sides(&side("tests/a.rs", ""), &side("tests/a.rs", &content), &[]);
+        tests.iter().map(|t| t.assertions).collect()
+    }
+
+    #[test]
+    fn an_associated_call_counts_only_for_a_type_implemented_in_the_file() {
+        let fixture = "impl Fx {\n    fn new() { assert!(ready()); }\n}\n";
+        let bodies = [
+            "Fx::new();",
+            "Fx::<u32>::new();",
+            "fixtures::Fx::new();",
+            "<Fx as Make>::new();",
+            "Self::new();",
+            "x::new();",
+            "super::new();",
+            "Vec::new();",
+            "Vec::<u32>::new();",
+            "Vec::<Vec<Vec<u32>>>::new();",
+            "std::vec::Vec::new();",
+            "<Vec<u32>>::new();",
+            "<Vec<u32> as Make>::new();",
+        ];
+        assert_eq!(
+            rust_counts(fixture, &bodies),
+            [1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0]
+        );
+    }
+
+    #[test]
+    fn generic_and_trait_impls_name_the_type_they_implement() {
+        let body = "{\n    fn check() { assert!(ready()); }\n}\n";
+        let count = |header: &str, call: &str| rust_counts(&format!("{header} {body}"), &[call]);
+        assert_eq!(count("impl<T: Fn() -> u32> Fx<T>", "Fx::check();"), [1]);
+        assert_eq!(count("impl Check for Fx", "Fx::check();"), [1]);
+        assert_eq!(count("impl Check for Fx", "Check::check();"), [0]);
+        assert_eq!(
+            count(
+                "unsafe impl<'a> x::Check<u8> for &'a y::Fx<u8>",
+                "Fx::check();"
+            ),
+            [1]
+        );
+        assert_eq!(
+            count(
+                "impl<T> Fx<T>\nwhere\n    T: for<'a> Get<'a>,\n",
+                "Fx::check();"
+            ),
+            [1]
+        );
+        assert_eq!(count("// impl Vec {}\nimpl Fx", "Vec::check();"), [0]);
+    }
+
+    #[test]
+    fn functions_of_a_one_line_impl_keep_their_own_assertions() {
+        let fixture = "impl Fx { fn plain() {} fn check() { assert!(true); } fn last() {} }\n";
+        let bodies = ["Fx::plain();", "Fx::check();", "Fx::last();"];
+        assert_eq!(rust_counts(fixture, &bodies), [0, 1, 0]);
+    }
+
+    #[test]
+    fn a_helper_body_calling_another_types_constructor_is_not_a_helper() {
+        let fixture = "impl Fx {\n    fn new() { assert!(ready()); }\n}\n\nfn setup() { let _ = Vec::<u32>::new(); }\n\nfn made() { Fx::new(); }\n";
+        assert_eq!(rust_counts(fixture, &["setup();", "made();"]), [0, 1]);
+    }
+
     fn helper_count(content: &str) -> usize {
         same_file_helpers("tests/a.rs", content, &[], &[]).len()
     }

@@ -697,3 +697,19 @@ fn audit_036_moving_or_renaming_a_test_does_not_hide_its_helpers_lost_assertions
     );
     assert_eq!(code, Some(1), "{out}");
 }
+
+#[test]
+fn audit_037_a_constructor_that_asserts_does_not_make_other_types_constructors_count() {
+    let (code, out) = audit_new_test(
+        "tests/cart.rs",
+        "use demo::ready;\n",
+        "use demo::ready;\n\nstruct Fx;\n\nimpl Fx { fn new() -> Self { assert!(ready()); Fx } }\n\n#[test]\nfn lists() { let v: Vec<u32> = Vec::new(); let _ = v; }\n\n#[test]\nfn fixture() { let _ = Fx::new(); }\n",
+    );
+    assert!(
+        out.lines()
+            .any(|l| l.ends_with("assertion-free-test tests/cart.rs › lists")),
+        "{out}"
+    );
+    assert!(!out.contains("fixture"), "{out}");
+    assert_eq!(code, Some(1), "{out}");
+}
