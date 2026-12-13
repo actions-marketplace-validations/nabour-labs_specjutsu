@@ -32,18 +32,19 @@ fn infra_only_branch() -> Repo {
     repo
 }
 
-// Each run gets its own repo: verify writes .specjutsu/ledger/gain.jsonl into the work tree,
-// and a second run in the same repo would report that file as an unspecified change.
+// Both runs share one repo: the gain record the first run writes is specjutsu's own ledger,
+// not an unspecified change (GATE-095).
 #[test]
 fn loop_091_verify_lists_excluded_files_and_still_passes() {
-    verify(&infra_only_branch())
+    let repo = infra_only_branch();
+    verify(&repo)
         .assert()
         .code(0)
         .stdout(predicate::str::contains(
             "info    excluded 1 file by non_source: infra/main.tf\nverify: ok\n",
         ));
 
-    let out = verify(&infra_only_branch()).arg("--json").assert().code(0);
+    let out = verify(&repo).arg("--json").assert().code(0);
     let json: serde_json::Value = serde_json::from_slice(&out.get_output().stdout).unwrap();
     assert_eq!(json["ok"], true);
     assert_eq!(json["excluded"], serde_json::json!(["infra/main.tf"]));
