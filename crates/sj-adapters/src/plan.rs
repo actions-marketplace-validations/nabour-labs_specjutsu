@@ -64,9 +64,11 @@ impl Step {
         }
     }
 
-    /// Make the written file executable (on Unix).
+    /// Make the written file executable (on Unix) when the step creates it; an existing
+    /// file keeps its mode.
     pub(crate) fn executable(self) -> Step {
-        Step { exec: true, ..self }
+        let exec = matches!(self.change, Change::Created(_));
+        Step { exec, ..self }
     }
 
     /// The step's action as `sj update --dry-run` prints it: `write`, `keep` or `remove`.

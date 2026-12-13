@@ -127,8 +127,9 @@ pub fn is_installed(root: &Path) -> bool {
 }
 
 /// Append the block to the hook, or refresh it in place; a missing hook is created with a
-/// `#!/bin/sh` line and made executable. Nothing is written when `core.hooksPath` is set:
-/// those hooks belong to another tool. Nor when the existing hook would not run the block.
+/// `#!/bin/sh` line and made executable; an existing hook keeps its mode. Nothing is written
+/// when `core.hooksPath` is set: those hooks belong to another tool. Nor when the existing
+/// hook would not run the block.
 pub fn plan(root: &Path) -> Result<Vec<crate::plan::Step>> {
     if hooks_path(root).is_some() {
         return Ok(Vec::new());

@@ -671,6 +671,12 @@ fn adapt_073_a_crash_lets_the_commit_through_under_a_user_hook_with_set_e() {
     for (code, lands) in [(1, false), (101, true)] {
         let repo = gated();
         repo.write(HOOK, "#!/bin/sh\nset -e\n");
+        // A user's hook that git runs is executable; init keeps its mode (ADAPT-076).
+        std::fs::set_permissions(
+            repo.path().join(HOOK),
+            std::os::unix::fs::PermissionsExt::from_mode(0o755),
+        )
+        .unwrap();
         init(&repo, &["--agents", "git"]);
         git(&repo, &["add", "src/auth.rs"]);
         let hook = std::fs::read_to_string(git_dir(&repo).join("hooks/pre-commit")).unwrap();
