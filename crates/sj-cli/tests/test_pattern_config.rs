@@ -22,12 +22,10 @@ fn project(package: &str, suite: &str) -> tempfile::TempDir {
     dir
 }
 
-fn doctor(root: &Path) -> assert_cmd::assert::Assert {
-    Command::cargo_bin("sj")
-        .unwrap()
-        .args(["doctor", "--root"])
-        .arg(root)
-        .assert()
+fn doctor(root: &Path) -> Command {
+    let mut cmd = Command::cargo_bin("sj").unwrap();
+    cmd.args(["doctor", "--root"]).arg(root);
+    cmd
 }
 
 #[test]
@@ -38,6 +36,7 @@ fn conf_058_a_test_pattern_without_one_capture_group_is_rejected() {
          report = \"report.xml\"\ntest_pattern = 'func Test\\w+'\n",
     );
     doctor(dir.path())
+        .assert()
         .code(1)
         .stdout(predicate::str::contains("go/sdk"))
         .stdout(predicate::str::contains(
@@ -52,6 +51,7 @@ fn conf_059_test_pattern_is_only_for_junit_suites() {
         "runner = \"vitest\"\ntests = []\ntest_pattern = '^it\\(\"(.+)\"'\n",
     );
     doctor(dir.path())
+        .assert()
         .code(1)
         .stdout(predicate::str::contains("apps/api"))
         .stdout(predicate::str::contains(

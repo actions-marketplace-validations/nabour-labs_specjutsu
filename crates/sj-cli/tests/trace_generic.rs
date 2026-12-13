@@ -284,10 +284,23 @@ fn trace_037_a_generic_tests_body_runs_until_the_next_declaration() {
 
 #[test]
 fn trace_038_lowercase_name_segments_carry_no_id() {
+    // A sibling file in the same suite, its test directly under a spec comment and with no
+    // assertion, shows that trace and audit both read the suite's Ruby files.
     let rb = "def test_refund_2\n  refund(2)\nend\n\ndef helper_v_2\n  2\nend\n";
-    let dir = project(&[("spec/refund.rb", rb)]);
+    let other = "# spec: PAY-005\ndef test_refund\n  refund(1)\nend\n";
+    let files = [("spec/refund.rb", rb), ("spec/other.rb", other)];
+    let dir = project(&files);
     let v = trace_json(dir.path());
     assert_eq!(tests_in(&v, "spec/refund.rb"), Vec::<String>::new(), "{v}");
-    let out = audit_adding(&[("spec/refund.rb", rb)]);
+    assert_eq!(
+        linked(&v, "PAY-005"),
+        vec![("test_refund".to_string(), "spec/other.rb".to_string())],
+        "{v}"
+    );
+    let out = audit_adding(&files);
     assert!(!out.contains("spec/refund.rb"), "{out}");
+    assert!(
+        out.contains("assertion-free-test spec/other.rb › test_refund"),
+        "{out}"
+    );
 }
