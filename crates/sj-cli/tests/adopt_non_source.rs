@@ -159,3 +159,27 @@ fn conf_055_several_tools_combine_in_a_fixed_order_and_none_means_no_key() {
     let (config, _) = dry_run(bare.path());
     assert_eq!(non_source(&config), None, "{config}");
 }
+
+#[test]
+fn conf_057_ignored_and_vendored_folders_do_not_trigger_detection() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = dir.path();
+    // A git repository, so the walker honours `.gitignore` as `sj adopt` does in one.
+    let git = std::process::Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(r)
+        .status()
+        .unwrap();
+    assert!(git.success());
+    write(r, "Cargo.toml", CARGO_TOML);
+    write(r, ".gitignore", "build/\n");
+    write(r, "build/Dockerfile", "FROM scratch\n");
+    write(
+        r,
+        "node_modules/pkg/sst.config.ts",
+        "export default $config({});\n",
+    );
+    write(r, ".terraform/modules/vpc/main.tf", "terraform {}\n");
+    let (config, _) = dry_run(r);
+    assert_eq!(non_source(&config), None, "{config}");
+}
