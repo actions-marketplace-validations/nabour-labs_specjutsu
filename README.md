@@ -1709,7 +1709,7 @@ The hint is not a problem and doesn't change the exit code. With no adapter inst
 there is no hint.
 
 `sj init --agents` takes `claude`, `codex`, `cursor`, `cline`, `copilot`,
-`gemini`, `windsurf`, `kiro`, `antigravity`, `agents-md` and `auto`. `auto` picks
+`gemini`, `windsurf`, `kiro`, `antigravity`, `agents-md`, `git` and `auto`. `auto` picks
 Copilot when the repo has `.github/copilot-instructions.md` or `.github/hooks/`,
 Gemini CLI for `.gemini/` or `GEMINI.md`, Windsurf for `.windsurf/`, Kiro for
 `.kiro/`, and Antigravity for `.agents/rules/` or `.agent/rules/`. Every agent
@@ -1717,6 +1717,38 @@ but Claude Code also gets `agents-md`: a specjutsu block in `AGENTS.md`, with th
 `sj` commands of the loop rather than skills, since not every agent that reads
 AGENTS.md can load skills. Amp, Roo Code and other AGENTS.md readers get it with
 `--agents agents-md`.
+
+## The git pre-commit hook
+
+An agent loads its edit hook only when its session starts inside the repository. The `git`
+adapter is a backstop that holds whichever agent, folder or editor made the change:
+
+```bash
+sj init --agents git             # opt in; `auto` never installs it
+sj init --remove-agents git      # gives the hook file back byte for byte
+```
+
+It appends a block marked `# specjutsu:begin` / `# specjutsu:end` to `pre-commit` in the
+hooks folder of the common git directory, so linked worktrees share it. A missing file is
+created with `#!/bin/sh` and made executable; your own script stays first and unchanged. If
+`core.hooksPath` is set (husky, lefthook, …), init writes nothing and prints
+`git: core.hooksPath is <path>; add "sj hook git pre-commit" to its pre-commit hook`.
+
+The block runs `sj hook git pre-commit`, which makes the same decision as the agents'
+pre-edit hooks for every staged path (`git diff --cached`), deletions included. In `guided`
+and `strict` modes a staged source file before its red run stops the commit:
+
+```text
+specjutsu: src/auth.rs: write a failing test for AUTH-005 first (sj test AUTH-005)
+specjutsu: to commit anyway, git commit --no-verify
+```
+
+`git commit --no-verify` is the way around it; the CI gate stays the hard line. In
+`advisory` mode it prints the same lines and lets the commit through. Unstaged files are not
+judged, merges, rebases and cherry-picks are skipped, and a broken setup (an invalid
+`specjutsu.toml`, an `sj` that fails or isn't on `PATH`) lets the commit through with a
+warning. `sj doctor` prints `git: hook` when the block is installed, and when an agent's
+edit hook is installed without it, `hint    back the agent hooks with a git pre-commit: sj init --agents git`.
 
 | Agent | Instructions | Pre-edit hook | Level |
 | --- | --- | --- | --- |

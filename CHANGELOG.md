@@ -7,6 +7,12 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `sj init --agents git` installs an opt-in git pre-commit hook that runs
+  `sj hook git pre-commit`: the pre-edit decision for every staged file, blocking the commit
+  in `guided` and `strict` modes with `git commit --no-verify` named as the way around it.
+  Advisory mode only warns; merges, rebases and cherry-picks are skipped; a broken setup lets
+  the commit through. `auto` never installs it, `core.hooksPath` gets the line to add instead,
+  and `sj doctor` prints `git: hook` or a hint to install it.
 - The `unspecified change` fix also says that files with no behaviour to test
   (infrastructure, generated or build files) can be listed in `non_source` in
   `specjutsu.toml`.
