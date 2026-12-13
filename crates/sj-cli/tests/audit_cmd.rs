@@ -587,3 +587,23 @@ fn audit_031_helpers_are_followed_through_other_helpers_but_not_into_other_files
     assert!(!out.contains("ones"), "{out}");
     assert_eq!(code, Some(1), "{out}");
 }
+
+#[test]
+fn audit_032_python_and_js_tests_that_assert_through_same_file_helpers_are_not_assertion_free() {
+    let f = Fixture::new(&[
+        ("tests/test_cart.py", "from cart import total\n"),
+        ("src/cart.test.ts", "import { total } from \"./cart\"\n"),
+    ]);
+    f.write(
+        "tests/test_cart.py",
+        "from cart import total\n\n\ndef check(got, want):\n    assert got == want\n\n\ndef test_total():\n    check(total([]), 0)\n",
+    );
+    f.write(
+        "src/cart.test.ts",
+        "import { total } from \"./cart\"\n\nconst check = (got: number, want: number) => { expect(got).toBe(want) }\n\nit(\"totals\", () => { check(total([]), 0) })\n",
+    );
+    f.commit("add tests");
+    let (code, out) = f.audit(&[]);
+    assert_eq!(out.trim(), "audit: clean", "{out}");
+    assert_eq!(code, Some(0), "{out}");
+}
