@@ -21,7 +21,7 @@ detected tool adopt SHALL print one note on stderr, in both `--dry-run` and writ
 naming the tool and its globs.
 
 #### Scenario: CONF-051 SST config and its generated types become non_source
-- **WHEN** `sj adopt --dry-run` runs in a repository with a root `Cargo.toml`, a root `sst.config.ts` and `packages/web/sst-env.d.ts`
+- **WHEN** `sj adopt --dry-run` runs in a repository with a root `package.json` depending on `vitest`, a root `sst.config.ts` and `packages/web/sst-env.d.ts`
 - **THEN** the printed config has `non_source = ["**/sst.config.ts", "**/sst-env.d.ts"]`, and the gate's classifier built from it treats `sst.config.ts` and `packages/web/sst-env.d.ts` as non-implementation files
 
 #### Scenario: CONF-052 Terraform files become non_source
