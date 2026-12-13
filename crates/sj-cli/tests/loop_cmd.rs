@@ -407,7 +407,6 @@ fn verify_repo(tests: &str) -> support::Repo {
         "openspec/changes/add-oauth-login/tasks.md",
         "- [ ] 1.1 Tokens (AUTH-005, AUTH-006)\n",
     );
-    repo.write("src/lib.rs", "pub fn refresh() {}\n");
     repo.write("tests/auth.rs", tests);
     repo.commit("tokens");
     repo
@@ -469,6 +468,8 @@ fn loop_007_verify_passes_a_finished_change() {
         .arg(repo.path())
         .assert()
         .code(1);
+    // The source changes after the red run, so the red run counts as red on base (LOOP-080).
+    repo.write("src/lib.rs", "pub fn refresh() {}\n");
     repo.write(
         "tests/auth.rs",
         "#[test]\nfn auth_005_refresh() {}\n\n#[test]\nfn auth_006_reject() {}\n",
@@ -835,6 +836,8 @@ fn loop_067_verify_before_the_first_push() {
     let repo = verify_repo(
         "#[test]\nfn auth_005_refresh() { panic!(\"red\"); }\n\n#[test]\nfn auth_006_reject() { panic!(\"red\"); }\n",
     );
+    // The source changes before the red run: without a default branch, every red run counts.
+    repo.write("src/lib.rs", "pub fn refresh() {}\n");
     Command::cargo_bin("sj")
         .unwrap()
         .args(["test", "--root"])

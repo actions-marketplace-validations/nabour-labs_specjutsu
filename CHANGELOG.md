@@ -7,6 +7,9 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `sj adopt` writes `non_source` globs for SST, Terraform, AWS CDK and Docker when it
+  finds their files (`sst.config.ts`, `*.tf`, `cdk.json`, `Dockerfile`, compose files), and
+  prints a note naming each tool's globs. A CDK app's own code stays source.
 - The `unspecified change` fix also says that files with no behaviour to test
   (infrastructure, generated or build files) can be listed in `non_source` in
   `specjutsu.toml`.
@@ -60,6 +63,17 @@ All notable changes are recorded here. The format follows
   asserts only with `prop_assert!`, `prop_assert_eq!` or `prop_assert_ne!`.
 
 ### Changed
+- **Breaking:** `sj verify` and `sj task done` count an `sj test` red run only if every
+  source file the branch changes still matched the merge-base at that run (`sj task done`
+  refuses in strict mode and warns in guided and advisory modes). A red run made
+  after the code changed is reported `unproven <ID> (red only after source changed: <files>)`
+  (or `(red run's tree is gone)`) with the `fix: run sj gate --base …` line, and an existing
+  scenario with only such red runs no longer covers a source change: `unspecified change` gets
+  a `fix:` line naming it. `verify: ok` no longer hides an `unspecified change` or
+  `green-on-base` the gate finds for this reason. In a change with several tasks, red runs after
+  the first task's source edits no longer count, nor does a stub written before the test: run
+  `sj gate --base <default branch>` once before `sj verify`; it proves every scenario of the
+  branch on the base code.
 - `sj spec infer` names a JS/TS test by its own title, keeping its `describe` titles only
   when two tests in a file would otherwise share a heading, and turns `it.each`
   placeholders (`%s`, `%#`, `$name`) into words. The drafted `proposal.md` no longer
