@@ -39,6 +39,18 @@ already exposes it by exit code. Adapters are installed and removed by name thro
   `sj init --agents git` cannot write there, so it prints the hint `git: core.hooksPath is
   <path>; add "sj hook git pre-commit" to its pre-commit hook` instead. Outside a git repository
   it prints no git hint at all.
+- **Write nothing where the block would not run.** A hook in another language, or one that
+  `exec`s or `exit`s at top level (a `pre-commit.sample` copy, the pre-commit framework's own
+  hook), gets the line to add printed instead, as under `core.hooksPath`. Rejected: appending
+  anyway, which breaks every commit for a Python hook and is dead code after `exec`.
+- **Keep an existing hook's mode.** Git skips a non-executable hook; a user may have switched
+  theirs off on purpose, so only a file init creates is made executable.
+- **Judge each staged path in its nearest project.** A `specjutsu.toml` in a subfolder is a
+  project of its own, as `decide` already allows; the hook runs from the work tree's top.
+  Rejected: writing `--root` into the block, which the common hooks folder shares across
+  worktrees and which can name only one project.
+- **Skip `git` outside a repository.** `sj init --agents claude,git` in a plain folder still
+  installs `claude`.
 
 ## Risks / Trade-offs
 

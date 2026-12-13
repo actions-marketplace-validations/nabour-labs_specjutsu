@@ -20,3 +20,11 @@ Files: crates/sj-adapters/src/enforcement.rs, crates/sj-cli/src/main.rs, crates/
 ## 4. Docs
 Files: site/manual.html, CHANGELOG.md, README.md
 - [x] 4.1 Document the git adapter and `--no-verify` in site/manual.html, README and CHANGELOG (no-scenario: docs)
+
+## 5. Review fixes
+Files: crates/sj-adapters/src/**, crates/sj-cli/src/main.rs, crates/sj-core/src/hook.rs, crates/sj-cli/tests/**
+- [ ] 5.1 Init leaves a hook that would not run the block alone (ADAPT-075)
+- [ ] 5.2 Init keeps an existing hook's mode (ADAPT-076)
+- [ ] 5.3 Init skips `git` outside a git repository (ADAPT-077)
+- [ ] 5.4 The pre-commit check judges each path in its nearest project (ADAPT-078)
+- [ ] 5.5 Update the docs for 5.1–5.4, husky-only hooksPath wording, committing before `sj task done`, and the README section order (no-scenario: docs)

@@ -8,7 +8,13 @@ line and made executable; an existing file SHALL keep every byte, with the block
 `sj init --remove-agents git` SHALL remove the block byte for byte and delete a file left with
 only the shebang. When `core.hooksPath` is set, init SHALL write nothing for `git`, SHALL print
 `git: core.hooksPath is <path>; add "sj hook git pre-commit" to its pre-commit hook`, and SHALL
-still exit 0. `--agents auto` SHALL NOT install `git`.
+still exit 0. When an existing `pre-commit` could not run an appended `sh` block (its first line
+names an interpreter other than `sh`, `bash`, `dash`, `ksh` or `zsh`, or a line starts with
+`exec ` or `exit` at its first column), init SHALL write nothing for `git`, SHALL print
+`git: <path> would not run an appended block; add "sj hook git pre-commit" to it`, and SHALL
+still exit 0. An existing file's mode SHALL be kept. Outside a git repository, init SHALL skip
+`git`, print `git: not a git repository; skipped`, install the other agents named and exit 0.
+`--agents auto` SHALL NOT install `git`.
 
 #### Scenario: ADAPT-065 Init creates an executable pre-commit with the block
 - **WHEN** the repository has no `.git/hooks/pre-commit` and `sj init --agents git` runs
@@ -26,9 +32,22 @@ still exit 0. `--agents auto` SHALL NOT install `git`.
 - **WHEN** the repository has `.claude/` and `sj init --agents auto` runs
 - **THEN** `.git/hooks/pre-commit` is not created
 
+#### Scenario: ADAPT-075 A hook that would not run the block is left alone
+- **WHEN** `.git/hooks/pre-commit` starts with `#!/usr/bin/env python3`, or holds `#!/bin/sh` and `exec npx lint-staged`, and `sj init --agents git` runs
+- **THEN** the file is unchanged, it prints `git: .git/hooks/pre-commit would not run an appended block; add "sj hook git pre-commit" to it`, and it exits 0
+
+#### Scenario: ADAPT-076 An existing hook keeps its mode
+- **WHEN** `.git/hooks/pre-commit` holds `#!/bin/sh` and `npm run lint` with mode 0644, then `sj init --agents git` and `sj init --remove-agents git` run
+- **THEN** the file's mode is 0644 after each
+
+#### Scenario: ADAPT-077 Outside a git repository git is skipped
+- **WHEN** a folder that is not in a git repository has `.claude/` and `sj init --agents claude,git` runs
+- **THEN** the claude adapter is installed, it prints `git: not a git repository; skipped`, and it exits 0
+
 ### Requirement: sj hook git pre-commit checks the staged files
 `sj hook git pre-commit` SHALL make the pre-edit decision (ADAPT-006) for every path in
-`git diff --cached --name-only --diff-filter=ACMRD`. In `guided` and `strict` modes, when any
+`git diff --cached --name-only --no-renames --diff-filter=ACMRTD`, each in the project whose
+`specjutsu.toml` is its nearest ancestor in the work tree; a path under no project is not judged. In `guided` and `strict` modes, when any
 file is blocked, it SHALL print `specjutsu: <path>: <reason>` on stderr for each blocked file, then
 `specjutsu: to commit anyway, git commit --no-verify`, and exit 1. In `advisory` mode it SHALL
 print the same lines for warned files and exit 0. Unstaged and untracked files SHALL NOT be
@@ -44,6 +63,10 @@ is not on `PATH`.
 #### Scenario: ADAPT-070 Only staged files are judged
 - **WHEN** the same `src/auth.rs` is modified but not staged and only `tests/auth.rs` is staged
 - **THEN** `sj hook git pre-commit` exits 0
+
+#### Scenario: ADAPT-078 A project in a subfolder is judged
+- **WHEN** `specjutsu.toml` is in `pkg/` with mode `guided`, the active task names AUTH-005 with no red record, and `pkg/src/auth.rs` is staged
+- **THEN** `sj hook git pre-commit`, run from the top of the work tree, prints `specjutsu: pkg/src/auth.rs: write a failing test for AUTH-005 first (sj test AUTH-005)` and exits 1
 
 #### Scenario: ADAPT-071 Advisory mode warns and lets the commit through
 - **WHEN** mode is `advisory` and `src/auth.rs` is staged with AUTH-005 unproven
