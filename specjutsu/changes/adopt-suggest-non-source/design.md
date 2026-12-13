@@ -65,7 +65,10 @@ that SST evaluates, and `sst-env.d.ts` is generated. This is the case the user r
 with `SKIP_DIRS` extended for detection by `.terraform`, `cdk.out` and `.sst`, whose contents
 are downloaded modules or build output. The manifest scan can share the same pass. Tools are
 held in a const table `(name, detect, globs)` in the order SST, Terraform, CDK, Docker; the
-output order follows the table, with duplicates dropped.
+output order follows the table. Each tool is checked once (`any` over the files) and no two
+rows share a glob, so each glob appears once by construction, with no dedupe step; a new row
+must keep its globs disjoint from the others. CONF-055 therefore needs no code of its own: its
+test is red on base, where adopt writes no `non_source`, and green on the table.
 
 **Note format.** `non_source: <Tool> detected: <glob>, <glob> (need no scenario; remove any
 you want specified)`, one per tool, after the existing notes, plus the CDK note. It matches
