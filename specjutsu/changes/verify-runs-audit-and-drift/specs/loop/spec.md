@@ -21,7 +21,7 @@
 
 #### Scenario: LOOP-103 Verify never looks up package registries
 - **WHEN** the change from LOOP-100 also adds a dependency `left-padd` to `Cargo.toml`, a name no registry has
-- **THEN** `sj verify` prints `assertion-free-test tests/math.rs › math_001_two_plus_two_is_four`, prints no `unknown-package` or `new-package` line, makes no network request, and exits 1
+- **THEN** `sj verify` prints `assertion-free-test tests/math.rs › math_001_two_plus_two_is_four`, prints no `unknown-package` or `new-package` line, makes no registry lookup, and exits 1
 
 #### Scenario: LOOP-104 Verify reports drift the way the gate does
 - **WHEN** every scenario of the change is proven and the change has one `code-drift` for AUTH-003 at `src/auth.rs:15`, once with default config and once with `[drift] fail = true`
