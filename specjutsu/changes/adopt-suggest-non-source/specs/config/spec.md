@@ -15,7 +15,8 @@ tool it detects:
 
 Globs SHALL be written in the tool order above, each glob once. With no tool detected,
 the config SHALL have no `non_source` key. Detection SHALL skip files ignored by
-`.gitignore` and files under `node_modules`, `.venv`, `venv`, `target`, `.git`,
+`.gitignore` in a git repository, hidden files and folders (such as `.devcontainer/`), and
+files under `node_modules`, `.venv`, `venv`, `target`, `.git`,
 `.terraform`, `cdk.out` and `.sst`. The CDK app's own code SHALL stay source. For each
 detected tool adopt SHALL print one note on stderr, in both `--dry-run` and write mode,
 naming the tool and its globs.

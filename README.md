@@ -813,8 +813,9 @@ one is. A helper folder adopt can't read stops it with the error.
 
 Adopt also writes `non_source` globs for the infrastructure and container tools it finds,
 so changes to their files need no scenario. It reads only file names, honours
-`.gitignore`, and skips `node_modules`, `.venv`, `venv`, `target`, `.git`, `.terraform`,
-`cdk.out` and `.sst`:
+`.gitignore` in a git repository, and skips hidden files and folders (so a
+`.devcontainer/Dockerfile` alone doesn't count) and `node_modules`, `.venv`, `venv`,
+`target`, `.terraform`, `cdk.out` and `.sst`:
 
 | Tool | Detected by | Globs |
 | --- | --- | --- |

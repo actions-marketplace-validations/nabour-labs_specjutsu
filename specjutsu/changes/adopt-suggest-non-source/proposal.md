@@ -18,7 +18,8 @@ was excluded and can remove anything they do want specified. The fix hint and th
 - `sj adopt` detects SST (`sst.config.ts`), Terraform (`*.tf`), AWS CDK (`cdk.json`) and
   Docker (`Dockerfile`, `Dockerfile.*`, `docker-compose*.yml|yaml`, `compose.yml|yaml`)
   anywhere in the repository, skipping the folders it already skips plus `.terraform`,
-  `cdk.out` and `.sst`, and honouring `.gitignore`.
+  `cdk.out` and `.sst`, as well as hidden folders, and honouring `.gitignore` in a git
+  repository.
 - For each detected tool it writes a fixed set of globs to `non_source` in the generated
   `specjutsu.toml`, in a fixed tool order, each glob once. With no tool detected the key is
   left out, as today.
