@@ -606,14 +606,17 @@ fn run() -> Result<ExitCode> {
                 // Its exit code is always success; errors come back as `Err`.
                 let _ = init_cmd(&root, force)?;
             }
-            let code = agents_cmd(&root, &agents, false, false)?;
+            let git_notice = agents
+                .iter()
+                .any(|a| a == "git")
+                .then(|| sj_adapters::git::notice(&root))
+                .flatten();
+            let code = agents_cmd(&root, &agents, false, false, git_notice.is_none())?;
             if agents.iter().any(|a| a == "copilot") {
                 println!("{}", sj_adapters::copilot::NOTICE);
             }
-            if agents.iter().any(|a| a == "git") {
-                if let Some(notice) = sj_adapters::git::notice(&root) {
-                    println!("{notice}");
-                }
+            if let Some(notice) = git_notice {
+                println!("{notice}");
             }
             Ok(code)
         }
@@ -665,7 +668,7 @@ fn run() -> Result<ExitCode> {
                 println!("no adapters installed");
                 return Ok(ExitCode::SUCCESS);
             }
-            agents_cmd(&root, &installed, force, true)
+            agents_cmd(&root, &installed, force, true, true)
         }
         Command::Doctor { root } => {
             let problems = sj_core::doctor::check(&root);
@@ -1422,11 +1425,18 @@ fn global_update_cmd(force: bool, dry_run: bool, json: bool) -> Result<ExitCode>
 }
 
 /// Install or refresh each named adapter and print what changed. `agents` is resolved:
-/// no `auto`, and `agents-md` listed where it is implied.
-fn agents_cmd(root: &Path, agents: &[String], force: bool, update: bool) -> Result<ExitCode> {
+/// no `auto`, and `agents-md` listed where it is implied. `up_to_date` is false when a
+/// notice explains why nothing was written, so "adapters up to date" would contradict it.
+fn agents_cmd(
+    root: &Path,
+    agents: &[String],
+    force: bool,
+    update: bool,
+    up_to_date: bool,
+) -> Result<ExitCode> {
     use sj_adapters::claude::Change;
     let changes = sj_adapters::plan::apply(sj_adapters::agents::plan(root, agents, force)?)?;
-    if changes.is_empty() {
+    if changes.is_empty() && up_to_date {
         println!("adapters up to date");
     }
     for c in &changes {

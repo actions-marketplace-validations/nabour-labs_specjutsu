@@ -57,11 +57,46 @@ fn hooks_path(root: &Path) -> Option<String> {
     (out.status.success() && !value.is_empty()).then_some(value)
 }
 
-/// What `sj init --agents git` prints instead of writing when `core.hooksPath` is set.
+/// What `sj init --agents git` prints instead of writing: when `core.hooksPath` is set, or
+/// when the existing hook would not run an appended block.
 pub fn notice(root: &Path) -> Option<String> {
-    hooks_path(root).map(|h| {
-        format!("git: core.hooksPath is {h}; add \"sj hook git pre-commit\" to its pre-commit hook")
+    if let Some(h) = hooks_path(root) {
+        return Some(format!(
+            "git: core.hooksPath is {h}; add \"sj hook git pre-commit\" to its pre-commit hook"
+        ));
+    }
+    let p = path(root).ok()?;
+    let text = std::fs::read_to_string(&p).ok()?;
+    (!runs_appended(&text)).then(|| {
+        format!(
+            "git: {} would not run an appended block; add \"sj hook git pre-commit\" to it",
+            rel(&p, root)
+        )
     })
+}
+
+/// Whether a `sh` block appended to `text` would run: its shebang, if any, names a
+/// Bourne-style shell, and no line of the user's part (outside our block) starts with
+/// `exec ` or `exit`.
+fn runs_appended(text: &str) -> bool {
+    let user = match block_range(text) {
+        Some((b, e)) => format!("{}{}", &text[..b], &text[e..]),
+        None => text.to_string(),
+    };
+    if let Some(line) = user.lines().next().and_then(|l| l.strip_prefix("#!")) {
+        let mut words = line.split_whitespace();
+        let mut prog = words.next().unwrap_or("");
+        if prog.rsplit('/').next() == Some("env") {
+            prog = words.find(|w| !w.starts_with('-')).unwrap_or("");
+        }
+        let name = prog.rsplit('/').next().unwrap_or("");
+        if !["sh", "bash", "dash", "ksh", "zsh"].contains(&name) {
+            return false;
+        }
+    }
+    !user
+        .lines()
+        .any(|l| l.starts_with("exec ") || l.starts_with("exit"))
 }
 
 /// The byte range of the block, its trailing newline included.
@@ -91,13 +126,16 @@ pub fn is_installed(root: &Path) -> bool {
 
 /// Append the block to the hook, or refresh it in place; a missing hook is created with a
 /// `#!/bin/sh` line and made executable. Nothing is written when `core.hooksPath` is set:
-/// those hooks belong to another tool.
+/// those hooks belong to another tool. Nor when the existing hook would not run the block.
 pub fn plan(root: &Path) -> Result<Vec<crate::plan::Step>> {
     if hooks_path(root).is_some() {
         return Ok(Vec::new());
     }
     let p = path(root)?;
     let old = read_opt(&p)?;
+    if old.as_deref().is_some_and(|t| !runs_appended(t)) {
+        return Ok(Vec::new());
+    }
     let new = match old.as_deref() {
         None => format!("{SHEBANG}\n{BLOCK}"),
         Some(t) => match block_range(t) {
