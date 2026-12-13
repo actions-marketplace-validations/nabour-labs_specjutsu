@@ -20,7 +20,7 @@ use crate::run::{self, Outcome, Scope};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Problem {
     /// `untested`, `not-property`, `failing`, `build-failed`, `unproven`, `orphan`, `baseline-added`,
-    /// `uncovered`, `unknown`, `clarify`, `archive`, `gate` or `audit`.
+    /// `uncovered`, `unknown`, `clarify`, `archive`, `gate`, `audit` or `drift`.
     pub kind: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
@@ -361,6 +361,19 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
             // LOOP-105: a warning in the gate is a warning here.
             crate::audit::Severity::Warn => r.gate_warnings.push(f.line()),
             crate::audit::Severity::Allowed => {}
+        }
+    }
+    // LOOP-104: drift as the gate reports it (DRIFT-010/011); its info lines never fail.
+    let drift = crate::drift::run(&crate::drift::Options {
+        root: root.to_path_buf(),
+        spec_root: opts.spec_root.clone(),
+        base: base.clone(),
+    })?;
+    for f in &drift.findings {
+        match f.severity {
+            crate::drift::Severity::Fail => r.problems.push(problem("drift", None, f.reason())),
+            crate::drift::Severity::Warn => r.gate_warnings.push(f.text()),
+            crate::drift::Severity::Info => {}
         }
     }
     r.excluded = gate::excluded_files(&prep.changed_files, &prep.classifier, &prep.spec_root);
