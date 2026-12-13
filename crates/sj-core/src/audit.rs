@@ -428,31 +428,40 @@ fn same_file_helpers(
     helpers: &[String],
 ) -> Vec<Regex> {
     let lines: Vec<&str> = content.lines().collect();
-    let mut pending: Vec<(String, Regex)> = testscan::functions(Path::new(rel), content)
-        .into_iter()
-        .filter(|f| !tests.iter().any(|t| t.line == f.line))
-        .filter_map(|f| {
-            let decl = lines[f.line - 1];
-            let mut body = decl.get(f.name_end..).unwrap_or("").to_string();
-            let end = f.end_line.max(f.line).min(lines.len());
-            for l in &lines[f.line..end] {
-                body.push('\n');
-                body.push_str(l);
-            }
-            Some((body, call_re(&f.name)?))
-        })
-        .collect();
     let mut found: Vec<Regex> = Vec::new();
-    loop {
-        let (now, rest): (Vec<_>, Vec<_>) = pending.into_iter().partition(|(body, _)| {
-            count_assertions(rel, body, &[], helpers) + helper_calls(body, &found) > 0
-        });
-        pending = rest;
-        if now.is_empty() {
-            return found;
+    let mut pending: Vec<(String, Regex)> = Vec::new();
+    for f in testscan::functions(Path::new(rel), content) {
+        if tests.iter().any(|t| t.line == f.line) {
+            continue;
         }
+        let Some(re) = call_re(&f.name) else {
+            continue;
+        };
+        let decl = lines[f.line - 1];
+        let mut body = decl.get(f.name_end..).unwrap_or("").to_string();
+        let end = f.end_line.max(f.line).min(lines.len());
+        for l in &lines[f.line..end] {
+            body.push('\n');
+            body.push_str(l);
+        }
+        if count_assertions(rel, &body, &[], helpers) > 0 {
+            found.push(re);
+        } else {
+            pending.push((body, re));
+        }
+    }
+    // Each pass checks the remaining bodies only against the helpers the previous pass added.
+    let mut added = 0;
+    while added < found.len() {
+        let new = found.len();
+        let (now, rest): (Vec<_>, Vec<_>) = pending
+            .into_iter()
+            .partition(|(body, _)| helper_calls(body, &found[added..]) > 0);
+        added = new;
+        pending = rest;
         found.extend(now.into_iter().map(|(_, re)| re));
     }
+    found
 }
 
 /// A call to `name`, not after a `.`, with an optional turbofish one generic level deep
