@@ -65,3 +65,17 @@ fn conf_051_sst_config_and_its_generated_types_become_non_source() {
     assert!(!c.is_impl("sst.config.ts"));
     assert!(!c.is_impl("packages/web/sst-env.d.ts"));
 }
+
+#[test]
+fn conf_052_terraform_files_become_non_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = dir.path();
+    write(r, "Cargo.toml", CARGO_TOML);
+    write(r, "infra/main.tf", "terraform {}\n");
+    let (config, _) = dry_run(r);
+    assert_eq!(
+        non_source(&config),
+        Some(vec!["**/*.tf".into(), "**/.terraform.lock.hcl".into()]),
+        "{config}"
+    );
+}
