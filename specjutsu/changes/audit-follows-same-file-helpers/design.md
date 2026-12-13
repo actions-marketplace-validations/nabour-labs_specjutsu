@@ -80,6 +80,8 @@ find body ends: `rust_body_end` (Rust), `block_end` (Python), and the JS tokeniz
 - [Tests that passed only because the audit didn't see their helper now count calls] → their
   base count rises too (both sides use the same rules), so no spurious `weakened-test` appears
   the first time a branch is audited with the new rules.
+- [Two functions with the same name in one file] → their counts are added together, so an
+  assertion moved from one to the other is not reported.
 - [A helper moved to another file that loses some, but not all, of its assertions] → not
   reported: helpers are compared within one file, and its callers still count one per call.
   `main` does not report it either. A loss to zero is reported on the callers (AUDIT-036).
