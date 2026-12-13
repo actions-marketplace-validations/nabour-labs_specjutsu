@@ -616,7 +616,7 @@ fn audit_033_dropping_helper_calls_weakens_the_test() {
         "{helper}#[test]\nfn totals() {{\n    check(total(&Cart::of(&[])), 0);\n    check(total(&Cart::of(&[10])), 10);\n    check(total(&Cart::of(&[10, 20])), 30);\n}}\n"
     );
     let after = format!(
-        "{helper}#[test]\nfn totals() {{\n    check(total(&Cart::of(&[10, 20])), 30);\n}}\n"
+        "{helper}#[test]\nfn totals() {{\n    // check(total(&Cart::of(&[10])), 10);\n    check(total(&Cart::of(&[10, 20])), 30);\n}}\n"
     );
     let f = Fixture::new(&[("tests/cart.rs", &before)]);
     f.write("tests/cart.rs", &after);

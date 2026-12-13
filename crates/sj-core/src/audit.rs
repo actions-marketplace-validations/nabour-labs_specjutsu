@@ -1032,8 +1032,14 @@ mod tests {
     fn side(rel: &str, content: &str) -> Side {
         Side {
             contents: BTreeMap::from([(rel.to_string(), content.to_string())]),
-            tests: testscan::scan_rust(Path::new(rel), content),
+            tests: default_scanner(rel).unwrap()(Path::new(rel), content),
         }
+    }
+
+    /// The assertion counts of the tests in a file with `content`, new in the change.
+    fn counts(rel: &str, content: &str) -> Vec<usize> {
+        let [_, (tests, _)] = scan_sides(&side(rel, ""), &side(rel, content), &[]);
+        tests.iter().map(|t| t.assertions).collect()
     }
 
     #[test]
@@ -1105,9 +1111,7 @@ mod tests {
         for (i, b) in bodies.iter().enumerate() {
             content.push_str(&format!("\n#[test]\nfn t{i}() {{\n    {b}\n}}\n"));
         }
-        let [_, (tests, _)] =
-            scan_sides(&side("tests/a.rs", ""), &side("tests/a.rs", &content), &[]);
-        tests.iter().map(|t| t.assertions).collect()
+        counts("tests/a.rs", &content)
     }
 
     #[test]
@@ -1169,6 +1173,26 @@ mod tests {
     fn a_helper_body_calling_another_types_constructor_is_not_a_helper() {
         let fixture = "impl Fx {\n    fn new() { assert!(ready()); }\n}\n\nfn setup() { let _ = Vec::<u32>::new(); }\n\nfn made() { Fx::new(); }\n";
         assert_eq!(rust_counts(fixture, &["setup();", "made();"]), [0, 1]);
+    }
+
+    #[test]
+    fn a_call_on_a_comment_line_does_not_count() {
+        let rust = "fn check(g: u32) { assert_eq!(g, 1); }\n\n#[test]\nfn a() {\n    // check(1);\n    /// check(1);\n    /* check(1);\n       check(1); */ check(1);\n}\n";
+        assert_eq!(counts("tests/a.rs", rust), [1]);
+        let python = "def check(g):\n    assert g\n\n\ndef test_a():\n    # check(1)\n    #check(1)\n    check(1)\n";
+        assert_eq!(counts("tests/test_a.py", python), [1]);
+        let ts = "const check = (g: number) => { expect(g).toBe(1) }\n\nit(\"a\", () => {\n  // check(1)\n  /*\n   * check(1)\n   */\n  check(1)\n})\n";
+        assert_eq!(counts("src/a.test.ts", ts), [1]);
+    }
+
+    #[test]
+    fn a_function_whose_only_helper_call_is_commented_out_is_not_a_helper() {
+        let rust = "fn check(g: u32) { assert_eq!(g, 1); }\n\nfn wrap() {\n    // check(1);\n}\n";
+        assert_eq!(rust_counts(rust, &["wrap();"]), [0]);
+        let python = "def check(g):\n    assert g\n\n\ndef wrap():\n    # check(1)\n    pass\n\n\ndef test_a():\n    wrap()\n";
+        assert_eq!(counts("tests/test_a.py", python), [0]);
+        let ts = "function check(g: number) { expect(g).toBe(1) }\n\nconst wrap = () => {\n  // check(1)\n}\n\nit(\"a\", () => { wrap() })\n";
+        assert_eq!(counts("src/a.test.ts", ts), [0]);
     }
 
     fn helper_count(content: &str) -> usize {
