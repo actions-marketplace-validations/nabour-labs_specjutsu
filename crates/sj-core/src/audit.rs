@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use regex::Regex;
+use regex::{Captures, Regex};
 use serde::Serialize;
 
 use crate::config::{Config, FILE as CONFIG_FILE};
@@ -307,8 +307,15 @@ fn attributes_above<'a>(lines: &[&'a str], start: usize) -> Vec<&'a str> {
 }
 
 impl AuditTest {
-    /// `local` matches calls to same-file helpers; each call counts one assertion.
-    fn from(t: &TestFn, content: &str, helpers: &[String], local: &[Regex]) -> Self {
+    /// `local` matches calls to same-file helpers; each call counts one assertion. `impls` are
+    /// the file's [`impl_types`].
+    fn from(
+        t: &TestFn,
+        content: &str,
+        helpers: &[String],
+        local: &[Regex],
+        impls: &BTreeSet<String>,
+    ) -> Self {
         let lines: Vec<&str> = content.lines().collect();
         let start = t.line.saturating_sub(1).min(lines.len());
         let end = t.end_line.max(t.line).min(lines.len());
@@ -328,8 +335,8 @@ impl AuditTest {
             || above.iter().any(|l| l.trim().starts_with("#[ignore"))
             || text.contains("pytest.skip(");
         let file = t.file.to_string_lossy().replace('\\', "/");
-        let assertions =
-            count_assertions(&file, &text, &above, helpers) + helper_calls(&text, local);
+        let assertions = count_assertions(&file, &text, &above, helpers)
+            + helper_calls(&call_text(&file, &text, impls), local);
         AuditTest {
             file,
             name: t.name.clone(),
@@ -470,8 +477,11 @@ fn scan_sides(base: &Side, head: &Side, helpers: &[String]) -> [(Vec<AuditTest>,
             };
             let here = defined(&names, &fns[i]);
             let local: Vec<Regex> = here.iter().filter_map(|n| call_re(rel, n)).collect();
+            let impls = impl_types(rel, content);
             for t in tests {
-                out[i].0.push(AuditTest::from(t, content, helpers, &local));
+                out[i]
+                    .0
+                    .push(AuditTest::from(t, content, helpers, &local, &impls));
             }
             for f in fns[i].iter().filter(|f| here.contains(&f.name)) {
                 *out[i]
@@ -484,7 +494,7 @@ fn scan_sides(base: &Side, head: &Side, helpers: &[String]) -> [(Vec<AuditTest>,
     out
 }
 
-/// A non-test function: its name, its text after the name, and its direct assertions.
+/// A non-test function: its name, the [`call_text`] after its name, and its direct assertions.
 struct LocalFn {
     name: String,
     body: String,
@@ -495,25 +505,26 @@ struct LocalFn {
 /// of the body, so a helper named like an assertion does not count itself.
 fn local_fns(rel: &str, content: &str, tests: &[&TestFn], helpers: &[String]) -> Vec<LocalFn> {
     let lines: Vec<&str> = content.lines().collect();
+    let impls = impl_types(rel, content);
     let mut out = Vec::new();
     for f in testscan::functions(Path::new(rel), content) {
         if tests.iter().any(|t| t.line == f.line) || call_re(rel, &f.name).is_none() {
             continue;
         }
-        let decl = lines[f.line - 1];
-        let mut body = decl.get(f.name_end..).unwrap_or("").to_string();
         let end = f.end_line.max(f.line).min(lines.len());
-        for l in &lines[f.line..end] {
-            body.push('\n');
-            body.push_str(l);
+        let mut own = lines[f.line - 1..end].to_vec();
+        if let Some(last) = own.last_mut() {
+            *last = f.body_end.and_then(|e| last.get(..e)).unwrap_or(last);
         }
+        own[0] = own[0].get(f.name_end..).unwrap_or("");
+        let mut body = own.join("\n");
         if rel.ends_with(".py") {
             body = python_suite_on_new_line(&body);
         }
         let direct = count_assertions(rel, &body, &[], helpers);
         out.push(LocalFn {
             name: f.name,
-            body,
+            body: call_text(rel, &body, &impls),
             direct,
         });
     }
@@ -605,6 +616,117 @@ fn call_re(rel: &str, name: &str) -> Option<Regex> {
         regex::escape(name)
     ))
     .ok()
+}
+
+/// `text` with what is not a call to a same-file helper masked: in Rust, the function name of
+/// a `<Type>::<name>` path to a type with no `impl` block in the file (design decision 8).
+fn call_text(rel: &str, text: &str, impls: &BTreeSet<String>) -> String {
+    use std::sync::OnceLock;
+    static PATH: OnceLock<Regex> = OnceLock::new();
+    if !rel.ends_with(".rs") {
+        return text.to_string();
+    }
+    let path = PATH.get_or_init(|| Regex::new(r"::\s*([A-Za-z_]\w*)").unwrap());
+    path.replace_all(text, |c: &Captures| {
+        let at = c.get(0).map_or(0, |m| m.start());
+        // A type that cannot be read is foreign: the test is reported rather than passed.
+        let own = path_type(&text[..at]).is_some_and(|t| {
+            !t.starts_with(char::is_uppercase) || t == "Self" || impls.contains(t)
+        });
+        if own {
+            c[0].to_string()
+        } else {
+            "::_".to_string()
+        }
+    })
+    .into_owned()
+}
+
+/// The last name of the path that ends `before`, the text in front of a `::`: `Fx` for
+/// `x::Fx`, `Fx::<u32>`, `<Fx<u32>>` and `<Fx as Trait>`.
+fn path_type(before: &str) -> Option<&str> {
+    let before = before.trim_end();
+    let mut path = before;
+    if let Some(inner) = before.strip_suffix('>') {
+        let mut depth = 1;
+        let open = inner.char_indices().rev().find(|&(i, c)| {
+            match c {
+                '>' if !inner[..i].ends_with('-') => depth += 1,
+                '<' => depth -= 1,
+                _ => {}
+            }
+            depth == 0
+        })?;
+        let Some(turbofish) = inner[..open.0].trim_end().strip_suffix("::") else {
+            return type_name(&inner[open.0 + 1..]);
+        };
+        path = turbofish.trim_end();
+    }
+    let start = path
+        .char_indices()
+        .rev()
+        .take_while(|&(_, c)| c == '_' || c.is_alphanumeric())
+        .last()?;
+    Some(&path[start.0..])
+}
+
+/// The name of the type that `text` starts with, without references, path and generics.
+fn type_name(text: &str) -> Option<&str> {
+    use std::sync::OnceLock;
+    static TYPE: OnceLock<Regex> = OnceLock::new();
+    let re = TYPE.get_or_init(|| {
+        Regex::new(
+            r"^\s*(?:&\s*(?:'\w+\s+)?(?:mut\s+)?)*(?:dyn\s+)?(?:(?:\w+\s*)?::\s*)*([A-Za-z_]\w*)",
+        )
+        .unwrap()
+    });
+    re.captures(text)?.get(1).map(|m| m.as_str())
+}
+
+/// The types a Rust file has an `impl` block for, inherent or of a trait; none for other
+/// languages.
+fn impl_types(rel: &str, content: &str) -> BTreeSet<String> {
+    use std::sync::OnceLock;
+    static IMPL: OnceLock<Regex> = OnceLock::new();
+    static FOR: OnceLock<Regex> = OnceLock::new();
+    static WHERE: OnceLock<Regex> = OnceLock::new();
+    if !rel.ends_with(".rs") {
+        return BTreeSet::new();
+    }
+    let item = IMPL
+        .get_or_init(|| Regex::new(r"(?m)(?:^|[{};\]])\s*(?:unsafe\s+)?impl\b([^{]*)\{").unwrap());
+    // Not the `for<'a>` of a higher-ranked bound.
+    let of_trait = FOR.get_or_init(|| Regex::new(r"\sfor\s+([^<\s])").unwrap());
+    let bounds = WHERE.get_or_init(|| Regex::new(r"\swhere\s").unwrap());
+    let code: Vec<&str> = content.lines().filter(|l| !is_comment(l)).collect();
+    item.captures_iter(&code.join("\n"))
+        .filter_map(|c| {
+            let header = after_generics(c.get(1)?.as_str());
+            let header = bounds.split(header).next().unwrap_or(header);
+            let ty = of_trait
+                .captures(header)
+                .and_then(|f| f.get(1))
+                .map_or(header, |t| &header[t.start()..]);
+            type_name(ty).map(str::to_string)
+        })
+        .collect()
+}
+
+/// An `impl` header without the generic parameters it starts with.
+fn after_generics(header: &str) -> &str {
+    let header = header.trim_start();
+    let mut depth = 0;
+    for (i, c) in header.char_indices() {
+        match c {
+            '<' => depth += 1,
+            '>' if !header[..i].ends_with('-') => depth -= 1,
+            _ => {}
+        }
+        if depth == 0 {
+            return if c == '>' { &header[i + 1..] } else { header };
+        }
+    }
+    header
 }
 
 /// Calls in `text` to the same-file helpers whose call patterns are `local`.

@@ -361,6 +361,7 @@ pub(super) fn js_functions(content: &str) -> Vec<FnDef> {
             name,
             line,
             end_line: toks[end].line,
+            body_end: None,
         });
     }
     out

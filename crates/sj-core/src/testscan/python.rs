@@ -174,6 +174,7 @@ pub(super) fn python_functions(content: &str) -> Vec<FnDef> {
                 line: i + 1,
                 name_end: name.end(),
                 end_line: block_end(content, i, indent_of(line)),
+                body_end: None,
             });
         }
     }
