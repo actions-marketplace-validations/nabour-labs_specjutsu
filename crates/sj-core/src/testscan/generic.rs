@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
-use super::{ids_in_name, TestFn};
+use super::TestFn;
 
 /// The built-in test pattern: a `func`/`fun`/`def`/`fn`/`function` header, capturing the name.
 pub const DEFAULT_TEST_PATTERN: &str =
@@ -26,7 +26,8 @@ pub fn scan_generic_default(file: &Path, content: &str) -> Vec<TestFn> {
 ///
 /// A `spec:` comment written with any line-comment marker (`//`, `#`, `--`, `;`) links the next
 /// test across blank, comment and annotation (`@…`, `[…]`) lines only. Name IDs come from
-/// [`name_ids`]. A match carrying no ID is not a test.
+/// [`name_ids`]. A match carrying no ID is not a test. A test's body runs to the line before the
+/// next match, or the end of the file, leaving out trailing blank, comment and annotation lines.
 pub fn scan_generic(file: &Path, content: &str, pattern: &Regex) -> Vec<TestFn> {
     static SPEC: OnceLock<Regex> = OnceLock::new();
     let spec_re = SPEC.get_or_init(|| {
@@ -35,61 +36,74 @@ pub fn scan_generic(file: &Path, content: &str, pattern: &Regex) -> Vec<TestFn> 
         )
         .unwrap()
     });
+    let lines: Vec<&str> = content.lines().collect();
+    let skippable = |line: &str| {
+        let t = line.trim();
+        t.is_empty()
+            || ["//", "#", "--", ";", "@", "["]
+                .iter()
+                .any(|m| t.starts_with(m))
+    };
+    // Each line the pattern matches, with the name it captures.
+    let decls: Vec<(usize, &str)> = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| !skippable(l))
+        .filter_map(|(i, l)| Some((i, pattern.captures(l)?.get(1)?.as_str())))
+        .collect();
+
     let mut out = Vec::new();
     let mut pending_ids: Vec<String> = Vec::new();
-    for (i, line) in content.lines().enumerate() {
+    let mut next = decls.iter().peekable();
+    for (i, line) in lines.iter().enumerate() {
         if let Some(c) = spec_re.captures(line) {
             pending_ids.extend(c[1].split(',').map(|s| s.trim().to_string()));
             continue;
         }
-        let t = line.trim();
-        let comment = ["//", "#", "--", ";"].iter().any(|m| t.starts_with(m));
-        if t.is_empty() || comment || t.starts_with('@') || t.starts_with('[') {
+        if skippable(line) {
             continue;
         }
-        if let Some(name) = pattern.captures(line).and_then(|c| c.get(1)) {
-            let name = name.as_str();
-            let comment_ids = std::mem::take(&mut pending_ids);
-            let name_ids = name_ids(name);
-            if !comment_ids.is_empty() || !name_ids.is_empty() {
-                out.push(TestFn {
-                    name: name.to_string(),
-                    file: file.to_path_buf(),
-                    line: i + 1,
-                    end_line: i + 1,
-                    comment_ids,
-                    name_ids,
-                    ..TestFn::default()
-                });
-            }
+        let comment_ids = std::mem::take(&mut pending_ids);
+        let Some(&(_, name)) = next.next_if(|(d, _)| *d == i) else {
+            continue;
+        };
+        let name_ids = name_ids(name);
+        if comment_ids.is_empty() && name_ids.is_empty() {
+            continue;
         }
-        pending_ids.clear();
+        let stop = next.peek().map_or(lines.len(), |(d, _)| *d);
+        let end = (i + 1..stop)
+            .rev()
+            .find(|&j| !skippable(lines[j]))
+            .unwrap_or(i);
+        out.push(TestFn {
+            name: name.to_string(),
+            file: file.to_path_buf(),
+            line: i + 1,
+            end_line: end + 1,
+            comment_ids,
+            name_ids,
+            ..TestFn::default()
+        });
     }
     out
 }
 
-/// IDs in a test name: [`ids_in_name`] segments, the same with a CamelCase prefix dropped
-/// (`TestPAY_005_x` → `PAY-005`), and literal `PAY-004` tokens.
+/// IDs in a test name: a run of capital letters closing an `_`-separated segment followed by a
+/// number segment, so `Test_AUTH_003_x` and `TestAUTH_003_x` give `AUTH-003`.
 fn name_ids(name: &str) -> Vec<String> {
-    static LITERAL: OnceLock<Regex> = OnceLock::new();
-    let literal = LITERAL.get_or_init(|| Regex::new(r"\b[A-Z][A-Z0-9]*-[0-9]+\b").unwrap());
-    let mut ids = ids_in_name(name);
     let segs: Vec<&str> = name.split('_').collect();
+    let mut ids = Vec::new();
     for w in segs.windows(2) {
-        let upper = w[0].len()
-            - w[0]
-                .trim_end_matches(|c: char| c.is_ascii_uppercase())
-                .len();
-        if upper > 0
-            && upper < w[0].len()
-            && w[0].chars().all(|c| c.is_ascii_alphabetic())
-            && !w[1].is_empty()
-            && w[1].chars().all(|c| c.is_ascii_digit())
-        {
-            ids.push(format!("{}-{}", &w[0][w[0].len() - upper..], w[1]));
+        let start = w[0]
+            .trim_end_matches(|c: char| c.is_ascii_uppercase())
+            .len();
+        if start < w[0].len() && !w[1].is_empty() && w[1].bytes().all(|b| b.is_ascii_digit()) {
+            let id = format!("{}-{}", &w[0][start..], w[1]);
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
         }
     }
-    ids.extend(literal.find_iter(name).map(|m| m.as_str().to_string()));
-    ids.dedup();
     ids
 }
