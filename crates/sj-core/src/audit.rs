@@ -444,6 +444,9 @@ fn same_file_helpers(
             body.push('\n');
             body.push_str(l);
         }
+        if rel.ends_with(".py") {
+            body = python_suite_on_new_line(&body);
+        }
         if count_assertions(rel, &body, &[], helpers) > 0 {
             found.push(re);
         } else {
@@ -464,11 +467,36 @@ fn same_file_helpers(
     found
 }
 
+/// A Python `def`'s text after its name with a line break after the `:` that closes the
+/// signature, so a one-line body (`def check(a, b): assert a == b`) starts a line as a
+/// statement does.
+fn python_suite_on_new_line(body: &str) -> String {
+    let mut depth = 0i32;
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    for (i, c) in body.char_indices() {
+        match (quote, c) {
+            (Some(_), _) if escaped => escaped = false,
+            (Some(_), '\\') => escaped = true,
+            (Some(q), c) if c == q => quote = None,
+            (Some(_), _) => {}
+            (None, '\'' | '"') => quote = Some(c),
+            (None, '(' | '[' | '{') => depth += 1,
+            (None, ')' | ']' | '}') => depth -= 1,
+            (None, ':') if depth <= 0 => {
+                return format!("{}\n{}", &body[..=i], &body[i + 1..]);
+            }
+            _ => {}
+        }
+    }
+    body.to_string()
+}
+
 /// A call to `name` in file `rel`, not after a `.` (except Python's `self.<name>(`), with an
 /// optional turbofish one generic level deep (design decision 2).
 fn call_re(rel: &str, name: &str) -> Option<Regex> {
     let before = if rel.ends_with(".py") {
-        r"(?:^|[^.\w]|\bself\.)"
+        r"(?:^|[^.\w])(?:self\.)?"
     } else {
         r"(?:^|[^.\w])"
     };
@@ -753,6 +781,48 @@ mod tests {
 
     fn helper_count(content: &str) -> usize {
         same_file_helpers("tests/a.rs", content, &[], &[]).len()
+    }
+
+    #[test]
+    fn a_one_line_python_helper_is_a_helper() {
+        let content = "def check(got, want): assert got == want\n";
+        assert_eq!(
+            same_file_helpers("tests/test_cart.py", content, &[], &[]).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn a_black_style_multi_line_python_signature_keeps_its_helper_body() {
+        let content = "def check(\n    got,\n    want,\n):\n    assert got == want\n";
+        assert_eq!(
+            same_file_helpers("tests/test_cart.py", content, &[], &[]).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn a_declared_js_function_without_a_semicolon_does_not_take_the_next_tests_assertion() {
+        let content = "declare function setup(x: number): void\n\nit(\"a\", () => { expect(1).toBe(1) })\n\nit(\"b\", () => { setup(2) })\n";
+        assert_eq!(
+            same_file_helpers("src/a.test.ts", content, &[], &[]).len(),
+            0
+        );
+    }
+
+    #[test]
+    fn a_typed_ts_binding_to_an_arrow_is_a_helper() {
+        let content = "const check: (a: number) => void = (a) => { expect(a).toBe(1) }\n";
+        assert_eq!(
+            same_file_helpers("src/a.test.ts", content, &[], &[]).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn a_self_attribute_of_another_object_does_not_count_as_a_self_call() {
+        let re = call_re("tests/test_a.py", "check").unwrap();
+        assert_eq!(helper_calls("other.self.check(x)", &[re]), 0);
     }
 
     #[test]

@@ -245,10 +245,21 @@ fn balance(s: &str) -> i32 {
 
 /// The 1-based last line of the block opened on 0-based line `start` at `indent`: the last
 /// non-blank line before the first one indented at or under `indent`.
+/// A header whose brackets span lines (a Black-style signature) ends where they balance.
 fn block_end(content: &str, start: usize, indent: usize) -> usize {
-    let mut end = start + 1;
+    let mut lines = content.lines().enumerate().skip(start);
+    let mut header = start;
+    let mut depth = 0;
+    for (i, line) in lines.by_ref() {
+        header = i;
+        depth += balance(line);
+        if depth <= 0 {
+            break;
+        }
+    }
+    let mut end = header + 1;
     let mut open: Option<u8> = None;
-    for (i, line) in content.lines().enumerate().skip(start + 1) {
+    for (i, line) in lines {
         let inside = open.is_some();
         open = triple_quote_after(line, open);
         if inside {

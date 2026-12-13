@@ -274,14 +274,42 @@ pub(super) fn js_functions(content: &str) -> Vec<FnDef> {
         Some(Tok::Ident(x)) => Some(x.clone()),
         _ => None,
     };
-    // The last token of a `function` whose parameter list opens at `open`.
+    // The last token of a `function` whose parameter list opens at `open`. A declaration with
+    // no body (`declare function f(): void`, an overload) ends at its `;` or at the end of its
+    // line when the next line does not open the body.
     let function_end = |open: usize| {
         let close = parens.get(open).copied().flatten()?;
-        let body = (close + 1..toks.len()).find(|&k| punct(k, '{') || punct(k, ';'))?;
-        if punct(body, ';') {
-            return Some(body);
+        let mut k = close + 1;
+        while k < toks.len() {
+            if punct(k, '{') {
+                return braces.get(k).copied().flatten();
+            }
+            if punct(k, ';') || toks[k].line > toks[k - 1].line {
+                return Some(k - usize::from(!punct(k, ';')));
+            }
+            k += 1;
         }
-        braces.get(body).copied().flatten()
+        Some(toks.len() - 1)
+    };
+    // The `=` of a binding whose name is at `n`, after an optional `: <type>`.
+    let binding_eq = |n: usize| {
+        if punct(n + 1, '=') {
+            return Some(n + 1);
+        }
+        if !punct(n + 1, ':') {
+            return None;
+        }
+        let mut depth = 0usize;
+        for (k, t) in toks.iter().enumerate().skip(n + 2) {
+            match t.tok {
+                Tok::Punct('(' | '[' | '{') => depth += 1,
+                Tok::Punct(')' | ']' | '}') => depth = depth.checked_sub(1)?,
+                Tok::Punct(';') => return None,
+                Tok::Punct('=') if depth == 0 => return Some(k),
+                _ => {}
+            }
+        }
+        None
     };
     let mut out = Vec::new();
     for i in 0..toks.len() {
@@ -293,8 +321,13 @@ pub(super) fn js_functions(content: &str) -> Vec<FnDef> {
             name_at(n)
                 .filter(|_| punct(n + 1, '('))
                 .and_then(|name| Some((name, n, function_end(n + 1)?)))
-        } else if ["const", "let", "var"].iter().any(|w| ident(i, w)) && punct(i + 2, '=') {
-            let mut v = i + 3;
+        } else if let Some(eq) = ["const", "let", "var"]
+            .iter()
+            .any(|w| ident(i, w))
+            .then(|| binding_eq(i + 1))
+            .flatten()
+        {
+            let mut v = eq + 1;
             if ident(v, "async") {
                 v += 1;
             }

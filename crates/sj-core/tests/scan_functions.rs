@@ -69,3 +69,18 @@ fn js_function_declarations_arrows_and_function_expressions_have_their_extents()
         " = (a, b) => {"
     );
 }
+
+#[test]
+fn a_pytest_test_with_a_multi_line_signature_keeps_its_body() {
+    let src = "def test_total(\n    cart,\n    tax,\n):\n    assert cart.total() == tax\n\n\ndef test_other():\n    assert True\n";
+    let tests = sj_core::testscan::scan_python(Path::new("tests/test_cart.py"), src);
+    assert_eq!((tests[0].line, tests[0].end_line), (1, 5));
+    assert_eq!((tests[1].line, tests[1].end_line), (8, 9));
+}
+
+#[test]
+fn a_bodiless_js_declaration_ends_on_its_own_line() {
+    let src = "declare function setup(x: number): void\n\nit(\"a\", () => { expect(1).toBe(1) })\n";
+    let fns = functions(Path::new("src/a.test.ts"), src);
+    assert_eq!(extent(&fns, "setup"), (1, 1));
+}
