@@ -1,6 +1,7 @@
-//! LOOP-100 to LOOP-103 from specjutsu/changes/verify-runs-audit-and-drift: `sj verify`
-//! reports the audit's failures on the whole branch, with the gate's line, fix and trailer,
-//! leaves out the findings a trailer allows, and never looks up a package registry.
+//! LOOP-100 to LOOP-103 and LOOP-105 from specjutsu/changes/verify-runs-audit-and-drift:
+//! `sj verify` reports the audit's failures on the whole branch, with the gate's line, fix
+//! and trailer, leaves out the findings a trailer allows, never looks up a package registry,
+//! and reports the audit's warnings as warnings.
 
 #[path = "../../sj-core/tests/support/mod.rs"]
 mod support;
@@ -222,4 +223,54 @@ fn loop_103_verify_never_looks_up_package_registries() {
     // The stand-in sees a lookup when one is asked for.
     sj_with(&repo, &["audit", "--base", "main", "--registry"], &env);
     assert!(hits.load(Ordering::SeqCst) > 0);
+}
+
+/// `tests/math.rs` with the existing `doubles_two` expecting `doubled`, and MATH-001's test.
+fn math_tests(doubled: i32) -> String {
+    format!(
+        concat!(
+            "#[test]\nfn doubles_two() {{\n    assert_eq!(demo::double(2), {doubled});\n}}\n\n",
+            "#[test]\nfn math_001_doubling_adds_one() {{\n    assert_eq!(demo::double(3), 7);\n}}\n",
+        ),
+        doubled = doubled
+    )
+}
+
+#[test]
+fn loop_105_an_audit_warning_is_a_verify_warning() {
+    let repo = Repo::with_lib("pub fn double(x: i32) -> i32 {\n    x * 2\n}\n");
+    repo.write(
+        "tests/math.rs",
+        "#[test]\nfn doubles_two() {\n    assert_eq!(demo::double(2), 4);\n}\n",
+    );
+    repo.commit("test: doubles_two");
+    repo.branch("feature");
+    repo.add_change("math", &[("MATH-001", "Doubling adds one")]);
+    repo.write(
+        "openspec/changes/math/tasks.md",
+        "- [ ] 1.1 Double (MATH-001)\n",
+    );
+    repo.write("tests/math.rs", &math_tests(4));
+    repo.commit("test(MATH-001): red");
+    assert_eq!(sj(&repo, &["test", "MATH-001"]).status.code(), Some(1));
+    repo.write(
+        "src/lib.rs",
+        "pub fn double(x: i32) -> i32 {\n    x * 2 + 1\n}\n",
+    );
+    repo.write("tests/math.rs", &math_tests(5));
+    repo.commit("feat(MATH-001): green");
+    let out = sj(&repo, &["test", "MATH-001"]);
+    assert!(out.status.success(), "{out:?}");
+
+    let out = sj(&repo, &["verify"]);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr
+            .lines()
+            .any(|l| l == "warn    rewritten-expectation tests/math.rs › doubles_two: 4 → 5"),
+        "{stderr}{stdout}"
+    );
+    assert!(stdout.contains("verify: ok"), "{stderr}{stdout}");
+    assert_eq!(out.status.code(), Some(0), "{stderr}{stdout}");
 }
