@@ -371,15 +371,20 @@ fn default_scanner(rel: &str) -> Option<fn(&Path, &str) -> Vec<TestFn>> {
     None
 }
 
-/// Tests in `paths`, read with `read` (which returns `None` for a file absent on that side).
-fn scan_side(
+/// One side of a change: the changed files present on it and the tests found in them.
+struct Side {
+    contents: BTreeMap<String, String>,
+    tests: Vec<TestFn>,
+}
+
+/// The changed files in `paths` and their tests, read with `read` (which returns `None` for a
+/// file absent on that side).
+fn read_side(
     root: &Path,
     config: Option<&Config>,
     paths: &[String],
-    helpers: &[String],
     read: impl Fn(&str) -> Option<String>,
-) -> Result<Vec<AuditTest>> {
-    let mut out = Vec::new();
+) -> Result<Side> {
     let mut contents: BTreeMap<String, String> = BTreeMap::new();
     for rel in paths {
         if let Some(c) = read(rel) {
@@ -397,46 +402,104 @@ fn scan_side(
             .flatten()
             .collect(),
     };
-    let mut by_file: BTreeMap<String, Vec<&TestFn>> = BTreeMap::new();
-    for t in &tests {
-        by_file
-            .entry(t.file.to_string_lossy().replace('\\', "/"))
-            .or_default()
-            .push(t);
-    }
-    for (rel, file_tests) in &by_file {
-        let Some(content) = contents.get(rel) else {
-            continue;
-        };
-        let local = same_file_helpers(rel, content, file_tests, helpers);
-        for t in file_tests {
-            out.push(AuditTest::from(t, content, helpers, &local));
-        }
-    }
-    Ok(out)
+    Ok(Side { contents, tests })
 }
 
-/// Call patterns for the non-test functions in `rel` whose body asserts directly, calls a
-/// configured assertion helper, or calls another such function (design decisions 1 and 6).
-/// Found as a fixed point, so a cycle with no assertion in it never becomes a helper. The
-/// declaration up to and including the name is left out, so a helper named like an assertion
-/// does not count itself.
-fn same_file_helpers(
-    rel: &str,
-    content: &str,
-    tests: &[&TestFn],
+impl Side {
+    /// Each file with tests, its content and its tests.
+    fn files(&self) -> BTreeMap<&str, (&str, Vec<&TestFn>)> {
+        let mut out: BTreeMap<&str, (&str, Vec<&TestFn>)> = BTreeMap::new();
+        for t in &self.tests {
+            let rel = t.file.to_string_lossy().replace('\\', "/");
+            let Some((rel, content)) = self.contents.get_key_value(&rel) else {
+                continue;
+            };
+            out.entry(rel.as_str())
+                .or_insert_with(|| (content.as_str(), Vec::new()))
+                .1
+                .push(t);
+        }
+        out
+    }
+}
+
+/// A same-file helper's own count on one side: its direct assertions plus one per call to
+/// another helper (design decision 4).
+#[derive(Debug, Clone)]
+pub struct HelperCount {
+    pub file: String,
+    pub name: String,
+    pub assertions: usize,
+}
+
+/// The tests and same-file helper counts of both sides. A file's helpers are the union of its
+/// helpers at base and at head, so a call counts on both sides when its function is a helper
+/// on either (AUDIT-034). The union is a fixed point across the sides: each side's helpers are
+/// found again seeded with the union, so a function that only calls a helper of the other side
+/// is a helper too, until no side adds a name.
+fn scan_sides(
+    base: &Side,
+    head: &Side,
     helpers: &[String],
-) -> Vec<Regex> {
+) -> [(Vec<AuditTest>, Vec<HelperCount>); 2] {
+    let files = [base.files(), head.files()];
+    let mut out: [(Vec<AuditTest>, Vec<HelperCount>); 2] = Default::default();
+    let rels: BTreeSet<&str> = files.iter().flat_map(|f| f.keys().copied()).collect();
+    for rel in rels {
+        let fns: Vec<Vec<LocalFn>> = files
+            .iter()
+            .map(|f| match f.get(rel) {
+                Some((content, tests)) => local_fns(rel, content, tests, helpers),
+                None => Vec::new(),
+            })
+            .collect();
+        let mut names: BTreeSet<String> = BTreeSet::new();
+        loop {
+            let next: BTreeSet<String> = fns
+                .iter()
+                .flat_map(|f| helper_names(rel, f, &names))
+                .collect();
+            if next == names {
+                break;
+            }
+            names = next;
+        }
+        let local: Vec<Regex> = names.iter().filter_map(|n| call_re(rel, n)).collect();
+        for (i, side) in files.iter().enumerate() {
+            let Some((content, tests)) = side.get(rel) else {
+                continue;
+            };
+            for t in tests {
+                out[i].0.push(AuditTest::from(t, content, helpers, &local));
+            }
+            for f in fns[i].iter().filter(|f| names.contains(&f.name)) {
+                out[i].1.push(HelperCount {
+                    file: rel.to_string(),
+                    name: f.name.clone(),
+                    assertions: f.direct + helper_calls(&f.body, &local),
+                });
+            }
+        }
+    }
+    out
+}
+
+/// A non-test function: its name, its text after the name, and its direct assertions.
+struct LocalFn {
+    name: String,
+    body: String,
+    direct: usize,
+}
+
+/// The non-test functions in `rel`. The declaration up to and including the name is left out
+/// of the body, so a helper named like an assertion does not count itself.
+fn local_fns(rel: &str, content: &str, tests: &[&TestFn], helpers: &[String]) -> Vec<LocalFn> {
     let lines: Vec<&str> = content.lines().collect();
-    let mut found: Vec<Regex> = Vec::new();
-    let mut pending: Vec<(String, Regex)> = Vec::new();
+    let mut out = Vec::new();
     for f in testscan::functions(Path::new(rel), content) {
-        if tests.iter().any(|t| t.line == f.line) {
+        if tests.iter().any(|t| t.line == f.line) || call_re(rel, &f.name).is_none() {
             continue;
         }
-        let Some(re) = call_re(rel, &f.name) else {
-            continue;
-        };
         let decl = lines[f.line - 1];
         let mut body = decl.get(f.name_end..).unwrap_or("").to_string();
         let end = f.end_line.max(f.line).min(lines.len());
@@ -447,10 +510,29 @@ fn same_file_helpers(
         if rel.ends_with(".py") {
             body = python_suite_on_new_line(&body);
         }
-        if count_assertions(rel, &body, &[], helpers) > 0 {
-            found.push(re);
+        let direct = count_assertions(rel, &body, &[], helpers);
+        out.push(LocalFn {
+            name: f.name,
+            body,
+            direct,
+        });
+    }
+    out
+}
+
+/// The names in `seed` and of the functions in `fns` whose body asserts directly, calls a
+/// configured assertion helper, or calls another such function (design decisions 1 and 6).
+/// Found as a fixed point, so a cycle with no assertion in it never becomes a helper.
+fn helper_names(rel: &str, fns: &[LocalFn], seed: &BTreeSet<String>) -> BTreeSet<String> {
+    let mut names = seed.clone();
+    let mut found: Vec<Regex> = seed.iter().filter_map(|n| call_re(rel, n)).collect();
+    let mut pending: Vec<&LocalFn> = Vec::new();
+    for f in fns.iter().filter(|f| !seed.contains(&f.name)) {
+        if f.direct > 0 {
+            names.insert(f.name.clone());
+            found.extend(call_re(rel, &f.name));
         } else {
-            pending.push((body, re));
+            pending.push(f);
         }
     }
     // Each pass checks the remaining bodies only against the helpers the previous pass added.
@@ -459,12 +541,30 @@ fn same_file_helpers(
         let new = found.len();
         let (now, rest): (Vec<_>, Vec<_>) = pending
             .into_iter()
-            .partition(|(body, _)| helper_calls(body, &found[added..]) > 0);
+            .partition(|f| helper_calls(&f.body, &found[added..]) > 0);
         added = new;
         pending = rest;
-        found.extend(now.into_iter().map(|(_, re)| re));
+        for f in now {
+            names.insert(f.name.clone());
+            found.extend(call_re(rel, &f.name));
+        }
     }
-    found
+    names
+}
+
+/// The same-file helpers of `rel` on one side alone.
+#[cfg(test)]
+fn same_file_helpers(
+    rel: &str,
+    content: &str,
+    tests: &[&TestFn],
+    helpers: &[String],
+) -> BTreeSet<String> {
+    helper_names(
+        rel,
+        &local_fns(rel, content, tests, helpers),
+        &BTreeSet::new(),
+    )
 }
 
 /// A Python `def`'s text after its name with a line break after the `:` that closes the
@@ -627,6 +727,40 @@ pub fn check_tests(base: &[AuditTest], head: &[AuditTest], source_changed: bool)
     out
 }
 
+/// A same-file helper present at base and head whose own count dropped, as one
+/// `weakened-test` (design decision 3). A helper is never an assertion-free or removed test,
+/// and a target already in `found` is not reported twice.
+pub fn check_helpers(
+    base: &[HelperCount],
+    head: &[HelperCount],
+    found: &[Finding],
+) -> Vec<Finding> {
+    let before: BTreeMap<(&str, &str), usize> = base
+        .iter()
+        .map(|h| ((h.file.as_str(), h.name.as_str()), h.assertions))
+        .collect();
+    let mut out: Vec<Finding> = Vec::new();
+    for h in head {
+        let Some(&b) = before.get(&(h.file.as_str(), h.name.as_str())) else {
+            continue;
+        };
+        let target = format!("{} › {}", h.file, h.name);
+        let seen = found
+            .iter()
+            .chain(&out)
+            .any(|f| f.kind == "weakened-test" && f.target == target);
+        if h.assertions < b && !seen {
+            out.push(Finding::new(
+                "weakened-test",
+                target,
+                format!("({b} → {} assertions)", h.assertions),
+                Severity::Fail,
+            ));
+        }
+    }
+    out
+}
+
 /// A `Specjutsu-Allow: <kind> <target> — <reason>` trailer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Allow {
@@ -703,15 +837,16 @@ pub fn run(opts: &Options) -> Result<AuditReport> {
         .as_ref()
         .map(|c| c.assert_helpers.clone())
         .unwrap_or_default();
-    let base = scan_side(root, config.as_ref(), &changed, &helpers, |rel| {
+    let base_side = read_side(root, config.as_ref(), &changed, |rel| {
         base_files
             .contains(rel)
             .then(|| git.show(&mb, rel).ok())
             .flatten()
     })?;
-    let head = scan_side(root, config.as_ref(), &changed, &helpers, |rel| {
+    let head_side = read_side(root, config.as_ref(), &changed, |rel| {
         std::fs::read_to_string(root.join(rel)).ok()
     })?;
+    let [(base, base_helpers), (head, head_helpers)] = scan_sides(&base_side, &head_side, &helpers);
     let classifier = match &config {
         Some(c) => crate::gate::Classifier::new(c, &c.spec_root)?,
         None => crate::gate::Classifier::builtin(&crate::config::default_spec_root(root)),
@@ -721,6 +856,8 @@ pub fn run(opts: &Options) -> Result<AuditReport> {
         .iter()
         .any(|f| !test_files.contains(f.as_str()) && classifier.is_impl(f));
     let mut findings = check_tests(&base, &head, source_changed);
+    let helper_findings = check_helpers(&base_helpers, &head_helpers, &findings);
+    findings.extend(helper_findings);
     if opts.registry {
         let mut added = BTreeSet::new();
         for rel in &changed {
