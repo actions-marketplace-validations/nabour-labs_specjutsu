@@ -10,8 +10,10 @@ use support::Repo;
 const ADD_BUG: &str = "pub fn add(a: i32, b: i32) -> i32 { a - b }\n";
 const ADD_OK: &str = "pub fn add(a: i32, b: i32) -> i32 { a + b }\n";
 /// The test asserts only through `check`, a helper not in `[audit] assert_helpers`.
-const MATH_TEST: &str = "fn check(got: i32, want: i32) {\n    assert_eq!(got, want);\n}\n\n\
-#[test]\nfn math_001_two_plus_two_is_four() {\n    check(demo::add(2, 2), 4);\n}\n";
+const MATH_TEST: &str = concat!(
+    "fn check(got: i32, want: i32) {\n    assert_eq!(got, want);\n}\n\n",
+    "#[test]\nfn math_001_two_plus_two_is_four() {\n    check(demo::add(2, 2), 4);\n}\n",
+);
 
 fn sj(repo: &Repo, args: &[&str]) -> std::process::Output {
     Command::cargo_bin("sj")

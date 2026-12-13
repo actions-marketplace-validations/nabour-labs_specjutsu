@@ -348,8 +348,7 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
                 hint: Some(f.hint.clone()).filter(|h| !h.is_empty()),
                 ..problem("audit", None, f.line())
             }),
-            crate::audit::Severity::Warn => r.warnings.push(f.line()),
-            crate::audit::Severity::Allowed => {}
+            crate::audit::Severity::Warn | crate::audit::Severity::Allowed => {}
         }
     }
     r.excluded = gate::excluded_files(&prep.changed_files, &prep.classifier, &prep.spec_root);
