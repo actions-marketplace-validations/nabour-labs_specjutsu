@@ -33,10 +33,16 @@ struct Tool {
 }
 
 /// Tools adopt declares as `non_source`, in output order.
-const TOOLS: [Tool; 1] = [Tool {
-    detect: |f| f == "sst.config.ts",
-    globs: &["**/sst.config.ts", "**/sst-env.d.ts"],
-}];
+const TOOLS: [Tool; 2] = [
+    Tool {
+        detect: |f| f == "sst.config.ts",
+        globs: &["**/sst.config.ts", "**/sst-env.d.ts"],
+    },
+    Tool {
+        detect: |f| f.ends_with(".tf"),
+        globs: &["**/*.tf", "**/.terraform.lock.hcl"],
+    },
+];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Detected {
