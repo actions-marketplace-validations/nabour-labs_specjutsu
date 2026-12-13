@@ -1004,14 +1004,16 @@ fn init_cmd(root: &Path, force: bool) -> Result<ExitCode> {
 /// Agent hooks never fail the tool call on an internal error: they warn and allow.
 fn hook_cmd(agent: &str, event: &str, root: Option<PathBuf>) -> ExitCode {
     use sj_core::hook::{self, Decision};
+    // Git runs the hook in the repository being committed; CLAUDE_PROJECT_DIR may name
+    // another checkout, whose index git's environment doesn't point at.
+    if agent == "git" && event == "pre-commit" {
+        return git_pre_commit(&root.unwrap_or_else(|| PathBuf::from(".")));
+    }
     let root = root
         .or_else(|| std::env::var_os("CLAUDE_PROJECT_DIR").map(PathBuf::from))
         .unwrap_or_else(|| PathBuf::from("."));
     if agent == "check-edit" {
         return check_edit(&root, event);
-    }
-    if agent == "git" && event == "pre-commit" {
-        return git_pre_commit(&root);
     }
     if agent == "cursor" && event == "pre-edit" {
         return cursor_pre_edit(&root);
@@ -1231,16 +1233,16 @@ fn check_edit(root: &Path, path: &str) -> ExitCode {
 /// blocked. Like the agent hooks, an internal error warns and allows.
 fn git_pre_commit(root: &Path) -> ExitCode {
     use sj_core::hook::{self, Decision};
-    let staged = match staged_paths(root) {
-        Ok(staged) => staged,
+    let (top, staged) = match staged_paths(root) {
+        Ok(found) => found,
         Err(e) => {
             eprintln!("specjutsu: hook error: {e:#}");
             return ExitCode::SUCCESS;
         }
     };
     let mut blocked = false;
-    for (path, abs) in staged {
-        match hook::decide(root, &abs.to_string_lossy()) {
+    for path in staged {
+        match hook::decide_untraced(&top, &path) {
             Ok(Decision::Block(reasons)) => {
                 blocked = true;
                 for r in reasons {
@@ -1258,9 +1260,9 @@ fn git_pre_commit(root: &Path) -> ExitCode {
     ExitCode::from(1)
 }
 
-/// The staged paths of the repository holding `root`, as git names them (relative to its
-/// top level) and as absolute paths.
-fn staged_paths(root: &Path) -> Result<Vec<(String, PathBuf)>> {
+/// The top level of the repository holding `root`, and its staged paths relative to it,
+/// renames split into a deletion and an addition so the old path is judged too.
+fn staged_paths(root: &Path) -> Result<(PathBuf, Vec<String>)> {
     let git = |args: &[&str]| -> Result<String> {
         let out = std::process::Command::new("git")
             .current_dir(root)
@@ -1279,14 +1281,16 @@ fn staged_paths(root: &Path) -> Result<Vec<(String, PathBuf)>> {
         "diff",
         "--cached",
         "--name-only",
-        "--diff-filter=ACMRD",
+        "--no-renames",
+        "--diff-filter=ACMRTD",
         "-z",
     ])?;
-    Ok(names
+    let staged = names
         .split('\0')
         .filter(|p| !p.is_empty())
-        .map(|p| (p.to_string(), top.join(p)))
-        .collect())
+        .map(str::to_string)
+        .collect();
+    Ok((top, staged))
 }
 
 /// The home folder for `--global`, or an error saying how to set it.

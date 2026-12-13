@@ -280,7 +280,8 @@ fn adapt_069_a_staged_rename_judges_the_deleted_source_path() {
 fn adapt_069_a_staged_type_change_is_judged() {
     let repo = gated();
     std::fs::remove_file(repo.path().join("src/auth.rs")).unwrap();
-    std::os::unix::fs::symlink("../tests/auth.rs", repo.path().join("src/auth.rs")).unwrap();
+    // A link to nowhere: decide resolves links, and this one keeps the path src/auth.rs.
+    std::os::unix::fs::symlink("gone.rs", repo.path().join("src/auth.rs")).unwrap();
     git(&repo, &["add", "src/auth.rs"]);
     let stderr = blocked_lines(&repo, repo.path(), &[]);
     assert!(stderr.lines().any(|l| l == BLOCKED), "{stderr}");
