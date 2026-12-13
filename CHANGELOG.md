@@ -53,6 +53,11 @@ All notable changes are recorded here. The format follows
   work tree; `sj status` and `sj next` print one `notice:` line. Notices never fail anything.
 
 ### Fixed
+- `sj coverage map` reports `coverage map up to date` instead of rebuilding every time when
+  `.gitignore` covers only `.specjutsu/ledger/`, as `sj adopt` writes it. The map's own file
+  no longer counts as a change to the working tree.
+- `sj verify` and `sj gate` no longer fail with
+  `unspecified change: .specjutsu/coverage-map.json` after a map is built, or restored in CI.
 - `sj verify` runs the gate's test audit and spec drift check, so it no longer prints
   `verify: ok` while CI fails on a skipped, focused, removed, weakened or assertion-free
   test, or on drift under `[drift] fail = true`. Failures print with the gate's line, `fix:`
