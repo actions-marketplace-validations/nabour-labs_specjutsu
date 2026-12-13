@@ -618,16 +618,26 @@ fn call_re(rel: &str, name: &str) -> Option<Regex> {
     .ok()
 }
 
-/// `text` with what is not a call to a same-file helper masked: in Rust, the function name of
-/// a `<Type>::<name>` path to a type with no `impl` block in the file (design decision 8).
+/// `text` with what is not a call to a same-file helper masked: comment lines and, in Rust, the
+/// function name of a `<Type>::<name>` path to a type with no `impl` block in the file (design
+/// decision 8).
 fn call_text(rel: &str, text: &str, impls: &BTreeSet<String>) -> String {
     use std::sync::OnceLock;
+    static PY_COMMENT: OnceLock<Regex> = OnceLock::new();
+    static COMMENT: OnceLock<Regex> = OnceLock::new();
     static PATH: OnceLock<Regex> = OnceLock::new();
+    let comment = if rel.ends_with(".py") {
+        PY_COMMENT.get_or_init(|| Regex::new(r"(?m)^[ \t]*#.*$").unwrap())
+    } else {
+        // Line comments, and block comments that start a line.
+        COMMENT.get_or_init(|| Regex::new(r"(?m)^[ \t]*(?://.*$|/\*(?s:.*?)\*/)").unwrap())
+    };
+    let text = comment.replace_all(text, "");
     if !rel.ends_with(".rs") {
-        return text.to_string();
+        return text.into_owned();
     }
     let path = PATH.get_or_init(|| Regex::new(r"::\s*([A-Za-z_]\w*)").unwrap());
-    path.replace_all(text, |c: &Captures| {
+    path.replace_all(&text, |c: &Captures| {
         let at = c.get(0).map_or(0, |m| m.start());
         // A type that cannot be read is foreign: the test is reported rather than passed.
         let own = path_type(&text[..at]).is_some_and(|t| {
