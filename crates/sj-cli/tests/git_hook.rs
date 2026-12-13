@@ -835,10 +835,38 @@ fn adapt_077_outside_a_git_repository_git_is_skipped() {
 #[test]
 fn adapt_077_removing_git_outside_a_git_repository_is_a_no_op() {
     let (repo, ceiling) = not_a_repo();
-    sj(&repo)
+    let out = sj(&repo)
         .env("GIT_CEILING_DIRECTORIES", &ceiling)
         .args(["init", "--remove-agents", "git"])
         .assert()
         .code(0);
+    let stdout = String::from_utf8_lossy(&out.get_output().stdout).to_string();
+    assert_eq!(stdout, "no adapter files to remove\n");
     assert!(!repo.path().join(".git").exists());
+}
+
+/// `sj init` in a repo with the block installed, with no `git` on `PATH`.
+fn init_without_git(args: &[&str]) -> (Repo, assert_cmd::assert::Assert) {
+    let repo = repo();
+    init(&repo, &["--agents", "git"]);
+    let out = sj(&repo).env("PATH", "/nonexistent").arg("init").args(args).assert();
+    (repo, out)
+}
+
+// spec: ADAPT-077
+#[test]
+fn adapt_077_init_fails_when_git_cannot_run() {
+    let (_repo, out) = init_without_git(&["--agents", "git"]);
+    let stdout = String::from_utf8_lossy(&out.get_output().stdout).to_string();
+    assert!(!stdout.contains("not a git repository"), "{stdout}");
+    out.failure();
+}
+
+// spec: ADAPT-077
+#[test]
+fn adapt_077_removal_fails_when_git_cannot_run() {
+    let (repo, out) = init_without_git(&["--remove-agents", "git"]);
+    out.failure();
+    let text = std::fs::read_to_string(repo.path().join(HOOK)).unwrap();
+    assert!(text.contains("# specjutsu:begin"), "{text}");
 }
