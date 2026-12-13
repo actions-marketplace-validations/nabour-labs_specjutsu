@@ -1240,10 +1240,14 @@ fn git_pre_commit(root: &Path) -> ExitCode {
             return ExitCode::SUCCESS;
         }
     };
+    // Only advisory mode prints warnings: guided and strict print just what they block.
+    let advisory =
+        sj_core::config::load(&top).is_ok_and(|c| c.mode == sj_core::config::Mode::Advisory);
     let mut blocked = false;
     for path in staged {
         let (reasons, block) = match hook::decide_untraced(&top, &path) {
             Ok(Decision::Allow) => continue,
+            Ok(Decision::Warn(_)) if !advisory => continue,
             Ok(Decision::Warn(reasons)) => (reasons, false),
             Ok(Decision::Block(reasons)) => (reasons, true),
             Err(e) => {
