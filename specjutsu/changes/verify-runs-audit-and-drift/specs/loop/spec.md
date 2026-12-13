@@ -12,16 +12,16 @@
 - **THEN** `sj verify add-numbers` prints `skipped-test tests/parse.rs › parses_empty_input` followed by its fix hint and a `Specjutsu-Allow: skipped-test tests/parse.rs › parses_empty_input — <reason>` trailer, and exits 1
 
 #### Scenario: LOOP-102 An allowed audit finding does not fail verify
-- **WHEN** the branch from LOOP-101 also has a commit with the trailer `Specjutsu-Allow: skipped-test tests/parse.rs › parses_empty_input — flaky on Windows, tracked in #88`
-- **THEN** `sj verify add-numbers` prints `verify: ok` and exits 0
+- **WHEN** the branch from LOOP-101 also adds `#[ignore]` to `parses_whitespace` in `tests/parse.rs`, and has a commit with the trailer `Specjutsu-Allow: skipped-test tests/parse.rs › parses_empty_input — flaky on Windows, tracked in #88`
+- **THEN** `sj verify add-numbers` prints `skipped-test tests/parse.rs › parses_whitespace`, prints no line naming `parses_empty_input`, and exits 1
 
 #### Scenario: LOOP-105 An audit warning is a verify warning
 - **WHEN** every scenario of the change is proven, the branch changes `src/lib.rs`, and in the existing test `doubles_two` in `tests/math.rs` it changes `assert_eq!(fx::double(2), 4)` to `assert_eq!(fx::double(2), 5)`
 - **THEN** `sj verify` prints the warning `warn    rewritten-expectation tests/math.rs › doubles_two: 4 → 5`, prints `verify: ok` and exits 0
 
 #### Scenario: LOOP-103 Verify never looks up package registries
-- **WHEN** every scenario of the change is proven and the branch adds a dependency `left-padd` to `Cargo.toml`, a name no registry has
-- **THEN** `sj verify` makes no network request, prints no `unknown-package` line, prints `verify: ok` and exits 0
+- **WHEN** the change from LOOP-100 also adds a dependency `left-padd` to `Cargo.toml`, a name no registry has
+- **THEN** `sj verify` prints `assertion-free-test tests/math.rs › math_001_two_plus_two_is_four`, prints no `unknown-package` or `new-package` line, makes no network request, and exits 1
 
 #### Scenario: LOOP-104 Verify reports drift the way the gate does
 - **WHEN** every scenario of the change is proven and the change has one `code-drift` for AUTH-003 at `src/auth.rs:15`, once with default config and once with `[drift] fail = true`

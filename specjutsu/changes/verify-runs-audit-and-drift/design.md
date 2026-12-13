@@ -49,3 +49,10 @@
   fix hint and allow trailer say how to resolve each one.
 - [Conflict with `prove-red-against-base-source`, which also edits verify.rs near the
   unspecified-change check] → Base the implementation on main after that PR merges.
+
+## Scenarios that already held on base
+
+Before this change verify ran no audit, so "an allowed finding doesn't fail verify" and "verify
+makes no registry lookups" were true on main. A test of either alone can't fail on base, and the
+gate would fail it as `green-on-base`. LOOP-102 and LOOP-103 therefore each pair the guarded
+behaviour with an audit failure that only this change reports, so their tests fail on base.
