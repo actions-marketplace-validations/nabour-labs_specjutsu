@@ -648,6 +648,27 @@ fn rewritten(file: &str, base: &str, head: &str) -> Option<(String, String)> {
     None
 }
 
+/// A `weakened-test` finding when the assertion count dropped from `before` to `after`.
+fn weakened(target: String, before: usize, after: usize) -> Option<Finding> {
+    (after < before).then(|| {
+        Finding::new(
+            "weakened-test",
+            target,
+            format!("({before} → {after} assertions)"),
+            Severity::Fail,
+        )
+    })
+}
+
+/// The base test a moved or renamed head test is compared with: one with the same body in the
+/// same file if there is one, else in any file; of several, the one with the most assertions
+/// (design decision 7).
+fn moved_from<'a>(base: &'a [AuditTest], h: &AuditTest) -> Option<&'a AuditTest> {
+    base.iter()
+        .filter(|b| b.body_key == h.body_key)
+        .max_by_key(|b| (b.file == h.file, b.assertions))
+}
+
 /// The test checks over two sides of a change. `source_changed` says whether the change also
 /// edits implementation files (AUDIT-008).
 pub fn check_tests(base: &[AuditTest], head: &[AuditTest], source_changed: bool) -> Vec<Finding> {
@@ -665,6 +686,10 @@ pub fn check_tests(base: &[AuditTest], head: &[AuditTest], source_changed: bool)
     let mut marked: BTreeSet<(String, String)> = BTreeSet::new();
     for h in head {
         let Some(b) = base_by_name.get(&(h.file.as_str(), h.name.as_str())) else {
+            // Moved or renamed: the same body may call a weakened helper (AUDIT-036).
+            if let Some(b) = moved_from(base, h) {
+                out.extend(weakened(h.target(), b.assertions, h.assertions));
+            }
             continue;
         };
         if source_changed && h.text != b.text {
@@ -677,14 +702,7 @@ pub fn check_tests(base: &[AuditTest], head: &[AuditTest], source_changed: bool)
                 ));
             }
         }
-        if h.assertions < b.assertions {
-            out.push(Finding::new(
-                "weakened-test",
-                h.target(),
-                format!("({} → {} assertions)", b.assertions, h.assertions),
-                Severity::Fail,
-            ));
-        }
+        out.extend(weakened(h.target(), b.assertions, h.assertions));
         for (kind, now, before) in [
             ("skipped-test", h.skipped, b.skipped),
             ("focused-test", h.focused, b.focused),
@@ -731,17 +749,7 @@ pub fn check_tests(base: &[AuditTest], head: &[AuditTest], source_changed: bool)
 /// `weakened-test` (design decision 3). A helper is never an assertion-free or removed test.
 fn check_helpers(base: &HelperCounts, head: &HelperCounts) -> Vec<Finding> {
     head.iter()
-        .filter_map(|(key, &h)| {
-            let &b = base.get(key)?;
-            (h < b).then(|| {
-                Finding::new(
-                    "weakened-test",
-                    format!("{} › {}", key.0, key.1),
-                    format!("({b} → {h} assertions)"),
-                    Severity::Fail,
-                )
-            })
-        })
+        .filter_map(|(key, &h)| weakened(format!("{} › {}", key.0, key.1), *base.get(key)?, h))
         .collect()
 }
 
@@ -944,6 +952,28 @@ mod tests {
             lines,
             ["weakened-test tests/test_cart.py › test_total (1 → 0 assertions)"]
         );
+    }
+
+    #[test]
+    fn a_renamed_test_is_compared_within_its_file_before_a_lookalike_elsewhere() {
+        let check = "fn check(g: u32) { assert_eq!(g, 1); }\n";
+        let body = "{ check(1); log(2); }\n";
+        let two = |a_name: &str| {
+            let a = format!(
+                "{check}\nfn log(g: u32) {{ let _ = g; }}\n\n#[test]\nfn {a_name}() {body}"
+            );
+            let b = format!(
+                "{check}\nfn log(g: u32) {{ assert_eq!(g, 2); }}\n\n#[test]\nfn other() {body}"
+            );
+            let (mut s, other) = (side("tests/a.rs", &a), side("tests/b.rs", &b));
+            s.contents.extend(other.contents);
+            s.tests.extend(other.tests);
+            s
+        };
+        let [(b, _), (h, _)] = scan_sides(&two("totals"), &two("sums"), &[]);
+        let counts: Vec<usize> = b.iter().map(|t| t.assertions).collect();
+        assert_eq!(counts, [1, 2]);
+        assert_eq!(check_tests(&b, &h, false), []);
     }
 
     fn helper_count(content: &str) -> usize {
