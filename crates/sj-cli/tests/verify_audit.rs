@@ -1,9 +1,13 @@
-//! LOOP-100 to LOOP-102 from specjutsu/changes/verify-runs-audit-and-drift: `sj verify`
+//! LOOP-100 to LOOP-103 from specjutsu/changes/verify-runs-audit-and-drift: `sj verify`
 //! reports the audit's failures on the whole branch, with the gate's line, fix and trailer,
-//! and leaves out the findings a trailer allows.
+//! leaves out the findings a trailer allows, and never looks up a package registry.
 
 #[path = "../../sj-core/tests/support/mod.rs"]
 mod support;
+
+use std::net::TcpListener;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 
 use assert_cmd::Command;
 use support::Repo;
@@ -24,17 +28,23 @@ const PARSE_TEST: &str = concat!(
 );
 
 fn sj(repo: &Repo, args: &[&str]) -> std::process::Output {
+    sj_with(repo, args, &[])
+}
+
+fn sj_with(repo: &Repo, args: &[&str], env: &[(&str, &str)]) -> std::process::Output {
     Command::cargo_bin("sj")
         .unwrap()
         .args(args)
         .arg("--root")
         .arg(repo.path())
+        .envs(env.iter().copied())
         .output()
         .unwrap()
 }
 
-#[test]
-fn loop_100_verify_fails_on_a_test_that_asserts_only_through_an_unlisted_helper() {
+/// The change `math` from LOOP-100: MATH-001's test asserts only through `check`, and was
+/// recorded red, then green.
+fn math_proven() -> Repo {
     let repo = Repo::with_lib(ADD_BUG);
     repo.branch("feature");
     repo.add_change("math", &[("MATH-001", "Two plus two is four")]);
@@ -49,6 +59,12 @@ fn loop_100_verify_fails_on_a_test_that_asserts_only_through_an_unlisted_helper(
     repo.commit("feat(MATH-001): green");
     let out = sj(&repo, &["test", "MATH-001"]);
     assert!(out.status.success(), "{out:?}");
+    repo
+}
+
+#[test]
+fn loop_100_verify_fails_on_a_test_that_asserts_only_through_an_unlisted_helper() {
+    let repo = math_proven();
 
     let out = sj(&repo, &["verify"]);
     let stdout = String::from_utf8_lossy(&out.stdout);
@@ -141,4 +157,60 @@ fn loop_102_an_allowed_audit_finding_does_not_fail_verify() {
     );
     assert!(!stdout.contains("parses_empty_input"), "{stdout}");
     assert_eq!(out.status.code(), Some(1), "{stdout}");
+}
+
+/// A stand-in registry on 127.0.0.1 that counts the connections made to it.
+fn counting_registry() -> (String, Arc<AtomicUsize>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let hits = Arc::new(AtomicUsize::new(0));
+    let counter = hits.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            counter.fetch_add(1, Ordering::SeqCst);
+            drop(stream);
+        }
+    });
+    (url, hits)
+}
+
+#[test]
+fn loop_103_verify_never_looks_up_package_registries() {
+    let repo = math_proven();
+    // `left-padd` is a registry dependency to the audit; the patch builds it from a local
+    // crate, so cargo needs no network either.
+    repo.write(
+        "Cargo.toml",
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n\
+         [workspace]\n\n[dependencies]\nleft-padd = \"0.1\"\n\n\
+         [patch.crates-io]\nleft-padd = { path = \"left-padd\" }\n",
+    );
+    repo.write(
+        "left-padd/Cargo.toml",
+        "[package]\nname = \"left-padd\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+    );
+    repo.write("left-padd/src/lib.rs", "");
+    repo.commit("build: add left-padd");
+    let (url, hits) = counting_registry();
+    let env = [
+        ("SJ_REGISTRY_CRATES", url.as_str()),
+        ("CARGO_NET_OFFLINE", "true"),
+    ];
+
+    let out = sj_with(&repo, &["verify"], &env);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout
+            .lines()
+            .any(|l| l == "assertion-free-test tests/math.rs › math_001_two_plus_two_is_four"),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("unknown-package"), "{stdout}");
+    assert!(!stdout.contains("new-package"), "{stdout}");
+    assert_eq!(hits.load(Ordering::SeqCst), 0, "{stdout}");
+    assert_eq!(out.status.code(), Some(1), "{stdout}");
+
+    // The stand-in sees a lookup when one is asked for.
+    sj_with(&repo, &["audit", "--base", "main", "--registry"], &env);
+    assert!(hits.load(Ordering::SeqCst) > 0);
 }
