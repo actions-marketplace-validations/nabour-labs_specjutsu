@@ -20,6 +20,8 @@ enum Op {
 pub struct Step {
     path: PathBuf,
     op: Op,
+    /// Whether a written file is made executable.
+    exec: bool,
     /// What applying this step reports.
     pub change: Change,
 }
@@ -31,6 +33,7 @@ impl Step {
         Step {
             path,
             op: Op::Write(text),
+            exec: false,
             change: if existed {
                 Change::Updated(r)
             } else {
@@ -45,6 +48,7 @@ impl Step {
         Step {
             path,
             op: Op::Keep,
+            exec: false,
             change,
         }
     }
@@ -55,8 +59,16 @@ impl Step {
         Step {
             path,
             op: Op::Delete,
+            exec: false,
             change,
         }
+    }
+
+    /// Make the written file executable (on Unix) when the step creates it; an existing
+    /// file keeps its mode.
+    pub(crate) fn executable(self) -> Step {
+        let exec = matches!(self.change, Change::Created(_));
+        Step { exec, ..self }
     }
 
     /// The step's action as `sj update --dry-run` prints it: `write`, `keep` or `remove`.
@@ -93,6 +105,9 @@ pub fn apply(steps: Vec<Step>) -> Result<Vec<Change>> {
                 }
                 std::fs::write(&s.path, text)
                     .with_context(|| format!("cannot write {}", s.path.display()))?;
+                if s.exec {
+                    make_executable(&s.path)?;
+                }
             }
             Op::Keep => {}
             Op::Delete => {
@@ -106,4 +121,17 @@ pub fn apply(steps: Vec<Step>) -> Result<Vec<Change>> {
         out.push(s.change);
     }
     Ok(out)
+}
+
+#[cfg(unix)]
+fn make_executable(p: &Path) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let mut perms = std::fs::metadata(p)?.permissions();
+    perms.set_mode(perms.mode() | 0o111);
+    std::fs::set_permissions(p, perms).with_context(|| format!("cannot chmod {}", p.display()))
+}
+
+#[cfg(not(unix))]
+fn make_executable(_: &Path) -> Result<()> {
+    Ok(())
 }
