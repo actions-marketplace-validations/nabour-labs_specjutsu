@@ -358,3 +358,18 @@ fn audit_029_ruby_and_kotlin_assertions_count() {
     assert!(!out.contains("test_refund"), "{out}");
     assert!(!out.contains("refundsFive"), "{out}");
 }
+
+#[test]
+fn audit_030_a_tests_own_name_and_comments_are_not_assertions() {
+    let kt = "// spec: PAY-006\n@Test fun shouldRefundFive() { refund(5) }\n";
+    let go = "// spec: PAY-007\nfunc TestRefund(t *testing.T) {\n\trefund(5)\n\t// TODO: assert the result\n}\n";
+    let out = audit_adding(&[("src/test/RefundTest.kt", kt), ("pay/refund_test.go", go)]);
+    assert!(
+        out.contains("assertion-free-test src/test/RefundTest.kt › shouldRefundFive"),
+        "{out}"
+    );
+    assert!(
+        out.contains("assertion-free-test pay/refund_test.go › TestRefund"),
+        "{out}"
+    );
+}
