@@ -44,6 +44,6 @@ naming the tool and its globs.
 - **WHEN** `sj adopt` runs, without `--dry-run`, in a repository with a root `Cargo.toml` and `infra/main.tf`
 - **THEN** the written `specjutsu.toml` has `non_source = ["**/*.tf", "**/.terraform.lock.hcl"]` and stderr has the line `note    non_source: Terraform detected: **/*.tf, **/.terraform.lock.hcl (need no scenario; remove any you want specified)`
 
-#### Scenario: CONF-057 Ignored and vendored folders do not trigger detection
-- **WHEN** `sj adopt --dry-run` runs in a repository with a root `Cargo.toml`, a `.gitignore` listing `build/`, and the files `build/Dockerfile`, `node_modules/pkg/sst.config.ts` and `.terraform/modules/vpc/main.tf`
-- **THEN** the printed config has no `non_source` key
+#### Scenario: CONF-057 Ignored, vendored and tool-output folders do not trigger detection
+- **WHEN** `sj adopt --dry-run` runs in a git repository with a root `Cargo.toml`, `infra/main.tf`, a `.gitignore` listing `build/`, and the files `build/Dockerfile`, `node_modules/pkg/sst.config.ts`, `.terraform/modules/vpc/main.tf` and `cdk.out/asset.abc123/Dockerfile`
+- **THEN** the printed config has `non_source = ["**/*.tf", "**/.terraform.lock.hcl"]`, with no SST or Docker glob
