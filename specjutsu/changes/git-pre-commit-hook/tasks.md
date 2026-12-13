@@ -4,7 +4,7 @@
 Files: crates/sj-adapters/src/**, crates/sj-cli/src/main.rs, crates/sj-cli/tests/**
 - [x] 1.1 `sj init --agents git` creates or appends the marked pre-commit block (ADAPT-065, ADAPT-066)
 - [x] 1.2 `core.hooksPath` prints the line instead of writing (ADAPT-067)
-- [ ] 1.3 `auto` leaves `git` out (ADAPT-068)
+- [x] 1.3 `auto` leaves `git` out (ADAPT-068)
 
 ## 2. Check
 Files: crates/sj-cli/src/main.rs, crates/sj-core/src/hook.rs, crates/sj-cli/tests/**
