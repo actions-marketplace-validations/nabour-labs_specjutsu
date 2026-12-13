@@ -1,0 +1,67 @@
+//! CONF-051..057 from specjutsu/changes/adopt-suggest-non-source: `sj adopt` declares
+//! infrastructure and build tooling as `non_source`.
+
+use std::path::Path;
+
+use assert_cmd::Command;
+use sj_core::config::Config;
+use sj_core::gate::Classifier;
+
+const CARGO_TOML: &str = "[package]\nname = \"x\"\nversion = \"0.1.0\"\n";
+
+fn write(root: &Path, rel: &str, content: &str) {
+    let p = root.join(rel);
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(p, content).unwrap();
+}
+
+/// `sj adopt --dry-run`'s stdout (the config) and stderr.
+fn dry_run(root: &Path) -> (String, String) {
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .args(["adopt", "--dry-run", "--root"])
+        .arg(root)
+        .assert()
+        .success()
+        .get_output()
+        .clone();
+    (
+        String::from_utf8(out.stdout).unwrap(),
+        String::from_utf8(out.stderr).unwrap(),
+    )
+}
+
+/// The `non_source` list of a printed config, or `None` when it has no such key.
+fn non_source(text: &str) -> Option<Vec<String>> {
+    let doc: toml::Table = toml::from_str(text).unwrap();
+    doc.get("non_source").map(|v| {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|g| g.as_str().unwrap().to_string())
+            .collect()
+    })
+}
+
+fn classifier(text: &str) -> Classifier {
+    let config = Config::parse(text).unwrap();
+    Classifier::new(&config, &config.spec_root).unwrap()
+}
+
+#[test]
+fn conf_051_sst_config_and_its_generated_types_become_non_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = dir.path();
+    write(r, "Cargo.toml", CARGO_TOML);
+    write(r, "sst.config.ts", "export default $config({});\n");
+    write(r, "packages/web/sst-env.d.ts", "/* generated */\n");
+    let (config, _) = dry_run(r);
+    assert_eq!(
+        non_source(&config),
+        Some(vec!["**/sst.config.ts".into(), "**/sst-env.d.ts".into()]),
+        "{config}"
+    );
+    let c = classifier(&config);
+    assert!(!c.is_impl("sst.config.ts"));
+    assert!(!c.is_impl("packages/web/sst-env.d.ts"));
+}
