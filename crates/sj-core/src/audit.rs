@@ -206,6 +206,8 @@ pub fn count_assertions(file: &str, text: &str, above: &[&str], helpers: &[Strin
     static RS: OnceLock<Regex> = OnceLock::new();
     static JS: OnceLock<Regex> = OnceLock::new();
     static PY: OnceLock<Regex> = OnceLock::new();
+    static GENERIC: OnceLock<Regex> = OnceLock::new();
+    const JS_EXTS: [&str; 8] = [".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"];
     let re = if file.ends_with(".rs") {
         RS.get_or_init(|| {
             Regex::new(r"\b(?:debug_|prop_)?assert\w*!|\bpanic!|\.assert\s*\(\s*\)").unwrap()
@@ -214,8 +216,16 @@ pub fn count_assertions(file: &str, text: &str, above: &[&str], helpers: &[Strin
         PY.get_or_init(|| {
             Regex::new(r"(?m)^\s*assert\b|\bpytest\.raises\b|\bself\.assert\w+\s*\(").unwrap()
         })
-    } else {
+    } else if JS_EXTS.iter().any(|e| file.ends_with(e)) {
         JS.get_or_init(|| Regex::new(r"\bexpect\s*\(|\bassert(?:\.\w+)*\s*\(").unwrap())
+    } else {
+        // Any other language: `expect`, `assert*` and `should*` words and Go's testing failures.
+        GENERIC.get_or_init(|| {
+            Regex::new(
+                r"\bexpect\b|\bassert\w*|\bshould\w*|\bt\.(?:Errorf|Error|Fatalf|Fatal|FailNow|Fail)\b",
+            )
+            .unwrap()
+        })
     };
     let mut n = re.find_iter(text).count();
     if above.iter().any(|l| l.contains("should_panic")) {
