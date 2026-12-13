@@ -540,3 +540,27 @@ fn adapt_073_a_crash_lets_the_commit_through_under_a_user_hook_with_set_e() {
         }
     }
 }
+
+#[test]
+fn adapt_074_doctor_shows_the_git_hook_or_suggests_it() {
+    const HINT: &str = "hint    back the agent hooks with a git pre-commit: sj init --agents git";
+    let repo = repo();
+    for dir in ["specjutsu/specs", "specjutsu/changes"] {
+        std::fs::create_dir_all(repo.path().join(dir)).unwrap();
+    }
+    init(&repo, &["--agents", "claude"]);
+
+    let first = sj(&repo).arg("doctor").assert().code(0);
+    let out = String::from_utf8_lossy(&first.get_output().stdout).to_string();
+    let lines: Vec<&str> = out.lines().collect();
+    assert!(lines.contains(&"claude: hook"), "{out}");
+    assert!(!lines.contains(&"git: hook"), "{out}");
+    assert_eq!(lines.iter().filter(|l| **l == HINT).count(), 1, "{out}");
+
+    init(&repo, &["--agents", "git"]);
+    let second = sj(&repo).arg("doctor").assert().code(0);
+    let out = String::from_utf8_lossy(&second.get_output().stdout).to_string();
+    let lines: Vec<&str> = out.lines().collect();
+    assert!(lines.contains(&"git: hook"), "{out}");
+    assert!(!out.contains("sj init --agents git"), "{out}");
+}
