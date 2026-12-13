@@ -47,6 +47,10 @@ All notable changes are recorded here. The format follows
   work tree; `sj status` and `sj next` print one `notice:` line. Notices never fail anything.
 
 ### Fixed
+- A test that fails and then passes with no code change is no longer reported as proven in a
+  repository that doesn't gitignore `.specjutsu/ledger/`. The tree hash on each ledger record
+  included the ledger itself, so every `sj test` run looked like different code. The hash now
+  leaves the ledger out; it is unchanged where the ledger is ignored.
 - `sj verify` and `sj gate` no longer report specjutsu's own ledger as
   `unspecified change: .specjutsu/ledger/gain.jsonl`. In a repository whose `.gitignore`
   doesn't cover `.specjutsu/` (one that never ran `sj adopt`), the second `sj verify` failed on
