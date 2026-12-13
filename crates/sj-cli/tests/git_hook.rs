@@ -774,3 +774,23 @@ fn adapt_074_doctor_outside_a_git_repository_has_no_git_hint() {
     let hint = "hint    back the agent hooks with a git pre-commit: sj init --agents git";
     assert_eq!(out.lines().filter(|l| *l == hint).count(), 1, "{out}");
 }
+
+#[cfg(unix)]
+#[test]
+fn adapt_076_an_existing_hook_keeps_its_mode() {
+    use std::os::unix::fs::PermissionsExt;
+    let repo = repo();
+    let hook = repo.path().join(HOOK);
+    repo.write(HOOK, "#!/bin/sh\nnpm run lint\n");
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let mode = || std::fs::metadata(&hook).unwrap().permissions().mode() & 0o777;
+
+    init(&repo, &["--agents", "git"]);
+    let text = std::fs::read_to_string(&hook).unwrap();
+    assert!(block(&text).is_some(), "block not appended: {text}");
+    assert_eq!(mode(), 0o644, "after init: {:o}", mode());
+
+    init(&repo, &["--remove-agents", "git"]);
+    assert!(hook.exists());
+    assert_eq!(mode(), 0o644, "after remove: {:o}", mode());
+}
