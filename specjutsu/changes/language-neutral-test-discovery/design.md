@@ -1,0 +1,61 @@
+## Context
+
+`Placer::place` (`crates/sj-core/src/testscan/mod.rs`) picks a scanner for each test file.
+For a `junit` suite it chooses by extension among `scan_rust`, `scan_python` and `scan_js`,
+and returns `Place::None` for anything else, so the file yields no tests. Running, the
+report join (`match_cases`) and red-on-base already work for any language once tests exist:
+for `Runner::Junit` a case matches a traced test by its leaf name when the report gives no
+file. `sj adopt` only looks for `package.json`, `pyproject.toml` and a root `Cargo.toml`.
+
+## Goals / Non-Goals
+
+**Goals:**
+- A `*_test.go` (or Ruby, Kotlin, Lua, …) file in a `junit` suite contributes linked tests.
+- A user can teach the reader a language's test syntax with one regex, no code.
+- `sj adopt` gives Go, Ruby and JVM packages a suite instead of leaving them out, and
+  `sj doctor` says what is left to fill in.
+
+**Non-Goals:**
+- Linking tests from names in a JUnit report. `sj trace`, `sj test <ID>` and the gate pick
+  tests from source before anything runs; report-only links need stored reports and
+  whole-suite runs filtered by ID. That is its own change.
+- Dedicated readers (skip markers, property tests, nested groups) for new languages.
+- Guessing a real `command` for each language (`gotestsum`, `rspec`, Gradle): the right one
+  depends on the project, so adopt writes a placeholder.
+- Refusing to run a placeholder suite: the placeholder command fails on its own, and
+  `sj doctor` names the cause.
+
+## Decisions
+
+- **Fallback only inside `junit` suites.** Built-in runners keep their dedicated readers
+  and keep skipping foreign extensions. Rejected: a fallback for every runner, which would
+  read e.g. `.json` fixtures matched by a cargo `**/*.rs`-style glob mistake as tests.
+- **Tests are lines matched by a pattern; only those carrying an ID are reported.** The
+  default pattern matches `func|fun|def|fn|function NAME`, which in a Go test file also
+  matches helpers. Reporting only ID-carrying matches keeps helpers out of the trace.
+  Rejected: reporting every match, which floods trace and `sj spec infer` with helpers;
+  and a per-language default table, which is the dedicated-reader work this change avoids.
+  Trade-off: unlinked tests in these languages are not listed (see Risks).
+- **Comment marker is ignored.** A `spec:` line is any line whose first non-space
+  characters are a run of `/`, `#`, `-` or `;` followed by `spec:`. Rejected: a per-extension
+  marker table, which needs updating for every language.
+- **Same linking rule as the Rust reader.** A comment links the next test only across blank,
+  comment and annotation (`@…`, `[…]`) lines, so a stray comment never links a far test.
+- **`test_pattern` is per suite and junit-only**, validated at load (compiles, exactly one
+  capture group), mirroring how `report` is junit-only. Rejected: a project-wide setting,
+  since one repo can hold several languages in several suites.
+- **Name IDs** come from `ids_in_name` (underscore segments) plus literal `ABC-123` tokens,
+  so both `TestPAY_005_x` and an RSpec title `PAY-004 refunds` link.
+- **Adopt placeholders are fixed strings** (`TODO: a command that writes a JUnit report`,
+  `TODO-junit.xml`) so `sj doctor` recognises them exactly and the config still loads
+  (junit requires `command` and `report`). Rejected: leaving them empty, which fails config
+  validation and breaks every command.
+
+## Risks / Trade-offs
+
+- [Unlinked tests in generic languages are invisible] → `sj spec infer` cannot draft from
+  them. Acceptable for now; a user can add `spec:` comments, and dedicated readers can come
+  later.
+- [Default pattern misses a language's test syntax, e.g. C# `public void X()`] → documented
+  `test_pattern` examples for C#, RSpec and JUnit-style Java.
+- [Gradle/Maven globs only cover `src/test`] → adopt's note tells the user to review them.

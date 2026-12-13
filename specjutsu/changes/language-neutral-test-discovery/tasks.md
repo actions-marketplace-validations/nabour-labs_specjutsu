@@ -1,0 +1,20 @@
+# Tasks
+
+## 1. Config
+Files: crates/sj-core/src/config.rs, crates/sj-core/src/doctor.rs, crates/sj-core/tests/**, crates/sj-cli/tests/**
+- [ ] 1.1 `test_pattern` field on junit suites: parse, validate, write back (CONF-058, CONF-059, CONF-060)
+
+## 2. Generic reader
+Files: crates/sj-core/src/testscan/**, crates/sj-core/src/run/**, crates/sj-core/tests/**, crates/sj-cli/tests/**, fixtures/**
+- [ ] 2.1 Generic reader with default pattern and any-marker spec comments (TRACE-030, TRACE-031, TRACE-033..036)
+- [ ] 2.2 Use the suite's `test_pattern` in the generic reader (TRACE-032)
+- [ ] 2.3 A Go test's JUnit case joins the generic test (RUN-026)
+
+## 3. Adopt and doctor
+Files: crates/sj-core/src/adopt.rs, crates/sj-core/src/doctor.rs, crates/sj-core/tests/**, crates/sj-cli/tests/**, fixtures/**
+- [ ] 3.1 Adopt writes placeholder junit suites for go.mod, Gemfile, pom.xml and Gradle packages (CONF-061, CONF-062)
+- [ ] 3.2 Doctor flags placeholder junit suites (CONF-011, CONF-063)
+
+## 4. Docs
+Files: README.md, site/manual.html, CHANGELOG.md, docs/**
+- [ ] 4.1 Document the generic reader, `test_pattern` with examples, adopt's new packages and the doctor line; CHANGELOG entry (no-scenario: docs)
