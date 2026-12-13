@@ -59,7 +59,10 @@ pub fn hint(kind: &str) -> &'static str {
         }
         "focused-test" => "remove .only; it stops every other test in the file from running",
         "weakened-test" => "restore the assertions the test lost, or allow it with a reason",
-        "assertion-free-test" => "assert the behaviour the test exercises",
+        "assertion-free-test" => {
+            "assert the behaviour the test exercises; for an assertion helper in another file, \
+             list it in `[audit] assert_helpers`"
+        }
         "rewritten-expectation" => {
             "check the new expected value comes from the spec, not from the code's output"
         }
@@ -413,9 +416,11 @@ fn scan_side(
     Ok(out)
 }
 
-/// Call patterns for the non-test functions in `rel` whose body asserts directly or calls a
-/// configured assertion helper (design decisions 1 and 6). The declaration up to and including
-/// the name is left out, so a helper named like an assertion does not count itself.
+/// Call patterns for the non-test functions in `rel` whose body asserts directly, calls a
+/// configured assertion helper, or calls another such function (design decisions 1 and 6).
+/// Found as a fixed point, so a cycle with no assertion in it never becomes a helper. The
+/// declaration up to and including the name is left out, so a helper named like an assertion
+/// does not count itself.
 fn same_file_helpers(
     rel: &str,
     content: &str,
@@ -423,22 +428,31 @@ fn same_file_helpers(
     helpers: &[String],
 ) -> Vec<Regex> {
     let lines: Vec<&str> = content.lines().collect();
-    testscan::functions(Path::new(rel), content)
+    let mut pending: Vec<(String, Regex)> = testscan::functions(Path::new(rel), content)
         .into_iter()
         .filter(|f| !tests.iter().any(|t| t.line == f.line))
-        .filter(|f| {
+        .filter_map(|f| {
             let decl = lines[f.line - 1];
-            let rest = decl.get(f.name_end..).unwrap_or("");
+            let mut body = decl.get(f.name_end..).unwrap_or("").to_string();
             let end = f.end_line.max(f.line).min(lines.len());
-            let mut body = rest.to_string();
             for l in &lines[f.line..end] {
                 body.push('\n');
                 body.push_str(l);
             }
-            count_assertions(rel, &body, &[], helpers) > 0
+            Some((body, call_re(&f.name)?))
         })
-        .filter_map(|f| call_re(&f.name))
-        .collect()
+        .collect();
+    let mut found: Vec<Regex> = Vec::new();
+    loop {
+        let (now, rest): (Vec<_>, Vec<_>) = pending.into_iter().partition(|(body, _)| {
+            count_assertions(rel, body, &[], helpers) + helper_calls(body, &found) > 0
+        });
+        pending = rest;
+        if now.is_empty() {
+            return found;
+        }
+        found.extend(now.into_iter().map(|(_, re)| re));
+    }
 }
 
 /// A call to `name`, not after a `.`, with an optional turbofish one generic level deep
@@ -709,5 +723,25 @@ mod tests {
     fn a_method_call_with_a_helper_name_does_not_count() {
         let re = call_re("check").unwrap();
         assert_eq!(helper_calls("v.check(x);", &[re]), 0);
+    }
+
+    fn helper_count(content: &str) -> usize {
+        same_file_helpers("tests/a.rs", content, &[], &[]).len()
+    }
+
+    #[test]
+    fn functions_calling_each_other_without_an_assertion_are_not_helpers() {
+        assert_eq!(
+            helper_count("fn a(x: u32) { b(x); }\n\nfn b(x: u32) { a(x); }\n"),
+            0
+        );
+    }
+
+    #[test]
+    fn a_cycle_with_an_asserting_function_makes_every_member_a_helper() {
+        assert_eq!(
+            helper_count("fn a(x: u32) { b(x); }\n\nfn b(x: u32) { assert!(x > 0); a(x - 1); }\n"),
+            2
+        );
     }
 }
