@@ -131,3 +131,31 @@ fn conf_054_docker_files_become_non_source() {
         "{config}"
     );
 }
+
+#[test]
+fn conf_055_several_tools_combine_in_a_fixed_order_and_none_means_no_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = dir.path();
+    write(r, "Cargo.toml", CARGO_TOML);
+    write(r, "compose.yaml", "services: {}\n");
+    write(r, "infra/b/main.tf", "terraform {}\n");
+    write(r, "infra/a/main.tf", "terraform {}\n");
+    write(r, "sst.config.ts", "export default $config({});\n");
+    let (config, _) = dry_run(r);
+    let mut expected: Vec<String> = [
+        "**/sst.config.ts",
+        "**/sst-env.d.ts",
+        "**/*.tf",
+        "**/.terraform.lock.hcl",
+    ]
+    .iter()
+    .map(|g| g.to_string())
+    .collect();
+    expected.extend(DOCKER_GLOBS.iter().map(|g| g.to_string()));
+    assert_eq!(non_source(&config), Some(expected), "{config}");
+
+    let bare = tempfile::tempdir().unwrap();
+    write(bare.path(), "Cargo.toml", CARGO_TOML);
+    let (config, _) = dry_run(bare.path());
+    assert_eq!(non_source(&config), None, "{config}");
+}
