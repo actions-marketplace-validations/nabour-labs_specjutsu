@@ -25,6 +25,57 @@ const SUITE_ORDER: [Runner; 5] = [
 /// Directories never searched for packages.
 const SKIP_DIRS: [&str; 5] = ["node_modules", ".venv", "venv", "target", ".git"];
 
+/// Tool downloads and build output, skipped for tool detection only (CONF-057).
+/// The walker already skips hidden `.terraform` and `.sst`; they guard against a later `.hidden(false)`.
+const TOOL_SKIP_DIRS: [&str; 3] = [".terraform", "cdk.out", ".sst"];
+
+/// An infrastructure or build tool: its name, whether a file name shows it is used, and the
+/// `non_source` globs adopt writes for it.
+struct Tool {
+    name: &'static str,
+    detect: fn(&str) -> bool,
+    globs: &'static [&'static str],
+}
+
+/// Tools adopt declares as `non_source`, in output order.
+const TOOLS: [Tool; 4] = [
+    Tool {
+        name: "SST",
+        detect: |f| f == "sst.config.ts",
+        globs: &["**/sst.config.ts", "**/sst-env.d.ts"],
+    },
+    Tool {
+        name: "Terraform",
+        detect: |f| f.ends_with(".tf"),
+        globs: &["**/*.tf", "**/.terraform.lock.hcl"],
+    },
+    Tool {
+        name: "AWS CDK",
+        detect: |f| f == "cdk.json",
+        globs: &["**/cdk.json", "**/cdk.context.json"],
+    },
+    Tool {
+        name: "Docker",
+        detect: |f| {
+            f == "Dockerfile"
+                || f.starts_with("Dockerfile.")
+                || (f.starts_with("docker-compose")
+                    && (f.ends_with(".yml") || f.ends_with(".yaml")))
+                || f == "compose.yml"
+                || f == "compose.yaml"
+        },
+        globs: &[
+            "**/Dockerfile",
+            "**/Dockerfile.*",
+            "**/.dockerignore",
+            "**/docker-compose*.yml",
+            "**/docker-compose*.yaml",
+            "**/compose.yml",
+            "**/compose.yaml",
+        ],
+    },
+];
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Detected {
     pub config: Config,
@@ -109,12 +160,42 @@ pub fn detect(root: &Path) -> Result<Detected> {
         })
         .collect::<Result<_>>()?;
 
+    // Files that can show a tool: not under tool downloads or build output.
+    let tool_files: Vec<&str> = manifests
+        .files
+        .iter()
+        .map(String::as_str)
+        .filter(|f| !f.split('/').any(|p| TOOL_SKIP_DIRS.contains(&p)))
+        .collect();
+    let tools = detected_tools(&tool_files);
+    // CONF-056: name what each tool's globs take out of the scenario check.
+    for t in &tools {
+        notes.push(format!(
+            "non_source: {} detected: {} (need no scenario; remove any you want specified)",
+            t.name,
+            t.globs.join(", ")
+        ));
+    }
+    // CONF-053: the CDK app is ordinary code and stays source; say where it is.
+    for dir in tool_files
+        .iter()
+        .filter(|f| file_name(f) == "cdk.json")
+        .map(|f| parent(f))
+    {
+        notes.push(format!(
+            "non_source: CDK app code in {dir} stays source; add its folders to non_source if it will have no scenarios"
+        ));
+    }
+
     Ok(Detected {
         config: Config {
             schema: SCHEMA,
             spec_root: default_spec_root(root),
             mode: Default::default(),
-            non_source: Vec::new(),
+            non_source: tools
+                .iter()
+                .flat_map(|t| t.globs.iter().map(|g| (*g).to_string()))
+                .collect(),
             id_prefixes: Default::default(),
             packages,
             assert_helpers: Vec::new(),
@@ -218,10 +299,20 @@ fn setup_for(root: &Path, dir: &str, runner: Runner) -> Option<String> {
     }
 }
 
-/// Directories (relative, forward slashes, `.` for the root) holding each kind of manifest.
+/// The tools one of the files shows, in table order.
+fn detected_tools(files: &[&str]) -> Vec<&'static Tool> {
+    TOOLS
+        .iter()
+        .filter(|t| files.iter().any(|f| (t.detect)(file_name(f))))
+        .collect()
+}
+
+/// Directories (relative, forward slashes, `.` for the root) holding each kind of manifest,
+/// and every file seen (root-relative), for tool detection.
 struct Manifests {
     package_json: Vec<String>,
     pyproject: Vec<String>,
+    files: Vec<String>,
 }
 
 fn scan(root: &Path) -> Result<Manifests> {
@@ -238,12 +329,14 @@ fn scan(root: &Path) -> Result<Manifests> {
     let mut m = Manifests {
         package_json: Vec::new(),
         pyproject: Vec::new(),
+        files: Vec::new(),
     };
     for entry in walker {
         let entry = entry?;
         if !entry.file_type().is_some_and(|t| t.is_file()) {
             continue;
         }
+        m.files.push(rel(root, entry.path()));
         let list = match entry.file_name().to_str() {
             Some("package.json") => &mut m.package_json,
             Some("pyproject.toml") => &mut m.pyproject,
@@ -547,6 +640,16 @@ fn join(dir: &str, file: &str) -> String {
 
 fn read(root: &Path, rel: &str) -> Result<String> {
     std::fs::read_to_string(root.join(rel)).with_context(|| format!("cannot read {rel}"))
+}
+
+/// The last component of a root-relative path.
+fn file_name(rel: &str) -> &str {
+    rel.rsplit('/').next().unwrap_or(rel)
+}
+
+/// The folder of a root-relative path, `.` for the root.
+fn parent(rel: &str) -> &str {
+    rel.rsplit_once('/').map_or(".", |(dir, _)| dir)
 }
 
 fn rel(root: &Path, p: &Path) -> String {

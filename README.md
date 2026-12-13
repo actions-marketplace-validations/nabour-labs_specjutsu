@@ -203,7 +203,7 @@ sj test GATE-004    # run only the tests mapped to one scenario (or pass a packa
 sj ledger           # per scenario: latest result, red-before-green proven or not
 sj gain             # bytes sj printed vs the raw output it replaced, per command
 sj init             # new project: write specjutsu.toml, create specjutsu/specs and changes
-sj adopt --dry-run  # existing project: detect packages and runners, print the config
+sj adopt --dry-run  # existing project: detect packages, runners and infra files, print the config
 sj doctor           # check the config, runner executables and spec folders
 sj ids              # list scenarios without IDs and the IDs they would get
 sj ids --write      # assign them in place
@@ -360,6 +360,10 @@ generated files and build configuration, go in a top-level `non_source` list in
 ```toml
 non_source = ["sst.config.ts", "**/sst-env.d.ts", "**/Dockerfile", "infra/**"]
 ```
+
+`sj adopt` fills this list for the infrastructure and container tools it detects (see
+[The project file](#the-project-file)); add or remove globs by hand
+afterwards.
 
 The gate, `sj verify` and the PR comment list the changed files these globs left
 out, as `info    excluded 3 files by non_source: …` (`file` when there is one), so
@@ -806,6 +810,32 @@ note    support: apps/api/src/testing/** (not source; overlaid on base; remove i
 Support files are not source: they need no scenario, and the gate runs the head copy
 against the base code. Don't mark a folder of product code as support; remove the glob if
 one is. A helper folder adopt can't read stops it with the error.
+
+Adopt also writes `non_source` globs for the infrastructure and container tools it finds,
+so changes to their files need no scenario. It reads only file names, honours
+`.gitignore` in a git repository, and skips hidden files and folders (so a
+`.devcontainer/Dockerfile` alone doesn't count) and `node_modules`, `.venv`, `venv`,
+`target`, `.terraform`, `cdk.out` and `.sst`:
+
+| Tool | Detected by | Globs |
+| --- | --- | --- |
+| SST | `sst.config.ts` | `**/sst.config.ts`, `**/sst-env.d.ts` |
+| Terraform | any `*.tf` | `**/*.tf`, `**/.terraform.lock.hcl` |
+| AWS CDK | `cdk.json` | `**/cdk.json`, `**/cdk.context.json` |
+| Docker | `Dockerfile`, `Dockerfile.*`, `docker-compose*.yml`/`.yaml`, `compose.yml`/`.yaml` | `**/Dockerfile`, `**/Dockerfile.*`, `**/.dockerignore`, `**/docker-compose*.yml`, `**/docker-compose*.yaml`, `**/compose.yml`, `**/compose.yaml` |
+
+Globs follow the table's order, each once; with no tool found there is no `non_source`
+key. A tool's globs are the same whichever of its files was found. The CDK app itself
+(`bin/`, `lib/`) is ordinary code with its own tests, so it stays source. Adopt prints a
+note on stderr for each tool, and one for each CDK app, in `--dry-run` too:
+
+```
+note    non_source: Terraform detected: **/*.tf, **/.terraform.lock.hcl (need no scenario; remove any you want specified)
+note    non_source: CDK app code in infra stays source; add its folders to non_source if it will have no scenarios
+```
+
+Remove a glob if your project keeps behaviour in those files, for example logic in
+`sst.config.ts` you want specified.
 
 Every command reads the file first. An unknown key or runner exits 2 and names
 the problem. `--spec-root` still overrides `spec_root`. `sj doctor` lists config
