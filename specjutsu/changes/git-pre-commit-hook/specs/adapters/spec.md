@@ -13,7 +13,8 @@ names an interpreter other than `sh`, `bash`, `dash`, `ksh` or `zsh`, or a line 
 starts with the `exec` or `exit` command at its first column), init SHALL write nothing for `git`, SHALL print
 `git: <path> would not run an appended block; add "sj hook git pre-commit" to it`, and SHALL
 still exit 0. An existing file's mode SHALL be kept. Outside a git repository, init SHALL skip
-`git`, print `git: not a git repository; skipped`, install the other agents named and exit 0.
+`git`, print `git: not a git repository; skipped`, install the other agents named and exit 0; `sj init --remove-agents git` there SHALL remove
+nothing and exit 0. A failure to run `git` at all SHALL still be an error.
 `--agents auto` SHALL NOT install `git`.
 
 #### Scenario: ADAPT-065 Init creates an executable pre-commit with the block
@@ -42,7 +43,7 @@ still exit 0. An existing file's mode SHALL be kept. Outside a git repository, i
 
 #### Scenario: ADAPT-077 Outside a git repository git is skipped
 - **WHEN** a folder that is not in a git repository has `.claude/` and `sj init --agents claude,git` runs
-- **THEN** the claude adapter is installed, it prints `git: not a git repository; skipped`, and it exits 0
+- **THEN** the claude adapter is installed, it prints `git: not a git repository; skipped`, and it exits 0; a following `sj init --remove-agents git` prints `no adapter files to remove` and exits 0
 
 ### Requirement: sj hook git pre-commit checks the staged files
 `sj hook git pre-commit` SHALL make the pre-edit decision (ADAPT-006) for every path in
