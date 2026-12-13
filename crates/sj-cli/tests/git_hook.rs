@@ -800,3 +800,45 @@ fn adapt_076_an_existing_hook_keeps_its_mode() {
     assert!(hook.exists());
     assert_eq!(mode(), 0o644, "after remove: {:o}", mode());
 }
+
+/// A folder in no git repository, with `.claude/`: git looks no higher than its parent.
+fn not_a_repo() -> (Repo, String) {
+    let repo = Repo {
+        dir: tempfile::tempdir().unwrap(),
+    };
+    std::fs::create_dir_all(repo.path().join(".claude")).unwrap();
+    let parent = repo.path().canonicalize().unwrap();
+    let ceiling = parent.parent().unwrap().display().to_string();
+    (repo, ceiling)
+}
+
+// spec: ADAPT-077
+#[test]
+fn adapt_077_outside_a_git_repository_git_is_skipped() {
+    let (repo, ceiling) = not_a_repo();
+    let out = sj(&repo)
+        .env("GIT_CEILING_DIRECTORIES", &ceiling)
+        .args(["init", "--agents", "claude,git"])
+        .assert()
+        .code(0);
+    let stdout = String::from_utf8_lossy(&out.get_output().stdout).to_string();
+    assert!(
+        stdout.lines().any(|l| l == "git: not a git repository; skipped"),
+        "{stdout}"
+    );
+    let settings = std::fs::read_to_string(repo.path().join(".claude/settings.json")).unwrap();
+    assert!(settings.contains("sj hook claude"), "{settings}");
+    assert!(!repo.path().join(".git").exists());
+}
+
+// spec: ADAPT-077
+#[test]
+fn adapt_077_removing_git_outside_a_git_repository_is_a_no_op() {
+    let (repo, ceiling) = not_a_repo();
+    sj(&repo)
+        .env("GIT_CEILING_DIRECTORIES", &ceiling)
+        .args(["init", "--remove-agents", "git"])
+        .assert()
+        .code(0);
+    assert!(!repo.path().join(".git").exists());
+}
