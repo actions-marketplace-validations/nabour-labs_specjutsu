@@ -2,7 +2,7 @@
 
 ## 1. Config
 Files: crates/sj-core/src/config.rs, crates/sj-core/src/doctor.rs, crates/sj-core/tests/**, crates/sj-cli/tests/**
-- [ ] 1.1 `test_pattern` field on junit suites: parse, validate, write back (CONF-058, CONF-059, CONF-060)
+- [x] 1.1 `test_pattern` field on junit suites: parse, validate, write back (CONF-058, CONF-059, CONF-060)
 
 ## 2. Generic reader
 Files: crates/sj-core/src/testscan/**, crates/sj-core/src/run/**, crates/sj-core/tests/**, crates/sj-cli/tests/**, fixtures/**
