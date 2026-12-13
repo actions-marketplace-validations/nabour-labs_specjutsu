@@ -1,0 +1,17 @@
+# Tasks
+
+## 1. Find helpers
+Files: crates/sj-core/src/testscan/**, crates/sj-core/src/audit.rs, crates/sj-core/tests/**, crates/sj-cli/tests/**
+- [ ] 1.1 List function definitions with their extents per language and count Rust same-file helper calls (AUDIT-030)
+- [ ] 1.2 Follow helpers transitively; fix line names assert_helpers (AUDIT-031)
+- [ ] 1.3 [P] Python and JS/TS helpers (AUDIT-032)
+- [ ] 1.4 Existing assertion counting unchanged (AUDIT-005, AUDIT-006, AUDIT-007, AUDIT-014, AUDIT-027)
+
+## 2. Weakening
+Files: crates/sj-core/src/audit.rs, crates/sj-core/tests/**, crates/sj-cli/tests/**
+- [ ] 2.1 Count each helper call once against base ∪ head helpers (AUDIT-033)
+- [ ] 2.2 Report a helper whose own count dropped as weakened-test once (AUDIT-034)
+
+## 3. Docs
+Files: README.md, site/manual.html, CHANGELOG.md, docs/**
+- [ ] 3.1 Document same-file helper following and when to use assert_helpers; CHANGELOG entry (no-scenario: docs)
