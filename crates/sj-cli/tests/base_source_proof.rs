@@ -301,9 +301,11 @@ fn loop_082_a_weak_test_for_an_existing_scenario_does_not_cover_a_source_change(
         .iter()
         .position(|l| *l == "unspecified change: src/lib.rs")
         .unwrap_or_else(|| panic!("no unspecified change line in:\n{out}"));
-    assert_eq!(
-        lines.get(at + 1).copied(),
-        Some("        fix: run sj gate --base main to check WEB-001 on the base code"),
+    let fix = lines.get(at + 1).copied().unwrap_or_default();
+    assert!(
+        fix.starts_with(
+            "        fix: run sj gate --base main to check WEB-001 on the base code; if they pass there, "
+        ),
         "no fix line after the unspecified change line in:\n{out}"
     );
 }

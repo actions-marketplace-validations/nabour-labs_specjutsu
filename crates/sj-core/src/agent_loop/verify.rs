@@ -12,6 +12,7 @@ use super::{
 use crate::authoring::{self, archive, check};
 use crate::gate;
 use crate::git::Git;
+use crate::hook::Unchecked;
 use crate::ledger;
 use crate::run::{self, Outcome, Scope};
 
@@ -25,7 +26,7 @@ pub struct Problem {
     pub id: Option<String>,
     pub message: String,
     /// How to fix it, for an unproven scenario the gate can prove (LOOP-061), or an
-    /// unspecified change its implemented scenarios might cover (LOOP-082).
+    /// unspecified change (LOOP-082, LOOP-090).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hint: Option<String>,
 }
@@ -45,10 +46,18 @@ pub struct VerifyReport {
     /// warned about, never a problem (LOOP-055, LOOP-056).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub assumed: Vec<String>,
+    /// Changed files left out by the project's `non_source` globs alone, sorted; shown as the
+    /// gate's `excluded` info line, never a problem (LOOP-091).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub excluded: Vec<String>,
     /// Tests verify ran for the checked scenarios whose latest ledger record is at least
     /// `slow_after` seconds; warned about, never a problem (LOOP-064, LOOP-066).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub slow: Vec<Slow>,
+    /// Notices about changed source files the installed edit hook never checked, one per
+    /// finding; never a problem (LOOP-073, LOOP-074).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub notices: Vec<String>,
     /// `[test] slow_after`, in seconds.
     #[serde(skip)]
     pub slow_after: u32,
@@ -311,19 +320,37 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
     }
     if let Some(f) = unspecified(&linked) {
         // The gate can check the scenarios not counted, given a merge-base to run them on.
-        let hint = (source.is_some() && !linked.is_empty()).then(|| {
+        // Then the gate's own hint (LOOP-090).
+        let hint = if source.is_some() && !linked.is_empty() {
             let ids: Vec<&str> = linked.iter().map(String::as_str).collect();
             format!(
-                "run sj gate --base {base} to check {} on the base code",
-                ids.join(", ")
+                "run sj gate --base {base} to check {} on the base code; if they pass there, {}",
+                ids.join(", "),
+                gate::unspecified_hint()
             )
-        });
+        } else {
+            gate::unspecified_hint()
+        };
         r.problems.push(Problem {
-            hint,
+            hint: Some(hint),
             ..problem("gate", None, f)
         });
     }
+    r.excluded = gate::excluded_files(&prep.changed_files, &prep.classifier, &prep.spec_root);
 
+    const START: &str = "start the agent in this repository so its hook runs";
+    r.notices = match crate::hook::unchecked_edits(root, &prep.mb, &prep.classifier) {
+        None => Vec::new(),
+        Some(Unchecked::NeverRun) => {
+            vec![format!(
+                "the edit hook has never run in this work tree; {START}"
+            )]
+        }
+        Some(Unchecked::Files(files)) => files
+            .iter()
+            .map(|f| format!("{f} changed without the edit hook; {START}"))
+            .collect(),
+    };
     r.assumed = crate::spec::assumed_ids(&scenarios).into_iter().collect();
     r.slow_after = config.test_slow_after;
     r.ok = r.problems.is_empty();

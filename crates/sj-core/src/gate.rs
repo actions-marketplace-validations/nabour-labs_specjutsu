@@ -109,7 +109,20 @@ pub fn parse_exemptions(text: &str, prefix: &str) -> Vec<Exemption> {
         .collect()
 }
 
-const KINDS: [&str; 5] = ["refactor", "docs", "config", "chore", "spike"];
+/// The exemption kinds, in the order help and hints list them.
+pub const KINDS: [&str; 5] = ["refactor", "docs", "config", "chore", "spike"];
+
+/// The fix for an `unspecified change`: a scenario, an exemption (with the kinds), or
+/// `non_source` in specjutsu.toml (GATE-090).
+pub fn unspecified_hint() -> String {
+    format!(
+        "add or change a scenario for these files, or exempt the change with the commit trailer \
+         `Specjutsu-Exempt: <kind> — <why>` (or `Exempt: <kind> — <why>` in its proposal.md); \
+         kinds: {}; or, for files with no behaviour to test (infrastructure, generated or \
+         build files), list them in non_source in specjutsu.toml",
+        KINDS.join(", ")
+    )
+}
 
 fn is_main(base: &str) -> bool {
     let branch = ["refs/remotes/origin/", "refs/heads/", "origin/"]
@@ -368,7 +381,11 @@ pub struct GateReport {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub info: Vec<String>,
     pub exemptions: Vec<String>,
-    /// How to fix each audit failure, keyed by its line in `failures` (AUDIT-025).
+    /// Changed files left out by the project's `non_source` globs alone, sorted (GATE-093).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub excluded: Vec<String>,
+    /// How to fix a failure, keyed by its line in `failures`: audit failures (AUDIT-025) and
+    /// `unspecified change` (GATE-090).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub fixes: BTreeMap<String, Fix>,
     pub proven: Vec<Proven>,
@@ -379,7 +396,7 @@ pub struct GateReport {
     pub rows: Vec<Row>,
 }
 
-/// The fix for one audit failure in the gate.
+/// The fix for one failure in the gate.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Fix {
     pub hint: String,
@@ -408,7 +425,11 @@ pub fn exemption_failures(exemptions: &[Exemption], base: &str) -> Vec<String> {
     let mut out = Vec::new();
     for e in exemptions {
         if !KINDS.contains(&e.kind.as_str()) {
-            out.push(format!("unknown exemption `{}`", e.kind));
+            out.push(format!(
+                "unknown exemption `{}` (kinds: {})",
+                e.kind,
+                KINDS.join(", ")
+            ));
         }
         if e.reason.is_empty() {
             out.push(format!("exemption needs a reason ({})", e.kind));
@@ -418,6 +439,35 @@ pub fn exemption_failures(exemptions: &[Exemption], base: &str) -> Vec<String> {
         }
     }
     out
+}
+
+/// `excluded <n> file(s) by non_source: <paths>` for the files in `GateReport::excluded`, or
+/// `None` when there are none (GATE-093, GATE-094).
+pub fn excluded_line(excluded: &[String]) -> Option<String> {
+    let noun = if excluded.len() == 1 { "file" } else { "files" };
+    (!excluded.is_empty()).then(|| {
+        format!(
+            "excluded {} {noun} by non_source: {}",
+            excluded.len(),
+            excluded.join(", ")
+        )
+    })
+}
+
+/// The changed files left out by the project's `non_source` globs alone, sorted and without
+/// duplicates (GATE-093, GATE-094).
+pub fn excluded_files(
+    changed_files: &[String],
+    classifier: &Classifier,
+    spec_root: &str,
+) -> Vec<String> {
+    changed_files
+        .iter()
+        .filter(|f| classifier.excluded_by_non_source(f, spec_root))
+        .cloned()
+        .collect::<BTreeSet<String>>()
+        .into_iter()
+        .collect()
 }
 
 /// `unspecified change: <files>` when source files changed with no changed scenario and no
@@ -454,6 +504,7 @@ pub fn evaluate(input: &Input) -> GateReport {
             .filter(|(_, c)| **c != Change::Unchanged)
             .map(|(id, c)| (id.clone(), *c))
             .collect(),
+        excluded: excluded_files(&input.changed_files, &input.classifier, &input.spec_root),
         ..GateReport::default()
     };
 
@@ -762,14 +813,23 @@ pub fn evaluate(input: &Input) -> GateReport {
         r.failures.push(format!("orphan {} {}", o.id, o.test.name));
     }
 
-    r.failures.extend(unspecified(
+    if let Some(f) = unspecified(
         &input.changes,
         &linked,
         &input.changed_files,
         &input.exemptions,
         &input.classifier,
         &input.spec_root,
-    ));
+    ) {
+        r.fixes.insert(
+            f.clone(),
+            Fix {
+                hint: unspecified_hint(),
+                allow: String::new(),
+            },
+        );
+        r.failures.push(f);
+    }
 
     r.pass = r.failures.is_empty();
     r.summary = if r.pass {
@@ -946,10 +1006,12 @@ pub fn is_impl_file(rel: &str, spec_root: &str) -> bool {
 #[derive(Debug, Clone, Default)]
 pub struct Classifier {
     spec_root: String,
-    /// `non_source`, plus the `tests` and `support` globs of non-Cargo suites. A Cargo suite's
-    /// `tests` covers every `.rs` file, since Rust tests can sit inline; the built-in
-    /// `tests/` rule handles Cargo instead.
+    /// The `tests` and `support` globs of non-Cargo suites. A Cargo suite's `tests` covers
+    /// every `.rs` file, since Rust tests can sit inline; the built-in `tests/` rule handles
+    /// Cargo instead.
     never: Option<globset::GlobSet>,
+    /// The project's `non_source` globs, kept apart so the gate can report what they exclude.
+    non_source: Option<globset::GlobSet>,
     /// (package path, its `sources`) for packages that declare sources.
     packages: Vec<(String, globset::GlobSet)>,
     /// Every package path, to find a file's owner.
@@ -971,7 +1033,7 @@ fn globset(globs: &[String]) -> Result<globset::GlobSet> {
 
 impl Classifier {
     pub fn new(config: &crate::config::Config, spec_root: &str) -> Result<Classifier> {
-        let mut never = config.non_source.clone();
+        let mut never = Vec::new();
         for p in &config.packages {
             for s in &p.suites {
                 if s.runner != crate::config::Runner::Cargo {
@@ -987,6 +1049,7 @@ impl Classifier {
         Ok(Classifier {
             spec_root: spec_root.to_string(),
             never: Some(globset(&never)?),
+            non_source: Some(globset(&config.non_source)?),
             packages,
             owners: config.packages.iter().map(|p| p.path.clone()).collect(),
         })
@@ -1007,6 +1070,22 @@ impl Classifier {
     }
 
     fn is_impl_under(&self, rel: &str, spec_root: &str) -> bool {
+        !self.matches_non_source(rel) && self.is_impl_ignoring_non_source(rel, spec_root)
+    }
+
+    /// Whether `rel` is left out by the project's `non_source` globs alone: it would
+    /// otherwise be an implementation file under the built-in rule, suite globs and package
+    /// `sources` (GATE-093, GATE-094).
+    pub fn excluded_by_non_source(&self, rel: &str, spec_root: &str) -> bool {
+        self.matches_non_source(rel) && self.is_impl_ignoring_non_source(rel, spec_root)
+    }
+
+    fn matches_non_source(&self, rel: &str) -> bool {
+        self.non_source.as_ref().is_some_and(|g| g.is_match(rel))
+    }
+
+    /// `is_impl_under`, ignoring `non_source`.
+    fn is_impl_ignoring_non_source(&self, rel: &str, spec_root: &str) -> bool {
         if !is_impl_file(rel, spec_root) || self.never.as_ref().is_some_and(|g| g.is_match(rel)) {
             return false;
         }

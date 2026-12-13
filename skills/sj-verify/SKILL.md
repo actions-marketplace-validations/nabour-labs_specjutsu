@@ -41,7 +41,7 @@ fail on, except red-on-base:
 | `orphan <ID> <test>` | a test names an ID no spec defines | fix the ID or add the scenario |
 | `uncovered` / `unknown` / `clarify` | `sj spec check` problems | `sj-propose` or `sj-clarify` |
 | `archive <change>: <reason>` | `sj spec archive` would refuse the delta | fix the delta (`sj-propose`) |
-| `unspecified change: <files>` | source changed with no scenario | add a scenario, or an exemption with the user's OK |
+| `unspecified change: <files>` | source changed with no scenario | add a scenario, or with the user's OK an exemption or a `non_source` entry for files with no behaviour to test |
 
 ## 2. Judge the result
 
@@ -60,8 +60,8 @@ fail on, except red-on-base:
   after the branch had already changed those source files, so they don't show the test
   fails on the base code. In a change with several tasks this is normal from the second
   task on, and so is a stub written before the test. Commit and run the `fix:` command once:
-  the gate runs every scenario's tests on the base code and records their red runs. `(red run's tree is gone)` means git no longer has the code of
-  that run: run the gate too.
+  the gate runs every scenario's tests on the base code and records their red runs.
+  `(red run's tree is gone)` means git no longer has the code of that run: run the gate too.
 - **`fix: run sj gate --base <base> to check <IDs> …`** under `unspecified change` means
   those existing scenarios got a test whose red runs came only after the source changed.
   If the test passes on base, the gate links it to behaviour that already existed and the

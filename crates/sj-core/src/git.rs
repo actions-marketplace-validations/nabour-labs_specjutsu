@@ -179,9 +179,26 @@ impl Git {
 
     /// Files that differ between `base` and the working tree, plus untracked files (repo-relative).
     pub fn changed_files(&self, base: &str) -> Result<Vec<String>> {
-        // `-z`: git would otherwise quote names that aren't ASCII.
+        self.changed(&["diff", "--name-only", "--no-renames", "-z", base])
+    }
+
+    /// [`Git::changed_files`] relative to the root, leaving out paths outside it.
+    pub fn changed_files_under_root(&self, base: &str) -> Result<Vec<String>> {
+        self.changed(&[
+            "diff",
+            "--name-only",
+            "--no-renames",
+            "--relative",
+            "-z",
+            base,
+        ])
+    }
+
+    /// The files `diff` names plus untracked files, sorted and deduplicated. `-z`: git would
+    /// otherwise quote names that aren't ASCII.
+    fn changed(&self, diff: &[&str]) -> Result<Vec<String>> {
         let mut files: Vec<String> = self
-            .run(&["diff", "--name-only", "--no-renames", "-z", base])?
+            .run(diff)?
             .split('\0')
             .chain(
                 self.run(&["ls-files", "--others", "--exclude-standard", "-z"])?

@@ -14,8 +14,9 @@ changed source files that differed at its latest red record, or
 `unproven <ID> (red run's tree is gone)`, followed by the same `fix:` line as other unproven
 scenarios. In verify's unspecified-change check, an implemented scenario not marked `[keep]` with no counting red
 record SHALL NOT count as covering a source change, and the `unspecified change` line SHALL be
-followed by `        fix: run sj gate --base <base> to check <IDs> on the base code`, naming
-the implemented scenarios it did not count.
+followed by a `fix:` line starting `        fix: run sj gate --base <base> to check <IDs> on the
+base code; if they pass there, ` and going on with the gate's hint (LOOP-090), naming the
+implemented scenarios it did not count.
 
 #### Scenario: LOOP-080 A red run after the source changed does not prove an added scenario
 - **WHEN** a branch off `main` adds AUTH-006 and AUTH-007, runs the AUTH-007 test red while `src/auth.rs` still matches `main`, merges a later `main` that changed `src/billing.rs`, edits `src/auth.rs`, runs the AUTH-006 test red, edits `src/auth.rs` again and runs both tests green, with no gate run
@@ -24,7 +25,7 @@ the implemented scenarios it did not count.
 
 #### Scenario: LOOP-082 A weak test for an existing scenario does not cover a source change
 - **WHEN** `main` has scenario WEB-001 with no test and `hidden()` in `src/lib.rs` returning `(403, None)`, and a branch changes it to `(404, Some("/login"))`, adds a test for WEB-001 asserting only that the redirect is `None`, runs it red, changes `hidden()` to `(404, None)` and runs it green
-- **THEN** `sj verify` prints `unspecified change: src/lib.rs` followed by `        fix: run sj gate --base main to check WEB-001 on the base code`, and exits 1
+- **THEN** `sj verify` prints `unspecified change: src/lib.rs` followed by a line starting `        fix: run sj gate --base main to check WEB-001 on the base code; if they pass there, `, and exits 1
 
 #### Scenario: LOOP-085 A red run whose tree is gone does not count
 - **WHEN** the only red record for AUTH-006 names no tree the repository has (a missing object, an id that isn't a full id of the repository's object format, or another kind of object), and its latest record passed
