@@ -39,6 +39,11 @@ All notable changes are recorded here. The format follows
   work tree; `sj status` and `sj next` print one `notice:` line. Notices never fail anything.
 
 ### Fixed
+- `sj verify` runs the gate's test audit and spec drift check, so it no longer prints
+  `verify: ok` while CI fails on a skipped, focused, removed, weakened or assertion-free
+  test, or on drift under `[drift] fail = true`. Failures print with the gate's line, `fix:`
+  hint and `Specjutsu-Allow:` trailer; warnings print as `warn    …` lines before the
+  result, and `--json` lists them under `gate_warnings`. Registry lookups stay off.
 - `sj adopt` gives a JS package a vitest or jest suite when its `test` script names the
   runner, or when the workspace root's dependencies list it and the package holds a test
   file. It used to look only at the package's own dependencies and config file, so most
