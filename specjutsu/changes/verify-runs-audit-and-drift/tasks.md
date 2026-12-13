@@ -10,7 +10,7 @@ Files: crates/sj-core/src/agent_loop/verify.rs, crates/sj-core/src/gate.rs, crat
 
 ## 2. Drift in verify
 Files: crates/sj-core/src/agent_loop/verify.rs, crates/sj-cli/tests/**
-- [ ] 2.1 Drift failures are problems, drift warnings are warnings (LOOP-104)
+- [x] 2.1 Drift failures are problems, drift warnings are warnings (LOOP-104)
 
 ## 3. Docs
 Files: crates/sj-adapters/assets/skills/**, skills/**, .claude/skills/**, .agents/skills/**, docs/**, CHANGELOG.md
