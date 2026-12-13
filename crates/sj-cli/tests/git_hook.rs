@@ -561,6 +561,57 @@ fn adapt_074_doctor_shows_the_git_hook_or_suggests_it() {
     let second = sj(&repo).arg("doctor").assert().code(0);
     let out = String::from_utf8_lossy(&second.get_output().stdout).to_string();
     let lines: Vec<&str> = out.lines().collect();
-    assert!(lines.contains(&"git: hook"), "{out}");
+    let at = |want: &str| lines.iter().position(|l| *l == want);
+    let claude = at("claude: hook").unwrap_or_else(|| panic!("{out}"));
+    let git_line = at("git: hook").unwrap_or_else(|| panic!("{out}"));
+    let first_hint = lines.iter().position(|l| l.starts_with("hint")).unwrap();
+    assert!(claude < git_line && git_line < first_hint, "{out}");
     assert!(!out.contains("sj init --agents git"), "{out}");
+}
+
+/// `repo()` with the spec roots, so doctor has no problem of its own.
+fn doctor_repo() -> Repo {
+    let repo = repo();
+    for dir in ["specjutsu/specs", "specjutsu/changes"] {
+        std::fs::create_dir_all(repo.path().join(dir)).unwrap();
+    }
+    repo
+}
+
+fn doctor(repo: &Repo) -> String {
+    let run = sj(repo).arg("doctor").assert().code(0);
+    String::from_utf8_lossy(&run.get_output().stdout).to_string()
+}
+
+// spec: ADAPT-074
+#[test]
+fn adapt_074_doctor_under_hooks_path_shows_the_hooks_path_line_not_the_init_hint() {
+    let repo = doctor_repo();
+    init(&repo, &["--agents", "claude,git"]);
+    git(&repo, &["config", "core.hooksPath", ".husky"]);
+
+    let out = doctor(&repo);
+    let lines: Vec<&str> = out.lines().collect();
+    assert!(lines.contains(&"claude: hook"), "{out}");
+    assert!(!lines.contains(&"git: hook"), "{out}");
+    let notice = "hint    git: core.hooksPath is .husky; add \"sj hook git pre-commit\" to its pre-commit hook";
+    assert_eq!(lines.iter().filter(|l| **l == notice).count(), 1, "{out}");
+    assert!(!out.contains("sj init --agents git"), "{out}");
+}
+
+// spec: ADAPT-074
+#[test]
+fn adapt_074_doctor_outside_a_git_repository_has_no_git_hint() {
+    let repo = Repo {
+        dir: tempfile::tempdir().unwrap(),
+    };
+    repo.write("specjutsu.toml", CONFIG);
+    for dir in ["specjutsu/specs", "specjutsu/changes"] {
+        std::fs::create_dir_all(repo.path().join(dir)).unwrap();
+    }
+    init(&repo, &["--agents", "claude"]);
+
+    let out = doctor(&repo);
+    assert!(out.lines().any(|l| l == "claude: hook"), "{out}");
+    assert!(!out.contains("git"), "{out}");
 }
