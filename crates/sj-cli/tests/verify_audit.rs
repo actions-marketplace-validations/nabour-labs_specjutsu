@@ -171,7 +171,10 @@ fn counting_registry() -> (String, Arc<AtomicUsize>) {
         for stream in listener.incoming() {
             let Ok(mut stream) = stream else { continue };
             counter.fetch_add(1, Ordering::SeqCst);
-            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let Ok(read) = stream.try_clone() else {
+                continue;
+            };
+            let mut reader = BufReader::new(read);
             let mut line = String::new();
             while reader.read_line(&mut line).is_ok_and(|n| n > 2) {
                 line.clear();
@@ -220,9 +223,14 @@ fn loop_103_verify_never_looks_up_package_registries() {
     assert_eq!(hits.load(Ordering::SeqCst), 0, "{stdout}");
     assert_eq!(out.status.code(), Some(1), "{stdout}");
 
-    // The stand-in sees a lookup when one is asked for.
-    sj_with(&repo, &["audit", "--base", "main", "--registry"], &env);
-    assert!(hits.load(Ordering::SeqCst) > 0);
+    // The stand-in sees a lookup when one is asked for, and its 404 reports the package.
+    let out = sj_with(&repo, &["audit", "--base", "main", "--registry"], &env);
+    let audit = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        audit.contains("unknown-package crates left-padd"),
+        "{audit}"
+    );
+    assert!(hits.load(Ordering::SeqCst) > 0, "{audit}");
 }
 
 /// `tests/math.rs` with the existing `doubles_two` expecting `doubled`, and MATH-001's test.
