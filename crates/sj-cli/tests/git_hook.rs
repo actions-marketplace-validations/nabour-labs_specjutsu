@@ -306,3 +306,18 @@ fn adapt_069_the_pre_commit_check_leaves_no_edit_trace() {
         .code(2);
     assert_eq!(std::fs::read_to_string(&trace).unwrap(), "src/auth.rs\n");
 }
+
+#[test]
+fn adapt_071_advisory_mode_warns_and_lets_the_commit_through() {
+    let repo = gated();
+    let config = std::fs::read_to_string(repo.path().join("specjutsu.toml")).unwrap();
+    repo.write(
+        "specjutsu.toml",
+        &config.replace("mode = \"guided\"", "mode = \"advisory\""),
+    );
+    git(&repo, &["add", "src/auth.rs"]);
+    let out = pre_commit(&repo).code(0).get_output().stderr.clone();
+    let stderr = String::from_utf8(out).unwrap();
+    // Nothing is blocked, so there is no --no-verify line to follow it.
+    assert_eq!(stderr.lines().collect::<Vec<_>>(), [BLOCKED], "{stderr}");
+}
