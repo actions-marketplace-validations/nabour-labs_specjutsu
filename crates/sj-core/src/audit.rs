@@ -563,21 +563,6 @@ fn helper_names(rel: &str, fns: &[LocalFn], seed: &BTreeSet<String>) -> BTreeSet
     names
 }
 
-/// The same-file helpers of `rel` on one side alone.
-#[cfg(test)]
-fn same_file_helpers(
-    rel: &str,
-    content: &str,
-    tests: &[&TestFn],
-    helpers: &[String],
-) -> BTreeSet<String> {
-    helper_names(
-        rel,
-        &local_fns(rel, content, tests, helpers),
-        &BTreeSet::new(),
-    )
-}
-
 /// A Python `def`'s text after its name with a line break after the `:` that closes the
 /// signature, so a one-line body (`def check(a, b): assert a == b`) starts a line as a
 /// statement does.
@@ -878,7 +863,7 @@ pub fn check_tests(base: &[AuditTest], head: &[AuditTest], source_changed: bool)
 }
 
 /// A same-file helper present at base and head whose own count dropped, as one
-/// `weakened-test` (design decision 3). A helper is never an assertion-free or removed test.
+/// `weakened-test` (design decision 4). A helper is never an assertion-free or removed test.
 fn check_helpers(base: &HelperCounts, head: &HelperCounts) -> Vec<Finding> {
     head.iter()
         .filter_map(|(key, &h)| weakened(format!("{} › {}", key.0, key.1), *base.get(key)?, h))
@@ -1203,6 +1188,44 @@ mod tests {
         assert_eq!(counts("tests/test_a.py", python), [0]);
         let ts = "function check(g: number) { expect(g).toBe(1) }\n\nconst wrap = () => {\n  // check(1)\n}\n\nit(\"a\", () => { wrap() })\n";
         assert_eq!(counts("src/a.test.ts", ts), [0]);
+    }
+
+    #[test]
+    fn a_declaration_with_a_helpers_name_is_not_a_call() {
+        let rust = "mod x {\n    pub fn check(g: u32) { assert_eq!(g, 1); }\n}\n\n#[test]\nfn check() {\n    let _ = 1;\n}\n\n#[test]\nfn nested() {\n    fn check(g: u32) { let _ = g; }\n}\n";
+        assert_eq!(counts("tests/a.rs", rust), [0, 0]);
+        let python = "class Checks:\n    def test_total(self, g):\n        assert g\n\n\ndef check(g):\n    assert g\n\n\ndef test_nested():\n    async def check(g):\n        return g\n";
+        assert_eq!(counts("tests/test_a.py", python), [1, 0]);
+        let ts = "const check = (g: number) => { expect(g).toBe(1) }\n\nit(\"a\", () => {\n  function check(g: number) { return g }\n})\n\nit(\"b\", () => {\n  function* check(g: number) { yield g }\n})\n";
+        assert_eq!(counts("src/a.test.ts", ts), [0, 0]);
+    }
+
+    #[test]
+    fn generic_ts_functions_are_helpers_and_their_calls_count() {
+        for helper in [
+            "function check<T>(got: T) { expect(got).toBe(1) }",
+            "async function check<T extends () => void, U = Map<string, T>>(got: T) { expect(got).toBe(1) }",
+            "const check = <T,>(got: T) => { expect(got).toBe(1) }",
+            "const check = async <T,>(got: T): Promise<void> => { expect(got).toBe(1) }",
+            "const check = function <T>(got: T) { expect(got).toBe(1) }",
+        ] {
+            let content = format!("{helper}\n\nit(\"a\", () => {{ check(1) }})\n\nit(\"b\", () => {{ check<number>(1) }})\n\nit(\"c\", () => {{ check<Map<string, number>>(m) }})\n\nit(\"d\", () => {{ if (check < 2) xs.map((x) => (x)) }})\n");
+            assert_eq!(counts("src/a.test.ts", &content), [1, 1, 1, 0], "{helper}");
+        }
+    }
+
+    /// The same-file helpers of `rel` on one side alone.
+    fn same_file_helpers(
+        rel: &str,
+        content: &str,
+        tests: &[&TestFn],
+        helpers: &[String],
+    ) -> BTreeSet<String> {
+        helper_names(
+            rel,
+            &local_fns(rel, content, tests, helpers),
+            &BTreeSet::new(),
+        )
     }
 
     fn helper_count(content: &str) -> usize {
