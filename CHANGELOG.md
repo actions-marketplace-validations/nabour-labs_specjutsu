@@ -11,8 +11,10 @@ All notable changes are recorded here. The format follows
   `sj hook git pre-commit`: the pre-edit decision for every staged file, blocking the commit
   in `guided` and `strict` modes with `git commit --no-verify` named as the way around it.
   Advisory mode only warns; merges, rebases and cherry-picks are skipped; a broken setup lets
-  the commit through. `auto` never installs it, `core.hooksPath` gets the line to add instead,
-  and `sj doctor` prints `git: hook` or a hint to install it.
+  the commit through. Each staged file is judged in its nearest project. `auto` never installs
+  it; under `core.hooksPath`, or over a hook in another language or one that `exec`s first,
+  init prints the line to add instead; outside a repository it skips `git`. `sj doctor` prints
+  `git: hook` or a hint to install it.
 - The `unspecified change` fix also says that files with no behaviour to test
   (infrastructure, generated or build files) can be listed in `non_source` in
   `specjutsu.toml`.
