@@ -16,11 +16,13 @@ use support::Repo;
 
 const ADD_BUG: &str = "pub fn add(a: i32, b: i32) -> i32 { a - b }\n";
 const ADD_OK: &str = "pub fn add(a: i32, b: i32) -> i32 { a + b }\n";
-/// The test asserts only through `check`, a helper not in `[audit] assert_helpers`.
+/// The test asserts only through `common::check`, a helper in another file that is not in
+/// `[audit] assert_helpers`. The audit counts helpers in the test's own file (AUDIT-030).
 const MATH_TEST: &str = concat!(
-    "fn check(got: i32, want: i32) {\n    assert_eq!(got, want);\n}\n\n",
-    "#[test]\nfn math_001_two_plus_two_is_four() {\n    check(demo::add(2, 2), 4);\n}\n",
+    "mod common;\n\n",
+    "#[test]\nfn math_001_two_plus_two_is_four() {\n    common::check(demo::add(2, 2), 4);\n}\n",
 );
+const COMMON: &str = "pub fn check(got: i32, want: i32) {\n    assert_eq!(got, want);\n}\n";
 
 /// Tests linked to no scenario, on `main`. No line of this file may start with a test
 /// attribute, or the audit would read this file's own functions as tests.
@@ -44,7 +46,7 @@ fn sj_with(repo: &Repo, args: &[&str], env: &[(&str, &str)]) -> std::process::Ou
         .unwrap()
 }
 
-/// The change `math` from LOOP-100: MATH-001's test asserts only through `check`, and was
+/// The change `math` from LOOP-100: MATH-001's test asserts only through `common::check`, and was
 /// recorded red, then green.
 fn math_proven() -> Repo {
     let repo = Repo::with_lib(ADD_BUG);
@@ -54,6 +56,7 @@ fn math_proven() -> Repo {
         "openspec/changes/math/tasks.md",
         "- [ ] 1.1 Add (MATH-001)\n",
     );
+    repo.write("tests/common/mod.rs", COMMON);
     repo.write("tests/math.rs", MATH_TEST);
     repo.commit("test(MATH-001): red");
     assert_eq!(sj(&repo, &["test", "MATH-001"]).status.code(), Some(1));
@@ -73,7 +76,8 @@ fn loop_100_verify_fails_on_a_test_that_asserts_only_through_an_unlisted_helper(
     assert!(
         stdout.contains(
             "assertion-free-test tests/math.rs › math_001_two_plus_two_is_four\n        \
-             fix: assert the behaviour the test exercises\n"
+             fix: assert the behaviour the test exercises; for an assertion helper in another \
+             file, list it in `[audit] assert_helpers`\n"
         ),
         "{stdout}"
     );
