@@ -11,8 +11,8 @@ Files: crates/sj-core/src/testscan/**, crates/sj-core/src/audit.rs, crates/sj-co
 Files: crates/sj-core/src/audit.rs, crates/sj-core/tests/**, crates/sj-cli/tests/**
 - [x] 2.1 Dropping helper calls weakens the test (AUDIT-033)
 - [x] 2.2 Report a helper whose own count dropped as weakened-test once; callers count against base ∪ head helpers (AUDIT-034)
-- [ ] 2.3 A call counts on a side only where that side still defines the helper (AUDIT-035)
+- [x] 2.3 A call counts on a side only where that side still defines the helper (AUDIT-035)
 
 ## 3. Docs
 Files: README.md, site/manual.html, CHANGELOG.md, docs/**
-- [ ] 3.1 Document same-file helper following and when to use assert_helpers; CHANGELOG entry (no-scenario: docs)
+- [x] 3.1 Document same-file helper following and when to use assert_helpers; CHANGELOG entry (no-scenario: docs)

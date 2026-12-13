@@ -7,6 +7,12 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `sj audit` and the gate count a call to an assertion helper defined in the test's own
+  file as an assertion (Rust, Python, JS/TS; followed through other helpers), so a test
+  that asserts through `check(got, want)` is no longer `assertion-free-test`. Dropping a
+  call is `weakened-test`; a helper that loses assertions is reported once as
+  `weakened-test <file> › <helper>`; callers of a deleted helper lose those calls. The
+  `assertion-free-test` fix names `[audit] assert_helpers` for helpers in other files.
 - `sj adopt` writes `non_source` globs for SST, Terraform, AWS CDK and Docker when it
   finds their files (`sst.config.ts`, `*.tf`, `cdk.json`, `Dockerfile`, compose files), and
   prints a note naming each tool's globs. A CDK app's own code stays source.

@@ -624,7 +624,7 @@ default globs (`*.rs` with `#[test]`, `*.test.ts`/`*.spec.js` and friends,
 | `removed-test` | a test was deleted (a test moved or renamed with the same body is not) | fail |
 | `skipped-test` | a skip marker was added: `#[ignore]`, `.skip`, `.todo`, `xit`, `@pytest.mark.skip`, `pytest.skip(` … | fail |
 | `focused-test` | a focus marker was added (`.only`, `fit`, `fdescribe`); reported once per `describe` | fail |
-| `weakened-test` | a test has fewer assertions than on base, e.g. `(5 → 2 assertions)` | fail |
+| `weakened-test` | a test, or a same-file assertion helper, has fewer assertions than on base, e.g. `(5 → 2 assertions)` | fail |
 | `assertion-free-test` | a new test asserts nothing | fail |
 | `rewritten-expectation` | an expected literal changed in a change that also edits source, e.g. `108 → 110` | warn |
 | `unknown-package` | with `--registry`: an added dependency doesn't exist on crates.io, npm or PyPI | fail |
@@ -632,7 +632,16 @@ default globs (`*.rs` with `#[test]`, `*.test.ts`/`*.spec.js` and friends,
 
 Assertions are counted per language: `assert*!`, `prop_assert*!`, `panic!` and
 `#[should_panic]` in Rust; `expect(` and `assert(` in JS/TS; `assert`, `pytest.raises` and
-`self.assert*` in Python. Add your own helpers in `specjutsu.toml`:
+`self.assert*` in Python.
+
+A test may also assert through a helper defined in its own file, such as
+`fn check(got: u32, want: u32) { assert_eq!(got, want); }`: each call to a function in the
+same file that asserts, directly or through another such function, counts as one assertion
+(Rust `fn`, Python `def` and `self.<name>(` calls, JS/TS `function` and `const name = (…) =>`).
+So dropping a call weakens the test. A helper that loses assertions is reported once, as
+`weakened-test <file> › <helper>`, not once per test that calls it. If a helper's definition
+is removed, its callers lose those calls. Helpers in other files are not followed; list them
+in `specjutsu.toml`:
 
 ```toml
 [audit]

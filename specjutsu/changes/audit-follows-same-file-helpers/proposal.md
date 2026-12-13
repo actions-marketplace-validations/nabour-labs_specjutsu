@@ -20,6 +20,9 @@ audit is there to catch tests an agent emptied or weakened, not tests that facto
 - Each call counts one, so a test that drops a call to a helper is reported as `weakened-test`.
 - A helper whose own assertion count drops is reported once, as
   `weakened-test <file> › <helper> (<before> → <after> assertions)`, not once per calling test.
+- A call counts on a side only where that side's file still defines the helper, so callers of
+  a helper whose definition was removed (for example replaced by an import) are reported as
+  `weakened-test`.
 - The `assertion-free-test` fix line names `[audit] assert_helpers` for helpers defined in
   another file, which the audit does not follow.
 - README and CHANGELOG document helper following.
