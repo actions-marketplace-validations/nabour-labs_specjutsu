@@ -645,14 +645,12 @@ fn audit_034_a_helper_that_loses_assertions_is_reported_once() {
     f.commit("loosen check");
 
     let (code, out) = f.audit(&[]);
-    assert!(out.contains("audit: fail — 1 problem\n"), "{out}");
-    assert!(
-        out.lines()
-            .any(|l| l.ends_with("weakened-test tests/cart.rs › check (1 → 0 assertions)")),
-        "{out}"
+    assert_eq!(
+        out,
+        "audit: fail — 1 problem\n\
+         fail    weakened-test tests/cart.rs › check (1 → 0 assertions)\n        \
+         fix: restore the assertions the test lost, or allow it with a reason\n        \
+         Specjutsu-Allow: weakened-test tests/cart.rs › check — <reason>\n"
     );
-    for name in ["empty_cart", "one_item", "two_items", "three_items"] {
-        assert!(!out.contains(name), "{name} reported:\n{out}");
-    }
     assert_eq!(code, Some(1), "{out}");
 }

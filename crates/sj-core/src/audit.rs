@@ -423,27 +423,19 @@ impl Side {
     }
 }
 
-/// A same-file helper's own count on one side: its direct assertions plus one per call to
-/// another helper (design decision 4).
-#[derive(Debug, Clone)]
-pub struct HelperCount {
-    pub file: String,
-    pub name: String,
-    pub assertions: usize,
-}
+/// Same-file helpers' own counts on one side by (file, name): direct assertions plus one per
+/// call to another helper (design decision 4). Functions sharing a name in one file (in
+/// different modules or classes) are summed, as a call by that name may reach any of them.
+type HelperCounts = BTreeMap<(String, String), usize>;
 
 /// The tests and same-file helper counts of both sides. A file's helpers are the union of its
 /// helpers at base and at head, so a call counts on both sides when its function is a helper
 /// on either (AUDIT-034). The union is a fixed point across the sides: each side's helpers are
 /// found again seeded with the union, so a function that only calls a helper of the other side
 /// is a helper too, until no side adds a name.
-fn scan_sides(
-    base: &Side,
-    head: &Side,
-    helpers: &[String],
-) -> [(Vec<AuditTest>, Vec<HelperCount>); 2] {
+fn scan_sides(base: &Side, head: &Side, helpers: &[String]) -> [(Vec<AuditTest>, HelperCounts); 2] {
     let files = [base.files(), head.files()];
-    let mut out: [(Vec<AuditTest>, Vec<HelperCount>); 2] = Default::default();
+    let mut out: [(Vec<AuditTest>, HelperCounts); 2] = Default::default();
     let rels: BTreeSet<&str> = files.iter().flat_map(|f| f.keys().copied()).collect();
     for rel in rels {
         let fns: Vec<Vec<LocalFn>> = files
@@ -473,11 +465,10 @@ fn scan_sides(
                 out[i].0.push(AuditTest::from(t, content, helpers, &local));
             }
             for f in fns[i].iter().filter(|f| names.contains(&f.name)) {
-                out[i].1.push(HelperCount {
-                    file: rel.to_string(),
-                    name: f.name.clone(),
-                    assertions: f.direct + helper_calls(&f.body, &local),
-                });
+                *out[i]
+                    .1
+                    .entry((rel.to_string(), f.name.clone()))
+                    .or_default() += f.direct + helper_calls(&f.body, &local);
             }
         }
     }
@@ -728,37 +719,21 @@ pub fn check_tests(base: &[AuditTest], head: &[AuditTest], source_changed: bool)
 }
 
 /// A same-file helper present at base and head whose own count dropped, as one
-/// `weakened-test` (design decision 3). A helper is never an assertion-free or removed test,
-/// and a target already in `found` is not reported twice.
-pub fn check_helpers(
-    base: &[HelperCount],
-    head: &[HelperCount],
-    found: &[Finding],
-) -> Vec<Finding> {
-    let before: BTreeMap<(&str, &str), usize> = base
-        .iter()
-        .map(|h| ((h.file.as_str(), h.name.as_str()), h.assertions))
-        .collect();
-    let mut out: Vec<Finding> = Vec::new();
-    for h in head {
-        let Some(&b) = before.get(&(h.file.as_str(), h.name.as_str())) else {
-            continue;
-        };
-        let target = format!("{} › {}", h.file, h.name);
-        let seen = found
-            .iter()
-            .chain(&out)
-            .any(|f| f.kind == "weakened-test" && f.target == target);
-        if h.assertions < b && !seen {
-            out.push(Finding::new(
-                "weakened-test",
-                target,
-                format!("({b} → {} assertions)", h.assertions),
-                Severity::Fail,
-            ));
-        }
-    }
-    out
+/// `weakened-test` (design decision 3). A helper is never an assertion-free or removed test.
+fn check_helpers(base: &HelperCounts, head: &HelperCounts) -> Vec<Finding> {
+    head.iter()
+        .filter_map(|(key, &h)| {
+            let &b = base.get(key)?;
+            (h < b).then(|| {
+                Finding::new(
+                    "weakened-test",
+                    format!("{} › {}", key.0, key.1),
+                    format!("({b} → {h} assertions)"),
+                    Severity::Fail,
+                )
+            })
+        })
+        .collect()
 }
 
 /// A `Specjutsu-Allow: <kind> <target> — <reason>` trailer.
@@ -856,8 +831,7 @@ pub fn run(opts: &Options) -> Result<AuditReport> {
         .iter()
         .any(|f| !test_files.contains(f.as_str()) && classifier.is_impl(f));
     let mut findings = check_tests(&base, &head, source_changed);
-    let helper_findings = check_helpers(&base_helpers, &head_helpers, &findings);
-    findings.extend(helper_findings);
+    findings.extend(check_helpers(&base_helpers, &head_helpers));
     if opts.registry {
         let mut added = BTreeSet::new();
         for rel in &changed {
@@ -914,6 +888,30 @@ mod tests {
     fn a_self_call_outside_python_does_not_count() {
         let re = call_re("src/a.test.ts", "check").unwrap();
         assert_eq!(helper_calls("self.check(x)", &[re]), 0);
+    }
+
+    fn side(rel: &str, content: &str) -> Side {
+        Side {
+            contents: BTreeMap::from([(rel.to_string(), content.to_string())]),
+            tests: testscan::scan_rust(Path::new(rel), content),
+        }
+    }
+
+    #[test]
+    fn a_weakened_helper_sharing_its_name_with_another_is_reported() {
+        let with = |x_body: &str| {
+            format!("mod x {{\n    pub fn check(g: u32, w: u32) {{\n        {x_body}\n    }}\n}}\n\nmod y {{\n    pub fn check(g: u32) {{\n        let _ = g;\n    }}\n}}\n\n#[test]\nfn totals() {{\n    x::check(1, 1);\n}}\n")
+        };
+        let (base, head) = (
+            side("tests/a.rs", &with("assert_eq!(g, w);")),
+            side("tests/a.rs", &with("let _ = (g, w);")),
+        );
+        let [(_, b), (_, h)] = scan_sides(&base, &head, &[]);
+        let lines: Vec<String> = check_helpers(&b, &h).iter().map(Finding::line).collect();
+        assert_eq!(
+            lines,
+            ["weakened-test tests/a.rs › check (1 → 0 assertions)"]
+        );
     }
 
     fn helper_count(content: &str) -> usize {
