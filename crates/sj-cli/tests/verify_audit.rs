@@ -5,6 +5,7 @@
 #[path = "../../sj-core/tests/support/mod.rs"]
 mod support;
 
+use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -110,10 +111,9 @@ fn add_numbers_proven() -> Repo {
 /// `tests/parse.rs` with `#[ignore]` added to each of `names`.
 fn parse_skipping(names: &[&str]) -> String {
     names.iter().fold(PARSE_TEST.to_string(), |src, name| {
-        src.replace(
-            &format!("#[test]\nfn {name}("),
-            &format!("#[test]\n#[ignore]\nfn {name}("),
-        )
+        let test = format!("#[test]\nfn {name}(");
+        assert!(src.contains(&test), "no test {name} in tests/parse.rs");
+        src.replace(&test, &format!("#[test]\n#[ignore]\nfn {name}("))
     })
 }
 
@@ -159,7 +159,8 @@ fn loop_102_an_allowed_audit_finding_does_not_fail_verify() {
     assert_eq!(out.status.code(), Some(1), "{stdout}");
 }
 
-/// A stand-in registry on 127.0.0.1 that counts the connections made to it.
+/// A stand-in registry on 127.0.0.1 that knows no package: it counts the connections made
+/// to it and answers each request 404, so a lookup would report `unknown-package`.
 fn counting_registry() -> (String, Arc<AtomicUsize>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
@@ -167,8 +168,16 @@ fn counting_registry() -> (String, Arc<AtomicUsize>) {
     let counter = hits.clone();
     std::thread::spawn(move || {
         for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
             counter.fetch_add(1, Ordering::SeqCst);
-            drop(stream);
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut line = String::new();
+            while reader.read_line(&mut line).is_ok_and(|n| n > 2) {
+                line.clear();
+            }
+            let _ = stream.write_all(
+                b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            );
         }
     });
     (url, hits)
