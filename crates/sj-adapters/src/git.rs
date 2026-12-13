@@ -76,14 +76,14 @@ pub fn notice(root: &Path) -> Option<String> {
 }
 
 /// Whether a `sh` block appended to `text` would run: its shebang, if any, names a
-/// Bourne-style shell, and no line of the user's part (outside our block) starts with
-/// `exec ` or `exit`.
+/// Bourne-style shell, and no line before our block (or in the whole file, without one) is
+/// an `exec` or `exit` command at its first column. Lines after the block run after it.
 fn runs_appended(text: &str) -> bool {
-    let user = match block_range(text) {
-        Some((b, e)) => format!("{}{}", &text[..b], &text[e..]),
-        None => text.to_string(),
+    let before = match block_range(text) {
+        Some((b, _)) => &text[..b],
+        None => text,
     };
-    if let Some(line) = user.lines().next().and_then(|l| l.strip_prefix("#!")) {
+    if let Some(line) = text.lines().next().and_then(|l| l.strip_prefix("#!")) {
         let mut words = line.split_whitespace();
         let mut prog = words.next().unwrap_or("");
         if prog.rsplit('/').next() == Some("env") {
@@ -94,9 +94,11 @@ fn runs_appended(text: &str) -> bool {
             return false;
         }
     }
-    !user
-        .lines()
-        .any(|l| l.starts_with("exec ") || l.starts_with("exit"))
+    !before.lines().any(|l| {
+        l.starts_with("exec ")
+            || l.strip_prefix("exit")
+                .is_some_and(|r| r.is_empty() || r.starts_with([' ', '\t', ';']))
+    })
 }
 
 /// The byte range of the block, its trailing newline included.

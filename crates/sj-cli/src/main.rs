@@ -606,11 +606,7 @@ fn run() -> Result<ExitCode> {
                 // Its exit code is always success; errors come back as `Err`.
                 let _ = init_cmd(&root, force)?;
             }
-            let git_notice = agents
-                .iter()
-                .any(|a| a == "git")
-                .then(|| sj_adapters::git::notice(&root))
-                .flatten();
+            let git_notice = git_notice(&root, &agents);
             let code = agents_cmd(&root, &agents, false, false, git_notice.is_none())?;
             if agents.iter().any(|a| a == "copilot") {
                 println!("{}", sj_adapters::copilot::NOTICE);
@@ -656,11 +652,15 @@ fn run() -> Result<ExitCode> {
                     println!("no adapters installed");
                     return Ok(ExitCode::SUCCESS);
                 }
-                if steps.is_empty() {
+                let notice = git_notice(&root, &installed);
+                if steps.is_empty() && notice.is_none() {
                     println!("adapters up to date");
                 }
                 for s in &steps {
                     println!("{} {}", s.action(), s.path());
+                }
+                if let Some(notice) = notice {
+                    println!("{notice}");
                 }
                 return Ok(ExitCode::SUCCESS);
             }
@@ -668,7 +668,12 @@ fn run() -> Result<ExitCode> {
                 println!("no adapters installed");
                 return Ok(ExitCode::SUCCESS);
             }
-            agents_cmd(&root, &installed, force, true, true)
+            let notice = git_notice(&root, &installed);
+            let code = agents_cmd(&root, &installed, force, true, notice.is_none())?;
+            if let Some(notice) = notice {
+                println!("{notice}");
+            }
+            Ok(code)
         }
         Command::Doctor { root } => {
             let problems = sj_core::doctor::check(&root);
@@ -1422,6 +1427,15 @@ fn global_update_cmd(force: bool, dry_run: bool, json: bool) -> Result<ExitCode>
     } else {
         ExitCode::SUCCESS
     })
+}
+
+/// Why nothing is written for `git`, when it is among `agents` and something stops it.
+fn git_notice(root: &Path, agents: &[String]) -> Option<String> {
+    agents
+        .iter()
+        .any(|a| a == "git")
+        .then(|| sj_adapters::git::notice(root))
+        .flatten()
 }
 
 /// Install or refresh each named adapter and print what changed. `agents` is resolved:

@@ -194,7 +194,13 @@ fn adapt_075_a_plain_sh_hook_still_gets_the_block() {
 
 /// stdout of `sj <args>` in `repo`, asserting exit 0.
 fn stdout_of(repo: &Repo, args: &[&str]) -> String {
-    let out = sj(repo).args(args).assert().code(0).get_output().stdout.clone();
+    let out = sj(repo)
+        .args(args)
+        .assert()
+        .code(0)
+        .get_output()
+        .stdout
+        .clone();
     String::from_utf8(out).unwrap()
 }
 
@@ -231,7 +237,10 @@ fn adapt_075_update_prints_the_notice_when_exec_is_added_above_the_block() {
     for args in [&["update"][..], &["update", "--dry-run"][..]] {
         let stdout = stdout_of(&repo, args);
         assert!(stdout.lines().any(|l| l == FOREIGN), "{args:?}: {stdout}");
-        assert!(!stdout.contains("adapters up to date"), "{args:?}: {stdout}");
+        assert!(
+            !stdout.contains("adapters up to date"),
+            "{args:?}: {stdout}"
+        );
     }
     assert_eq!(
         std::fs::read_to_string(repo.path().join(HOOK)).unwrap(),
@@ -250,7 +259,10 @@ fn adapt_075_update_prints_the_notice_when_hooks_path_is_set_later() {
     for args in [&["update"][..], &["update", "--dry-run"][..]] {
         let stdout = stdout_of(&repo, args);
         assert!(stdout.lines().any(|l| l == notice), "{args:?}: {stdout}");
-        assert!(!stdout.contains("adapters up to date"), "{args:?}: {stdout}");
+        assert!(
+            !stdout.contains("adapters up to date"),
+            "{args:?}: {stdout}"
+        );
     }
 }
 
