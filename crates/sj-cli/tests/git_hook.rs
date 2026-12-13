@@ -356,7 +356,9 @@ fn adapt_072_a_merge_in_progress_is_not_judged() {
     pre_commit(&repo).code(1);
     let head = git_out(&repo, &["rev-parse", "HEAD"]);
     std::fs::write(git_dir(&repo).join("MERGE_HEAD"), format!("{head}\n")).unwrap();
-    pre_commit(&repo).code(0).stdout("").stderr("");
+    let out = pre_commit(&repo).code(0).get_output().clone();
+    assert_eq!(String::from_utf8(out.stderr).unwrap(), "");
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), "");
 }
 
 // spec: ADAPT-072
