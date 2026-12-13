@@ -1,0 +1,54 @@
+//! LOOP-100 from specjutsu/changes/verify-runs-audit-and-drift: `sj verify` reports the
+//! audit's failures, with the gate's line and fix.
+
+#[path = "../../sj-core/tests/support/mod.rs"]
+mod support;
+
+use assert_cmd::Command;
+use support::Repo;
+
+const ADD_BUG: &str = "pub fn add(a: i32, b: i32) -> i32 { a - b }\n";
+const ADD_OK: &str = "pub fn add(a: i32, b: i32) -> i32 { a + b }\n";
+/// The test asserts only through `check`, a helper not in `[audit] assert_helpers`.
+const MATH_TEST: &str = "fn check(got: i32, want: i32) {\n    assert_eq!(got, want);\n}\n\n\
+#[test]\nfn math_001_two_plus_two_is_four() {\n    check(demo::add(2, 2), 4);\n}\n";
+
+fn sj(repo: &Repo, args: &[&str]) -> std::process::Output {
+    Command::cargo_bin("sj")
+        .unwrap()
+        .args(args)
+        .arg("--root")
+        .arg(repo.path())
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn loop_100_verify_fails_on_a_test_that_asserts_only_through_an_unlisted_helper() {
+    let repo = Repo::with_lib(ADD_BUG);
+    repo.branch("feature");
+    repo.add_change("math", &[("MATH-001", "Two plus two is four")]);
+    repo.write(
+        "openspec/changes/math/tasks.md",
+        "- [ ] 1.1 Add (MATH-001)\n",
+    );
+    repo.write("tests/math.rs", MATH_TEST);
+    repo.commit("test(MATH-001): red");
+    assert_eq!(sj(&repo, &["test", "MATH-001"]).status.code(), Some(1));
+    repo.write("src/lib.rs", ADD_OK);
+    repo.commit("feat(MATH-001): green");
+    let out = sj(&repo, &["test", "MATH-001"]);
+    assert!(out.status.success(), "{out:?}");
+
+    let out = sj(&repo, &["verify"]);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.contains(
+            "assertion-free-test tests/math.rs › math_001_two_plus_two_is_four\n        \
+             fix: assert the behaviour the test exercises\n"
+        ),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("verify: ok"), "{stdout}");
+    assert_eq!(out.status.code(), Some(1), "{stdout}");
+}
