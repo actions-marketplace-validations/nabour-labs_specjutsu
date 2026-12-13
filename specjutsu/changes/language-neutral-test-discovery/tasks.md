@@ -12,7 +12,7 @@ Files: crates/sj-core/src/testscan/**, crates/sj-core/src/run/**, crates/sj-core
 
 ## 2b. Audit for other languages
 Files: crates/sj-core/src/audit.rs, crates/sj-core/tests/**, crates/sj-cli/tests/**
-- [ ] 2.4 Count Go, Ruby and Kotlin assertions (AUDIT-005..007, AUDIT-014, AUDIT-027..029)
+- [ ] 2.4 Count Go, Ruby and Kotlin assertions (AUDIT-005..007, AUDIT-014, AUDIT-027..030)
 
 ## 3. Adopt and doctor
 Files: crates/sj-core/src/adopt.rs, crates/sj-core/src/doctor.rs, crates/sj-core/tests/**, crates/sj-cli/tests/**, fixtures/**
@@ -21,4 +21,4 @@ Files: crates/sj-core/src/adopt.rs, crates/sj-core/src/doctor.rs, crates/sj-core
 
 ## 4. Docs
 Files: README.md, site/manual.html, CHANGELOG.md, docs/**
-- [ ] 4.1 Document the generic reader, `test_pattern` with examples, adopt's new packages and the doctor line; CHANGELOG entry (no-scenario: docs)
+- [ ] 4.1 Document the generic reader, `test_pattern` with examples, adopt's new packages, the doctor line, and audit's assertion counting for other languages (with `assert_helpers` for testify `require.*`); CHANGELOG entry (no-scenario: docs)
