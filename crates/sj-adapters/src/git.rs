@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result};
 
 use crate::claude::{put, read_opt, rel, Change};
 
@@ -30,8 +30,9 @@ fi
 # specjutsu:end
 ";
 
-/// `pre-commit` in the hooks folder of the common git directory of `root`.
-fn path(root: &Path) -> Result<PathBuf> {
+/// `pre-commit` in the hooks folder of the common git directory of `root`, or `None` when
+/// `root` is not in a git repository. Failing to run git at all is an error.
+fn path(root: &Path) -> Result<Option<PathBuf>> {
     let out = std::process::Command::new("git")
         .arg("-C")
         .arg(root)
@@ -39,10 +40,10 @@ fn path(root: &Path) -> Result<PathBuf> {
         .output()
         .context("cannot run git")?;
     if !out.status.success() {
-        bail!("{} is not in a git repository", root.display());
+        return Ok(None);
     }
     let dir = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    Ok(root.join(dir).join("hooks").join("pre-commit"))
+    Ok(Some(root.join(dir).join("hooks").join("pre-commit")))
 }
 
 /// `core.hooksPath` as git reports it, when another tool has set it.
@@ -60,7 +61,8 @@ fn hooks_path(root: &Path) -> Option<String> {
 /// What `sj init --agents git` prints instead of writing: outside a git repository, when
 /// `core.hooksPath` is set, or when the existing hook would not run an appended block.
 pub fn notice(root: &Path) -> Option<String> {
-    let Ok(p) = path(root) else {
+    // First: a global or system `core.hooksPath` is visible outside a repository too.
+    let Some(p) = path(root).ok()? else {
         return Some("git: not a git repository; skipped".to_string());
     };
     if let Some(h) = hooks_path(root) {
@@ -117,13 +119,14 @@ fn block_range(text: &str) -> Option<(usize, usize)> {
 
 /// Whether `root` is inside a git repository.
 pub fn is_repo(root: &Path) -> bool {
-    path(root).is_ok()
+    matches!(path(root), Ok(Some(_)))
 }
 
 /// Whether the pre-commit hook holds the specjutsu block.
 pub fn is_installed(root: &Path) -> bool {
     path(root)
         .ok()
+        .flatten()
         .and_then(|p| std::fs::read_to_string(p).ok())
         .is_some_and(|t| t.contains(BEGIN))
 }
@@ -133,7 +136,7 @@ pub fn is_installed(root: &Path) -> bool {
 /// when `core.hooksPath` is set: those hooks belong to another tool. Nor when the existing
 /// hook would not run the block, nor outside a git repository.
 pub fn plan(root: &Path) -> Result<Vec<crate::plan::Step>> {
-    let Ok(p) = path(root) else {
+    let Some(p) = path(root)? else {
         return Ok(Vec::new());
     };
     if hooks_path(root).is_some() {
@@ -160,7 +163,7 @@ pub fn plan(root: &Path) -> Result<Vec<crate::plan::Step>> {
 /// deleted. Outside a git repository there is nothing to remove.
 pub fn remove(root: &Path) -> Result<Vec<Change>> {
     let mut out = Vec::new();
-    let Ok(p) = path(root) else {
+    let Some(p) = path(root)? else {
         return Ok(out);
     };
     let Some(old) = read_opt(&p)? else {
