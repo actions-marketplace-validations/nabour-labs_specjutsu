@@ -140,6 +140,73 @@ fn adapt_067_a_hooks_path_set_by_another_tool_is_left_alone() {
     assert!(!repo.path().join(HOOK).exists());
 }
 
+const FOREIGN: &str =
+    "git: .git/hooks/pre-commit would not run an appended block; add \"sj hook git pre-commit\" to it";
+
+/// Run `sj init --agents git` over a hook holding `original`; assert the file is unchanged,
+/// the notice is printed and init exits 0. Returns stdout.
+fn init_leaves_hook_alone(original: &str) -> String {
+    let repo = repo();
+    repo.write(HOOK, original);
+    let out = sj(&repo)
+        .args(["init", "--agents", "git"])
+        .assert()
+        .code(0)
+        .get_output()
+        .stdout
+        .clone();
+    let stdout = String::from_utf8(out).unwrap();
+    assert!(stdout.lines().any(|l| l == FOREIGN), "{stdout}");
+    assert!(!stdout.contains("adapters up to date"), "{stdout}");
+    assert_eq!(
+        std::fs::read(repo.path().join(HOOK)).unwrap(),
+        original.as_bytes()
+    );
+    stdout
+}
+
+#[test]
+fn adapt_075_a_python_hook_is_left_alone() {
+    init_leaves_hook_alone("#!/usr/bin/env python3\nprint('lint')\n");
+}
+
+#[test]
+fn adapt_075_a_hook_that_execs_is_left_alone() {
+    init_leaves_hook_alone("#!/bin/sh\nexec npx lint-staged\n");
+}
+
+#[test]
+fn adapt_075_a_plain_sh_hook_still_gets_the_block() {
+    let repo = repo();
+    repo.write(HOOK, "#!/bin/sh\nnpm run lint\n");
+    let out = sj(&repo)
+        .args(["init", "--agents", "git"])
+        .assert()
+        .code(0)
+        .get_output()
+        .stdout
+        .clone();
+    let stdout = String::from_utf8(out).unwrap();
+    assert!(!stdout.contains(FOREIGN), "{stdout}");
+    let text = std::fs::read_to_string(repo.path().join(HOOK)).unwrap();
+    assert!(block(&text).is_some(), "{text}");
+}
+
+#[test]
+fn adapt_067_hooks_path_does_not_also_say_up_to_date() {
+    let repo = repo();
+    git(&repo, &["config", "core.hooksPath", ".husky"]);
+    let out = sj(&repo)
+        .args(["init", "--agents", "git"])
+        .assert()
+        .code(0)
+        .get_output()
+        .stdout
+        .clone();
+    let stdout = String::from_utf8(out).unwrap();
+    assert!(!stdout.contains("adapters up to date"), "{stdout}");
+}
+
 #[test]
 fn adapt_068_auto_never_installs_the_git_hook() {
     let repo = repo();
