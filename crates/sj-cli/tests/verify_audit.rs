@@ -272,13 +272,11 @@ fn loop_105_an_audit_warning_is_a_verify_warning() {
 
     let out = sj(&repo, &["verify"]);
     let stdout = String::from_utf8_lossy(&out.stdout);
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(
-        stderr
-            .lines()
-            .any(|l| l == "warn    rewritten-expectation tests/math.rs › doubles_two: 4 → 5"),
-        "{stderr}{stdout}"
-    );
-    assert!(stdout.contains("verify: ok"), "{stderr}{stdout}");
-    assert_eq!(out.status.code(), Some(0), "{stderr}{stdout}");
+    let lines: Vec<&str> = stdout.lines().collect();
+    let at = |want: &str| lines.iter().position(|l| *l == want);
+    // On stdout, like the gate's warnings, and before the result.
+    let warn = at("warn    rewritten-expectation tests/math.rs › doubles_two: 4 → 5");
+    let ok = at("verify: ok");
+    assert!(warn.is_some() && ok.is_some() && warn < ok, "{stdout}");
+    assert_eq!(out.status.code(), Some(0), "{stdout}");
 }

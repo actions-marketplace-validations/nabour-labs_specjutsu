@@ -2323,6 +2323,9 @@ fn verify_cmd(
     } else {
         // On stdout, unlike the warnings above: they belong to the result and must come
         // before the `verify:` line (LOOP-055).
+        for w in &r.gate_warnings {
+            writeln!(out, "warn    {w}")?;
+        }
         for id in &r.assumed {
             writeln!(
                 out,

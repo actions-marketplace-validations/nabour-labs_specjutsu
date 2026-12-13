@@ -43,6 +43,10 @@ pub struct VerifyReport {
     /// reported, never failing.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
+    /// Warnings the gate would print for the same tree, e.g. the audit's (LOOP-105); shown
+    /// on stdout with the result, never failing.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub gate_warnings: Vec<String>,
     /// What verify couldn't check and why, e.g. with no default branch (LOOP-067); never failing.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<String>,
@@ -355,7 +359,7 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
                 ..problem("audit", None, f.line())
             }),
             // LOOP-105: a warning in the gate is a warning here.
-            crate::audit::Severity::Warn => r.warnings.push(f.line()),
+            crate::audit::Severity::Warn => r.gate_warnings.push(f.line()),
             crate::audit::Severity::Allowed => {}
         }
     }
