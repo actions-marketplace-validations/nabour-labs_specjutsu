@@ -13,11 +13,12 @@ const END: &str = "# specjutsu:end";
 const SHEBANG: &str = "#!/bin/sh\n";
 
 /// The block as written. Only exit 1 from `sj` blocks; any other failure (a panic, a usage
-/// error, a signal) or no `sj` on `PATH` lets the commit through with a warning.
+/// error, a signal) or no `sj` on `PATH` lets the commit through with a warning. The `||`
+/// keeps a user script's `set -e` from exiting on sj's status before it is read.
 const BLOCK: &str = "# specjutsu:begin
 if command -v sj >/dev/null 2>&1; then
-  sj hook git pre-commit
-  specjutsu_status=$?
+  specjutsu_status=0
+  sj hook git pre-commit || specjutsu_status=$?
   if [ \"$specjutsu_status\" -eq 1 ]; then
     exit 1
   elif [ \"$specjutsu_status\" -ne 0 ]; then
