@@ -8,6 +8,7 @@ use sj_core::config::Config;
 use sj_core::gate::Classifier;
 
 const CARGO_TOML: &str = "[package]\nname = \"x\"\nversion = \"0.1.0\"\n";
+const VITEST_PKG: &str = r#"{"name":"x","devDependencies":{"vitest":"^3.0.0"}}"#;
 
 fn write(root: &Path, rel: &str, content: &str) {
     let p = root.join(rel);
@@ -52,7 +53,7 @@ fn classifier(text: &str) -> Classifier {
 fn conf_051_sst_config_and_its_generated_types_become_non_source() {
     let dir = tempfile::tempdir().unwrap();
     let r = dir.path();
-    write(r, "Cargo.toml", CARGO_TOML);
+    write(r, "package.json", VITEST_PKG);
     write(r, "sst.config.ts", "export default $config({});\n");
     write(r, "packages/web/sst-env.d.ts", "/* generated */\n");
     let (config, _) = dry_run(r);
@@ -64,6 +65,12 @@ fn conf_051_sst_config_and_its_generated_types_become_non_source() {
     let c = classifier(&config);
     assert!(!c.is_impl("sst.config.ts"));
     assert!(!c.is_impl("packages/web/sst-env.d.ts"));
+    // Without non_source the root package's `**` sources would count both as implementation.
+    let mut bare = Config::parse(&config).unwrap();
+    bare.non_source.clear();
+    let c = Classifier::new(&bare, &bare.spec_root).unwrap();
+    assert!(c.is_impl("sst.config.ts"));
+    assert!(c.is_impl("packages/web/sst-env.d.ts"));
 }
 
 #[test]
@@ -84,11 +91,7 @@ fn conf_052_terraform_files_become_non_source() {
 fn conf_053_cdk_config_is_non_source_and_its_app_stays_source() {
     let dir = tempfile::tempdir().unwrap();
     let r = dir.path();
-    write(
-        r,
-        "package.json",
-        r#"{"name":"x","devDependencies":{"vitest":"^3.0.0"}}"#,
-    );
+    write(r, "package.json", VITEST_PKG);
     write(r, "infra/cdk.json", r#"{"app":"npx ts-node bin/app.ts"}"#);
     write(r, "infra/bin/app.ts", "new App();\n");
     write(r, "infra/lib/api-stack.ts", "export class ApiStack {}\n");
