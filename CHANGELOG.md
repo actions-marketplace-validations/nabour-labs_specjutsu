@@ -13,6 +13,14 @@ All notable changes are recorded here. The format follows
   call is `weakened-test`; a helper that loses assertions is reported once as
   `weakened-test <file> › <helper>`; callers of a deleted helper lose those calls. The
   `assertion-free-test` fix names `[audit] assert_helpers` for helpers in other files.
+- `sj init --agents git` installs an opt-in git pre-commit hook that runs
+  `sj hook git pre-commit`: the pre-edit decision for every staged file, blocking the commit
+  in `guided` and `strict` modes with `git commit --no-verify` named as the way around it.
+  Advisory mode only warns; merges, rebases and cherry-picks are skipped; a broken setup lets
+  the commit through. Each staged file is judged in its nearest project. `auto` never installs
+  it; under `core.hooksPath`, or over a hook in another language or one that `exec`s first,
+  init prints the line to add instead; outside a repository it skips `git`. `sj doctor` prints
+  `git: hook` or a hint to install it.
 - `sj adopt` writes `non_source` globs for SST, Terraform, AWS CDK and Docker when it
   finds their files (`sst.config.ts`, `*.tf`, `cdk.json`, `Dockerfile`, compose files), and
   prints a note naming each tool's globs. A CDK app's own code stays source.
@@ -45,6 +53,11 @@ All notable changes are recorded here. The format follows
   work tree; `sj status` and `sj next` print one `notice:` line. Notices never fail anything.
 
 ### Fixed
+- `sj verify` and `sj gate` no longer report specjutsu's own ledger as
+  `unspecified change: .specjutsu/ledger/gain.jsonl`. In a repository whose `.gitignore`
+  doesn't cover `.specjutsu/` (one that never ran `sj adopt`), the second `sj verify` failed on
+  the gain record the first one wrote. Files under the root `.specjutsu/ledger/` are now
+  non-source.
 - `sj adopt` gives a JS package a vitest or jest suite when its `test` script names the
   runner, or when the workspace root's dependencies list it and the package holds a test
   file. It used to look only at the package's own dependencies and config file, so most
