@@ -9,8 +9,8 @@ Files: crates/sj-core/src/testscan/**, crates/sj-core/src/audit.rs, crates/sj-co
 
 ## 2. Weakening
 Files: crates/sj-core/src/audit.rs, crates/sj-core/tests/**, crates/sj-cli/tests/**
-- [ ] 2.1 Count each helper call once against base ∪ head helpers (AUDIT-033)
-- [ ] 2.2 Report a helper whose own count dropped as weakened-test once (AUDIT-034)
+- [ ] 2.1 Dropping helper calls weakens the test (AUDIT-033)
+- [ ] 2.2 Report a helper whose own count dropped as weakened-test once; callers count against base ∪ head helpers (AUDIT-034)
 
 ## 3. Docs
 Files: README.md, site/manual.html, CHANGELOG.md, docs/**

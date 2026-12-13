@@ -48,5 +48,5 @@ A test present at base and head SHALL count each helper call as one assertion on
 - **THEN** `sj audit` reports `weakened-test tests/cart.rs › totals (3 → 1 assertions)`
 
 #### Scenario: AUDIT-034 A helper that loses assertions is reported once
-- **WHEN** `tests/cart.rs` has `fn check(got: u32, want: u32) { assert_eq!(got, want); assert!(got > 0); }` called by four tests, and the change removes `assert!(got > 0);` from `check`
-- **THEN** `sj audit` reports exactly one finding, `weakened-test tests/cart.rs › check (2 → 1 assertions)`, and exits 1
+- **WHEN** `tests/cart.rs` has `fn check(got: u32, want: u32) { assert_eq!(got, want); }` called once by each of four tests, and the change replaces the body of `check` with `let _ = (got, want);`
+- **THEN** `sj audit` reports exactly one finding, `weakened-test tests/cart.rs › check (1 → 0 assertions)`, and exits 1
