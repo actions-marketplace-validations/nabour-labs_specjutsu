@@ -57,15 +57,17 @@ fn hooks_path(root: &Path) -> Option<String> {
     (out.status.success() && !value.is_empty()).then_some(value)
 }
 
-/// What `sj init --agents git` prints instead of writing: when `core.hooksPath` is set, or
-/// when the existing hook would not run an appended block.
+/// What `sj init --agents git` prints instead of writing: outside a git repository, when
+/// `core.hooksPath` is set, or when the existing hook would not run an appended block.
 pub fn notice(root: &Path) -> Option<String> {
+    let Ok(p) = path(root) else {
+        return Some("git: not a git repository; skipped".to_string());
+    };
     if let Some(h) = hooks_path(root) {
         return Some(format!(
             "git: core.hooksPath is {h}; add \"sj hook git pre-commit\" to its pre-commit hook"
         ));
     }
-    let p = path(root).ok()?;
     let text = std::fs::read_to_string(&p).ok()?;
     (!runs_appended(&text)).then(|| {
         format!(
@@ -129,12 +131,14 @@ pub fn is_installed(root: &Path) -> bool {
 /// Append the block to the hook, or refresh it in place; a missing hook is created with a
 /// `#!/bin/sh` line and made executable; an existing hook keeps its mode. Nothing is written
 /// when `core.hooksPath` is set: those hooks belong to another tool. Nor when the existing
-/// hook would not run the block.
+/// hook would not run the block, nor outside a git repository.
 pub fn plan(root: &Path) -> Result<Vec<crate::plan::Step>> {
+    let Ok(p) = path(root) else {
+        return Ok(Vec::new());
+    };
     if hooks_path(root).is_some() {
         return Ok(Vec::new());
     }
-    let p = path(root)?;
     let old = read_opt(&p)?;
     if old.as_deref().is_some_and(|t| !runs_appended(t)) {
         return Ok(Vec::new());
@@ -153,10 +157,12 @@ pub fn plan(root: &Path) -> Result<Vec<crate::plan::Step>> {
 }
 
 /// Remove the block and the line break before it; a hook left with only the shebang is
-/// deleted.
+/// deleted. Outside a git repository there is nothing to remove.
 pub fn remove(root: &Path) -> Result<Vec<Change>> {
-    let p = path(root)?;
     let mut out = Vec::new();
+    let Ok(p) = path(root) else {
+        return Ok(out);
+    };
     let Some(old) = read_opt(&p)? else {
         return Ok(out);
     };
