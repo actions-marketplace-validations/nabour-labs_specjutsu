@@ -35,8 +35,10 @@
 3. **Failures are problems, warnings are warnings.** A failure becomes a `Problem` with kind
    `audit` or `drift`, the finding's line as its message and the gate's fix as its hint.
    `Problem` gains the allow trailer next to its hint, which the CLI prints under `fix:` as
-   the gate does. Audit warnings (`rewritten-expectation`) and drift warnings go to
-   `warnings`. Allowed findings and drift `info` lines are left out, as they never fail the
+   the gate does. Audit warnings (`rewritten-expectation`) and drift warnings go to a
+   new `gate_warnings` list, printed on stdout as `warn    <line>` before the `verify:` line,
+   as the gate prints them and as verify already prints `assumed` and `slow` (LOOP-055).
+   verify's own `warnings` (ledger write errors, baseline adoption) stay on stderr. Allowed findings and drift `info` lines are left out, as they never fail the
    gate. Rejected: warnings only (verify could still say ok while CI fails).
 4. **Registry checks stay off.** The gate never runs them (AUDIT-013), and verify must work
    offline.
