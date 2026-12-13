@@ -379,6 +379,7 @@ fn adapt_072_cherry_picks_and_rebases_are_not_judged() {
     }
 }
 
+// spec: ADAPT-073
 #[test]
 fn adapt_073_a_broken_config_lets_the_commit_through_with_a_warning() {
     let repo = gated();
@@ -396,24 +397,18 @@ fn adapt_073_a_broken_config_lets_the_commit_through_with_a_warning() {
     );
 }
 
-// spec: ADAPT-073
-#[cfg(unix)]
-#[test]
-fn adapt_073_the_installed_hook_lets_the_commit_through_when_sj_is_not_on_path() {
-    let repo = gated();
-    init(&repo, &["--agents", "git"]);
-    let hook = std::fs::read_to_string(git_dir(&repo).join("hooks/pre-commit")).unwrap();
-    assert!(hook.contains("sj hook git pre-commit"), "{hook}");
-    let path = "/usr/bin:/bin";
-    for dir in path.split(':') {
-        assert!(
-            !std::path::Path::new(dir).join("sj").exists(),
-            "sj in {dir}"
-        );
-    }
-    git(&repo, &["add", "src/auth.rs"]);
-    let before = git_out(&repo, &["rev-parse", "HEAD"]);
-    let out = isolate(std::process::Command::new("git").current_dir(repo.path()))
+/// The absolute path of `git` on the test's own `PATH`, so a commit can run with a narrowed one.
+fn git_bin() -> std::path::PathBuf {
+    let path = std::env::var_os("PATH").unwrap();
+    std::env::split_paths(&path)
+        .map(|d| d.join("git"))
+        .find(|p| p.is_file())
+        .expect("git on PATH")
+}
+
+/// `git commit -qm auth` in `repo` with `PATH` set to `path`, through the installed hook.
+fn commit_with_path(repo: &Repo, path: &std::ffi::OsStr) -> std::process::Output {
+    isolate(std::process::Command::new(git_bin()).current_dir(repo.path()))
         .env("PATH", path)
         .args([
             "-c",
@@ -425,7 +420,33 @@ fn adapt_073_the_installed_hook_lets_the_commit_through_when_sj_is_not_on_path()
             "auth",
         ])
         .output()
-        .unwrap();
+        .unwrap()
+}
+
+/// `gated()` with the hook installed by `sj init --agents git` and `src/auth.rs` staged.
+fn hooked() -> Repo {
+    let repo = gated();
+    init(&repo, &["--agents", "git"]);
+    let hook = std::fs::read_to_string(git_dir(&repo).join("hooks/pre-commit")).unwrap();
+    assert!(hook.contains("sj hook git pre-commit"), "{hook}");
+    git(&repo, &["add", "src/auth.rs"]);
+    repo
+}
+
+// spec: ADAPT-073
+#[cfg(unix)]
+#[test]
+fn adapt_073_the_installed_hook_lets_the_commit_through_when_sj_is_not_on_path() {
+    let repo = hooked();
+    let path = "/usr/bin:/bin";
+    for dir in path.split(':') {
+        assert!(
+            !std::path::Path::new(dir).join("sj").exists(),
+            "sj in {dir}"
+        );
+    }
+    let before = git_out(&repo, &["rev-parse", "HEAD"]);
+    let out = commit_with_path(&repo, path.as_ref());
     let stderr = String::from_utf8(out.stderr).unwrap();
     assert!(out.status.success(), "{stderr}");
     assert_ne!(git_out(&repo, &["rev-parse", "HEAD"]), before);
@@ -435,4 +456,54 @@ fn adapt_073_the_installed_hook_lets_the_commit_through_when_sj_is_not_on_path()
             .any(|l| l == "specjutsu: sj not on PATH; commit not checked"),
         "{stderr}"
     );
+}
+
+/// A directory holding an `sj` script that exits with `code`.
+#[cfg(unix)]
+fn shim(code: u8) -> tempfile::TempDir {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let sj = dir.path().join("sj");
+    std::fs::write(&sj, format!("#!/bin/sh\nexit {code}\n")).unwrap();
+    std::fs::set_permissions(&sj, std::fs::Permissions::from_mode(0o755)).unwrap();
+    dir
+}
+
+/// `PATH` with `dir` first.
+fn path_with(dir: &std::path::Path) -> std::ffi::OsString {
+    let rest = std::env::var_os("PATH").unwrap();
+    std::env::join_paths(std::iter::once(dir.to_path_buf()).chain(std::env::split_paths(&rest)))
+        .unwrap()
+}
+
+// spec: ADAPT-073
+#[cfg(unix)]
+#[test]
+fn adapt_073_the_installed_hook_lets_the_commit_through_when_sj_crashes() {
+    // Contrast: an `sj` that blocks (exit 1) stops the commit.
+    let repo = hooked();
+    let blocker = shim(1);
+    let before = git_out(&repo, &["rev-parse", "HEAD"]);
+    let out = commit_with_path(&repo, &path_with(blocker.path()));
+    assert!(!out.status.success());
+    assert_eq!(git_out(&repo, &["rev-parse", "HEAD"]), before);
+    // A panic (101) or a usage error (2) is an internal error, not a verdict.
+    for code in [101, 2] {
+        let repo = hooked();
+        let broken = shim(code);
+        let before = git_out(&repo, &["rev-parse", "HEAD"]);
+        let out = commit_with_path(&repo, &path_with(broken.path()));
+        let stderr = String::from_utf8(out.stderr).unwrap();
+        assert!(out.status.success(), "exit {code}: {stderr}");
+        assert_ne!(
+            git_out(&repo, &["rev-parse", "HEAD"]),
+            before,
+            "exit {code}"
+        );
+        let warning = format!("specjutsu: sj hook failed ({code}); commit not checked");
+        assert!(
+            stderr.lines().any(|l| l == warning),
+            "exit {code}: {stderr}"
+        );
+    }
 }
