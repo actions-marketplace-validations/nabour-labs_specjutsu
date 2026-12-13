@@ -9,8 +9,8 @@ line and made executable; an existing file SHALL keep every byte, with the block
 only the shebang. When `core.hooksPath` is set, init SHALL write nothing for `git`, SHALL print
 `git: core.hooksPath is <path>; add "sj hook git pre-commit" to its pre-commit hook`, and SHALL
 still exit 0. When an existing `pre-commit` could not run an appended `sh` block (its first line
-names an interpreter other than `sh`, `bash`, `dash`, `ksh` or `zsh`, or a line starts with
-`exec ` or `exit` at its first column), init SHALL write nothing for `git`, SHALL print
+names an interpreter other than `sh`, `bash`, `dash`, `ksh` or `zsh`, or a line before the block
+starts with the `exec` or `exit` command at its first column), init SHALL write nothing for `git`, SHALL print
 `git: <path> would not run an appended block; add "sj hook git pre-commit" to it`, and SHALL
 still exit 0. An existing file's mode SHALL be kept. Outside a git repository, init SHALL skip
 `git`, print `git: not a git repository; skipped`, install the other agents named and exit 0.
