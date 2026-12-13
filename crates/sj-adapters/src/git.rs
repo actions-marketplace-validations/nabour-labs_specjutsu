@@ -1,0 +1,98 @@
+//! The opt-in git pre-commit hook: a marked block in `hooks/pre-commit` of the repository's
+//! common git directory, so linked worktrees share it. The user's script stays first and
+//! unchanged; removal restores it byte for byte.
+
+use std::path::{Path, PathBuf};
+
+use anyhow::{bail, Context, Result};
+
+use crate::claude::{put, read_opt, rel, Change};
+
+const BEGIN: &str = "# specjutsu:begin";
+const END: &str = "# specjutsu:end";
+const SHEBANG: &str = "#!/bin/sh\n";
+
+/// The block as written. Without `sj` on `PATH` the commit goes through with a warning.
+const BLOCK: &str = "# specjutsu:begin
+if command -v sj >/dev/null 2>&1; then
+  sj hook git pre-commit || exit $?
+else
+  echo \"specjutsu: sj not on PATH; commit not checked\" >&2
+fi
+# specjutsu:end
+";
+
+/// `pre-commit` in the hooks folder of the common git directory of `root`.
+fn path(root: &Path) -> Result<PathBuf> {
+    let out = std::process::Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["rev-parse", "--git-common-dir"])
+        .output()
+        .context("cannot run git")?;
+    if !out.status.success() {
+        bail!("{} is not in a git repository", root.display());
+    }
+    let dir = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    Ok(root.join(dir).join("hooks").join("pre-commit"))
+}
+
+/// The byte range of the block, its trailing newline included.
+fn block_range(text: &str) -> Option<(usize, usize)> {
+    let b = text.find(BEGIN)?;
+    let e = text[b..].find(END)? + b + END.len();
+    let e = if text[e..].starts_with('\n') {
+        e + 1
+    } else {
+        e
+    };
+    Some((b, e))
+}
+
+/// Whether the pre-commit hook holds the specjutsu block.
+pub fn is_installed(root: &Path) -> bool {
+    path(root)
+        .ok()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .is_some_and(|t| t.contains(BEGIN))
+}
+
+/// Append the block to the hook, or refresh it in place; a missing hook is created with a
+/// `#!/bin/sh` line and made executable.
+pub fn plan(root: &Path) -> Result<Vec<crate::plan::Step>> {
+    let p = path(root)?;
+    let old = read_opt(&p)?;
+    let new = match old.as_deref() {
+        None => format!("{SHEBANG}\n{BLOCK}"),
+        Some(t) => match block_range(t) {
+            Some((b, e)) => format!("{}{BLOCK}{}", &t[..b], &t[e..]),
+            None => format!("{t}\n{BLOCK}"),
+        },
+    };
+    Ok(crate::plan::put(p, root, old.as_deref(), new)
+        .map(crate::plan::Step::executable)
+        .into_iter()
+        .collect())
+}
+
+/// Remove the block and the line break before it; a hook left with only the shebang is
+/// deleted.
+pub fn remove(root: &Path) -> Result<Vec<Change>> {
+    let p = path(root)?;
+    let mut out = Vec::new();
+    let Some(old) = read_opt(&p)? else {
+        return Ok(out);
+    };
+    let new = match block_range(&old) {
+        None => return Ok(out),
+        Some((b, e)) if old[..b].ends_with('\n') => format!("{}{}", &old[..b - 1], &old[e..]),
+        Some((b, e)) => format!("{}{}", &old[..b], &old[e..]),
+    };
+    if new.is_empty() || new == SHEBANG {
+        std::fs::remove_file(&p)?;
+        out.push(Change::Removed(rel(&p, root)));
+    } else {
+        put(&p, root, Some(&old), &new, &mut out)?;
+    }
+    Ok(out)
+}

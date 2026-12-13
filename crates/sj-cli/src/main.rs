@@ -127,7 +127,7 @@ enum Command {
         /// Replace an existing specjutsu.toml.
         #[arg(long)]
         force: bool,
-        /// Install agent adapters (comma-separated: claude, codex, cursor, cline, copilot, gemini, windsurf, kiro, antigravity, agents-md, auto).
+        /// Install agent adapters (comma-separated: claude, codex, cursor, cline, copilot, gemini, windsurf, kiro, antigravity, git, agents-md, auto).
         #[arg(long, value_delimiter = ',')]
         agents: Vec<String>,
         /// Remove agent adapters (comma-separated, as for --agents).
@@ -1335,7 +1335,7 @@ fn agents_cmd(root: &Path, agents: &[String], force: bool, update: bool) -> Resu
 /// an agent that reads it is removed and no Codex or Cursor hook is left that needs it.
 fn remove_agents_cmd(root: &Path, agents: &[String]) -> Result<ExitCode> {
     use sj_adapters::{
-        agents_md, antigravity, claude, codex, copilot, cursor, gemini, kiro, windsurf,
+        agents_md, antigravity, claude, codex, copilot, cursor, gemini, git, kiro, windsurf,
     };
     sj_adapters::agents::check(agents)?;
     let agents: Vec<String> = if agents.iter().any(|a| a == "auto") {
@@ -1354,6 +1354,7 @@ fn remove_agents_cmd(root: &Path, agents: &[String]) -> Result<ExitCode> {
             "windsurf" => changes.extend(windsurf::remove(root)?),
             "kiro" => changes.extend(kiro::remove(root)?),
             "antigravity" => changes.extend(antigravity::remove(root)?),
+            "git" => changes.extend(git::remove(root)?),
             _ => {}
         }
     }
