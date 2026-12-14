@@ -1,4 +1,4 @@
-//! TRACE-030..038 and AUDIT-028..029 from specjutsu/changes/language-neutral-test-discovery:
+//! TRACE-030..039, AUDIT-028..029 and AUDIT-038..039 from specjutsu/changes/language-neutral-test-discovery:
 //! `sj trace` reads tests in languages without a dedicated reader inside a `junit` suite, and
 //! `sj audit` counts their assertions.
 //!
@@ -309,6 +309,26 @@ fn trace_038_lowercase_name_segments_carry_no_id() {
     assert!(
         out.contains("assertion-free-test spec/other.rb › test_refund"),
         "{out}"
+    );
+}
+
+#[test]
+fn trace_039_an_annotation_on_the_declaration_line_keeps_the_link() {
+    let kt = "// spec: PAY-001\n@Test fun refundsFive() { refund(5) }\nfun other() { refund(6) }\n";
+    let dir = project(&[("src/test/kotlin/RefundTest.kt", kt)]);
+    let v = trace_json(dir.path());
+    assert_eq!(
+        linked(&v, "PAY-001"),
+        vec![(
+            "refundsFive".to_string(),
+            "src/test/kotlin/RefundTest.kt".to_string()
+        )],
+        "{v}"
+    );
+    assert_eq!(
+        tests_in(&v, "src/test/kotlin/RefundTest.kt"),
+        ["refundsFive"],
+        "{v}"
     );
 }
 
