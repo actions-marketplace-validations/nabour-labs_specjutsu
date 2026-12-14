@@ -8,8 +8,8 @@ when none is set; each line it matches is a test named by its capture group, als
 starts with an annotation. A `spec: ID`
 comment written with any line-comment marker (`//`, `#`, `--`, `;`) SHALL link the next test
 when only blank lines, comment lines and annotation lines lie between them. An annotation line
-SHALL hold nothing but annotations and an optional trailing comment, where an annotation is
-`@name` with optional arguments in balanced parentheses, `[...]` or `#[...]`, and brackets
+SHALL hold nothing but annotations and an optional trailing comment (line or `/* */`), where an annotation
+is `@name` with optional arguments in balanced parentheses, also after a space, `[...]` or `#[...]`, and brackets
 inside quotes don't count; a line with an annotation followed by other code breaks the link
 unless the pattern matches it. A line starting with `#[` is not a comment line. The system SHALL also read IDs from the test's name: `AUTH-003` written as is,
 or a run of capital letters closing a name segment followed by a number segment, so
@@ -60,7 +60,7 @@ end.
 - **THEN** `sj trace` links test `refundsFive` to PAY-001 and links no test named `other`
 
 #### Scenario: TRACE-040 An annotated declaration the pattern misses breaks the link
-- **WHEN** Kotlin files in a junit suite each have `// spec: PAY-001`, then one of ``@Test fun `refunds five`() {``, `@Test private fun refundsFive() {` or `#[Test] public function refundsFive() {`, then `}`, then `fun other() {`
+- **WHEN** Kotlin files in a junit suite each have `// spec: PAY-001`, then one of ``@Test fun `refunds five`() { refund(5) }``, `@Test private fun refundsFive() { refund(5) }` or `#[Test] public function refundsFive() { refund(5); }`, then `fun other() {`
 - **THEN** `sj trace` links no test to PAY-001
 
 #### Scenario: TRACE-041 Brackets inside annotation arguments keep the link
