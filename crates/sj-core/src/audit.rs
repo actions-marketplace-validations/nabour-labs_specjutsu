@@ -1094,24 +1094,18 @@ mod tests {
         tests.iter().map(|t| t.assertions).collect()
     }
 
-    /// The assertion count of the only test `pattern` finds in a file no dedicated reader handles.
-    fn generic_count(rel: &str, content: &str, pattern: &Regex, helpers: &[String]) -> usize {
-        let tests = testscan::generic::scan_generic(Path::new(rel), content, pattern);
-        assert_eq!(tests.len(), 1, "{tests:?}");
-        AuditTest::from(&tests[0], content, helpers, &[], &BTreeSet::new()).assertions
+    /// The assertion count of the only test the generic reader finds in `rel`, read by `suite`.
+    fn generic_count(suite: &str, rel: &str, content: &str, helpers: &[String]) -> usize {
+        let side = side_in_suite(suite, rel, Some(content));
+        assert_eq!(side.tests.len(), 1, "{:?}", side.tests);
+        AuditTest::from(&side.tests[0], content, helpers, &[], &BTreeSet::new()).assertions
     }
 
     #[test]
     fn a_configured_helper_on_a_generic_comment_line_does_not_count() {
         let count = |check: &str| {
             let go = format!("// spec: PAY-001\nfunc TestRefund(t *testing.T) {{\n\t{check}\n}}\n");
-            let helpers = ["require.Equal".to_string()];
-            generic_count(
-                "a_test.go",
-                &go,
-                testscan::generic::default_pattern(),
-                &helpers,
-            )
+            generic_count(JUNIT, "a_test.go", &go, &["require.Equal".to_string()])
         };
         assert_eq!(count("// require.Equal(t, 5, got)"), 0);
         assert_eq!(count("require.Equal(t, 5, got)"), 1);
@@ -1119,15 +1113,14 @@ mod tests {
 
     #[test]
     fn only_the_declarations_own_name_is_left_out_of_a_generic_test() {
-        let default = testscan::generic::default_pattern();
         let lua = "-- spec: PAY-001\nfunction a()\n  assert(x == 1)\nend\n";
-        assert_eq!(generic_count("a.lua", lua, default, &[]), 1);
+        assert_eq!(generic_count(JUNIT, "a.lua", lua, &[]), 1);
         // The name's text also stands in the annotation before it.
         let kt = "// spec: PAY-001\n@Tag(\"x_should_refund\") fun should_refund() { refund(5) }\n";
-        assert_eq!(generic_count("a.kt", kt, default, &[]), 0);
-        let it = Regex::new(r#"^\s*it\s+"([^"]+)""#).unwrap();
+        assert_eq!(generic_count(JUNIT, "a.kt", kt, &[]), 0);
+        let it = format!("{JUNIT}\ntest_pattern = '^\\s*it\\s+\"([^\"]+)\"'");
         let rb = "# spec: PAY-001\nit \"should refund\" do\n  refund(5)\nend\n";
-        assert_eq!(generic_count("a.rb", rb, &it, &[]), 0);
+        assert_eq!(generic_count(&it, "a.rb", rb, &[]), 0);
     }
 
     #[test]
@@ -1143,20 +1136,22 @@ mod tests {
     const VITEST: &str = "runner = \"vitest\"";
     const JUNIT: &str = "runner = \"junit\"\ncommand = \"true\"\nreport = \"r.xml\"";
 
-    /// The lines `sj audit` reports for `rel` going from `base` to `head` in a suite with the
-    /// config lines `suite` that reads it, along with a source change.
-    fn findings_in_suite(suite: &str, rel: &str, base: Option<&str>, head: &str) -> Vec<String> {
+    /// One side of a change to `rel` in a suite with the config lines `suite` that reads it.
+    fn side_in_suite(suite: &str, rel: &str, content: Option<&str>) -> Side {
         let config = Config::parse(&format!(
             "schema = 1\n\n[[package]]\npath = \".\"\nsources = []\n\n[[package.suite]]\n{suite}\ntests = [\"{rel}\"]\n"
         ))
         .unwrap();
-        let read = |content: Option<&str>| {
-            let content = content.map(str::to_string);
-            read_side(Path::new("."), Some(&config), &[rel.to_string()], |_| {
-                content.clone()
-            })
-            .unwrap()
-        };
+        read_side(Path::new("."), Some(&config), &[rel.to_string()], |_| {
+            content.map(str::to_string)
+        })
+        .unwrap()
+    }
+
+    /// The lines `sj audit` reports for `rel` going from `base` to `head` in a suite with the
+    /// config lines `suite` that reads it, along with a source change.
+    fn findings_in_suite(suite: &str, rel: &str, base: Option<&str>, head: &str) -> Vec<String> {
+        let read = |content| side_in_suite(suite, rel, content);
         let [(b, _), (h, _)] = scan_sides(&read(base), &read(Some(head)), &[]);
         assert_eq!(h.len(), 1, "{h:?}");
         check_tests(&b, &h, true)
