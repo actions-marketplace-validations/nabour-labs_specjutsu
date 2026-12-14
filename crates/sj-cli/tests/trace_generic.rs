@@ -1,4 +1,4 @@
-//! TRACE-030..039, AUDIT-028..029 and AUDIT-038..040 from specjutsu/changes/language-neutral-test-discovery:
+//! TRACE-030..041, AUDIT-028..029 and AUDIT-038..040 from specjutsu/changes/language-neutral-test-discovery:
 //! `sj trace` reads tests in languages without a dedicated reader inside a `junit` suite, and
 //! `sj audit` counts their assertions.
 //!
@@ -336,6 +336,36 @@ fn trace_039_an_annotation_on_the_declaration_line_keeps_the_link() {
         ["refundsFive"],
         "{v}"
     );
+}
+
+#[test]
+fn trace_040_an_annotated_declaration_the_pattern_misses_breaks_the_link() {
+    for decl in [
+        "@Test fun `refunds five`() { refund(5) }",
+        "@Test private fun refundsFive() { refund(5) }",
+        "#[Test] public function refundsFive() { refund(5); }",
+    ] {
+        let kt = format!("// spec: PAY-001\n{decl}\nfun other() {{\n}}\n");
+        // A sibling test directly under its comment shows the suite's Kotlin files are read.
+        let control = "// spec: PAY-002\nfun voidsFive() {\n}\n";
+        let dir = project(&[
+            ("src/test/kotlin/RefundTest.kt", &kt),
+            ("src/test/kotlin/VoidTest.kt", control),
+        ]);
+        let v = trace_json(dir.path());
+        assert_eq!(
+            linked(&v, "PAY-001"),
+            Vec::<(String, String)>::new(),
+            "{decl}: {v}"
+        );
+        assert_eq!(
+            linked(&v, "PAY-002"),
+            vec![(
+                "voidsFive".to_string(),
+                "src/test/kotlin/VoidTest.kt".to_string()
+            )]
+        );
+    }
 }
 
 #[test]
