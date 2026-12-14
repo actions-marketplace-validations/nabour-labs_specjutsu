@@ -52,9 +52,10 @@ pub struct TestFn {
     /// not split; empty for other languages.
     #[serde(skip)]
     pub titles: Vec<String>,
-    /// Byte offset of the name in its line, set by the generic reader only.
+    /// Byte range of the name in the test's first line, set by the generic reader only: `Some`
+    /// marks a test in a language without a dedicated reader.
     #[serde(skip)]
-    pub name_start: usize,
+    pub generic_name: Option<std::ops::Range<usize>>,
 }
 
 /// Find test functions (`fn` items carrying a `#[...test...]` attribute) in one Rust file.

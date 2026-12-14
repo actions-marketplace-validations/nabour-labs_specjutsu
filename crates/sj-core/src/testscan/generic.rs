@@ -81,7 +81,7 @@ pub fn scan_generic(file: &Path, content: &str, pattern: &Regex) -> Vec<TestFn> 
             end_line: end + 1,
             comment_ids,
             name_ids,
-            name_start: matched.start(),
+            generic_name: Some(matched.range()),
             ..TestFn::default()
         });
     }

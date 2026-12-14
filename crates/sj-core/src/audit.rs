@@ -2,6 +2,7 @@
 //! (AUDIT-001..013). Works with or without a specjutsu setup.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -201,25 +202,17 @@ pub struct AuditTest {
     pub focused: bool,
     pub marker_group: Option<String>,
     pub assertions: usize,
+    /// Found by the generic reader, so its text is read by [`count_generic`].
+    generic: bool,
 }
 
-/// Count assertions in a test's text by its file's language (design decision 3). In any other
-/// language comment lines and the test's own name, at the byte range `name` of `text`, are left
-/// out (AUDIT-038).
-pub fn count_assertions(
-    file: &str,
-    name: std::ops::Range<usize>,
-    text: &str,
-    above: &[&str],
-    helpers: &[String],
-) -> usize {
+/// Count assertions in a test's text by its file's language (design decision 3): Rust, Python, or
+/// else JS/TS. Tests the generic reader found go to [`count_generic`].
+pub fn count_assertions(file: &str, text: &str, above: &[&str], helpers: &[String]) -> usize {
     use std::sync::OnceLock;
     static RS: OnceLock<Regex> = OnceLock::new();
     static JS: OnceLock<Regex> = OnceLock::new();
     static PY: OnceLock<Regex> = OnceLock::new();
-    static GENERIC: OnceLock<Regex> = OnceLock::new();
-    const JS_EXTS: [&str; 8] = [".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"];
-    let mut counted = std::borrow::Cow::Borrowed(text);
     let re = if file.ends_with(".rs") {
         RS.get_or_init(|| {
             Regex::new(r"\b(?:debug_|prop_)?assert\w*!|\bpanic!|\.assert\s*\(\s*\)").unwrap()
@@ -228,39 +221,50 @@ pub fn count_assertions(
         PY.get_or_init(|| {
             Regex::new(r"(?m)^\s*assert\b|\bpytest\.raises\b|\bself\.assert\w+\s*\(").unwrap()
         })
-    } else if JS_EXTS.iter().any(|e| file.ends_with(e)) {
-        JS.get_or_init(|| Regex::new(r"\bexpect\s*\(|\bassert(?:\.\w+)*\s*\(").unwrap())
     } else {
-        // Any other language: `expect`, `assert*` and `should*` words and Go's testing failures.
-        // `#` starts a macro in Swift (`#expect`), not a comment (AUDIT-039).
-        let markers: &[&str] = if file.ends_with(".swift") {
-            &["//", "--", ";"]
-        } else {
-            &["//", "#", "--", ";"]
-        };
-        let nameless = format!("{}{}", &text[..name.start], &text[name.end..]);
-        let code: Vec<&str> = nameless
-            .lines()
-            .filter(|l| !markers.iter().any(|m| l.trim_start().starts_with(m)))
-            .collect();
-        counted = code.join("\n").into();
-        GENERIC.get_or_init(|| {
-            Regex::new(
-                r"\bexpect\b|\bassert\w*|\bshould\w*|\bt\.(?:Errorf|Error|Fatalf|Fatal|FailNow|Fail)\b",
-            )
-            .unwrap()
-        })
+        JS.get_or_init(|| Regex::new(r"\bexpect\s*\(|\bassert(?:\.\w+)*\s*\(").unwrap())
     };
-    let mut n = re.find_iter(&counted).count();
+    let mut n = re.find_iter(text).count();
     if above.iter().any(|l| l.contains("should_panic")) {
         n += 1;
     }
-    for h in helpers {
-        if let Ok(r) = Regex::new(&format!(r"\b{}\s*[!(]", regex::escape(h))) {
-            n += r.find_iter(&counted).count();
-        }
-    }
-    n
+    n + helper_mentions(text, helpers)
+}
+
+/// Count assertions in a test the generic reader found: `expect`, `assert*` and `should*` words,
+/// Go's testing failures and the configured helpers, leaving out comment lines and the test's own
+/// name, at the byte range `name` of `text` (AUDIT-038).
+fn count_generic(file: &str, name: Range<usize>, text: &str, helpers: &[String]) -> usize {
+    use std::sync::OnceLock;
+    static GENERIC: OnceLock<Regex> = OnceLock::new();
+    let re = GENERIC.get_or_init(|| {
+        Regex::new(
+            r"\bexpect\b|\bassert\w*|\bshould\w*|\bt\.(?:Errorf|Error|Fatalf|Fatal|FailNow|Fail)\b",
+        )
+        .unwrap()
+    });
+    // `#` starts a macro in Swift (`#expect`), not a comment (AUDIT-039).
+    let markers: &[&str] = if file.ends_with(".swift") {
+        &["//", "--", ";"]
+    } else {
+        &["//", "#", "--", ";"]
+    };
+    let nameless = format!("{}{}", &text[..name.start], &text[name.end..]);
+    let code: Vec<&str> = nameless
+        .lines()
+        .filter(|l| !markers.iter().any(|m| l.trim_start().starts_with(m)))
+        .collect();
+    let code = code.join("\n");
+    re.find_iter(&code).count() + helper_mentions(&code, helpers)
+}
+
+/// Calls in `text` to the configured assertion `helpers`.
+fn helper_mentions(text: &str, helpers: &[String]) -> usize {
+    helpers
+        .iter()
+        .filter_map(|h| Regex::new(&format!(r"\b{}\s*[!(]", regex::escape(h))).ok())
+        .map(|r| r.find_iter(text).count())
+        .sum()
 }
 
 /// `text` without the test's own name and without whitespace, so a moved or renamed test with
@@ -366,17 +370,16 @@ impl AuditTest {
             || above.iter().any(|l| l.trim().starts_with("#[ignore"))
             || text.contains("pytest.skip(");
         let file = t.file.to_string_lossy().replace('\\', "/");
-        // Only the generic reader sets `name_start`; other names (joined titles) are not in `text`.
-        let name = match text.get(t.name_start..) {
-            Some(rest) if rest.starts_with(&t.name) => t.name_start..t.name_start + t.name.len(),
-            _ => 0..0,
+        let direct = match &t.generic_name {
+            Some(name) => count_generic(&file, name.clone(), &text, helpers),
+            None => count_assertions(&file, &text, &above, helpers),
         };
-        let assertions = count_assertions(&file, name, &text, &above, helpers)
-            + helper_calls(&call_text(&file, &text, impls), local);
+        let assertions = direct + helper_calls(&call_text(&file, &text, impls), local);
         AuditTest {
             file,
             name: t.name.clone(),
             assertions,
+            generic: t.generic_name.is_some(),
             text,
             body_key,
             skipped,
@@ -557,7 +560,7 @@ fn local_fns(rel: &str, content: &str, tests: &[&TestFn], helpers: &[String]) ->
         if rel.ends_with(".py") {
             body = python_suite_on_new_line(&body);
         }
-        let direct = count_assertions(rel, 0..0, &body, &[], helpers);
+        let direct = count_assertions(rel, &body, &[], helpers);
         out.push(LocalFn {
             name: f.name,
             body: call_text(rel, &body, &impls),
@@ -773,11 +776,13 @@ fn helper_calls(text: &str, local: &[Regex]) -> usize {
     local.iter().map(|r| r.find_iter(text).count()).sum()
 }
 
-/// Lines of `text` that hold an assertion, by the file's language.
-fn assertion_lines<'a>(file: &str, text: &'a str) -> Vec<&'a str> {
-    text.lines()
-        .filter(|l| count_assertions(file, 0..0, l, &[], &[]) > 0)
-        .collect()
+/// Lines of `t` that hold an assertion, read as its own count was.
+fn assertion_lines(t: &AuditTest) -> Vec<&str> {
+    let count = |l: &str| match t.generic {
+        true => count_generic(&t.file, 0..0, l, &[]),
+        false => count_assertions(&t.file, l, &[], &[]),
+    };
+    t.text.lines().filter(|l| count(l) > 0).collect()
 }
 
 /// A line's literals (numbers and quoted strings), and the line with each replaced by `#`.
@@ -793,8 +798,8 @@ fn literals(line: &str) -> (String, Vec<String>) {
 
 /// The first expected literal that changed between two versions of a test, if the assertion
 /// lines are otherwise the same.
-fn rewritten(file: &str, base: &str, head: &str) -> Option<(String, String)> {
-    let (b, h) = (assertion_lines(file, base), assertion_lines(file, head));
+fn rewritten(base: &AuditTest, head: &AuditTest) -> Option<(String, String)> {
+    let (b, h) = (assertion_lines(base), assertion_lines(head));
     if b.len() != h.len() {
         return None;
     }
@@ -854,7 +859,7 @@ pub fn check_tests(base: &[AuditTest], head: &[AuditTest], source_changed: bool)
             continue;
         };
         if source_changed && h.text != b.text {
-            if let Some((old, new)) = rewritten(&h.file, &b.text, &h.text) {
+            if let Some((old, new)) = rewritten(b, h) {
                 out.push(Finding::new(
                     "rewritten-expectation",
                     h.target(),
