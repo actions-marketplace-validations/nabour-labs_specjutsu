@@ -8,9 +8,9 @@ use regex::Regex;
 
 use super::TestFn;
 
-/// The built-in test pattern: a `func`/`fun`/`def`/`fn`/`function` header, capturing the name.
-pub const DEFAULT_TEST_PATTERN: &str =
-    r"^\s*(?:func|fun|def|fn|function)\s+(?:\([^)]*\)\s*)?([A-Za-z_][A-Za-z0-9_]*)";
+/// The built-in test pattern: a `func`/`fun`/`def`/`fn`/`function` header, after any annotations
+/// (`@…`, `[…]`) on its line, capturing the name.
+pub const DEFAULT_TEST_PATTERN: &str = r"^\s*(?:(?:@[\w.:]+(?:\([^)]*\))?|\[[^\]]*\])\s*)*(?:func|fun|def|fn|function)\s+(?:\([^)]*\)\s*)?([A-Za-z_][A-Za-z0-9_]*)";
 
 /// The compiled [`DEFAULT_TEST_PATTERN`].
 pub fn default_pattern() -> &'static Regex {
@@ -18,7 +18,8 @@ pub fn default_pattern() -> &'static Regex {
     DEFAULT.get_or_init(|| Regex::new(DEFAULT_TEST_PATTERN).unwrap())
 }
 
-/// Find tests in one file: each line `pattern` matches is a test named by its capture group.
+/// Find tests in one file: each line `pattern` matches is a test named by its capture group,
+/// also when the line starts with an annotation, but never a comment line.
 ///
 /// A `spec:` comment written with any line-comment marker (`//`, `#`, `--`, `;`) links the next
 /// test across blank, comment and annotation (`@…`, `[…]`) lines only. Name IDs come from
@@ -33,18 +34,17 @@ pub fn scan_generic(file: &Path, content: &str, pattern: &Regex) -> Vec<TestFn> 
         .unwrap()
     });
     let lines: Vec<&str> = content.lines().collect();
-    let skippable = |line: &str| {
-        let t = line.trim();
-        t.is_empty()
-            || ["//", "#", "--", ";", "@", "["]
-                .iter()
-                .any(|m| t.starts_with(m))
-    };
+    let starts_with_any =
+        |line: &str, marks: &[&str]| marks.iter().any(|m| line.trim_start().starts_with(m));
+    let comment = |line: &str| starts_with_any(line, &["//", "#", "--", ";"]);
+    // Lines that keep a link when the pattern does not match them.
+    let skippable =
+        |line: &str| line.trim().is_empty() || comment(line) || starts_with_any(line, &["@", "["]);
     // Each line the pattern matches, with the name it captures.
     let decls: Vec<(usize, &str)> = lines
         .iter()
         .enumerate()
-        .filter(|(_, l)| !skippable(l))
+        .filter(|(_, l)| !comment(l))
         .filter_map(|(i, l)| Some((i, pattern.captures(l)?.get(1)?.as_str())))
         .collect();
 
@@ -56,11 +56,12 @@ pub fn scan_generic(file: &Path, content: &str, pattern: &Regex) -> Vec<TestFn> 
             pending_ids.extend(c[1].split(',').map(|s| s.trim().to_string()));
             continue;
         }
-        if skippable(line) {
+        let decl = next.next_if(|(d, _)| *d == i);
+        if decl.is_none() && skippable(line) {
             continue;
         }
         let comment_ids = std::mem::take(&mut pending_ids);
-        let Some(&(_, name)) = next.next_if(|(d, _)| *d == i) else {
+        let Some(&(_, name)) = decl else {
             continue;
         };
         let name_ids = name_ids(name);
@@ -110,4 +111,20 @@ fn name_ids(name: &str) -> Vec<String> {
         }
     }
     ids
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_custom_pattern_matches_annotated_lines_but_not_comment_lines() {
+        let pattern = Regex::new(r"\bcase\s+(\w+)").unwrap();
+        let src = "// spec: PAY-001\n// case commented\n@Slow case refunds\nrefund(5)\n";
+        let names: Vec<String> = scan_generic(Path::new("a.kt"), src, &pattern)
+            .into_iter()
+            .map(|t| t.name)
+            .collect();
+        assert_eq!(names, ["refunds"]);
+    }
 }
