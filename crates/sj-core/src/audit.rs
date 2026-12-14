@@ -1127,6 +1127,54 @@ mod tests {
         assert_eq!(t.assertions, 1);
     }
 
+    const VITEST: &str = "runner = \"vitest\"";
+    const JUNIT: &str = "runner = \"junit\"\ncommand = \"true\"\nreport = \"r.xml\"";
+
+    /// The lines `sj audit` reports for `rel` going from `base` to `head` in a suite with the
+    /// config lines `suite` that reads it, along with a source change.
+    fn findings_in_suite(suite: &str, rel: &str, base: Option<&str>, head: &str) -> Vec<String> {
+        let config = Config::parse(&format!(
+            "schema = 1\n\n[[package]]\npath = \".\"\nsources = []\n\n[[package.suite]]\n{suite}\ntests = [\"{rel}\"]\n"
+        ))
+        .unwrap();
+        let read = |content: Option<&str>| {
+            let content = content.map(str::to_string);
+            read_side(Path::new("."), Some(&config), &[rel.to_string()], |_| {
+                content.clone()
+            })
+            .unwrap()
+        };
+        let [(b, _), (h, _)] = scan_sides(&read(base), &read(Some(head)), &[]);
+        assert_eq!(h.len(), 1, "{h:?}");
+        check_tests(&b, &h, true)
+            .iter()
+            .map(Finding::line)
+            .collect()
+    }
+
+    #[test]
+    fn a_vue_test_titled_should_without_an_expect_is_assertion_free() {
+        let vue = "it('should refund', () => {\n  refund(5);\n});\n";
+        assert_eq!(
+            findings_in_suite(VITEST, "src/a.spec.vue", None, vue),
+            ["assertion-free-test src/a.spec.vue › should refund"]
+        );
+    }
+
+    #[test]
+    fn a_rewritten_expectation_is_read_by_the_tests_reader() {
+        // `should` words are assertions to the generic reader, not in a JS/TS test.
+        let vue = |n: u8| format!("it('refunds', () => {{\n  expect(x);\n  should({n});\n}});\n");
+        let found = findings_in_suite(VITEST, "src/a.spec.vue", Some(&vue(5)), &vue(6));
+        assert_eq!(found, Vec::<String>::new());
+        let rb = |n: u8| format!("# spec: PAY-001\ndef test_refund\n  x.should eq {n}\nend\n");
+        let found = findings_in_suite(JUNIT, "spec/a.rb", Some(&rb(5)), &rb(6));
+        assert_eq!(
+            found,
+            ["rewritten-expectation spec/a.rb › test_refund: 5 → 6"]
+        );
+    }
+
     #[test]
     fn a_weakened_helper_sharing_its_name_with_another_is_reported() {
         let with = |x_body: &str| {
