@@ -7,8 +7,11 @@ built-in default `^\s*(?:(?:@[\w.:]+(?:\([^)]*\))?|\[[^\]]*\])\s*)*(?:func|fun|d
 when none is set; each line it matches is a test named by its capture group, also when the line
 starts with an annotation. A `spec: ID`
 comment written with any line-comment marker (`//`, `#`, `--`, `;`) SHALL link the next test
-when only blank lines, comment lines and annotation lines (starting with `@` or `[`) lie
-between them. The system SHALL also read IDs from the test's name: `AUTH-003` written as is,
+when only blank lines, comment lines and annotation lines lie between them. An annotation line
+SHALL hold nothing but annotations and an optional trailing comment, where an annotation is
+`@name` with optional arguments in balanced parentheses, `[...]` or `#[...]`, and brackets
+inside quotes don't count; a line with an annotation followed by other code breaks the link
+unless the pattern matches it. A line starting with `#[` is not a comment line. The system SHALL also read IDs from the test's name: `AUTH-003` written as is,
 or a run of capital letters closing a name segment followed by a number segment, so
 `Test_AUTH_003_x` and `TestAUTH_003_x` give AUTH-003; lowercase segments such as
 `test_refund_2` give no ID. A match that carries no ID SHALL NOT be reported as a test. A
@@ -55,3 +58,11 @@ end.
 #### Scenario: TRACE-039 An annotation on the declaration line keeps the link
 - **WHEN** `src/test/kotlin/RefundTest.kt` in a junit suite has `// spec: PAY-001`, then `@Test fun refundsFive() { refund(5) }`, then `fun other() { refund(6) }`
 - **THEN** `sj trace` links test `refundsFive` to PAY-001 and links no test named `other`
+
+#### Scenario: TRACE-040 An annotated declaration the pattern misses breaks the link
+- **WHEN** Kotlin files in a junit suite each have `// spec: PAY-001`, then one of ``@Test fun `refunds five`() {``, `@Test private fun refundsFive() {` or `#[Test] public function refundsFive() {`, then `}`, then `fun other() {`
+- **THEN** `sj trace` links no test to PAY-001
+
+#### Scenario: TRACE-041 Brackets inside annotation arguments keep the link
+- **WHEN** `src/test/kotlin/RefundTest.kt` in a junit suite has `// spec: PAY-001`, then `@DisplayName("refund :) (five)") @Tag(name(1)) // slow`, then `#[Group("a]")]`, then `fun refundsFive() {`
+- **THEN** `sj trace` links test `refundsFive` to PAY-001

@@ -40,7 +40,11 @@ file. `sj adopt` only looks for `package.json`, `pyproject.toml` and a root `Car
   characters are a run of `/`, `#`, `-` or `;` followed by `spec:`. Rejected: a per-extension
   marker table, which needs updating for every language.
 - **Same linking rule as the Rust reader.** A comment links the next test only across blank,
-  comment and annotation (`@…`, `[…]`) lines, so a stray comment never links a far test.
+  comment and annotation lines, so a stray comment never links a far test.
+- **An annotation line holds only annotations** (`@…(…)`, `[…]`, `#[…]`, brackets balanced
+  outside quotes). `@Test private fun a()` is a declaration the default pattern misses; skipping
+  it would link its ID to the next function. Breaking the link leaves the ID untested, which is
+  visible. Cost: Elixir's `@tag :slow` between a comment and its test also breaks the link.
 - **`test_pattern` is per suite and junit-only**, validated at load (compiles, exactly one
   capture group), mirroring how `report` is junit-only. Rejected: a project-wide setting,
   since one repo can hold several languages in several suites.

@@ -35,6 +35,10 @@ The audit SHALL count assertions in each test body: Rust `assert*!`, `debug_asse
 - **WHEN** the change adds, each in a junit suite with a spec comment, a Kotlin test `@Test fun shouldRefundFive() { refund(5) }` and a Go test `func TestRefund(t *testing.T) {` whose body is only `refund(5)` and `// TODO: assert the result`
 - **THEN** `sj audit` reports `assertion-free-test` for both tests
 
+#### Scenario: AUDIT-040 A test's own name is not a rewritten expectation
+- **WHEN** a one-line Kotlin test `@Test fun shouldRefund() { refund(5) }` in a junit suite with a spec comment changes to `refund(6)` in the same change as a source file
+- **THEN** `sj audit` reports no `rewritten-expectation` for `shouldRefund`
+
 #### Scenario: AUDIT-039 A Swift #expect counts as an assertion
 - **WHEN** the change adds to `Tests/RefundTests.swift` in a junit suite `// spec: PAY-001` above `func refundsFive() {` whose body's only check is `#expect(refund(5) == 5)`
 - **THEN** `sj audit` prints `audit: clean` and exits 0
