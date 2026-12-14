@@ -22,7 +22,7 @@ pub fn default_pattern() -> &'static Regex {
 /// also when the line starts with an annotation, but never a comment line.
 ///
 /// A `spec:` comment written with any line-comment marker (`//`, `#`, `--`, `;`) links the next
-/// test across blank, comment and annotation (`@…`, `[…]`) lines only. Name IDs come from
+/// test across blank, comment and annotation (`@…`, `[…]`, `#[…]`) lines only. Name IDs come from
 /// [`name_ids`]. A match carrying no ID is not a test. A test's body runs to the line before the
 /// next match, or the end of the file, leaving out trailing blank, comment and annotation lines.
 pub fn scan_generic(file: &Path, content: &str, pattern: &Regex) -> Vec<TestFn> {
@@ -34,17 +34,13 @@ pub fn scan_generic(file: &Path, content: &str, pattern: &Regex) -> Vec<TestFn> 
         .unwrap()
     });
     let lines: Vec<&str> = content.lines().collect();
-    let starts_with_any =
-        |line: &str, marks: &[&str]| marks.iter().any(|m| line.trim_start().starts_with(m));
-    let comment = |line: &str| starts_with_any(line, &["//", "#", "--", ";"]);
     // Lines that keep a link when the pattern does not match them.
-    let skippable =
-        |line: &str| line.trim().is_empty() || comment(line) || starts_with_any(line, &["@", "["]);
+    let skippable = |line: &str| is_comment_line(line) || is_annotation_line(line);
     // Each line the pattern matches, with the name it captures.
     let decls: Vec<(usize, regex::Match)> = lines
         .iter()
         .enumerate()
-        .filter(|(_, l)| !comment(l))
+        .filter(|(_, l)| !is_comment_line(l))
         .filter_map(|(i, l)| Some((i, pattern.captures(l)?.get(1)?)))
         .collect();
 
@@ -86,6 +82,22 @@ pub fn scan_generic(file: &Path, content: &str, pattern: &Regex) -> Vec<TestFn> 
         });
     }
     out
+}
+
+/// A line comment with any marker. `#[` opens an annotation, not a comment.
+pub fn is_comment_line(line: &str) -> bool {
+    let line = line.trim_start();
+    !line.starts_with("#[") && ["//", "#", "--", ";"].iter().any(|m| line.starts_with(m))
+}
+
+/// A line holding nothing but annotations and an optional trailing comment, or nothing at all.
+fn is_annotation_line(line: &str) -> bool {
+    static ANNOTATIONS: OnceLock<Regex> = OnceLock::new();
+    let re = ANNOTATIONS.get_or_init(|| {
+        Regex::new(r"^\s*(?:(?:@[\w.:]+(?:\([^)]*\))?|#?\[[^\]]*\])\s*)*").unwrap()
+    });
+    let rest = &line[re.find(line).map_or(0, |m| m.end())..];
+    rest.is_empty() || is_comment_line(rest)
 }
 
 /// IDs in a test name: `AUTH-003` written as is, or a run of capital letters closing an
