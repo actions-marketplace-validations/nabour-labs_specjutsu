@@ -200,14 +200,22 @@ pub struct AuditTest {
     pub assertions: usize,
 }
 
-/// Count assertions in a test's text by its file's language (design decision 3).
-pub fn count_assertions(file: &str, text: &str, above: &[&str], helpers: &[String]) -> usize {
+/// Count assertions in a test's text by its file's language (design decision 3). In any other
+/// language the test's own `name` and comment lines are left out (AUDIT-030).
+pub fn count_assertions(
+    file: &str,
+    name: &str,
+    text: &str,
+    above: &[&str],
+    helpers: &[String],
+) -> usize {
     use std::sync::OnceLock;
     static RS: OnceLock<Regex> = OnceLock::new();
     static JS: OnceLock<Regex> = OnceLock::new();
     static PY: OnceLock<Regex> = OnceLock::new();
     static GENERIC: OnceLock<Regex> = OnceLock::new();
     const JS_EXTS: [&str; 8] = [".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"];
+    let mut counted = std::borrow::Cow::Borrowed(text);
     let re = if file.ends_with(".rs") {
         RS.get_or_init(|| {
             Regex::new(r"\b(?:debug_|prop_)?assert\w*!|\bpanic!|\.assert\s*\(\s*\)").unwrap()
@@ -220,6 +228,20 @@ pub fn count_assertions(file: &str, text: &str, above: &[&str], helpers: &[Strin
         JS.get_or_init(|| Regex::new(r"\bexpect\s*\(|\bassert(?:\.\w+)*\s*\(").unwrap())
     } else {
         // Any other language: `expect`, `assert*` and `should*` words and Go's testing failures.
+        let code: Vec<&str> = text
+            .lines()
+            .filter(|l| {
+                !["//", "#", "--", ";"]
+                    .iter()
+                    .any(|c| l.trim_start().starts_with(c))
+            })
+            .collect();
+        let code = code.join("\n");
+        counted = if name.is_empty() {
+            code.into()
+        } else {
+            code.replace(name, "").into()
+        };
         GENERIC.get_or_init(|| {
             Regex::new(
                 r"\bexpect\b|\bassert\w*|\bshould\w*|\bt\.(?:Errorf|Error|Fatalf|Fatal|FailNow|Fail)\b",
@@ -227,7 +249,7 @@ pub fn count_assertions(file: &str, text: &str, above: &[&str], helpers: &[Strin
             .unwrap()
         })
     };
-    let mut n = re.find_iter(text).count();
+    let mut n = re.find_iter(&counted).count();
     if above.iter().any(|l| l.contains("should_panic")) {
         n += 1;
     }
@@ -334,7 +356,7 @@ impl AuditTest {
             || above.iter().any(|l| l.trim().starts_with("#[ignore"))
             || text.contains("pytest.skip(");
         let file = t.file.to_string_lossy().replace('\\', "/");
-        let assertions = count_assertions(&file, &text, &above, helpers);
+        let assertions = count_assertions(&file, &t.name, &text, &above, helpers);
         AuditTest {
             file,
             name: t.name.clone(),
@@ -414,7 +436,7 @@ fn scan_side(
 /// Lines of `text` that hold an assertion, by the file's language.
 fn assertion_lines<'a>(file: &str, text: &'a str) -> Vec<&'a str> {
     text.lines()
-        .filter(|l| count_assertions(file, l, &[], &[]) > 0)
+        .filter(|l| count_assertions(file, "", l, &[], &[]) > 0)
         .collect()
 }
 
