@@ -204,10 +204,11 @@ pub struct AuditTest {
 }
 
 /// Count assertions in a test's text by its file's language (design decision 3). In any other
-/// language the test's own `name` and comment lines are left out (AUDIT-038).
+/// language comment lines and the test's own name, at the byte range `name` of `text`, are left
+/// out (AUDIT-038).
 pub fn count_assertions(
     file: &str,
-    name: &str,
+    name: std::ops::Range<usize>,
     text: &str,
     above: &[&str],
     helpers: &[String],
@@ -231,20 +232,18 @@ pub fn count_assertions(
         JS.get_or_init(|| Regex::new(r"\bexpect\s*\(|\bassert(?:\.\w+)*\s*\(").unwrap())
     } else {
         // Any other language: `expect`, `assert*` and `should*` words and Go's testing failures.
-        let code: Vec<&str> = text
-            .lines()
-            .filter(|l| {
-                !["//", "#", "--", ";"]
-                    .iter()
-                    .any(|c| l.trim_start().starts_with(c))
-            })
-            .collect();
-        let code = code.join("\n");
-        counted = if name.is_empty() {
-            code.into()
+        // `#` starts a macro in Swift (`#expect`), not a comment (AUDIT-039).
+        let markers: &[&str] = if file.ends_with(".swift") {
+            &["//", "--", ";"]
         } else {
-            code.replace(name, "").into()
+            &["//", "#", "--", ";"]
         };
+        let nameless = format!("{}{}", &text[..name.start], &text[name.end..]);
+        let code: Vec<&str> = nameless
+            .lines()
+            .filter(|l| !markers.iter().any(|m| l.trim_start().starts_with(m)))
+            .collect();
+        counted = code.join("\n").into();
         GENERIC.get_or_init(|| {
             Regex::new(
                 r"\bexpect\b|\bassert\w*|\bshould\w*|\bt\.(?:Errorf|Error|Fatalf|Fatal|FailNow|Fail)\b",
@@ -258,7 +257,7 @@ pub fn count_assertions(
     }
     for h in helpers {
         if let Ok(r) = Regex::new(&format!(r"\b{}\s*[!(]", regex::escape(h))) {
-            n += r.find_iter(text).count();
+            n += r.find_iter(&counted).count();
         }
     }
     n
@@ -367,7 +366,12 @@ impl AuditTest {
             || above.iter().any(|l| l.trim().starts_with("#[ignore"))
             || text.contains("pytest.skip(");
         let file = t.file.to_string_lossy().replace('\\', "/");
-        let assertions = count_assertions(&file, &t.name, &text, &above, helpers)
+        // Only the generic reader sets `name_start`; other names (joined titles) are not in `text`.
+        let name = match text.get(t.name_start..) {
+            Some(rest) if rest.starts_with(&t.name) => t.name_start..t.name_start + t.name.len(),
+            _ => 0..0,
+        };
+        let assertions = count_assertions(&file, name, &text, &above, helpers)
             + helper_calls(&call_text(&file, &text, impls), local);
         AuditTest {
             file,
@@ -553,7 +557,7 @@ fn local_fns(rel: &str, content: &str, tests: &[&TestFn], helpers: &[String]) ->
         if rel.ends_with(".py") {
             body = python_suite_on_new_line(&body);
         }
-        let direct = count_assertions(rel, "", &body, &[], helpers);
+        let direct = count_assertions(rel, 0..0, &body, &[], helpers);
         out.push(LocalFn {
             name: f.name,
             body: call_text(rel, &body, &impls),
@@ -772,7 +776,7 @@ fn helper_calls(text: &str, local: &[Regex]) -> usize {
 /// Lines of `text` that hold an assertion, by the file's language.
 fn assertion_lines<'a>(file: &str, text: &'a str) -> Vec<&'a str> {
     text.lines()
-        .filter(|l| count_assertions(file, "", l, &[], &[]) > 0)
+        .filter(|l| count_assertions(file, 0..0, l, &[], &[]) > 0)
         .collect()
 }
 
@@ -1111,6 +1115,16 @@ mod tests {
         let it = Regex::new(r#"^\s*it\s+"([^"]+)""#).unwrap();
         let rb = "# spec: PAY-001\nit \"should refund\" do\n  refund(5)\nend\n";
         assert_eq!(generic_count("a.rb", rb, &it, &[]), 0);
+    }
+
+    #[test]
+    fn a_title_longer_than_its_test_is_counted_in_an_unlisted_js_extension() {
+        let vue =
+            "describe('a refund of five dollars', () => {\n  it('é', () => expect(1));\n});\n";
+        let tests = testscan::scan_js(Path::new("a.spec.vue"), vue);
+        assert_eq!(tests.len(), 1, "{tests:?}");
+        let t = AuditTest::from(&tests[0], vue, &[], &[], &BTreeSet::new());
+        assert_eq!(t.assertions, 1);
     }
 
     #[test]

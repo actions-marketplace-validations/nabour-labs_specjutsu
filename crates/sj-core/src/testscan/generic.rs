@@ -41,11 +41,11 @@ pub fn scan_generic(file: &Path, content: &str, pattern: &Regex) -> Vec<TestFn> 
     let skippable =
         |line: &str| line.trim().is_empty() || comment(line) || starts_with_any(line, &["@", "["]);
     // Each line the pattern matches, with the name it captures.
-    let decls: Vec<(usize, &str)> = lines
+    let decls: Vec<(usize, regex::Match)> = lines
         .iter()
         .enumerate()
         .filter(|(_, l)| !comment(l))
-        .filter_map(|(i, l)| Some((i, pattern.captures(l)?.get(1)?.as_str())))
+        .filter_map(|(i, l)| Some((i, pattern.captures(l)?.get(1)?)))
         .collect();
 
     let mut out = Vec::new();
@@ -61,9 +61,10 @@ pub fn scan_generic(file: &Path, content: &str, pattern: &Regex) -> Vec<TestFn> 
             continue;
         }
         let comment_ids = std::mem::take(&mut pending_ids);
-        let Some(&(_, name)) = decl else {
+        let Some((_, matched)) = decl else {
             continue;
         };
+        let name = matched.as_str();
         let name_ids = name_ids(name);
         if comment_ids.is_empty() && name_ids.is_empty() {
             continue;
@@ -80,6 +81,7 @@ pub fn scan_generic(file: &Path, content: &str, pattern: &Regex) -> Vec<TestFn> 
             end_line: end + 1,
             comment_ids,
             name_ids,
+            name_start: matched.start(),
             ..TestFn::default()
         });
     }
