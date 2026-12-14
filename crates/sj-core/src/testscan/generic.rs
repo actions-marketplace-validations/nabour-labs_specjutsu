@@ -92,12 +92,60 @@ pub fn is_comment_line(line: &str) -> bool {
 
 /// A line holding nothing but annotations and an optional trailing comment, or nothing at all.
 fn is_annotation_line(line: &str) -> bool {
-    static ANNOTATIONS: OnceLock<Regex> = OnceLock::new();
-    let re = ANNOTATIONS.get_or_init(|| {
-        Regex::new(r"^\s*(?:(?:@[\w.:]+(?:\([^)]*\))?|#?\[[^\]]*\])\s*)*").unwrap()
-    });
-    let rest = &line[re.find(line).map_or(0, |m| m.end())..];
-    rest.is_empty() || is_comment_line(rest)
+    let mut rest = line.trim();
+    while let Some(after) = after_annotation(rest) {
+        rest = after.trim_start();
+    }
+    let block_comment = rest
+        .strip_prefix("/*")
+        .and_then(|c| c.split_once("*/"))
+        .is_some_and(|(_, after)| after.is_empty());
+    rest.is_empty() || is_comment_line(rest) || block_comment
+}
+
+/// What follows the annotation `text` starts with: `@name` with optional arguments in
+/// parentheses, `[…]` or `#[…]`.
+fn after_annotation(text: &str) -> Option<&str> {
+    if let Some(named) = text.strip_prefix('@') {
+        let rest =
+            named.trim_start_matches(|c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | ':'));
+        if rest.len() == named.len() {
+            return None;
+        }
+        return match rest.trim_start() {
+            args if args.starts_with('(') => after_brackets(args),
+            _ => Some(rest),
+        };
+    }
+    let list = text.strip_prefix('#').unwrap_or(text);
+    list.starts_with('[').then(|| after_brackets(list))?
+}
+
+/// What follows the bracket `text` starts with and its closing one, leaving out brackets inside
+/// quotes. `None` when it isn't closed.
+fn after_brackets(text: &str) -> Option<&str> {
+    let mut depth = 0;
+    let mut quote = None;
+    let mut chars = text.char_indices();
+    while let Some((i, c)) = chars.next() {
+        match (quote, c) {
+            (Some(_), '\\') => {
+                chars.next();
+            }
+            (Some(q), _) if c == q => quote = None,
+            (Some(_), _) => {}
+            (None, '"' | '\'') => quote = Some(c),
+            (None, '(' | '[') => depth += 1,
+            (None, ')' | ']') => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(&text[i + 1..]);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 /// IDs in a test name: `AUTH-003` written as is, or a run of capital letters closing an

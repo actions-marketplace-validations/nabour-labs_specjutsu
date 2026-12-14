@@ -245,16 +245,12 @@ fn count_generic(file: &str, name: Range<usize>, text: &str, helpers: &[String])
         .unwrap()
     });
     // `#` starts a macro in Swift (`#expect`), not a comment (AUDIT-039).
-    let markers: &[&str] = if file.ends_with(".swift") {
-        &["//", "--", ";"]
-    } else {
-        &["//", "#", "--", ";"]
+    let hash_is_code = file.ends_with(".swift");
+    let comment = |l: &str| {
+        testscan::is_comment_line(l) && !(hash_is_code && l.trim_start().starts_with('#'))
     };
     let nameless = format!("{}{}", &text[..name.start], &text[name.end..]);
-    let code: Vec<&str> = nameless
-        .lines()
-        .filter(|l| !markers.iter().any(|m| l.trim_start().starts_with(m)))
-        .collect();
+    let code: Vec<&str> = nameless.lines().filter(|l| !comment(l)).collect();
     let code = code.join("\n");
     re.find_iter(&code).count() + helper_mentions(&code, helpers)
 }
@@ -1121,6 +1117,14 @@ mod tests {
         let it = format!("{JUNIT}\ntest_pattern = '^\\s*it\\s+\"([^\"]+)\"'");
         let rb = "# spec: PAY-001\nit \"should refund\" do\n  refund(5)\nend\n";
         assert_eq!(generic_count(&it, "a.rb", rb, &[]), 0);
+    }
+
+    #[test]
+    fn a_declaration_line_starting_with_a_hash_bracket_annotation_is_counted() {
+        let pattern = format!("{JUNIT}\ntest_pattern = '\\bfunction\\s+(\\w+)'");
+        let php =
+            "// spec: PAY-001\n#[Test] public function pays() { assertSame(5, refund(5)); }\n";
+        assert_eq!(generic_count(&pattern, "a.php", php, &[]), 1);
     }
 
     #[test]

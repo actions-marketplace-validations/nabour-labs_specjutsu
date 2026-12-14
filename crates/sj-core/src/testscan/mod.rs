@@ -4,6 +4,7 @@ mod generic;
 mod js;
 mod python;
 
+pub(crate) use generic::is_comment_line;
 use generic::{default_pattern, scan_generic};
 pub use js::scan_js;
 pub use python::scan_python;
