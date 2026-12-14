@@ -1,6 +1,6 @@
 //! Test discovery: per-language scanners that find test functions and the scenario IDs they name.
 
-mod generic;
+pub(crate) mod generic;
 mod js;
 mod python;
 

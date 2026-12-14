@@ -1077,6 +1077,42 @@ mod tests {
         tests.iter().map(|t| t.assertions).collect()
     }
 
+    /// The assertion count of the only test `pattern` finds in a file no dedicated reader handles.
+    fn generic_count(rel: &str, content: &str, pattern: &Regex, helpers: &[String]) -> usize {
+        let tests = testscan::generic::scan_generic(Path::new(rel), content, pattern);
+        assert_eq!(tests.len(), 1, "{tests:?}");
+        AuditTest::from(&tests[0], content, helpers, &[], &BTreeSet::new()).assertions
+    }
+
+    #[test]
+    fn a_configured_helper_on_a_generic_comment_line_does_not_count() {
+        let count = |check: &str| {
+            let go = format!("// spec: PAY-001\nfunc TestRefund(t *testing.T) {{\n\t{check}\n}}\n");
+            let helpers = ["require.Equal".to_string()];
+            generic_count(
+                "a_test.go",
+                &go,
+                testscan::generic::default_pattern(),
+                &helpers,
+            )
+        };
+        assert_eq!(count("// require.Equal(t, 5, got)"), 0);
+        assert_eq!(count("require.Equal(t, 5, got)"), 1);
+    }
+
+    #[test]
+    fn only_the_declarations_own_name_is_left_out_of_a_generic_test() {
+        let default = testscan::generic::default_pattern();
+        let lua = "-- spec: PAY-001\nfunction a()\n  assert(x == 1)\nend\n";
+        assert_eq!(generic_count("a.lua", lua, default, &[]), 1);
+        // The name's text also stands in the annotation before it.
+        let kt = "// spec: PAY-001\n@Tag(\"x_should_refund\") fun should_refund() { refund(5) }\n";
+        assert_eq!(generic_count("a.kt", kt, default, &[]), 0);
+        let it = Regex::new(r#"^\s*it\s+"([^"]+)""#).unwrap();
+        let rb = "# spec: PAY-001\nit \"should refund\" do\n  refund(5)\nend\n";
+        assert_eq!(generic_count("a.rb", rb, &it, &[]), 0);
+    }
+
     #[test]
     fn a_weakened_helper_sharing_its_name_with_another_is_reported() {
         let with = |x_body: &str| {

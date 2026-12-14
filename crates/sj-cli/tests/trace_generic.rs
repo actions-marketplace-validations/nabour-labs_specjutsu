@@ -13,7 +13,7 @@ use serde_json::Value;
 
 const CONFIG: &str = "schema = 1\n\n[[package]]\npath = \".\"\nsources = []\n\n\
                       [[package.suite]]\nrunner = \"junit\"\n\
-                      tests = [\"**/*_test.go\", \"spec/**/*.rb\", \"test/**/*.lua\", \"src/test/**/*.kt\"]\n\
+                      tests = [\"**/*_test.go\", \"spec/**/*.rb\", \"test/**/*.lua\", \"src/test/**/*.kt\", \"Tests/**/*.swift\"]\n\
                       command = \"true\"\nreport = \"report.xml\"\n";
 
 fn write(root: &Path, rel: &str, content: &str) {
@@ -381,9 +381,7 @@ fn audit_029_ruby_and_kotlin_assertions_count() {
 
 #[test]
 fn audit_038_a_tests_own_name_and_comments_are_not_assertions() {
-    // The generic reader takes a declaration at the start of a line, so the annotation sits on
-    // its own line.
-    let kt = "// spec: PAY-006\n@Test\nfun shouldRefundFive() {\n    refund(5)\n}\n";
+    let kt = "// spec: PAY-006\n@Test fun shouldRefundFive() { refund(5) }\n";
     let go = "// spec: PAY-007\nfunc TestRefund(t *testing.T) {\n\trefund(5)\n\t// TODO: assert the result\n}\n";
     let out = audit_adding(&[("src/test/RefundTest.kt", kt), ("pay/refund_test.go", go)]);
     assert!(
@@ -394,4 +392,24 @@ fn audit_038_a_tests_own_name_and_comments_are_not_assertions() {
         out.contains("assertion-free-test pay/refund_test.go › TestRefund"),
         "{out}"
     );
+}
+
+#[test]
+fn audit_039_a_swift_expect_counts_as_an_assertion() {
+    let swift = "// spec: PAY-001\nfunc refundsFive() {\n    #expect(refund(5) == 5)\n}\n";
+    let (out, code) = audit_adding_status(&[("Tests/RefundTests.swift", swift)]);
+    assert!(out.contains("audit: clean"), "{out}");
+    assert_eq!(code, Some(0), "{out}");
+    // Control: an unchecked Swift sibling is reported, so the clean result above comes from
+    // counting `#expect`, not from the Swift file going unread.
+    let control = "// spec: PAY-002\nfunc voidsFive() {\n    void(5)\n}\n";
+    let out = audit_adding(&[
+        ("Tests/RefundTests.swift", swift),
+        ("Tests/VoidTests.swift", control),
+    ]);
+    assert!(
+        out.contains("assertion-free-test Tests/VoidTests.swift › voidsFive"),
+        "{out}"
+    );
+    assert!(!out.contains("refundsFive"), "{out}");
 }
