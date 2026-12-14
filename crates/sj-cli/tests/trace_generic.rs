@@ -369,6 +369,29 @@ fn trace_040_an_annotated_declaration_the_pattern_misses_breaks_the_link() {
 }
 
 #[test]
+fn trace_041_brackets_inside_annotation_arguments_keep_the_link() {
+    let kt = [
+        "// spec: PAY-001",
+        "@DisplayName(\"refund :) (five)\") @Tag(name(1)) // slow",
+        "#[Group(\"a]\")]",
+        "fun refundsFive() {",
+        "}",
+        "",
+    ]
+    .join("\n");
+    let dir = project(&[("src/test/kotlin/RefundTest.kt", &kt)]);
+    let v = trace_json(dir.path());
+    assert_eq!(
+        linked(&v, "PAY-001"),
+        vec![(
+            "refundsFive".to_string(),
+            "src/test/kotlin/RefundTest.kt".to_string()
+        )],
+        "{v}"
+    );
+}
+
+#[test]
 fn audit_028_go_testing_failures_count_as_assertions() {
     let go = "// spec: PAY-001\nfunc TestRefund(t *testing.T) {\n\tif got := refund(5); got != 5 { t.Errorf(\"got %d\", got) }\n}\n";
     let (out, code) = audit_adding_status(&[("pay/refund_test.go", go)]);

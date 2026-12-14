@@ -141,4 +141,30 @@ mod tests {
             .collect();
         assert_eq!(names, ["refunds"]);
     }
+
+    #[test]
+    fn an_annotation_line_holds_only_annotations_and_a_trailing_comment() {
+        for line in [
+            "",
+            "  @Test",
+            "@Tag (\"x\")",
+            "@Test /* slow */",
+            "@Test @Tag(name(1)) -- slow",
+            "@file:Rule('\\')') [Fact, Trait(\"a]\", \"b\")]",
+            "#[Group([1, 2])] # slow",
+        ] {
+            assert!(is_annotation_line(line), "{line}");
+        }
+        for line in [
+            "@Test fun a() {}",
+            "@Test /* slow */ fun a() {}",
+            "#[Test] public function a() {}",
+            "@tag :slow",
+            "@Tag(\"x)",
+            "[1, 2].each do",
+            "@",
+        ] {
+            assert!(!is_annotation_line(line), "{line}");
+        }
+    }
 }
