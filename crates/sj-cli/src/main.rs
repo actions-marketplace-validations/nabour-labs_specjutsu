@@ -127,7 +127,7 @@ enum Command {
         /// Replace an existing specjutsu.toml.
         #[arg(long)]
         force: bool,
-        /// Install agent adapters (comma-separated: claude, codex, cursor, cline, copilot, gemini, windsurf, kiro, antigravity, agents-md, auto).
+        /// Install agent adapters (comma-separated: claude, codex, cursor, cline, copilot, gemini, windsurf, kiro, antigravity, git, agents-md, auto).
         #[arg(long, value_delimiter = ',')]
         agents: Vec<String>,
         /// Remove agent adapters (comma-separated, as for --agents).
@@ -606,9 +606,13 @@ fn run() -> Result<ExitCode> {
                 // Its exit code is always success; errors come back as `Err`.
                 let _ = init_cmd(&root, force)?;
             }
-            let code = agents_cmd(&root, &agents, false, false)?;
+            let git_notice = git_notice(&root, &agents);
+            let code = agents_cmd(&root, &agents, false, false, git_notice.is_none())?;
             if agents.iter().any(|a| a == "copilot") {
                 println!("{}", sj_adapters::copilot::NOTICE);
+            }
+            if let Some(notice) = git_notice {
+                println!("{notice}");
             }
             Ok(code)
         }
@@ -648,11 +652,15 @@ fn run() -> Result<ExitCode> {
                     println!("no adapters installed");
                     return Ok(ExitCode::SUCCESS);
                 }
-                if steps.is_empty() {
+                let notice = git_notice(&root, &installed);
+                if steps.is_empty() && notice.is_none() {
                     println!("adapters up to date");
                 }
                 for s in &steps {
                     println!("{} {}", s.action(), s.path());
+                }
+                if let Some(notice) = notice {
+                    println!("{notice}");
                 }
                 return Ok(ExitCode::SUCCESS);
             }
@@ -660,7 +668,12 @@ fn run() -> Result<ExitCode> {
                 println!("no adapters installed");
                 return Ok(ExitCode::SUCCESS);
             }
-            agents_cmd(&root, &installed, force, true)
+            let notice = git_notice(&root, &installed);
+            let code = agents_cmd(&root, &installed, force, true, notice.is_none())?;
+            if let Some(notice) = notice {
+                println!("{notice}");
+            }
+            Ok(code)
         }
         Command::Doctor { root } => {
             let problems = sj_core::doctor::check(&root);
@@ -678,6 +691,19 @@ fn run() -> Result<ExitCode> {
             }
             if !levels.is_empty() {
                 println!("hint    remove an adapter with sj init --remove-agents <agent>");
+            }
+            let agent_hook = levels.iter().any(|&(a, l)| a != "git" && l == "hook");
+            let git_hint = agent_hook
+                && !levels.iter().any(|&(a, _)| a == "git")
+                && sj_adapters::git::is_repo(&root);
+            if git_hint {
+                if let Some(notice) = sj_adapters::git::notice(&root) {
+                    println!("hint    {notice}");
+                } else {
+                    println!(
+                        "hint    back the agent hooks with a git pre-commit: sj init --agents git"
+                    );
+                }
             }
             let mut skills = Vec::new();
             if sj_adapters::global::has_skills(&root) {
@@ -999,6 +1025,11 @@ fn init_cmd(root: &Path, force: bool) -> Result<ExitCode> {
 /// Agent hooks never fail the tool call on an internal error: they warn and allow.
 fn hook_cmd(agent: &str, event: &str, root: Option<PathBuf>) -> ExitCode {
     use sj_core::hook::{self, Decision};
+    // Git runs the hook in the repository being committed; CLAUDE_PROJECT_DIR may name
+    // another checkout, whose index git's environment doesn't point at.
+    if agent == "git" && event == "pre-commit" {
+        return git_pre_commit(&root.unwrap_or_else(|| PathBuf::from(".")));
+    }
     let root = root
         .or_else(|| std::env::var_os("CLAUDE_PROJECT_DIR").map(PathBuf::from))
         .unwrap_or_else(|| PathBuf::from("."));
@@ -1219,6 +1250,119 @@ fn check_edit(root: &Path, path: &str) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// `sj hook git pre-commit`: the pre-edit decision for every staged path; exit 1 when any is
+/// blocked. Like the agent hooks, an internal error warns and allows.
+fn git_pre_commit(root: &Path) -> ExitCode {
+    use sj_core::hook::{self, Decision};
+    let (top, staged) = match staged_paths(root) {
+        Ok(found) => found,
+        Err(e) => {
+            eprintln!("specjutsu: hook error: {e:#}");
+            return ExitCode::SUCCESS;
+        }
+    };
+    // Each project's mode, by its folder relative to `top`: `None` when its config is broken,
+    // reported once.
+    let mut modes: std::collections::BTreeMap<PathBuf, Option<sj_core::config::Mode>> =
+        std::collections::BTreeMap::new();
+    let mut blocked = false;
+    for path in staged {
+        // The project whose `specjutsu.toml` is the path's nearest ancestor; none, not judged.
+        let Some(dir) = Path::new(&path)
+            .ancestors()
+            .skip(1)
+            .find(|d| top.join(d).join(sj_core::config::FILE).is_file())
+        else {
+            continue;
+        };
+        let project = top.join(dir);
+        let mode = *modes.entry(dir.to_path_buf()).or_insert_with(|| {
+            match sj_core::config::load(&project) {
+                Ok(c) => Some(c.mode),
+                Err(e) => {
+                    eprintln!("specjutsu: hook error: {}: {e:#}", project.display());
+                    None
+                }
+            }
+        });
+        let Some(mode) = mode else {
+            continue;
+        };
+        // Only advisory mode prints warnings: guided and strict print just what they block.
+        let advisory = mode == sj_core::config::Mode::Advisory;
+        let rel = Path::new(&path)
+            .strip_prefix(dir)
+            .expect("dir is an ancestor of path");
+        let (reasons, block) = match hook::decide_untraced(&project, &rel.to_string_lossy()) {
+            Ok(Decision::Allow) => continue,
+            Ok(Decision::Warn(_)) if !advisory => continue,
+            Ok(Decision::Warn(reasons)) => (reasons, false),
+            Ok(Decision::Block(reasons)) => (reasons, true),
+            Err(e) => {
+                eprintln!("specjutsu: hook error: {path}: {e:#}");
+                continue;
+            }
+        };
+        blocked |= block;
+        for r in reasons {
+            eprintln!("specjutsu: {path}: {r}");
+        }
+    }
+    if !blocked {
+        return ExitCode::SUCCESS;
+    }
+    eprintln!("specjutsu: to commit anyway, git commit --no-verify");
+    ExitCode::from(1)
+}
+
+/// The top level of the repository holding `root`, and its staged paths relative to it,
+/// renames split into a deletion and an addition so the old path is judged too. No paths
+/// while a merge, rebase or cherry-pick is in progress.
+fn staged_paths(root: &Path) -> Result<(PathBuf, Vec<String>)> {
+    let git = |args: &[&str]| -> Result<String> {
+        let out = std::process::Command::new("git")
+            .current_dir(root)
+            .args(args)
+            .output()?;
+        anyhow::ensure!(
+            out.status.success(),
+            "git {}: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    };
+    let top = PathBuf::from(git(&["rev-parse", "--show-toplevel"])?.trim_end());
+    // A merge, rebase or cherry-pick is not judged. Its markers live in the per-worktree
+    // git dir, which git reports relative to where it runs.
+    let git_dir = root.join(git(&["rev-parse", "--git-dir"])?.trim_end());
+    let replaying = [
+        "MERGE_HEAD",
+        "CHERRY_PICK_HEAD",
+        "rebase-merge",
+        "rebase-apply",
+    ]
+    .iter()
+    .any(|m| git_dir.join(m).exists());
+    if replaying {
+        return Ok((top, Vec::new()));
+    }
+    let names = git(&[
+        "diff",
+        "--cached",
+        "--name-only",
+        "--no-renames",
+        "--diff-filter=ACMRTD",
+        "-z",
+    ])?;
+    let staged = names
+        .split('\0')
+        .filter(|p| !p.is_empty())
+        .map(str::to_string)
+        .collect();
+    Ok((top, staged))
+}
+
 /// The home folder for `--global`, or an error saying how to set it.
 fn home_dir() -> Result<PathBuf> {
     sj_adapters::global::home()
@@ -1312,12 +1456,28 @@ fn global_update_cmd(force: bool, dry_run: bool, json: bool) -> Result<ExitCode>
     })
 }
 
+/// Why nothing is written for `git`, when it is among `agents` and something stops it.
+fn git_notice(root: &Path, agents: &[String]) -> Option<String> {
+    agents
+        .iter()
+        .any(|a| a == "git")
+        .then(|| sj_adapters::git::notice(root))
+        .flatten()
+}
+
 /// Install or refresh each named adapter and print what changed. `agents` is resolved:
-/// no `auto`, and `agents-md` listed where it is implied.
-fn agents_cmd(root: &Path, agents: &[String], force: bool, update: bool) -> Result<ExitCode> {
+/// no `auto`, and `agents-md` listed where it is implied. `up_to_date` is false when a
+/// notice explains why nothing was written, so "adapters up to date" would contradict it.
+fn agents_cmd(
+    root: &Path,
+    agents: &[String],
+    force: bool,
+    update: bool,
+    up_to_date: bool,
+) -> Result<ExitCode> {
     use sj_adapters::claude::Change;
     let changes = sj_adapters::plan::apply(sj_adapters::agents::plan(root, agents, force)?)?;
-    if changes.is_empty() {
+    if changes.is_empty() && up_to_date {
         println!("adapters up to date");
     }
     for c in &changes {
@@ -1335,7 +1495,7 @@ fn agents_cmd(root: &Path, agents: &[String], force: bool, update: bool) -> Resu
 /// an agent that reads it is removed and no Codex or Cursor hook is left that needs it.
 fn remove_agents_cmd(root: &Path, agents: &[String]) -> Result<ExitCode> {
     use sj_adapters::{
-        agents_md, antigravity, claude, codex, copilot, cursor, gemini, kiro, windsurf,
+        agents_md, antigravity, claude, codex, copilot, cursor, gemini, git, kiro, windsurf,
     };
     sj_adapters::agents::check(agents)?;
     let agents: Vec<String> = if agents.iter().any(|a| a == "auto") {
@@ -1354,6 +1514,7 @@ fn remove_agents_cmd(root: &Path, agents: &[String]) -> Result<ExitCode> {
             "windsurf" => changes.extend(windsurf::remove(root)?),
             "kiro" => changes.extend(kiro::remove(root)?),
             "antigravity" => changes.extend(antigravity::remove(root)?),
+            "git" => changes.extend(git::remove(root)?),
             _ => {}
         }
     }
@@ -2323,6 +2484,9 @@ fn verify_cmd(
     } else {
         // On stdout, unlike the warnings above: they belong to the result and must come
         // before the `verify:` line (LOOP-055).
+        for w in &r.gate_warnings {
+            writeln!(out, "warn    {w}")?;
+        }
         for id in &r.assumed {
             writeln!(
                 out,
@@ -2353,6 +2517,9 @@ fn verify_cmd(
                 writeln!(out, "{}", p.message)?;
                 if let Some(h) = &p.hint {
                     writeln!(out, "        fix: {h}")?;
+                }
+                if let Some(a) = &p.allow {
+                    writeln!(out, "        {a}")?;
                 }
             }
         }

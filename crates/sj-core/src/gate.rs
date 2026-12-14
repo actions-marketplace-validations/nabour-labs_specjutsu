@@ -986,6 +986,11 @@ pub fn is_impl_file(rel: &str, spec_root: &str) -> bool {
     if rel == crate::config::FILE {
         return false;
     }
+    // What specjutsu writes for itself, which git may not ignore (GATE-095, GATE-097). At the
+    // root only, like the project file (GATE-096).
+    if crate::config::is_own_file(rel) {
+        return false;
+    }
     let top = rel.split('/').next().unwrap_or(rel);
     if rel.contains('/') && TOOL_DIRS.contains(&top) {
         return false;

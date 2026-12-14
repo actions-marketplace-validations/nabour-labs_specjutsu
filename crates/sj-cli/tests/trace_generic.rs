@@ -360,7 +360,7 @@ fn audit_029_ruby_and_kotlin_assertions_count() {
 }
 
 #[test]
-fn audit_030_a_tests_own_name_and_comments_are_not_assertions() {
+fn audit_038_a_tests_own_name_and_comments_are_not_assertions() {
     // The generic reader takes a declaration at the start of a line, so the annotation sits on
     // its own line.
     let kt = "// spec: PAY-006\n@Test\nfun shouldRefundFive() {\n    refund(5)\n}\n";

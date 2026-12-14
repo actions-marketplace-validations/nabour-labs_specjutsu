@@ -76,3 +76,14 @@ When the map's commit differs from the base, `sj drift` SHALL translate the map'
 #### Scenario: DRIFT-012 JSON lists each finding
 - **WHEN** `sj drift --base origin/main --json` runs on the change from DRIFT-005
 - **THEN** stdout is one JSON object whose `findings` array has one entry with `kind` `code-drift`, `id` `AUTH-003`, `file` `src/auth.rs`, `line` 15 and the map's `commit`
+
+### Requirement: The map's own file doesn't make it out of date
+Whether the map is up to date SHALL depend on the working tree without `.specjutsu/coverage-map.json`, whether or not git ignores that file.
+
+#### Scenario: DRIFT-013 A map git doesn't ignore is not rebuilt
+- **WHEN** `.gitignore` covers only `.specjutsu/ledger/` and `sj coverage map` runs twice with no edit in between
+- **THEN** the second run runs no test and prints `coverage map up to date`
+
+#### Scenario: DRIFT-014 An edit makes the map out of date
+- **WHEN** `sj coverage map` runs, `src/lib.rs` is edited, and `sj coverage map` runs again
+- **THEN** the second run runs the scenarios' tests again

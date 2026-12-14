@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
-use super::{ids_in_name, TestFn};
+use super::{ids_in_name, FnDef, TestFn};
 
 struct Block {
     indent: usize,
@@ -153,6 +153,34 @@ pub fn scan_python(file: &Path, content: &str) -> Vec<TestFn> {
     out
 }
 
+/// Every `def` (and `async def`) in a Python file at any depth, methods and nested functions
+/// included, skipping lines inside triple-quoted strings.
+pub(super) fn python_functions(content: &str) -> Vec<FnDef> {
+    static DEF: OnceLock<Regex> = OnceLock::new();
+    let def_re = DEF.get_or_init(|| {
+        Regex::new(r"^\s*(?:async\s+)?def\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(").unwrap()
+    });
+    let mut out = Vec::new();
+    let mut open: Option<u8> = None;
+    for (i, line) in content.lines().enumerate() {
+        let inside = open.is_some();
+        open = triple_quote_after(line, open);
+        if inside {
+            continue;
+        }
+        if let Some(name) = def_re.captures(line).and_then(|c| c.get(1)) {
+            out.push(FnDef {
+                name: name.as_str().to_string(),
+                line: i + 1,
+                name_end: name.end(),
+                end_line: block_end(content, i, indent_of(line)),
+                body_end: None,
+            });
+        }
+    }
+    out
+}
+
 fn apply_decorator(
     text: &str,
     pending: &mut Pending,
@@ -218,10 +246,14 @@ fn balance(s: &str) -> i32 {
 
 /// The 1-based last line of the block opened on 0-based line `start` at `indent`: the last
 /// non-blank line before the first one indented at or under `indent`.
+/// A header whose brackets span lines (a Black-style signature) ends where they balance; when
+/// they don't balance before a line at or under `indent` that is not a closing bracket, the
+/// header is the first line alone.
 fn block_end(content: &str, start: usize, indent: usize) -> usize {
-    let mut end = start + 1;
+    let header = header_end(content, start, indent).unwrap_or(start);
+    let mut end = header + 1;
     let mut open: Option<u8> = None;
-    for (i, line) in content.lines().enumerate().skip(start + 1) {
+    for (i, line) in content.lines().enumerate().skip(header + 1) {
         let inside = open.is_some();
         open = triple_quote_after(line, open);
         if inside {
@@ -238,6 +270,23 @@ fn block_end(content: &str, start: usize, indent: usize) -> usize {
         end = i + 1;
     }
     end
+}
+
+/// The 0-based line where the header opened on line `start` at `indent` balances its brackets.
+fn header_end(content: &str, start: usize, indent: usize) -> Option<usize> {
+    let mut depth = 0;
+    for (i, line) in content.lines().enumerate().skip(start) {
+        let t = line.trim_start();
+        let closer = t.starts_with([')', ']', '}']);
+        if i > start && !t.is_empty() && indent_of(line) <= indent && !closer {
+            return None;
+        }
+        depth += balance(line);
+        if depth <= 0 {
+            return Some(i);
+        }
+    }
+    None
 }
 
 /// The triple quote (`"` or `'`) still open at the end of `line`, given the one open at its start.

@@ -351,7 +351,9 @@ The gate fails closed. Any changed file counts as source, so it needs a scenario
 or an exemption, unless it is a test, a spec, documentation or media (`*.md`,
 `*.txt`, images), repository metadata (`.github/`, `.gitignore`, `LICENSE`), tool
 configuration (`specjutsu.toml` and the root agent folders `.claude/`, `.agents/`,
-`.agent/`, `.codex/`, `.cursor/`, `.gemini/`, `.kiro/`, `.windsurf/`, `.clinerules/`), or a
+`.agent/`, `.codex/`, `.cursor/`, `.gemini/`, `.kiro/`, `.windsurf/`, `.clinerules/`),
+specjutsu's own files (the root `.specjutsu/ledger/` and `.specjutsu/coverage-map.json`, even
+when they aren't gitignored), or a
 manifest or lockfile (`Cargo.toml`, `package.json`, `pyproject.toml`, …). Files
 that hold no behaviour a scenario could check, such as infrastructure as code,
 generated files and build configuration, go in a top-level `non_source` list in
@@ -624,7 +626,7 @@ default globs (`*.rs` with `#[test]`, `*.test.ts`/`*.spec.js` and friends,
 | `removed-test` | a test was deleted (a test moved or renamed with the same body is not) | fail |
 | `skipped-test` | a skip marker was added: `#[ignore]`, `.skip`, `.todo`, `xit`, `@pytest.mark.skip`, `pytest.skip(` … | fail |
 | `focused-test` | a focus marker was added (`.only`, `fit`, `fdescribe`); reported once per `describe` | fail |
-| `weakened-test` | a test has fewer assertions than on base, e.g. `(5 → 2 assertions)` | fail |
+| `weakened-test` | a test, or a same-file assertion helper, has fewer assertions than on base, e.g. `(5 → 2 assertions)` | fail |
 | `assertion-free-test` | a new test asserts nothing | fail |
 | `rewritten-expectation` | an expected literal changed in a change that also edits source, e.g. `108 → 110` | warn |
 | `unknown-package` | with `--registry`: an added dependency doesn't exist on crates.io, npm or PyPI | fail |
@@ -632,7 +634,17 @@ default globs (`*.rs` with `#[test]`, `*.test.ts`/`*.spec.js` and friends,
 
 Assertions are counted per language: `assert*!`, `prop_assert*!`, `panic!` and
 `#[should_panic]` in Rust; `expect(` and `assert(` in JS/TS; `assert`, `pytest.raises` and
-`self.assert*` in Python. Add your own helpers in `specjutsu.toml`:
+`self.assert*` in Python.
+
+A test may also assert through a helper defined in its own file, such as
+`fn check(got: u32, want: u32) { assert_eq!(got, want); }`: each call to a function in the
+same file that asserts, directly or through another such function, counts as one assertion
+(Rust `fn`, Python `def` and `self.<name>(` calls, JS/TS `function` and `const name = (…) =>`).
+So dropping a call, or commenting it out, weakens the test. A helper that loses assertions is reported once, as
+`weakened-test <file> › <helper>`, not once per test that calls it. If a helper's definition
+is removed, its callers lose those calls. A moved or renamed test is compared with the base
+test that has the same body. Helpers in other files are not followed; list them
+in `specjutsu.toml`:
 
 ```toml
 [audit]
@@ -722,6 +734,10 @@ coverage = "npx jest --coverage --coverageReporters=lcov --coverageDirectory=.sj
 runner = "pytest"
 coverage = "uv run pytest --cov --cov-report=lcov:{lcov} {tests}"
 ```
+
+With no edit since the last map, `sj coverage map` runs nothing and prints
+`coverage map up to date`. The map's own file doesn't count as an edit, whether or not
+git ignores it.
 
 The map runs each scenario's tests once, so build it on the default branch and
 reuse it on pull requests:
@@ -1387,7 +1403,9 @@ the summary names the suites that failed.
 Each run appends one line per test to `.specjutsu/ledger/runs.jsonl`
 (gitignored, local only). Each line holds the run ID, the time, the git tree hash
 of the working tree, the test, its scenario IDs and the result, and the test's time in
-milliseconds as `ms` when the runner reports one (never for Cargo). `sj ledger`
+milliseconds as `ms` when the runner reports one (never for Cargo). The tree hash leaves
+out `.specjutsu/ledger/` and the coverage map even when git doesn't ignore them, so running the same code twice
+records the same hash. `sj ledger`
 reads it back. A scenario is **proven** when a failing run was recorded before
 a passing one, on different code. When a property test fails, `sj test` stores
 the counterexample it printed on the `failed` record. `sj ledger` shows the
@@ -1739,7 +1757,7 @@ The hint is not a problem and doesn't change the exit code. With no adapter inst
 there is no hint.
 
 `sj init --agents` takes `claude`, `codex`, `cursor`, `cline`, `copilot`,
-`gemini`, `windsurf`, `kiro`, `antigravity`, `agents-md` and `auto`. `auto` picks
+`gemini`, `windsurf`, `kiro`, `antigravity`, `git`, `agents-md` and `auto`. `auto` picks
 Copilot when the repo has `.github/copilot-instructions.md` or `.github/hooks/`,
 Gemini CLI for `.gemini/` or `GEMINI.md`, Windsurf for `.windsurf/`, Kiro for
 `.kiro/`, and Antigravity for `.agents/rules/` or `.agent/rules/`. Every agent
@@ -1813,6 +1831,51 @@ and instruction blocks stay per repository. `sj update --global` refreshes the
 global copies and `sj init --remove-agents <list> --global` removes them.
 `sj doctor` prints where the skills come from: `skills: project`,
 `skills: global` or `skills: project, global`.
+
+## The git pre-commit hook
+
+An agent loads its edit hook only when its session starts inside the repository. The `git`
+adapter is a backstop that holds whichever agent, folder or editor made the change:
+
+```bash
+sj init --agents git             # opt in; `auto` never installs it
+sj init --remove-agents git      # gives the hook file back byte for byte
+```
+
+It appends a block marked `# specjutsu:begin` / `# specjutsu:end` to `pre-commit` in the
+hooks folder of the common git directory, so linked worktrees share it. A missing file is
+created with `#!/bin/sh` and made executable; an existing one keeps its mode, and your own
+script stays first and unchanged. Init writes nothing for `git`, prints the line to add and
+exits 0 when the block could not run there:
+
+- `core.hooksPath` is set, as husky does: `git: core.hooksPath is <path>; add "sj hook git pre-commit" to its pre-commit hook`.
+- The existing hook is in another language, or runs `exec` or `exit` at its top level before
+  the block, as the pre-commit framework's hook and copies of `pre-commit.sample` do:
+  `git: .git/hooks/pre-commit would not run an appended block; add "sj hook git pre-commit" to it`.
+  Lefthook and the pre-commit framework write `.git/hooks/pre-commit` themselves, so add the
+  command to their config instead.
+
+Outside a git repository init prints `git: not a git repository; skipped` and installs the
+other agents named.
+
+The block runs `sj hook git pre-commit`, which makes the same decision as the agents'
+pre-edit hooks for every staged path (`git diff --cached`), deletions and renames included,
+each in the project whose `specjutsu.toml` is its nearest folder above it. In `guided` and
+`strict` modes a staged source file before its red run stops the commit:
+
+```text
+specjutsu: src/auth.rs: write a failing test for AUTH-005 first (sj test AUTH-005)
+specjutsu: to commit anyway, git commit --no-verify
+```
+
+`git commit --no-verify` is the way around it; the CI gate stays the hard line. The check
+uses the active task, so commit a task's code before `sj task done` closes it. In `advisory`
+mode it prints the same lines and lets the commit through. Unstaged files are not judged,
+merges, rebases and cherry-picks are skipped, and a broken setup (an invalid
+`specjutsu.toml`, an `sj` that fails or isn't on `PATH`) lets the commit through with a
+warning. `sj doctor` prints `git: hook` when the block is installed, and when an agent's
+edit hook is installed without it, `hint    back the agent hooks with a git pre-commit: sj init --agents git`
+(under `core.hooksPath`, the line to add there instead).
 
 ## Importing Spec Kit
 

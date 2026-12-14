@@ -316,6 +316,17 @@ pub fn pre_edit(root: &Path, payload: &str) -> Result<Decision> {
 /// relative to `root`. A target in no work tree, or in the work tree that holds `root`, is
 /// judged by `root`.
 pub fn decide(root: &Path, target: &str) -> Result<Decision> {
+    decide_with(root, target, true)
+}
+
+/// [`decide`] without appending `target` to the edit trace (ADAPT-062): for checks that are
+/// not an agent's edit, such as the git pre-commit hook, so the "changed without the edit
+/// hook" notice still counts the file.
+pub fn decide_untraced(root: &Path, target: &str) -> Result<Decision> {
+    decide_with(root, target, false)
+}
+
+fn decide_with(root: &Path, target: &str, trace: bool) -> Result<Decision> {
     let given = resolve(&std::path::absolute(root).unwrap_or_else(|_| root.to_path_buf()));
     let target = Path::new(target);
     let target = resolve(&if target.is_absolute() {
@@ -340,7 +351,7 @@ pub fn decide(root: &Path, target: &str) -> Result<Decision> {
     if !classifier.is_impl(&rel) {
         return Ok(Decision::Allow);
     }
-    if let Some(tree) = &tree {
+    if let Some(tree) = tree.as_ref().filter(|_| trace) {
         let _ = record_edit(tree, &target);
     }
 

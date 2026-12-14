@@ -7,6 +7,20 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `sj audit` and the gate count a call to an assertion helper defined in the test's own
+  file as an assertion (Rust, Python, JS/TS; followed through other helpers), so a test
+  that asserts through `check(got, want)` is no longer `assertion-free-test`. Dropping a
+  call is `weakened-test`; a helper that loses assertions is reported once as
+  `weakened-test <file> › <helper>`; callers of a deleted helper lose those calls. The
+  `assertion-free-test` fix names `[audit] assert_helpers` for helpers in other files.
+- `sj init --agents git` installs an opt-in git pre-commit hook that runs
+  `sj hook git pre-commit`: the pre-edit decision for every staged file, blocking the commit
+  in `guided` and `strict` modes with `git commit --no-verify` named as the way around it.
+  Advisory mode only warns; merges, rebases and cherry-picks are skipped; a broken setup lets
+  the commit through. Each staged file is judged in its nearest project. `auto` never installs
+  it; under `core.hooksPath`, or over a hook in another language or one that `exec`s first,
+  init prints the line to add instead; outside a repository it skips `git`. `sj doctor` prints
+  `git: hook` or a hint to install it.
 - `sj adopt` writes `non_source` globs for SST, Terraform, AWS CDK and Docker when it
   finds their files (`sst.config.ts`, `*.tf`, `cdk.json`, `Dockerfile`, compose files), and
   prints a note naming each tool's globs. A CDK app's own code stays source.
@@ -39,6 +53,25 @@ All notable changes are recorded here. The format follows
   work tree; `sj status` and `sj next` print one `notice:` line. Notices never fail anything.
 
 ### Fixed
+- `sj coverage map` reports `coverage map up to date` instead of rebuilding every time when
+  `.gitignore` covers only `.specjutsu/ledger/`, as `sj adopt` writes it. The map's own file
+  no longer counts as a change to the working tree.
+- `sj verify` and `sj gate` no longer fail with
+  `unspecified change: .specjutsu/coverage-map.json` after a map is built, or restored in CI.
+- `sj verify` runs the gate's test audit and spec drift check, so it no longer prints
+  `verify: ok` while CI fails on a skipped, focused, removed, weakened or assertion-free
+  test, or on drift under `[drift] fail = true`. Failures print with the gate's line, `fix:`
+  hint and `Specjutsu-Allow:` trailer; warnings print as `warn    …` lines before the
+  result, and `--json` lists them under `gate_warnings`. Registry lookups stay off.
+- A test that fails and then passes with no code change is no longer reported as proven in a
+  repository that doesn't gitignore `.specjutsu/ledger/`. The tree hash on each ledger record
+  included the ledger itself, so every `sj test` run looked like different code. The hash now
+  leaves the ledger out; it is unchanged where the ledger is ignored.
+- `sj verify` and `sj gate` no longer report specjutsu's own ledger as
+  `unspecified change: .specjutsu/ledger/gain.jsonl`. In a repository whose `.gitignore`
+  doesn't cover `.specjutsu/` (one that never ran `sj adopt`), the second `sj verify` failed on
+  the gain record the first one wrote. Files under the root `.specjutsu/ledger/` are now
+  non-source.
 - `sj adopt` gives a JS package a vitest or jest suite when its `test` script names the
   runner, or when the workspace root's dependencies list it and the package holds a test
   file. It used to look only at the package's own dependencies and config file, so most

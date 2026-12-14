@@ -15,6 +15,18 @@ pub const FILE: &str = "specjutsu.toml";
 /// The `.gitignore` line that keeps the local run ledger out of commits (CONF-038).
 pub const LEDGER_IGNORE: &str = ".specjutsu/ledger/";
 
+/// What specjutsu writes for itself, relative to the project root: the ledger folder and the
+/// coverage map. Git may not ignore them, so the tree hash leaves them out (LEDGER-023,
+/// DRIFT-013) and the gate doesn't count them as source (GATE-095, GATE-097).
+pub const OWN_FILES: [&str; 2] = [LEDGER_IGNORE, crate::drift::MAP_PATH];
+
+/// Whether `rel` is one of [`OWN_FILES`]: an entry ending in `/` covers the whole folder.
+pub fn is_own_file(rel: &str) -> bool {
+    OWN_FILES
+        .iter()
+        .any(|own| rel == *own || (own.ends_with('/') && rel.starts_with(own)))
+}
+
 /// What [`ignore_ledger`] would do, or did, to the root `.gitignore`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LedgerIgnore {

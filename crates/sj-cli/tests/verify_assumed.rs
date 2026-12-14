@@ -106,7 +106,7 @@ fn loop_055_verify_warns_about_an_assumed_scenario_and_still_passes() {
             "myos_003_feed_lists_items_by_sku",
         ],
         "pub fn feed() {}\n",
-        "demo::feed();",
+        "demo::feed(); assert_eq!(1 + 1, 2);",
     );
 
     sj(repo.path(), &["verify"])
