@@ -202,8 +202,9 @@ pub struct AuditTest {
     pub focused: bool,
     pub marker_group: Option<String>,
     pub assertions: usize,
-    /// Found by the generic reader, so its text is read by [`count_generic`].
-    generic: bool,
+    /// Byte range of the name in `text`'s first line when the generic reader found the test, so
+    /// its text is read by [`count_generic`].
+    generic_name: Option<Range<usize>>,
 }
 
 /// Count assertions in a test's text by its file's language (design decision 3): Rust, Python, or
@@ -379,7 +380,7 @@ impl AuditTest {
             file,
             name: t.name.clone(),
             assertions,
-            generic: t.generic_name.is_some(),
+            generic_name: t.generic_name.clone(),
             text,
             body_key,
             skipped,
@@ -776,13 +777,20 @@ fn helper_calls(text: &str, local: &[Regex]) -> usize {
     local.iter().map(|r| r.find_iter(text).count()).sum()
 }
 
-/// Lines of `t` that hold an assertion, read as its own count was.
+/// Lines of `t` that hold an assertion, read as its own count was: a generic test's name, on its
+/// first line, is not one (AUDIT-040).
 fn assertion_lines(t: &AuditTest) -> Vec<&str> {
-    let count = |l: &str| match t.generic {
-        true => count_generic(&t.file, 0..0, l, &[]),
-        false => count_assertions(&t.file, l, &[], &[]),
+    let count = |i: usize, l: &str| match &t.generic_name {
+        Some(name) if i == 0 => count_generic(&t.file, name.clone(), l, &[]),
+        Some(_) => count_generic(&t.file, 0..0, l, &[]),
+        None => count_assertions(&t.file, l, &[], &[]),
     };
-    t.text.lines().filter(|l| count(l) > 0).collect()
+    t.text
+        .lines()
+        .enumerate()
+        .filter(|&(i, l)| count(i, l) > 0)
+        .map(|(_, l)| l)
+        .collect()
 }
 
 /// A line's literals (numbers and quoted strings), and the line with each replaced by `#`.
