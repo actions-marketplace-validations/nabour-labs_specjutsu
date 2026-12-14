@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Tests that lose or lack assertions are reported
-The audit SHALL count assertions in each test body: Rust `assert*!`, `debug_assert*!`, `prop_assert*!` (proptest) and `panic!` macros, `#[should_panic]` and `.assert()` method calls (assert_cmd's entry point); JS/TS `expect(` and `assert` calls; Python `assert` statements, `pytest.raises` and `self.assert*` calls; in any other language, `expect`, `assert*` and `should*` words and Go's `t.Error`, `t.Errorf`, `t.Fatal`, `t.Fatalf`, `t.Fail` and `t.FailNow` calls, leaving out the test's own name and comment lines. A test present at base and head whose count dropped SHALL be reported as `weakened-test <file> › <name> (<before> → <after> assertions)`. A test added at head with a count of zero SHALL be reported as `assertion-free-test`. A helper named in the config's `[audit] assert_helpers` list, and a call to a same-file assertion helper, SHALL each count as an assertion.
+The audit SHALL count assertions in each test body: Rust `assert*!`, `debug_assert*!`, `prop_assert*!` (proptest) and `panic!` macros, `#[should_panic]` and `.assert()` method calls (assert_cmd's entry point); JS/TS `expect(` and `assert` calls; Python `assert` statements, `pytest.raises` and `self.assert*` calls; in any other language, `expect`, `assert*` and `should*` words and Go's `t.Error`, `t.Errorf`, `t.Fatal`, `t.Fatalf`, `t.Fail` and `t.FailNow` calls, leaving out the test's own name and comment lines (`//`, `#`, `--` and `;`, but not `#` in Swift, where it starts a macro such as `#expect`). A test present at base and head whose count dropped SHALL be reported as `weakened-test <file> › <name> (<before> → <after> assertions)`. A test added at head with a count of zero SHALL be reported as `assertion-free-test`. A helper named in the config's `[audit] assert_helpers` list, and a call to a same-file assertion helper, SHALL each count as an assertion.
 
 #### Scenario: AUDIT-005 Removing assertions weakens a test
 - **WHEN** the change edits `test_total_with_discount` from five `assert` statements to two
@@ -34,3 +34,7 @@ The audit SHALL count assertions in each test body: Rust `assert*!`, `debug_asse
 #### Scenario: AUDIT-038 A test's own name and comments are not assertions
 - **WHEN** the change adds, each in a junit suite with a spec comment, a Kotlin test `@Test fun shouldRefundFive() { refund(5) }` and a Go test `func TestRefund(t *testing.T) {` whose body is only `refund(5)` and `// TODO: assert the result`
 - **THEN** `sj audit` reports `assertion-free-test` for both tests
+
+#### Scenario: AUDIT-039 A Swift #expect counts as an assertion
+- **WHEN** the change adds to `Tests/RefundTests.swift` in a junit suite `// spec: PAY-001` above `func refundsFive() {` whose body's only check is `#expect(refund(5) == 5)`
+- **THEN** `sj audit` prints `audit: clean` and exits 0

@@ -3,8 +3,9 @@
 ### Requirement: Tests in other languages link by spec comment or test name
 For a test file in a `junit` suite that no dedicated reader handles (any extension other than
 Rust, JS/TS and Python), the system SHALL find tests with the suite's `test_pattern`, or the
-built-in default `^\s*(?:func|fun|def|fn|function)\s+(?:\([^)]*\)\s*)?([A-Za-z_][A-Za-z0-9_]*)`
-when none is set; each line it matches is a test named by its capture group. A `spec: ID`
+built-in default `^\s*(?:(?:@[\w.:]+(?:\([^)]*\))?|\[[^\]]*\])\s*)*(?:func|fun|def|fn|function)\s+(?:\([^)]*\)\s*)?([A-Za-z_][A-Za-z0-9_]*)`
+when none is set; each line it matches is a test named by its capture group, also when the line
+starts with an annotation. A `spec: ID`
 comment written with any line-comment marker (`//`, `#`, `--`, `;`) SHALL link the next test
 when only blank lines, comment lines and annotation lines (starting with `@` or `[`) lie
 between them. The system SHALL also read IDs from the test's name: `AUTH-003` written as is,
@@ -50,3 +51,7 @@ end.
 #### Scenario: TRACE-038 Lowercase name segments carry no ID
 - **WHEN** `spec/refund.rb` in a junit suite contains `def test_refund_2` and `def helper_v_2`, with no spec comment
 - **THEN** `sj trace --json` lists no test from that file, and `sj audit` on a change adding the file reports no finding for it
+
+#### Scenario: TRACE-039 An annotation on the declaration line keeps the link
+- **WHEN** `src/test/kotlin/RefundTest.kt` in a junit suite has `// spec: PAY-001`, then `@Test fun refundsFive() { refund(5) }`, then `fun other() { refund(6) }`
+- **THEN** `sj trace` links test `refundsFive` to PAY-001 and links no test named `other`
