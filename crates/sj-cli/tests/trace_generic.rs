@@ -1,4 +1,4 @@
-//! TRACE-030..039, AUDIT-028..029 and AUDIT-038..039 from specjutsu/changes/language-neutral-test-discovery:
+//! TRACE-030..039, AUDIT-028..029 and AUDIT-038..040 from specjutsu/changes/language-neutral-test-discovery:
 //! `sj trace` reads tests in languages without a dedicated reader inside a `junit` suite, and
 //! `sj audit` counts their assertions.
 //!
@@ -240,13 +240,19 @@ fn audit_adding(files: &[(&str, &str)]) -> String {
 
 /// [`audit_adding`] with the exit code.
 fn audit_adding_status(files: &[(&str, &str)]) -> (String, Option<i32>) {
-    let dir = project(&[]);
+    audit_changing(&[], files)
+}
+
+/// `sj audit --base main` on a change from [`project`] with `base` files to `head` files;
+/// returns its output and exit code.
+fn audit_changing(base: &[(&str, &str)], head: &[(&str, &str)]) -> (String, Option<i32>) {
+    let dir = project(base);
     let r = dir.path();
     git(r, &["init", "-q", "-b", "main"]);
     git(r, &["add", "-A"]);
     git(r, &["commit", "-q", "-m", "init"]);
     git(r, &["checkout", "-q", "-b", "feature"]);
-    for (rel, content) in files {
+    for (rel, content) in head {
         write(r, rel, content);
     }
     git(r, &["add", "-A"]);
@@ -412,4 +418,31 @@ fn audit_039_a_swift_expect_counts_as_an_assertion() {
         "{out}"
     );
     assert!(!out.contains("refundsFive"), "{out}");
+}
+
+#[test]
+fn audit_040_a_tests_own_name_is_not_a_rewritten_expectation() {
+    // Control: `refundsFive` has its expected value rewritten in the same change, so the missing
+    // finding for `shouldRefund` is not for want of reading the file or the source change.
+    let kt = |n: u8| {
+        format!(
+            "// spec: PAY-001\n@Test fun shouldRefund() {{ refund({n}) }}\n\
+             // spec: PAY-002\n@Test fun refundsFive() {{ assertEquals({n}, refund(x)) }}\n"
+        )
+    };
+    let (out, _) = audit_changing(
+        &[
+            ("src/test/RefundTest.kt", &kt(5)),
+            ("src/main/Refund.kt", "fun refund(n: Int) = n\n"),
+        ],
+        &[
+            ("src/test/RefundTest.kt", &kt(6)),
+            ("src/main/Refund.kt", "fun refund(n: Int) = n + 0\n"),
+        ],
+    );
+    assert!(
+        out.contains("rewritten-expectation src/test/RefundTest.kt › refundsFive: 5 → 6"),
+        "{out}"
+    );
+    assert!(!out.contains("shouldRefund"), "{out}");
 }
