@@ -1,4 +1,4 @@
-//! TRACE-030..041, AUDIT-028..029 and AUDIT-038..040 from specjutsu/changes/language-neutral-test-discovery:
+//! TRACE-030..041, AUDIT-028..029 and AUDIT-038..044 from specjutsu/changes/language-neutral-test-discovery:
 //! `sj trace` reads tests in languages without a dedicated reader inside a `junit` suite, and
 //! `sj audit` counts their assertions.
 //!
@@ -514,4 +514,20 @@ fn audit_041_a_same_file_helper_counts_in_a_go_test() {
         "{out}"
     );
     assert!(!out.contains("TestRefund"), "{out}");
+}
+
+#[test]
+fn audit_042_a_same_file_helper_on_the_line_after_a_ruby_def_counts() {
+    let rb = "# spec: PAY-001\ndef test_refund\n  check_refund(5)\nend\n\n\
+              def check_refund(n)\n  assert_equal n, refund(n)\nend\n";
+    // Control: a test whose same-file helper does not assert is still reported, so the missing
+    // finding for `test_refund` comes from following its helper.
+    let control = "# spec: PAY-002\ndef test_void\n  run_void(5)\nend\n\n\
+                   def run_void(n)\n  void(n)\nend\n";
+    let out = audit_adding(&[("spec/refund.rb", rb), ("spec/void.rb", control)]);
+    assert!(
+        out.contains("assertion-free-test spec/void.rb › test_void"),
+        "{out}"
+    );
+    assert!(!out.contains("test_refund"), "{out}");
 }
