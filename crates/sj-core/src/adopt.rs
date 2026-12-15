@@ -171,6 +171,12 @@ pub fn detect(root: &Path) -> Result<Detected> {
                     notes.push(format!(
                         "placeholder: set command and report for {path}:junit"
                     ));
+                    // CONF-070: the default test pattern finds no Java method.
+                    if JVM_TESTS.iter().any(|g| s.tests.contains(&prefix(&path, g))) {
+                        notes.push(format!(
+                            "java: set test_pattern for {path}:junit to find Java tests"
+                        ));
+                    }
                     continue;
                 }
                 s.setup = setup_for(root, &path, s.runner);
