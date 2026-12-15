@@ -120,3 +120,18 @@ fn conf_011_a_bad_config_is_a_finding_not_an_environment_error() {
         .stdout(predicate::str::starts_with("doctor: 1 problem\n"))
         .stdout(predicate::str::contains("spec_rot"));
 }
+
+#[test]
+fn conf_063_doctor_flags_a_placeholder_junit_suite() {
+    let dir = project(
+        "\n[[package]]\npath = \"go/sdk\"\nsources = [\"go/sdk/**\"]\n\n\
+         [[package.suite]]\nrunner = \"junit\"\ntests = [\"go/sdk/**/*_test.go\"]\n\
+         command = \"TODO: a command that writes a JUnit report\"\nreport = \"TODO-junit.xml\"\n",
+    );
+    let empty = tempfile::tempdir().unwrap();
+    doctor(dir.path(), empty.path())
+        .code(1)
+        .stdout(predicate::str::contains(
+            "placeholder junit suite: go/sdk (set command and report)",
+        ));
+}
