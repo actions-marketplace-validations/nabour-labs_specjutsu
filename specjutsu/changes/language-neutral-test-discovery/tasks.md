@@ -15,13 +15,13 @@ Files: crates/sj-core/src/testscan/**, crates/sj-core/src/run/**, crates/sj-core
 ## 2b. Audit for other languages
 Files: crates/sj-core/src/audit.rs, crates/sj-core/src/testscan/**, crates/sj-core/tests/**, crates/sj-cli/tests/**
 - [x] 2.4 Count Go, Ruby and Kotlin assertions (AUDIT-005..007, AUDIT-014, AUDIT-027..029, AUDIT-038..040)
-- [ ] 2.7 Follow same-file helpers in generic test files (AUDIT-041..045)
+- [x] 2.7 Follow same-file helpers in generic test files (AUDIT-041..045)
 
 ## 3. Adopt and doctor
 Files: crates/sj-core/src/adopt.rs, crates/sj-core/src/doctor.rs, crates/sj-core/tests/**, crates/sj-cli/tests/**, fixtures/**
 - [x] 3.1 Adopt writes placeholder junit suites for go.mod, Gemfile, pom.xml and Gradle packages (CONF-067, CONF-068)
 - [x] 3.2 Doctor flags placeholder junit suites (CONF-011, CONF-069)
-- [ ] 3.3 Adopt notes that Java tests need a test_pattern (CONF-070)
+- [x] 3.3 Adopt notes that Java tests need a test_pattern (CONF-070)
 
 ## 4. Docs
 Files: README.md, site/manual.html, CHANGELOG.md, docs/**
