@@ -18,4 +18,4 @@ Files: skills/**, crates/sj-adapters/assets/**, crates/sj-adapters/src/claude.rs
 - [x] 4.2 Add plan mode to sj-review (SKILL-036)
 
 ## 5. Docs
-- [ ] 5.1 Document [models], [review], the stage agents and the review line (no-scenario: docs)
+- [x] 5.1 Document [models], [review], the stage agents and the review line (no-scenario: docs)
