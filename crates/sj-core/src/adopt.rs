@@ -30,7 +30,16 @@ pub(crate) const PLACEHOLDER_COMMAND: &str = "TODO: a command that writes a JUni
 pub(crate) const PLACEHOLDER_REPORT: &str = "TODO-junit.xml";
 
 /// Manifests of languages with no built-in runner, with the test globs of their junit suite.
-const JUNIT_MANIFESTS: [(&str, &[&str]); 1] = [("go.mod", &["**/*_test.go"])];
+const JUNIT_MANIFESTS: [(&str, &[&str]); 5] = [
+    ("go.mod", &["**/*_test.go"]),
+    ("Gemfile", &["spec/**/*_spec.rb", "test/**/*_test.rb"]),
+    ("pom.xml", JVM_TESTS),
+    ("build.gradle", JVM_TESTS),
+    ("build.gradle.kts", JVM_TESTS),
+];
+
+/// Maven's and Gradle's default test files.
+const JVM_TESTS: &[&str] = &["src/test/**/*.java", "src/test/**/*.kt"];
 
 /// Directories never searched for packages.
 const SKIP_DIRS: [&str; 5] = ["node_modules", ".venv", "venv", "target", ".git"];
