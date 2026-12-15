@@ -767,6 +767,8 @@ A restored map from a commit that isn't an ancestor of the base is not used, and
 packages and test suites the project has. Without one, every command uses
 `specjutsu/` (or `openspec/`, when only that folder exists) and, when there is a root
 `Cargo.toml`, one Cargo suite at the root.
+It may also set the model per stage of the skill chain and when changes are
+reviewed, in `[models]` and `[review]`; see [Models per stage](#models-per-stage).
 
 Nobody should write it by hand. `sj init` writes it for a new project. `sj adopt`
 reads an existing one's manifests (Cargo, pnpm, npm and yarn workspaces,
@@ -1456,7 +1458,10 @@ takes `--json`, except `sj task done`.
   per scenario. Apart from the scenario texts it stays under 1,600 bytes.
   When the task's group has a [`Files:` line](#watching-the-agent), it prints
   `files: <globs>` after the task line (the group's scope, not the changed
-  files); `--json` has it as `task_files`.
+  files); `--json` has it as `task_files`. A `review:` line before
+  `principles` gives the project's review settings, such as
+  `review: per-task, final, 3 rounds` (`review` in `--json`); see
+  [Models per stage](#models-per-stage).
   `--parallel` lists the open tasks marked `[P]` in batches whose tests share no
   file.
 - **`sj task done <change> <task>...`** checks each named task's box and changes
@@ -1624,7 +1629,7 @@ spec folders and logs:
 | `sj-propose` | write the proposal, delta specs, design and tasks, or draft scenarios from existing tests with `sj spec infer` | Superpowers writing-plans; OpenSpec propose, update; Spec Kit specify, plan, tasks, analyze |
 | `sj-clarify` | resolve `[NEEDS CLARIFICATION]` markers with the user, and find decisions hidden in `(no-scenario: …)` tasks | Spec Kit clarify |
 | `sj-principles` | create or amend `<spec_root>/principles.md` | Spec Kit constitution |
-| `sj-apply` | implement tasks test-first, each by an implementer subagent and checked by a fresh reviewer subagent, in parallel where `[P]` allows | Superpowers TDD, executing-plans, subagent and parallel-agent skills; OpenSpec apply; Spec Kit implement |
+| `sj-apply` | implement tasks test-first: a test-writer subagent writes the failing tests, an implementer subagent makes them pass, and a fresh reviewer subagent checks each task, in parallel where `[P]` allows | Superpowers TDD, executing-plans, subagent and parallel-agent skills; OpenSpec apply; Spec Kit implement |
 | `sj-debug` | find a bug's root cause in four phases, capture it as a failing scenario test, then fix it | Superpowers systematic-debugging |
 | `sj-review` | review a diff against its scenarios and the principles | Superpowers code review; Spec Kit checklist |
 | `sj-verify` | check `sj verify` before calling anything done | Superpowers verification-before-completion |
@@ -1644,12 +1649,17 @@ and one an agent tool created, such as `.claude/worktrees/<name>`, and to check
 leftovers: a forgotten worktree shows up in a plain `grep -r` as a second copy of the
 project (`sj` itself skips hidden folders, so its own commands don't see it).
 
-`sj-apply` runs every task as a loop. An implementer subagent gets the task's `sj next`
-output and does red, green and refactor. A fresh reviewer subagent, which never sees the
-implementer's report, checks the scenario, the diff and `sj verify`, and answers
-`APPROVED` or `CHANGES_REQUESTED`. Fixes go to a fresh re-reviewer, for at most 3 rounds
-before the user decides. Only the main agent runs `sj task done`, and the change ends
-with a whole-change `sj-review` in a fresh subagent.
+`sj-apply` runs every task as a loop. The `sj-tests` subagent gets the task's `sj next`
+output, writes the failing tests, records red and commits `test(<ID>): red`. The
+`sj-implement` subagent makes them pass without editing them and commits
+`feat(<ID>): green`, so the stronger model can design the interface through the tests and
+a cheaper one fill it in. A fresh reviewer subagent (`sj-review`), which never sees the
+others' reports, checks the scenario, the diff and `sj verify`, and answers `APPROVED` or
+`CHANGES_REQUESTED`. Fixes go to a fresh re-reviewer, for at most 3 rounds (`max_rounds`)
+before the user decides. Only the main agent runs `sj task done`, and the change ends with
+a whole-change `sj-review` in a fresh subagent. The `review:` line of `sj next` says which
+reviews run; see [Models per stage](#models-per-stage). Tools without named subagents run
+the same prompts in general ones.
 
 A `(no-scenario: …)` task skips the test steps and runs on its own, not in a `[P]` batch.
 One that edits source files always gets the reviewer, who works from the task line and
@@ -1661,7 +1671,7 @@ only at the step that needs it:
 
 | Skill | Reference files |
 | --- | --- |
-| `sj-apply` | `implementer-prompt.md`, `task-reviewer-prompt.md`, `re-review-prompt.md`, `writing-good-tests.md` |
+| `sj-apply` | `test-writer-prompt.md`, `implementer-prompt.md`, `task-reviewer-prompt.md`, `re-review-prompt.md`, `writing-good-tests.md` |
 | `sj-debug` | `root-cause-tracing.md`, `defense-in-depth.md`, `condition-based-waiting.md` |
 | `sj-explore` | `brainstorming.md` |
 
@@ -1677,6 +1687,49 @@ loop and discipline sections above, the brainstorming rules of `sj-explore` (a d
 that names brainstorming, a go-wide step, and a reference with a YAGNI pass that presents the
 design one section at a time), and complete coverage. Agent adapters install the
 ten `sj-*` skills with their reference files; the setup skill is fetched on its own.
+
+### Models per stage
+
+Planning, test design and review gain from a stronger model; implementing and the
+mechanical finishing steps run fine on a cheaper one. `[models]` in `specjutsu.toml` sets
+the model and effort per stage, and `sj update` writes them into the frontmatter of the
+generated skills and subagents:
+
+```toml
+[models]
+explore   = { model = "opus",   effort = "high" }   # sj-explore, sj-propose, sj-clarify
+tests     = { model = "opus",   effort = "medium" } # sj-tests: writes failing tests, records red
+review    = { model = "opus",   effort = "high" }   # sj-review: plan, per-task and final review
+implement = { model = "sonnet", effort = "medium" } # sj-implement: makes red tests green
+finish    = { model = "sonnet", effort = "low" }    # sj-verify, sj-finish, the sj-finish agent
+
+[review]
+plan       = false  # review scenarios, coverage and task order before any test
+per_task   = true   # a fresh reviewer after each task
+final      = true   # one sj-review over the whole diff at the end
+max_rounds = 3      # fix rounds before the user decides, 1 to 10
+```
+
+The Claude Code adapter writes four subagents, `.claude/agents/sj-tests.md`,
+`sj-implement.md`, `sj-review.md` and `sj-finish.md`, each with its stage's `model` (or
+`inherit`) and `effort`, and adds `model:` and `effort:` to the Claude Code copy of
+`sj-explore`, `sj-propose` and `sj-clarify` (explore), `sj-review` (review), and
+`sj-verify` and `sj-finish` (finish). A stage left out inherits the session's model, so a
+project without `[models]` behaves as before. `model` is an alias (`opus`, `sonnet`,
+`haiku`) or a full model ID; `effort` is `low`, `medium`, `high`, `xhigh` or `max`;
+anything else is a config error. The `.agents/skills/` copy read by Codex, Gemini CLI and
+Antigravity carries no model fields: those tools have no per-skill model. Claude Code
+applies a skill's model when you run it yourself (`/sj-explore`); when the agent loads the
+skill on its own, the session keeps its model.
+
+`[review]` reaches the `sj-apply` controller through `sj next`, which prints
+`review: per-task, final, 3 rounds` (or `plan`, and fewer parts, as configured). With
+`per_task = false` a task closes on `sj verify` evidence alone and the final review covers
+the whole diff; a `(no-scenario: …)` task that edits source files and a task reported
+`DONE_WITH_CONCERNS` are always reviewed. `per_task = false` with `final = false` is
+refused, so some review always runs. Keep `per_task = true` when the implementer runs on a
+cheaper model, since it catches drift early; run the reviewer on a mid-tier model to cut its
+cost instead. The gate, the ledger and `sj audit` are the same whatever the settings.
 
 ## The Claude Code adapter
 
