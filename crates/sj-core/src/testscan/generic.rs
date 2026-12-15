@@ -117,14 +117,15 @@ fn declarations(lines: &[&str], pattern: &Regex) -> Vec<Decl> {
 
 /// The name's byte range in `line` if it declares a function, and whether the suite's `pattern`
 /// matched it: a line `pattern` matches, that the default pattern matches (AUDIT-044), or that
-/// the default pattern matches once leading modifiers such as `private` are dropped (AUDIT-043).
+/// the default pattern matches once leading modifiers such as `private` or `local` are dropped
+/// (AUDIT-043, AUDIT-045).
 fn declaration(line: &str, pattern: &Regex) -> Option<(Range<usize>, bool)> {
     static MODIFIERS: OnceLock<Regex> = OnceLock::new();
     if let Some(name) = pattern.captures(line).and_then(|c| c.get(1)) {
         return Some((name.range(), true));
     }
     let modifiers = MODIFIERS.get_or_init(|| {
-        Regex::new(r"^\s*(?:(?:public|private|protected|internal|static|final|open|override|suspend|async|inline|export)\s+)+")
+        Regex::new(r"^\s*(?:(?:public|private|protected|internal|static|final|open|override|suspend|async|inline|export|local)\s+)+")
             .unwrap()
     });
     let skip = modifiers.find(line).map_or(0, |m| m.end());
