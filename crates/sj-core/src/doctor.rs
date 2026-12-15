@@ -1,10 +1,12 @@
-//! `sj doctor`: check the project file, packages, runner executables and spec folders.
+//! `sj doctor`: check the project file, packages, runner executables, placeholder junit
+//! suites and spec folders.
 //!
 //! Probes never install, sync or build anything.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use crate::adopt::{PLACEHOLDER_COMMAND, PLACEHOLDER_REPORT};
 use crate::config::{self, Config, Package, Runner};
 
 /// One line per problem; empty when the setup is sound.
@@ -29,6 +31,19 @@ pub fn check(root: &Path) -> Vec<String> {
             if !runner_available(root, p, s.runner) {
                 out.push(format!("missing runner {} ({})", s.runner.as_str(), p.path));
             }
+        }
+    }
+    for p in &config.packages {
+        let placeholder = p.suites.iter().any(|s| {
+            s.runner == Runner::Junit
+                && (s.command.as_deref() == Some(PLACEHOLDER_COMMAND)
+                    || s.report.as_deref() == Some(PLACEHOLDER_REPORT))
+        });
+        if placeholder {
+            out.push(format!(
+                "placeholder junit suite: {} (set command and report)",
+                p.path
+            ));
         }
     }
     out.extend(missing_spec_dirs(root, &config));
