@@ -1271,7 +1271,7 @@ fn skill_028_a_no_scenario_task_that_edits_source_goes_to_a_reviewer() {
             "## Rules",
             &[
                 "The task line is your requirements.",
-                "Skip the test steps (2 and 3)",
+                "There are no tests: skip step 2",
                 "Put the task number in the commit message.",
                 "Don't make a decision no scenario in the change's `specs/` or `<spec_root>/specs/` describes (which source wins, a default or fallback order, a branch on an environment variable or flag): report `BLOCKED` and name it.",
             ],
@@ -1377,5 +1377,93 @@ fn skill_033_sj_verify_offers_non_source_for_files_with_no_behaviour() {
         "no behaviour to test",
     ] {
         assert!(row.contains(want), "the row lacks {want:?}: {row}");
+    }
+}
+
+/// The shipped text of `skill`'s SKILL.md.
+fn stage_skill(skill: &str) -> String {
+    sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == skill)
+        .map(|(_, t)| t.split_whitespace().collect::<Vec<_>>().join(" "))
+        .unwrap()
+}
+
+/// The shipped text of a reference file, or empty when the crate does not ship it.
+fn stage_reference(skill: &str, file: &str) -> String {
+    sj_adapters::claude::REFERENCES
+        .iter()
+        .find(|(s, f, _)| *s == skill && *f == file)
+        .map(|(_, _, t)| t.split_whitespace().collect::<Vec<_>>().join(" "))
+        .unwrap_or_default()
+}
+
+// spec: SKILL-034
+#[test]
+fn skill_034_the_test_writer_and_the_implementer_are_separate() {
+    let apply = stage_skill("sj-apply");
+    for want in [
+        "test-writer-prompt.md",
+        "sj-tests",
+        "sj-implement",
+        "sj-review",
+    ] {
+        assert!(apply.contains(want), "sj-apply lacks {want}");
+    }
+    let writer = stage_reference("sj-apply", "test-writer-prompt.md");
+    for want in ["sj test <ID>", "test(<ID>): red"] {
+        assert!(
+            writer.contains(want),
+            "test-writer prompt lacks {want}: {writer}"
+        );
+    }
+    assert!(
+        writer
+            .to_lowercase()
+            .contains("don't write implementation code"),
+        "test-writer prompt does not forbid implementation code"
+    );
+    let implementer = stage_reference("sj-apply", "implementer-prompt.md");
+    assert!(implementer.contains("feat(<ID>): green"));
+    assert!(
+        implementer.to_lowercase().contains("never edit the tests"),
+        "implementer prompt does not forbid editing tests"
+    );
+}
+
+// spec: SKILL-035
+#[test]
+fn skill_035_sj_apply_reads_the_review_line() {
+    let apply = stage_skill("sj-apply");
+    for want in ["`review:`", "`plan`", "`per-task`", "`final`", "rounds"] {
+        assert!(apply.contains(want), "sj-apply lacks {want}");
+    }
+    assert!(
+        apply.contains("`DONE_WITH_CONCERNS` is always reviewed"),
+        "sj-apply does not always review DONE_WITH_CONCERNS"
+    );
+}
+
+// spec: SKILL-036
+#[test]
+fn skill_036_sj_review_reviews_a_plan() {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-review")
+        .unwrap();
+    let start = text
+        .find("\n## Plan mode")
+        .expect("sj-review has no `## Plan mode` section");
+    let rest = &text[start + 1..];
+    let section = match rest[3..].find("\n## ") {
+        Some(end) => &rest[..end + 3],
+        None => rest,
+    };
+    let lower = section.to_lowercase();
+    for want in ["scenarios", "task order"] {
+        assert!(lower.contains(want), "plan mode lacks {want}: {section}");
+    }
+    for want in ["APPROVED", "CHANGES_REQUESTED"] {
+        assert!(section.contains(want), "plan mode lacks {want}: {section}");
     }
 }

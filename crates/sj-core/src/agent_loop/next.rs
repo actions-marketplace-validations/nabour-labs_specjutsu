@@ -39,6 +39,39 @@ pub struct Next {
     /// `<spec_root>/principles.md`, repository-relative, when it exists.
     pub principles: Option<String>,
     pub commands: Vec<String>,
+    /// `[review]` from the project file, for the `sj-apply` controller.
+    pub review: ReviewSettings,
+}
+
+/// The review settings `sj next` reports.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ReviewSettings {
+    pub plan: bool,
+    pub per_task: bool,
+    #[serde(rename = "final")]
+    pub final_review: bool,
+    pub max_rounds: u32,
+}
+
+impl ReviewSettings {
+    fn from(r: &sj_adapters::stages::Review) -> ReviewSettings {
+        ReviewSettings {
+            plan: r.plan,
+            per_task: r.per_task,
+            final_review: r.final_review,
+            max_rounds: r.max_rounds,
+        }
+    }
+
+    fn line(&self) -> String {
+        sj_adapters::stages::Review {
+            plan: self.plan,
+            per_task: self.per_task,
+            final_review: self.final_review,
+            max_rounds: self.max_rounds,
+        }
+        .line()
+    }
 }
 
 fn rel(path: &Path, root: &Path) -> String {
@@ -133,6 +166,7 @@ pub fn next(
         .map(|g| g.files.clone())
         .unwrap_or_default();
     let principles = spec_root.join("principles.md");
+    let review = ReviewSettings::from(&crate::config::load(root)?.stages.review);
     let mut n = Next {
         change: c.name.clone(),
         task: task.text.clone(),
@@ -142,6 +176,7 @@ pub fn next(
         files_omitted: 0,
         principles: principles.is_file().then(|| rel(&principles, root)),
         commands: ids.iter().map(|id| format!("sj test {id}")).collect(),
+        review,
     };
     if let Some(all) = changed_files(root, base) {
         n.files = Some(Vec::new());
@@ -196,6 +231,8 @@ pub fn render(n: &Next) -> String {
             out.push_str(&format!("  … {} more\n", n.files_omitted));
         }
     }
+    out.push_str(&n.review.line());
+    out.push('\n');
     if let Some(p) = &n.principles {
         out.push_str(&format!("principles {p}\n"));
     }

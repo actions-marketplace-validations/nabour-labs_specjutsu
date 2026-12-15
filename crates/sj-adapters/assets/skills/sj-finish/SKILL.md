@@ -50,7 +50,9 @@ Run `sj spec validate` afterwards. The merged specs must be clean.
   (decisions from design.md, recorded principle deviations).
 - CI runs `sj gate --base <default branch>`, which repeats verify's checks and adds
   red-on-base. If it fails, read its `fail` lines and fix the cause. Don't re-run hoping for
-  a pass.
+  a pass. Mechanical fixes (formatting, a lint, a flaky setup) can go to the `sj-finish`
+  subagent, which runs on the `finish` model from `[models]`; a failing scenario test goes
+  through `sj-debug`.
 
 ## 4. After the PR merges
 

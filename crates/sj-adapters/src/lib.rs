@@ -17,5 +17,6 @@ pub mod kiro;
 pub mod plan;
 pub mod shared_skills;
 pub mod skills;
+pub mod stages;
 pub mod superpowers;
 pub mod windsurf;
