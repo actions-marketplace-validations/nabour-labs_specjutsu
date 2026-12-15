@@ -248,9 +248,10 @@ fn count_generic(file: &str, name: Range<usize>, text: &str, helpers: &[String])
     re.find_iter(&code).count() + helper_mentions(&code, helpers)
 }
 
-/// `text` without the bytes at `range`.
+/// `text` with the bytes at `range` replaced by `_`, so the declaration keeps a name and the
+/// declaration mask in [`call_text`] cannot reach onto the next line (AUDIT-042).
 fn without(text: &str, range: Range<usize>) -> String {
-    format!("{}{}", &text[..range.start], &text[range.end..])
+    format!("{}_{}", &text[..range.start], &text[range.end..])
 }
 
 /// The lines of `text` that are not comments to the generic reader: `//`, `#`, `--` and `;`,
