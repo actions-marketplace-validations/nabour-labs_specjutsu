@@ -172,3 +172,69 @@ fn conf_061_adopt_gives_a_go_module_a_placeholder_junit_suite() {
     // Adopt looks for no lockfile here, so it must not say there is none.
     assert!(!notes.contains("no lockfile"), "{notes}");
 }
+
+/// CONF-062 (specjutsu/changes/language-neutral-test-discovery).
+#[test]
+fn conf_062_adopt_gives_ruby_and_gradle_packages_their_test_globs() {
+    let dir = tempfile::tempdir().unwrap();
+    for manifest in ["apps/web/Gemfile", "services/billing/build.gradle.kts"] {
+        let path = dir.path().join(manifest);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "").unwrap();
+    }
+
+    let (config, _) = dry_run(dir.path());
+
+    assert_eq!(
+        placeholder_package(&config, "apps/web").suites[0].tests,
+        ["apps/web/spec/**/*_spec.rb", "apps/web/test/**/*_test.rb"]
+    );
+    assert_eq!(
+        placeholder_package(&config, "services/billing").suites[0].tests,
+        [
+            "services/billing/src/test/**/*.java",
+            "services/billing/src/test/**/*.kt"
+        ]
+    );
+}
+
+/// `pom.xml` and `build.gradle` share one set of globs, and a directory holding manifests of
+/// two languages gets one junit suite with the globs of both.
+#[test]
+fn conf_062_manifests_in_one_directory_share_a_suite() {
+    let dir = tempfile::tempdir().unwrap();
+    for manifest in [
+        "maven/pom.xml",
+        "gradle/build.gradle",
+        "both/pom.xml",
+        "both/build.gradle",
+        "both/Gemfile",
+    ] {
+        let path = dir.path().join(manifest);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "").unwrap();
+    }
+
+    let (config, _) = dry_run(dir.path());
+
+    for pkg in ["maven", "gradle"] {
+        assert_eq!(
+            placeholder_package(&config, pkg).suites[0].tests,
+            [
+                format!("{pkg}/src/test/**/*.java"),
+                format!("{pkg}/src/test/**/*.kt")
+            ]
+        );
+    }
+    let mut tests = placeholder_package(&config, "both").suites[0].tests.clone();
+    tests.sort();
+    assert_eq!(
+        tests,
+        [
+            "both/spec/**/*_spec.rb",
+            "both/src/test/**/*.java",
+            "both/src/test/**/*.kt",
+            "both/test/**/*_test.rb"
+        ]
+    );
+}
