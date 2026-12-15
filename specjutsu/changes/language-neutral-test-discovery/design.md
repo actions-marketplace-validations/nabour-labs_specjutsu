@@ -75,4 +75,9 @@ file. `sj adopt` only looks for `package.json`, `pyproject.toml` and a root `Car
   documented; put the `spec:` line directly above the test.
 - [Default pattern misses a language's test syntax, e.g. C# `public void X()`] → documented
   `test_pattern` examples for C#, RSpec and JUnit-style Java.
+- [A named function nested in a generic test ends its body; the last test in a file runs to
+  its end] → documented; brace or indent tracking would break Ruby and Lua.
+- [Go `panic(...)` is not counted as an assertion] → documented; list it in `assert_helpers`.
+- [The default pattern finds no Java method] → adopt prints a `java:` note for JVM packages;
+  a Java default would need modifiers and return types, which also match helpers.
 - [Gradle/Maven globs only cover `src/test`] → documented; the user widens `tests` for other layouts.

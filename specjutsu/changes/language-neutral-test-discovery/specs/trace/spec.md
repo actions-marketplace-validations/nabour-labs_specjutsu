@@ -16,9 +16,13 @@ unless the pattern matches it. A line starting with `#[` is not a comment line; 
 or a run of capital letters closing a name segment followed by a number segment, so
 `Test_AUTH_003_x` and `TestAUTH_003_x` give AUTH-003; lowercase segments such as
 `test_refund_2` give no ID. A match that carries no ID SHALL NOT be reported as a test. A
-test's body SHALL run from its matched line to the line before the next line the pattern
-matches, or to the end of the file, leaving out blank, comment and annotation lines at its
-end.
+test's body SHALL run from its matched line to the line before the next declaration, or to
+the end of the file, leaving out blank, comment and annotation lines at its
+end. A declaration is a line, other than a comment line, that the suite's pattern matches,
+that the default pattern matches, or that the default pattern matches once leading modifiers
+(`public`, `private`, `protected`, `internal`, `static`, `final`, `open`, `override`,
+`suspend`, `async`, `inline`, `export`, `local`) are dropped; only lines the suite's pattern matches
+can be tests.
 
 #### Scenario: TRACE-030 A spec comment links a Go test
 - **WHEN** a junit suite with tests `**/*_test.go` holds `pay/refund_test.go` whose line 7 is `// spec: PAY-001` and line 8 is `func TestRefund(t *testing.T) {`
