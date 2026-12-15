@@ -122,7 +122,7 @@ fn conf_011_a_bad_config_is_a_finding_not_an_environment_error() {
 }
 
 #[test]
-fn conf_063_doctor_flags_a_placeholder_junit_suite() {
+fn conf_069_doctor_flags_a_placeholder_junit_suite() {
     let dir = project(
         "\n[[package]]\npath = \"go/sdk\"\nsources = [\"go/sdk/**\"]\n\n\
          [[package.suite]]\nrunner = \"junit\"\ntests = [\"go/sdk/**/*_test.go\"]\n\

@@ -1,4 +1,4 @@
-//! CONF-058, CONF-059 from specjutsu/changes/language-neutral-test-discovery: `sj doctor`
+//! CONF-064, CONF-065 from specjutsu/changes/language-neutral-test-discovery: `sj doctor`
 //! rejects a bad `test_pattern`.
 
 use std::path::Path;
@@ -29,7 +29,7 @@ fn doctor(root: &Path) -> Command {
 }
 
 #[test]
-fn conf_058_a_test_pattern_without_one_capture_group_is_rejected() {
+fn conf_064_a_test_pattern_without_one_capture_group_is_rejected() {
     let dir = project(
         "go/sdk",
         "runner = \"junit\"\ntests = []\ncommand = \"go test ./...\"\n\
@@ -45,7 +45,7 @@ fn conf_058_a_test_pattern_without_one_capture_group_is_rejected() {
 }
 
 #[test]
-fn conf_059_test_pattern_is_only_for_junit_suites() {
+fn conf_065_test_pattern_is_only_for_junit_suites() {
     let dir = project(
         "apps/api",
         "runner = \"vitest\"\ntests = []\ntest_pattern = '^it\\(\"(.+)\"'\n",

@@ -147,9 +147,9 @@ fn placeholder_package<'a>(
     pkg
 }
 
-/// CONF-061 (specjutsu/changes/language-neutral-test-discovery).
+/// CONF-067 (specjutsu/changes/language-neutral-test-discovery).
 #[test]
-fn conf_061_adopt_gives_a_go_module_a_placeholder_junit_suite() {
+fn conf_067_adopt_gives_a_go_module_a_placeholder_junit_suite() {
     let dir = tempfile::tempdir().unwrap();
     let cargo = "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"2021\"\n";
     std::fs::write(dir.path().join("Cargo.toml"), cargo).unwrap();
@@ -173,9 +173,9 @@ fn conf_061_adopt_gives_a_go_module_a_placeholder_junit_suite() {
     assert!(!notes.contains("no lockfile"), "{notes}");
 }
 
-/// CONF-062 (specjutsu/changes/language-neutral-test-discovery).
+/// CONF-068 (specjutsu/changes/language-neutral-test-discovery).
 #[test]
-fn conf_062_adopt_gives_ruby_and_gradle_packages_their_test_globs() {
+fn conf_068_adopt_gives_ruby_and_gradle_packages_their_test_globs() {
     let dir = tempfile::tempdir().unwrap();
     for manifest in ["apps/web/Gemfile", "services/billing/build.gradle.kts"] {
         let path = dir.path().join(manifest);
@@ -201,7 +201,7 @@ fn conf_062_adopt_gives_ruby_and_gradle_packages_their_test_globs() {
 /// `pom.xml` and `build.gradle` share one set of globs, and a directory holding manifests of
 /// two languages gets one junit suite with the globs of both.
 #[test]
-fn conf_062_manifests_in_one_directory_share_a_suite() {
+fn conf_068_manifests_in_one_directory_share_a_suite() {
     let dir = tempfile::tempdir().unwrap();
     for manifest in [
         "maven/pom.xml",

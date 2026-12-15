@@ -1,10 +1,10 @@
-//! CONF-060 from specjutsu/changes/language-neutral-test-discovery: `test_pattern` is written
+//! CONF-066 from specjutsu/changes/language-neutral-test-discovery: `test_pattern` is written
 //! back unchanged.
 
 use sj_core::config::Config;
 
 #[test]
-fn conf_060_test_pattern_round_trips_through_the_config_file() {
+fn conf_066_test_pattern_round_trips_through_the_config_file() {
     let line = r#"test_pattern = '^\s*it\s+"([^"]+)"'"#;
     let text = format!(
         "schema = 1\n\n[[package]]\npath = \"ruby/app\"\nsources = []\n\n\

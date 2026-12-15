@@ -499,3 +499,22 @@ fn audit_040_a_tests_own_name_is_not_a_rewritten_expectation() {
     );
     assert!(!out.contains("shouldRefund"), "{out}");
 }
+
+#[test]
+fn audit_041_a_same_file_helper_counts_in_a_go_test() {
+    let go = "// spec: PAY-001\nfunc TestRefund(t *testing.T) { checkRefund(t, 5) }\n\n\
+              func checkRefund(t *testing.T, n int) {\n\tif refund(n) != n {\n\t\tt.Errorf(\"refund(%d)\", n)\n\t}\n}\n";
+    // Control: a test whose same-file helper does not assert is still reported, so the missing
+    // finding for `TestRefund` comes from following its helper, not from the file going unread.
+    let control = "// spec: PAY-002\nfunc TestVoid(t *testing.T) { runVoid(t, 5) }\n\n\
+                   func runVoid(t *testing.T, n int) {\n\tvoid(n)\n}\n";
+    let out = audit_adding(&[
+        ("pay/refund_test.go", go),
+        ("pay/void_test.go", control),
+    ]);
+    assert!(
+        out.contains("assertion-free-test pay/void_test.go › TestVoid"),
+        "{out}"
+    );
+    assert!(!out.contains("TestRefund"), "{out}");
+}
