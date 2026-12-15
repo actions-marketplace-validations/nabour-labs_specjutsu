@@ -116,8 +116,8 @@ fn declarations(lines: &[&str], pattern: &Regex) -> Vec<Decl> {
 }
 
 /// The name's byte range in `line` if it declares a function, and whether the suite's `pattern`
-/// matched it: a line `pattern` matches, or that the default pattern matches once leading
-/// modifiers such as `private` are dropped (AUDIT-043).
+/// matched it: a line `pattern` matches, that the default pattern matches (AUDIT-044), or that
+/// the default pattern matches once leading modifiers such as `private` are dropped (AUDIT-043).
 fn declaration(line: &str, pattern: &Regex) -> Option<(Range<usize>, bool)> {
     static MODIFIERS: OnceLock<Regex> = OnceLock::new();
     if let Some(name) = pattern.captures(line).and_then(|c| c.get(1)) {
@@ -127,7 +127,7 @@ fn declaration(line: &str, pattern: &Regex) -> Option<(Range<usize>, bool)> {
         Regex::new(r"^\s*(?:(?:public|private|protected|internal|static|final|open|override|suspend|async|inline|export)\s+)+")
             .unwrap()
     });
-    let skip = modifiers.find(line)?.end();
+    let skip = modifiers.find(line).map_or(0, |m| m.end());
     let name = default_pattern().captures(&line[skip..])?.get(1)?;
     Some((name.start() + skip..name.end() + skip, false))
 }
