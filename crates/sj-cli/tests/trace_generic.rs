@@ -1,4 +1,4 @@
-//! TRACE-030..041, AUDIT-028..029 and AUDIT-038..044 from specjutsu/changes/language-neutral-test-discovery:
+//! TRACE-030..041, AUDIT-028..029 and AUDIT-038..045 from specjutsu/changes/language-neutral-test-discovery:
 //! `sj trace` reads tests in languages without a dedicated reader inside a `junit` suite, and
 //! `sj audit` counts their assertions.
 //!
@@ -564,4 +564,17 @@ command = "#,
         "{out}"
     );
     assert!(!out.contains("PAY-001 refunds five"), "{out}");
+}
+
+#[test]
+fn audit_045_a_lua_local_function_helper_counts_and_its_body_is_not_the_test_above() {
+    let lua = "-- spec: PAY-001\nfunction test_refund()\ncheck(5)\nend\n\
+               -- spec: PAY-002\nfunction test_quiet()\nrefund(6)\nend\n\
+               local function check(n)\nassert(refund(n) == n)\nend\n";
+    let out = audit_adding(&[("test/refund.lua", lua)]);
+    assert!(
+        out.contains("assertion-free-test test/refund.lua › test_quiet"),
+        "{out}"
+    );
+    assert!(!out.contains("test_refund"), "{out}");
 }
