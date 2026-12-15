@@ -79,7 +79,10 @@ fn adapt_081_a_stage_left_out_inherits() {
     }
     for (name, _) in sj_adapters::claude::SKILLS {
         let f = front(root, &format!(".claude/skills/{name}/SKILL.md"));
-        assert!(!has_key(&f, "model") && !has_key(&f, "effort"), "{name}: {f:?}");
+        assert!(
+            !has_key(&f, "model") && !has_key(&f, "effort"),
+            "{name}: {f:?}"
+        );
     }
 }
 

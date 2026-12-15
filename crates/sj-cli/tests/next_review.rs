@@ -32,7 +32,12 @@ fn project(extra: &str) -> tempfile::TempDir {
 }
 
 fn stdout(root: &Path, args: &[&str]) -> String {
-    let out = sj(root, args).assert().success().get_output().stdout.clone();
+    let out = sj(root, args)
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
     String::from_utf8(out).unwrap()
 }
 
@@ -42,7 +47,8 @@ fn loop_106_default_review_settings() {
     let dir = project("");
     let out = stdout(dir.path(), &["next", "demo"]);
     assert!(
-        out.lines().any(|l| l == "review: per-task, final, 3 rounds"),
+        out.lines()
+            .any(|l| l == "review: per-task, final, 3 rounds"),
         "{out}"
     );
 }

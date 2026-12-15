@@ -1271,7 +1271,7 @@ fn skill_028_a_no_scenario_task_that_edits_source_goes_to_a_reviewer() {
             "## Rules",
             &[
                 "The task line is your requirements.",
-                "Skip the test steps (2 and 3)",
+                "There are no tests: skip step 2",
                 "Put the task number in the commit message.",
                 "Don't make a decision no scenario in the change's `specs/` or `<spec_root>/specs/` describes (which source wins, a default or fallback order, a branch on an environment variable or flag): report `BLOCKED` and name it.",
             ],
@@ -1402,15 +1402,25 @@ fn stage_reference(skill: &str, file: &str) -> String {
 #[test]
 fn skill_034_the_test_writer_and_the_implementer_are_separate() {
     let apply = stage_skill("sj-apply");
-    for want in ["test-writer-prompt.md", "sj-tests", "sj-implement", "sj-review"] {
+    for want in [
+        "test-writer-prompt.md",
+        "sj-tests",
+        "sj-implement",
+        "sj-review",
+    ] {
         assert!(apply.contains(want), "sj-apply lacks {want}");
     }
     let writer = stage_reference("sj-apply", "test-writer-prompt.md");
     for want in ["sj test <ID>", "test(<ID>): red"] {
-        assert!(writer.contains(want), "test-writer prompt lacks {want}: {writer}");
+        assert!(
+            writer.contains(want),
+            "test-writer prompt lacks {want}: {writer}"
+        );
     }
     assert!(
-        writer.to_lowercase().contains("don't write implementation code"),
+        writer
+            .to_lowercase()
+            .contains("don't write implementation code"),
         "test-writer prompt does not forbid implementation code"
     );
     let implementer = stage_reference("sj-apply", "implementer-prompt.md");
