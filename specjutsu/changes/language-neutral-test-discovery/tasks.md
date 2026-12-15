@@ -18,8 +18,8 @@ Files: crates/sj-core/src/audit.rs, crates/sj-core/tests/**, crates/sj-cli/tests
 
 ## 3. Adopt and doctor
 Files: crates/sj-core/src/adopt.rs, crates/sj-core/src/doctor.rs, crates/sj-core/tests/**, crates/sj-cli/tests/**, fixtures/**
-- [ ] 3.1 Adopt writes placeholder junit suites for go.mod, Gemfile, pom.xml and Gradle packages (CONF-061, CONF-062)
-- [ ] 3.2 Doctor flags placeholder junit suites (CONF-011, CONF-063)
+- [x] 3.1 Adopt writes placeholder junit suites for go.mod, Gemfile, pom.xml and Gradle packages (CONF-061, CONF-062)
+- [x] 3.2 Doctor flags placeholder junit suites (CONF-011, CONF-063)
 
 ## 4. Docs
 Files: README.md, site/manual.html, CHANGELOG.md, docs/**
