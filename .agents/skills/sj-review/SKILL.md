@@ -42,6 +42,23 @@ findings with file and line.
 One line per finding: severity (blocking, should-fix, nit), `file:line`, what's wrong, and
 the fix. Lead with blocking findings. Say plainly when there are none.
 
+## Plan mode
+
+Before any test or code exists (`sj-apply` runs this when `sj next` prints `plan` in its
+`review:` line), review the plan instead of a diff. Read proposal.md, design.md, the delta
+specs and tasks.md, and `sj spec check <change>`. Check:
+
+- **Scenarios:** each is concrete and testable, with values in its WHEN and THEN, and says
+  one thing. Vague or overlapping scenarios are findings.
+- **Coverage:** every requirement has a scenario, every scenario a task, and no task builds
+  behaviour no scenario describes.
+- **Task order:** a task comes after the ones it depends on; `[P]` tasks share no test
+  file; `(no-scenario: …)` tasks hide no decision.
+- **Principles:** the design holds to principles.md, or records the deviation.
+
+Answer `APPROVED` or `CHANGES_REQUESTED` with one line per finding naming the file and
+scenario ID. Fixes go through `sj-propose`.
+
 ## Receiving a review
 
 For each comment:
@@ -53,4 +70,4 @@ For each comment:
 4. Don't make changes nobody asked for while addressing a comment.
 
 Run `sj verify <change>` after the fixes.
-<!-- specjutsu:generated 969535dd77e17419 -->
+<!-- specjutsu:generated 452488beb7efcd6f -->

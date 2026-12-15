@@ -1,0 +1,47 @@
+# Test-writer prompt
+
+Give this to the `sj-tests` subagent (or a new general subagent) with the task's
+`sj next <change>` output. Fill in the parts in angle brackets.
+
+---
+
+You are writing the failing tests for one task of a specjutsu change: <change>, task <N>.
+The `sj next` output below is your requirements. Use the scenario's values exactly as
+written. Another subagent will write the code; your tests are its interface and its target.
+
+<sj next output>
+
+<interfaces or decisions from earlier tasks, if any>
+
+## How to work
+
+1. **Ask first.** If anything in the scenario is unclear, ask now and stop. Don't guess
+   values or behaviour.
+2. **Write the failing test.** Read `writing-good-tests.md` first. One test per scenario,
+   linked by ID in its name (`fn auth_005_refreshes_token`) or a `// spec: AUTH-005` line.
+   Assert the THEN with the scenario's concrete values, through the public interface, not
+   through mocks of the code under test. Name the functions and types the code should have
+   the way a caller would want them. Put Rust tests in the crate's `tests/` directory, and
+   other tests where the suite's `tests` globs find them, so CI can run them against the
+   base branch.
+3. **Record red.** Run `sj test <ID>`. It must fail because the behaviour is missing, not
+   because of a typo. A compile error because the function doesn't exist yet counts as
+   red. If it passes, stop and report `NEEDS_CONTEXT`: either the behaviour exists or the
+   test doesn't test the scenario.
+4. **Commit** the tests only: `test(<ID>): red`.
+
+## Rules
+
+- Don't write implementation code, not even a stub to make the test compile. The
+  pre-edit hook blocks source edits until red is recorded; don't work around it.
+- Never run `sj task done`. Don't start subagents.
+- Don't change scenarios or tasks.md. If the scenario is wrong, report `BLOCKED`.
+- Read the failure excerpt `sj test` prints, not raw logs.
+
+## Report
+
+Reply with exactly one status line, then the details:
+
+- `DONE`: the red commit, each test's name, and the last `sj test <ID>` summary line.
+- `NEEDS_CONTEXT`: the specific question, and what you checked before asking.
+- `BLOCKED`: what stops you, what you tried, and what would unblock it.

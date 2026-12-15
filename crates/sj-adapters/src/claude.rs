@@ -7,6 +7,7 @@ use crate::plan::{apply, Step};
 use anyhow::{bail, Context, Result};
 
 use crate::jsonedit::{self, indent_unit, line_indent, Node};
+use crate::stages::{Stage, Stages};
 
 pub const BEGIN: &str = "<!-- specjutsu:begin -->";
 pub const END: &str = "<!-- specjutsu:end -->";
@@ -59,7 +60,12 @@ pub const SKILLS: [(&str, &str); 10] = [
 ];
 
 /// Reference files shipped next to a skill's `SKILL.md`, as (skill, file name, source text).
-pub const REFERENCES: [(&str, &str, &str); 8] = [
+pub const REFERENCES: [(&str, &str, &str); 9] = [
+    (
+        "sj-apply",
+        "test-writer-prompt.md",
+        include_str!("../assets/skills/sj-apply/test-writer-prompt.md"),
+    ),
     (
         "sj-apply",
         "implementer-prompt.md",
@@ -569,7 +575,9 @@ pub fn plan(root: &Path, force: bool) -> Result<Vec<Step>> {
     for (path, old, new) in [(md, old_md, new_md), (settings, old_settings, new_settings)] {
         out.extend(crate::plan::put(path, root, old.as_deref(), new));
     }
-    out.extend(skills_plan(root, &skills, force)?);
+    let stages = crate::stages::load(root)?;
+    out.extend(skills_plan_with(root, &skills, force, Some(&stages))?);
+    out.extend(agents_plan(root, force, &stages)?);
     Ok(out)
 }
 
@@ -577,6 +585,17 @@ pub fn plan(root: &Path, force: bool) -> Result<Vec<Step>> {
 /// reference file written, or kept when it was edited by hand and not `force`, and each
 /// stale generated file removed.
 pub fn skills_plan(root: &Path, skills: &Path, force: bool) -> Result<Vec<Step>> {
+    skills_plan_with(root, skills, force, None)
+}
+
+/// [`skills_plan`] for Claude Code's own copy: with `stages`, a skill of a configured stage
+/// gets that stage's `model:` and `effort:` frontmatter lines.
+pub fn skills_plan_with(
+    root: &Path,
+    skills: &Path,
+    force: bool,
+    stages: Option<&Stages>,
+) -> Result<Vec<Step>> {
     let mut out = Vec::new();
     let files = SKILLS
         .iter()
@@ -585,7 +604,11 @@ pub fn skills_plan(root: &Path, skills: &Path, force: bool) -> Result<Vec<Step>>
     for (name, file, source) in files {
         let path = skills.join(name).join(file);
         let old = read_opt(&path)?;
-        let new = generated(&lf(source));
+        let mut text = lf(source);
+        if let (Some(st), "SKILL.md", Some(stage)) = (stages, file, Stage::of_skill(name)) {
+            text = with_frontmatter(&text, &st.model(stage).lines());
+        }
+        let new = generated(&text);
         match old.as_deref() {
             Some(o) if o == new => {}
             Some(o) if !is_unmodified(o) && !force => out.push(Step::keep(path, root)),
@@ -690,6 +713,7 @@ pub fn remove(root: &Path) -> Result<Vec<Change>> {
         }
     }
     out.extend(skills_remove(root, &skills)?);
+    out.extend(agents_remove(root)?);
     remove_if_empty(&root.join(".claude"));
     Ok(out)
 }
@@ -724,5 +748,113 @@ pub fn skills_remove(root: &Path, skills: &Path) -> Result<Vec<Change>> {
         remove_if_empty(&skills.join(name));
     }
     remove_if_empty(skills);
+    Ok(out)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Stage agents
+
+/// The subagents `sj-apply` and `sj-finish` dispatch, as (name, stage, description, body).
+pub const AGENTS: [(&str, Stage, &str, &str); 4] = [
+    (
+        "sj-tests",
+        Stage::Tests,
+        "specjutsu test-writer. Writes the failing tests for one task, records red with sj test and commits test(<ID>): red. Dispatched by sj-apply.",
+        include_str!("../assets/claude/agents/sj-tests.md"),
+    ),
+    (
+        "sj-implement",
+        Stage::Implement,
+        "specjutsu implementer. Makes one task's red tests pass without editing them and commits feat(<ID>): green. Dispatched by sj-apply.",
+        include_str!("../assets/claude/agents/sj-implement.md"),
+    ),
+    (
+        "sj-review",
+        Stage::Review,
+        "specjutsu reviewer with fresh eyes: plan review, per-task review, re-review and the final sj-review. Dispatched by sj-apply.",
+        include_str!("../assets/claude/agents/sj-review.md"),
+    ),
+    (
+        "sj-finish",
+        Stage::Finish,
+        "specjutsu finisher for the mechanical steps: sj verify, the PR and CI fixes. Dispatched by sj-apply and sj-finish.",
+        include_str!("../assets/claude/agents/sj-finish.md"),
+    ),
+];
+
+/// `.claude/agents/` under `root`.
+pub fn agents_dir(root: &Path) -> PathBuf {
+    root.join(".claude").join("agents")
+}
+
+/// `text` with `lines` added at the end of its frontmatter; unchanged when `lines` is empty.
+fn with_frontmatter(text: &str, lines: &str) -> String {
+    if lines.is_empty() {
+        return text.to_string();
+    }
+    match text.strip_prefix("---\n").and_then(|r| r.find("\n---\n")) {
+        Some(end) => {
+            let at = 4 + end + 1;
+            format!("{}{lines}{}", &text[..at], &text[at..])
+        }
+        None => text.to_string(),
+    }
+}
+
+/// The source of a stage agent: frontmatter with its stage's model (or `inherit`) and effort,
+/// then its body.
+pub fn agent_source(
+    name: &str,
+    description: &str,
+    body: &str,
+    model: &crate::stages::StageModel,
+) -> String {
+    let mut out = format!(
+        "---\nname: {name}\ndescription: {description}\nmodel: {}\n",
+        model.model.as_deref().unwrap_or("inherit")
+    );
+    if let Some(e) = &model.effort {
+        out.push_str(&format!("effort: {e}\n"));
+    }
+    out.push_str("---\n\n");
+    out.push_str(&lf(body));
+    out
+}
+
+/// Every step that brings the stage agents up to date; hand-edited ones are kept unless
+/// `force`.
+pub fn agents_plan(root: &Path, force: bool, stages: &Stages) -> Result<Vec<Step>> {
+    let dir = agents_dir(root);
+    let mut out = Vec::new();
+    for (name, stage, description, body) in AGENTS {
+        let path = dir.join(format!("{name}.md"));
+        let old = read_opt(&path)?;
+        let new = generated(&agent_source(name, description, body, &stages.model(stage)));
+        match old.as_deref() {
+            Some(o) if o == new => {}
+            Some(o) if !is_unmodified(o) && !force => out.push(Step::keep(path, root)),
+            _ => out.push(Step::write(path, root, old.is_some(), new)),
+        }
+    }
+    Ok(out)
+}
+
+/// Delete the unedited stage agents, reporting edited ones as kept, and the folder when that
+/// leaves it empty.
+pub fn agents_remove(root: &Path) -> Result<Vec<Change>> {
+    let dir = agents_dir(root);
+    let mut out = Vec::new();
+    for (name, _, _, _) in AGENTS {
+        let p = dir.join(format!("{name}.md"));
+        match read_opt(&p)? {
+            Some(t) if is_unmodified(&t) => {
+                std::fs::remove_file(&p)?;
+                out.push(Change::Removed(rel(&p, root)));
+            }
+            Some(_) => out.push(Change::Kept(rel(&p, root))),
+            None => {}
+        }
+    }
+    remove_if_empty(&dir);
     Ok(out)
 }

@@ -275,6 +275,9 @@ pub struct Config {
     /// `[test] slow_after` (default 5, at least 1): seconds at which a test counts as slow
     /// (CONF-043).
     pub test_slow_after: u32,
+    /// `[models]` and `[review]`: the model per stage and when changes are reviewed.
+    #[serde(skip)]
+    pub stages: sj_adapters::stages::Stages,
 }
 
 /// The default `[drift] shared_threshold`, in thousandths.
@@ -300,6 +303,9 @@ struct RawConfig {
     drift: Option<RawDrift>,
     watch: Option<RawWatch>,
     test: Option<RawTest>,
+    /// Checked by [`sj_adapters::stages::Stages::parse`].
+    models: Option<toml::Value>,
+    review: Option<toml::Value>,
     #[serde(default, rename = "package")]
     packages: Vec<RawPackage>,
 }
@@ -432,6 +438,7 @@ impl Config {
             language: None,
             watch_stuck_after: WATCH_STUCK_AFTER,
             test_slow_after: TEST_SLOW_AFTER,
+            stages: Default::default(),
             id_prefixes: BTreeMap::new(),
             packages,
         }
@@ -471,6 +478,9 @@ impl Config {
                 bail!("{FILE}: language `{tag}` is not a BCP-47 tag (for example `fr` or `pt-BR`)");
             }
         }
+
+        let stages = sj_adapters::stages::Stages::parse(raw.models.as_ref(), raw.review.as_ref())
+            .map_err(|e| anyhow::anyhow!("{FILE}: {e}"))?;
 
         let id_prefixes = raw.ids.map(|i| i.prefixes).unwrap_or_default();
         for (cap, prefix) in &id_prefixes {
@@ -607,6 +617,7 @@ impl Config {
             language: raw.language,
             watch_stuck_after,
             test_slow_after,
+            stages,
         })
     }
 

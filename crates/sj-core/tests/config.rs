@@ -383,3 +383,73 @@ fn conf_043_slow_after_sets_the_threshold_and_rejects_bad_values() {
     let c = load_text("schema = 1\n").unwrap();
     assert_eq!(c.test_slow_after, 5);
 }
+
+const SCHEMA_ONLY: &str = "schema = 1\n";
+
+// spec: CONF-058
+#[test]
+fn conf_058_stage_models_are_read() {
+    use sj_adapters::stages::Stage;
+    let c = load_text(&format!(
+        "{SCHEMA_ONLY}\n[models]\ntests = {{ model = \"opus\", effort = \"medium\" }}\nfinish = {{ effort = \"low\" }}\n"
+    ))
+    .unwrap();
+    let tests = c.stages.model(Stage::Tests);
+    assert_eq!(tests.model.as_deref(), Some("opus"));
+    assert_eq!(tests.effort.as_deref(), Some("medium"));
+    let finish = c.stages.model(Stage::Finish);
+    assert_eq!(finish.model, None);
+    assert_eq!(finish.effort.as_deref(), Some("low"));
+    let implement = c.stages.model(Stage::Implement);
+    assert_eq!((implement.model, implement.effort), (None, None));
+}
+
+// spec: CONF-059
+#[test]
+fn conf_059_an_unknown_stage_is_an_error() {
+    assert_eq!(
+        err_text(&format!("{SCHEMA_ONLY}\n[models]\nplan = {{ model = \"opus\" }}\n")),
+        "specjutsu.toml: models: unknown stage `plan` (known: explore, tests, review, implement, finish)"
+    );
+}
+
+// spec: CONF-060
+#[test]
+fn conf_060_an_unknown_effort_is_an_error() {
+    assert_eq!(
+        err_text(&format!("{SCHEMA_ONLY}\n[models]\ntests = {{ effort = \"huge\" }}\n")),
+        "specjutsu.toml: models.tests: unknown effort `huge` (known: low, medium, high, xhigh, max)"
+    );
+}
+
+// spec: CONF-061
+#[test]
+fn conf_061_a_model_name_that_is_not_a_name_is_an_error() {
+    let e = err_text(&format!(
+        "{SCHEMA_ONLY}\n[models]\nreview = {{ model = \"opus 5\" }}\n"
+    ));
+    assert!(
+        e.starts_with("specjutsu.toml: models.review: model `opus 5`"),
+        "{e}"
+    );
+}
+
+// spec: CONF-062
+#[test]
+fn conf_062_no_review_at_all_is_refused() {
+    assert_eq!(
+        err_text(&format!(
+            "{SCHEMA_ONLY}\n[review]\nper_task = false\nfinal = false\n"
+        )),
+        "specjutsu.toml: [review] per_task and final cannot both be false; some review must run"
+    );
+}
+
+// spec: CONF-063
+#[test]
+fn conf_063_max_rounds_must_be_between_1_and_10() {
+    assert_eq!(
+        err_text(&format!("{SCHEMA_ONLY}\n[review]\nmax_rounds = 0\n")),
+        "specjutsu.toml: review.max_rounds must be a whole number from 1 to 10, got 0"
+    );
+}
