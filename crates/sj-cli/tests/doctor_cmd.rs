@@ -129,9 +129,12 @@ fn conf_063_doctor_flags_a_placeholder_junit_suite() {
          command = \"TODO: a command that writes a JUnit report\"\nreport = \"TODO-junit.xml\"\n",
     );
     let empty = tempfile::tempdir().unwrap();
-    doctor(dir.path(), empty.path())
-        .code(1)
-        .stdout(predicate::str::contains(
-            "placeholder junit suite: go/sdk (set command and report)",
-        ));
+    let run = doctor(dir.path(), empty.path());
+    let out = run.get_output();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(1), "{stdout}");
+    assert!(
+        stdout.contains("placeholder junit suite: go/sdk (set command and report)"),
+        "{stdout}"
+    );
 }
