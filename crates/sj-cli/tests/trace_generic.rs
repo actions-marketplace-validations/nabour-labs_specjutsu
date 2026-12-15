@@ -531,3 +531,16 @@ fn audit_042_a_same_file_helper_on_the_line_after_a_ruby_def_counts() {
     );
     assert!(!out.contains("test_refund"), "{out}");
 }
+
+#[test]
+fn audit_043_a_private_kotlin_helper_counts_and_its_body_is_not_the_test_above() {
+    let kt = "// spec: PAY-001\n@Test fun refundsFive() { checkRefund(5) }\n\
+              // spec: PAY-002\n@Test fun refundsQuietly() { refund(6) }\n\
+              private fun checkRefund(n: Int) { assertEquals(n, refund(n)) }\n";
+    let out = audit_adding(&[("src/test/kotlin/RefundTest.kt", kt)]);
+    assert!(
+        out.contains("assertion-free-test src/test/kotlin/RefundTest.kt › refundsQuietly"),
+        "{out}"
+    );
+    assert!(!out.contains("refundsFive"), "{out}");
+}
