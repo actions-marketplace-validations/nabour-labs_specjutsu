@@ -71,8 +71,8 @@ file. `sj adopt` only looks for `package.json`, `pyproject.toml` and a root `Car
 - [Unlinked tests in generic languages are invisible] → `sj spec infer` cannot draft from
   them. Acceptable for now; a user can add `spec:` comments, and dedicated readers can come
   later.
-- [Block comments (`/* … */`, KDoc) between a `spec:` line and its test break the link] →
+- [Multi-line block comments (KDoc included) between a `spec:` line and its test break the link] →
   documented; put the `spec:` line directly above the test.
 - [Default pattern misses a language's test syntax, e.g. C# `public void X()`] → documented
   `test_pattern` examples for C#, RSpec and JUnit-style Java.
-- [Gradle/Maven globs only cover `src/test`] → adopt's note tells the user to review them.
+- [Gradle/Maven globs only cover `src/test`] → documented; the user widens `tests` for other layouts.

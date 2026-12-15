@@ -11,7 +11,8 @@ when only blank lines, comment lines and annotation lines lie between them. An a
 SHALL hold nothing but annotations and an optional trailing comment (line or `/* */`), where an annotation
 is `@name` with optional arguments in balanced parentheses, also after a space, `[...]` or `#[...]`, and brackets
 inside quotes don't count; a line with an annotation followed by other code breaks the link
-unless the pattern matches it. A line starting with `#[` is not a comment line. The system SHALL also read IDs from the test's name: `AUTH-003` written as is,
+unless the pattern matches it. A line starting with `#[` is not a comment line; a line holding only a
+`/* */` comment is one. The system SHALL also read IDs from the test's name: `AUTH-003` written as is,
 or a run of capital letters closing a name segment followed by a number segment, so
 `Test_AUTH_003_x` and `TestAUTH_003_x` give AUTH-003; lowercase segments such as
 `test_refund_2` give no ID. A match that carries no ID SHALL NOT be reported as a test. A
