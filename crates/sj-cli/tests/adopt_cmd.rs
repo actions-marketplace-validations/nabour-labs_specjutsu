@@ -118,3 +118,57 @@ fn conf_038_adopt_adds_the_ledger_to_gitignore_once() {
     let ignore = std::fs::read_to_string(fresh.path().join(".gitignore")).unwrap();
     assert_eq!(ignore, ".specjutsu/ledger/\n");
 }
+
+/// The config and the notes `sj adopt --dry-run` prints.
+fn dry_run(root: &std::path::Path) -> (sj_core::config::Config, String) {
+    let out = adopt(root, &["--dry-run"]).success().get_output().clone();
+    let config = sj_core::config::Config::parse(&String::from_utf8(out.stdout).unwrap()).unwrap();
+    (config, String::from_utf8(out.stderr).unwrap())
+}
+
+/// The package at `path`, which must hold exactly one suite, a placeholder junit one.
+fn placeholder_package<'a>(
+    config: &'a sj_core::config::Config,
+    path: &str,
+) -> &'a sj_core::config::Package {
+    let pkg = config
+        .packages
+        .iter()
+        .find(|p| p.path == path)
+        .unwrap_or_else(|| panic!("no package {path} in {:?}", config.packages));
+    assert_eq!(pkg.suites.len(), 1, "{pkg:?}");
+    let suite = &pkg.suites[0];
+    assert_eq!(suite.runner, sj_core::config::Runner::Junit);
+    assert_eq!(
+        suite.command.as_deref(),
+        Some("TODO: a command that writes a JUnit report")
+    );
+    assert_eq!(suite.report.as_deref(), Some("TODO-junit.xml"));
+    pkg
+}
+
+/// CONF-061 (specjutsu/changes/language-neutral-test-discovery).
+#[test]
+fn conf_061_adopt_gives_a_go_module_a_placeholder_junit_suite() {
+    let dir = tempfile::tempdir().unwrap();
+    let cargo = "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"2021\"\n";
+    std::fs::write(dir.path().join("Cargo.toml"), cargo).unwrap();
+    std::fs::create_dir_all(dir.path().join("go/sdk")).unwrap();
+    std::fs::write(
+        dir.path().join("go/sdk/go.mod"),
+        "module example.com/sdk\n\ngo 1.22\n",
+    )
+    .unwrap();
+
+    let (config, notes) = dry_run(dir.path());
+
+    let sdk = placeholder_package(&config, "go/sdk");
+    assert_eq!(sdk.sources, ["go/sdk/**"]);
+    assert_eq!(sdk.suites[0].tests, ["go/sdk/**/*_test.go"]);
+    assert!(
+        notes.contains("placeholder: set command and report for go/sdk:junit\n"),
+        "{notes}"
+    );
+    // Adopt looks for no lockfile here, so it must not say there is none.
+    assert!(!notes.contains("no lockfile"), "{notes}");
+}
