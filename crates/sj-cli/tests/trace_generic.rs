@@ -544,3 +544,24 @@ fn audit_043_a_private_kotlin_helper_counts_and_its_body_is_not_the_test_above()
     );
     assert!(!out.contains("refundsFive"), "{out}");
 }
+
+#[test]
+fn audit_044_a_def_helper_counts_under_a_custom_test_pattern() {
+    let config = CONFIG.replace(
+        "command = ",
+        r#"test_pattern = '^\s*it\s+"([^"]+)"'
+command = "#,
+    );
+    let rb = "it \"PAY-001 refunds five\" do\ncheck_refund(5)\nend\n\
+              it \"PAY-002 refunds six\" do\nrefund(6)\nend\n\
+              def check_refund(n)\nassert_equal n, refund(n)\nend\n";
+    let (out, _) = audit_changing(
+        &[("specjutsu.toml", &config)],
+        &[("spec/refund_spec.rb", rb)],
+    );
+    assert!(
+        out.contains("assertion-free-test spec/refund_spec.rb › PAY-002 refunds six"),
+        "{out}"
+    );
+    assert!(!out.contains("PAY-001 refunds five"), "{out}");
+}
