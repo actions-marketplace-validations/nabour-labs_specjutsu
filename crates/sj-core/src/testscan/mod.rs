@@ -4,6 +4,7 @@ mod generic;
 mod js;
 mod python;
 
+pub use generic::generic_functions;
 pub(crate) use generic::is_comment_line;
 use generic::{default_pattern, scan_generic};
 pub use js::scan_js;
@@ -496,6 +497,23 @@ pub fn scan_listed(
         }
     }
     Ok(tests)
+}
+
+/// The pattern the generic reader reads each listed file with, for the files a suite reads
+/// that way; other files are left out.
+pub fn generic_patterns(
+    root: &Path,
+    config: &Config,
+    paths: &[String],
+) -> Result<std::collections::BTreeMap<String, Regex>> {
+    let placer = Placer::new(root, config)?;
+    Ok(paths
+        .iter()
+        .filter_map(|rel| match placer.place(rel) {
+            Place::Test(_, _, Reader::Generic(pattern)) => Some((rel.clone(), pattern.clone())),
+            _ => None,
+        })
+        .collect())
 }
 
 enum Place<'a> {

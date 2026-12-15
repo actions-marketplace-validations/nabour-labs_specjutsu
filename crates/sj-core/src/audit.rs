@@ -244,15 +244,24 @@ fn count_generic(file: &str, name: Range<usize>, text: &str, helpers: &[String])
         )
         .unwrap()
     });
-    // `#` starts a macro in Swift (`#expect`), not a comment (AUDIT-039).
+    let code = generic_code(file, &without(text, name));
+    re.find_iter(&code).count() + helper_mentions(&code, helpers)
+}
+
+/// `text` without the bytes at `range`.
+fn without(text: &str, range: Range<usize>) -> String {
+    format!("{}{}", &text[..range.start], &text[range.end..])
+}
+
+/// The lines of `text` that are not comments to the generic reader: `//`, `#`, `--` and `;`,
+/// but not `#` in Swift, where it starts a macro (AUDIT-039).
+fn generic_code(file: &str, text: &str) -> String {
     let hash_is_code = file.ends_with(".swift");
     let comment = |l: &str| {
         testscan::is_comment_line(l) && !(hash_is_code && l.trim_start().starts_with('#'))
     };
-    let nameless = format!("{}{}", &text[..name.start], &text[name.end..]);
-    let code: Vec<&str> = nameless.lines().filter(|l| !comment(l)).collect();
-    let code = code.join("\n");
-    re.find_iter(&code).count() + helper_mentions(&code, helpers)
+    let code: Vec<&str> = text.lines().filter(|l| !comment(l)).collect();
+    code.join("\n")
 }
 
 /// Calls in `text` to the configured assertion `helpers`.
@@ -371,7 +380,11 @@ impl AuditTest {
             Some(name) => count_generic(&file, name.clone(), &text, helpers),
             None => count_assertions(&file, &text, &above, helpers),
         };
-        let assertions = direct + helper_calls(&call_text(&file, &text, impls), local);
+        let calls = match &t.generic_name {
+            Some(name) => generic_code(&file, &without(&text, name.clone())),
+            None => text.clone(),
+        };
+        let assertions = direct + helper_calls(&call_text(&file, &calls, impls), local);
         AuditTest {
             file,
             name: t.name.clone(),
@@ -415,9 +428,12 @@ fn default_scanner(rel: &str) -> Option<fn(&Path, &str) -> Vec<TestFn>> {
 }
 
 /// One side of a change: the changed files present on it and the tests found in them.
+#[derive(Default)]
 struct Side {
     contents: BTreeMap<String, String>,
     tests: Vec<TestFn>,
+    /// The pattern of each file the generic reader reads, which also finds its helpers.
+    patterns: BTreeMap<String, Regex>,
 }
 
 /// The changed files in `paths` and their tests, read with `read` (which returns `None` for a
@@ -435,6 +451,10 @@ fn read_side(
         }
     }
     let present: Vec<String> = contents.keys().cloned().collect();
+    let patterns = match config {
+        Some(cfg) => testscan::generic_patterns(root, cfg, &present)?,
+        None => BTreeMap::new(),
+    };
     let tests: Vec<TestFn> = match config {
         Some(cfg) => testscan::scan_listed(root, cfg, &present, |rel| {
             Ok(contents.get(rel).cloned().unwrap_or_default())
@@ -445,7 +465,11 @@ fn read_side(
             .flatten()
             .collect(),
     };
-    Ok(Side { contents, tests })
+    Ok(Side {
+        contents,
+        tests,
+        patterns,
+    })
 }
 
 impl Side {
@@ -484,8 +508,11 @@ fn scan_sides(base: &Side, head: &Side, helpers: &[String]) -> [(Vec<AuditTest>,
     for rel in rels {
         let fns: Vec<Vec<LocalFn>> = files
             .iter()
-            .map(|f| match f.get(rel) {
-                Some((content, tests)) => local_fns(rel, content, tests, helpers),
+            .zip([base, head])
+            .map(|(f, side)| match f.get(rel) {
+                Some((content, tests)) => {
+                    local_fns(rel, content, tests, helpers, side.patterns.get(rel))
+                }
                 None => Vec::new(),
             })
             .collect();
@@ -537,13 +564,24 @@ struct LocalFn {
     direct: usize,
 }
 
-/// The non-test functions in `rel`. The declaration up to and including the name is left out
+/// The non-test functions in `rel`: by its language, or every line `generic` matches when the
+/// generic reader reads it (AUDIT-041). The declaration up to and including the name is left out
 /// of the body, so a helper named like an assertion does not count itself.
-fn local_fns(rel: &str, content: &str, tests: &[&TestFn], helpers: &[String]) -> Vec<LocalFn> {
+fn local_fns(
+    rel: &str,
+    content: &str,
+    tests: &[&TestFn],
+    helpers: &[String],
+    generic: Option<&Regex>,
+) -> Vec<LocalFn> {
     let lines: Vec<&str> = content.lines().collect();
     let impls = impl_types(rel, content);
+    let fns = match generic {
+        Some(pattern) => testscan::generic_functions(content, pattern),
+        None => testscan::functions(Path::new(rel), content),
+    };
     let mut out = Vec::new();
-    for f in testscan::functions(Path::new(rel), content) {
+    for f in fns {
         if tests.iter().any(|t| t.line == f.line) || call_re(rel, &f.name).is_none() {
             continue;
         }
@@ -557,7 +595,13 @@ fn local_fns(rel: &str, content: &str, tests: &[&TestFn], helpers: &[String]) ->
         if rel.ends_with(".py") {
             body = python_suite_on_new_line(&body);
         }
-        let direct = count_assertions(rel, &body, &[], helpers);
+        let direct = if generic.is_some() {
+            let direct = count_generic(rel, 0..0, &body, helpers);
+            body = generic_code(rel, &body);
+            direct
+        } else {
+            count_assertions(rel, &body, &[], helpers)
+        };
         out.push(LocalFn {
             name: f.name,
             body: call_text(rel, &body, &impls),
@@ -1081,6 +1125,7 @@ mod tests {
         Side {
             contents: BTreeMap::from([(rel.to_string(), content.to_string())]),
             tests: default_scanner(rel).unwrap()(Path::new(rel), content),
+            ..Side::default()
         }
     }
 
@@ -1210,6 +1255,7 @@ mod tests {
         let py = |content: &str| Side {
             contents: BTreeMap::from([(rel.to_string(), content.to_string())]),
             tests: testscan::scan_python(Path::new(rel), content),
+            ..Side::default()
         };
         let test = "def test_total():\n    check(total([]), 0)\n";
         let (base, head) = (
@@ -1373,7 +1419,7 @@ mod tests {
     ) -> BTreeSet<String> {
         helper_names(
             rel,
-            &local_fns(rel, content, tests, helpers),
+            &local_fns(rel, content, tests, helpers, None),
             &BTreeSet::new(),
         )
     }

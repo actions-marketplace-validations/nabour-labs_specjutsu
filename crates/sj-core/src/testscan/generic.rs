@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
-use super::TestFn;
+use super::{FnDef, TestFn};
 
 /// The built-in test pattern: a `func`/`fun`/`def`/`fn`/`function` header, after any annotations
 /// (`@…`, `[…]`) on its line, capturing the name.
@@ -34,15 +34,7 @@ pub fn scan_generic(file: &Path, content: &str, pattern: &Regex) -> Vec<TestFn> 
         .unwrap()
     });
     let lines: Vec<&str> = content.lines().collect();
-    // Lines that keep a link when the pattern does not match them.
-    let skippable = |line: &str| is_comment_line(line) || is_annotation_line(line);
-    // Each line the pattern matches, with the name it captures.
-    let decls: Vec<(usize, regex::Match)> = lines
-        .iter()
-        .enumerate()
-        .filter(|(_, l)| !is_comment_line(l))
-        .filter_map(|(i, l)| Some((i, pattern.captures(l)?.get(1)?)))
-        .collect();
+    let decls = declarations(&lines, pattern);
 
     let mut out = Vec::new();
     let mut pending_ids: Vec<String> = Vec::new();
@@ -65,11 +57,7 @@ pub fn scan_generic(file: &Path, content: &str, pattern: &Regex) -> Vec<TestFn> 
         if comment_ids.is_empty() && name_ids.is_empty() {
             continue;
         }
-        let stop = next.peek().map_or(lines.len(), |(d, _)| *d);
-        let end = (i + 1..stop)
-            .rev()
-            .find(|&j| !skippable(lines[j]))
-            .unwrap_or(i);
+        let end = body_end(&lines, i, next.peek().map(|(d, _)| *d));
         out.push(TestFn {
             name: name.to_string(),
             file: file.to_path_buf(),
@@ -82,6 +70,48 @@ pub fn scan_generic(file: &Path, content: &str, pattern: &Regex) -> Vec<TestFn> 
         });
     }
     out
+}
+
+/// Every line `pattern` matches, test or not, as a function whose body runs as a generic test's
+/// does (see [`scan_generic`]), so audit can follow same-file helpers (AUDIT-041).
+pub fn generic_functions(content: &str, pattern: &Regex) -> Vec<FnDef> {
+    let lines: Vec<&str> = content.lines().collect();
+    let decls = declarations(&lines, pattern);
+    decls
+        .iter()
+        .enumerate()
+        .map(|(k, (i, name))| FnDef {
+            name: name.as_str().to_string(),
+            line: i + 1,
+            name_end: name.end(),
+            end_line: body_end(&lines, *i, decls.get(k + 1).map(|(d, _)| *d)) + 1,
+            body_end: None,
+        })
+        .collect()
+}
+
+/// Each non-comment line `pattern` matches, with the name it captures.
+fn declarations<'a>(lines: &[&'a str], pattern: &Regex) -> Vec<(usize, regex::Match<'a>)> {
+    lines
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| !is_comment_line(l))
+        .filter_map(|(i, l)| Some((i, pattern.captures(l)?.get(1)?)))
+        .collect()
+}
+
+/// The 0-based last line of the body declared on line `start`: the line before the next
+/// declaration `next`, or the last line, leaving out trailing blank, comment and annotation lines.
+fn body_end(lines: &[&str], start: usize, next: Option<usize>) -> usize {
+    (start + 1..next.unwrap_or(lines.len()))
+        .rev()
+        .find(|&j| !skippable(lines[j]))
+        .unwrap_or(start)
+}
+
+/// A line that keeps a link when the pattern does not match it.
+fn skippable(line: &str) -> bool {
+    is_comment_line(line) || is_annotation_line(line)
 }
 
 /// A line comment with any marker. `#[` opens an annotation, not a comment.
