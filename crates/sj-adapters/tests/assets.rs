@@ -1,5 +1,5 @@
 //! The crate embeds copies of `skills/` (each skill's `SKILL.md` and reference files),
-//! `adapters/claude/` and `adapters/agents-md/` so it can be published on its
+//! `adapters/claude/` (its block and agents) and `adapters/agents-md/` so it can be published on its
 //! own. The repository-root files are the source; this keeps the copies identical.
 
 use std::path::Path;
@@ -23,6 +23,26 @@ fn embedded_assets_match_the_repository_sources() {
             assets.join("agents-md/AGENTS.block.md"),
         ),
     ];
+    // The stage agents: every file in either folder, so a missing copy or source shows.
+    let mut agents: Vec<String> = Vec::new();
+    for dir in [
+        repo.join("adapters/claude/agents"),
+        assets.join("claude/agents"),
+    ] {
+        for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let f = e.file_name().to_string_lossy().into_owned();
+            if f.ends_with(".md") && !agents.contains(&f) {
+                agents.push(f);
+            }
+        }
+    }
+    agents.sort();
+    for f in &agents {
+        pairs.push((
+            repo.join("adapters/claude/agents").join(f),
+            assets.join("claude/agents").join(f),
+        ));
+    }
     let mut names: Vec<String> = std::fs::read_dir(repo.join("skills"))
         .unwrap()
         .filter_map(|e| e.ok())

@@ -760,25 +760,25 @@ pub const AGENTS: [(&str, Stage, &str, &str); 4] = [
         "sj-tests",
         Stage::Tests,
         "specjutsu test-writer. Writes the failing tests for one task, records red with sj test and commits test(<ID>): red. Dispatched by sj-apply.",
-        include_str!("../assets/agents/sj-tests.md"),
+        include_str!("../assets/claude/agents/sj-tests.md"),
     ),
     (
         "sj-implement",
         Stage::Implement,
         "specjutsu implementer. Makes one task's red tests pass without editing them and commits feat(<ID>): green. Dispatched by sj-apply.",
-        include_str!("../assets/agents/sj-implement.md"),
+        include_str!("../assets/claude/agents/sj-implement.md"),
     ),
     (
         "sj-review",
         Stage::Review,
         "specjutsu reviewer with fresh eyes: plan review, per-task review, re-review and the final sj-review. Dispatched by sj-apply.",
-        include_str!("../assets/agents/sj-review.md"),
+        include_str!("../assets/claude/agents/sj-review.md"),
     ),
     (
         "sj-finish",
         Stage::Finish,
         "specjutsu finisher for the mechanical steps: sj verify, the PR and CI fixes. Dispatched by sj-apply and sj-finish.",
-        include_str!("../assets/agents/sj-finish.md"),
+        include_str!("../assets/claude/agents/sj-finish.md"),
     ),
 ];
 
