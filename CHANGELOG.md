@@ -7,6 +7,19 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `[models]` in `specjutsu.toml` sets the model and effort per stage of the skill chain
+  (`explore`, `tests`, `review`, `implement`, `finish`). The Claude Code adapter writes four
+  subagents, `.claude/agents/sj-tests.md`, `sj-implement.md`, `sj-review.md` and
+  `sj-finish.md`, with their stage's `model` (or `inherit`) and `effort`, and adds `model:`
+  and `effort:` to the Claude Code copy of the planning, review and finishing skills. A stage
+  left out inherits the session's model; the `.agents/skills/` copy has no model fields.
+- `[review]` in `specjutsu.toml` (`plan`, `per_task`, `final`, `max_rounds`) sets when
+  `sj-apply` reviews; `sj next` prints it as a `review:` line (`review` in `--json`).
+  `per_task = false` with `final = false` is a config error.
+- `sj-apply` splits its implementer in two: a test-writer (`test-writer-prompt.md`) writes
+  the failing tests and commits `test(<ID>): red`, and the implementer makes them pass
+  without editing them. It dispatches the stage subagents by name and can run a plan review.
+- `sj-review` has a plan mode that checks scenarios, coverage and task order before any code.
 - `sj audit` and the gate count a call to an assertion helper defined in the test's own
   file as an assertion (Rust, Python, JS/TS; followed through other helpers), so a test
   that asserts through `check(got, want)` is no longer `assertion-free-test`. Dropping a

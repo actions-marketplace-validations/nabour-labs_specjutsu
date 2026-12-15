@@ -204,6 +204,7 @@ pub fn detect(root: &Path) -> Result<Detected> {
             language: None,
             watch_stuck_after: crate::config::WATCH_STUCK_AFTER,
             test_slow_after: crate::config::TEST_SLOW_AFTER,
+            stages: Default::default(),
         },
         notes,
     })
