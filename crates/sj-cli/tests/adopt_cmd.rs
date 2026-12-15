@@ -198,6 +198,30 @@ fn conf_068_adopt_gives_ruby_and_gradle_packages_their_test_globs() {
     );
 }
 
+/// CONF-070 (specjutsu/changes/language-neutral-test-discovery).
+#[test]
+fn conf_070_adopt_says_java_tests_need_a_pattern() {
+    let dir = tempfile::tempdir().unwrap();
+    for manifest in ["services/billing/pom.xml", "apps/web/Gemfile"] {
+        let path = dir.path().join(manifest);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "").unwrap();
+    }
+
+    let (_, notes) = dry_run(dir.path());
+
+    // Each note line is `note    <text>`.
+    let java: Vec<&str> = notes
+        .lines()
+        .filter_map(|l| l.find("java:").map(|i| &l[i..]))
+        .collect();
+    assert_eq!(
+        java,
+        ["java: set test_pattern for services/billing:junit to find Java tests"],
+        "{notes}"
+    );
+}
+
 /// `pom.xml` and `build.gradle` share one set of globs, and a directory holding manifests of
 /// two languages gets one junit suite with the globs of both.
 #[test]
