@@ -1,6 +1,7 @@
 //! Test discovery for languages without a dedicated reader (Go, Ruby, Kotlin, Lua, …) in a
 //! `junit` suite: tests are lines a pattern matches, linked by `spec:` comments or their names.
 
+use std::ops::Range;
 use std::path::Path;
 use std::sync::OnceLock;
 
@@ -24,7 +25,8 @@ pub fn default_pattern() -> &'static Regex {
 /// A `spec:` comment written with any line-comment marker (`//`, `#`, `--`, `;`) links the next
 /// test across blank, comment and annotation (`@…`, `[…]`, `#[…]`) lines only. Name IDs come from
 /// [`name_ids`]. A match carrying no ID is not a test. A test's body runs to the line before the
-/// next match, or the end of the file, leaving out trailing blank, comment and annotation lines.
+/// next declaration (see [`declaration`]), or the end of the file, leaving out trailing blank,
+/// comment and annotation lines.
 pub fn scan_generic(file: &Path, content: &str, pattern: &Regex) -> Vec<TestFn> {
     static SPEC: OnceLock<Regex> = OnceLock::new();
     let spec_re = SPEC.get_or_init(|| {
@@ -44,20 +46,20 @@ pub fn scan_generic(file: &Path, content: &str, pattern: &Regex) -> Vec<TestFn> 
             pending_ids.extend(c[1].split(',').map(|s| s.trim().to_string()));
             continue;
         }
-        let decl = next.next_if(|(d, _)| *d == i);
+        let decl = next.next_if(|d| d.line == i);
         if decl.is_none() && skippable(line) {
             continue;
         }
         let comment_ids = std::mem::take(&mut pending_ids);
-        let Some((_, matched)) = decl else {
+        let Some(decl) = decl.filter(|d| d.test) else {
             continue;
         };
-        let name = matched.as_str();
+        let name = &line[decl.name.clone()];
         let name_ids = name_ids(name);
         if comment_ids.is_empty() && name_ids.is_empty() {
             continue;
         }
-        let end = body_end(&lines, i, next.peek().map(|(d, _)| *d));
+        let end = body_end(&lines, i, next.peek().map(|d| d.line));
         out.push(TestFn {
             name: name.to_string(),
             file: file.to_path_buf(),
@@ -65,39 +67,69 @@ pub fn scan_generic(file: &Path, content: &str, pattern: &Regex) -> Vec<TestFn> 
             end_line: end + 1,
             comment_ids,
             name_ids,
-            generic_name: Some(matched.range()),
+            generic_name: Some(decl.name.clone()),
             ..TestFn::default()
         });
     }
     out
 }
 
-/// Every line `pattern` matches, test or not, as a function whose body runs as a generic test's
-/// does (see [`scan_generic`]), so audit can follow same-file helpers (AUDIT-041).
+/// Every declaration (see [`declaration`]), test or not, as a function whose body runs as a
+/// generic test's does (see [`scan_generic`]), so audit can follow same-file helpers (AUDIT-041).
 pub fn generic_functions(content: &str, pattern: &Regex) -> Vec<FnDef> {
     let lines: Vec<&str> = content.lines().collect();
     let decls = declarations(&lines, pattern);
     decls
         .iter()
         .enumerate()
-        .map(|(k, (i, name))| FnDef {
-            name: name.as_str().to_string(),
-            line: i + 1,
-            name_end: name.end(),
-            end_line: body_end(&lines, *i, decls.get(k + 1).map(|(d, _)| *d)) + 1,
+        .map(|(k, d)| FnDef {
+            name: lines[d.line][d.name.clone()].to_string(),
+            line: d.line + 1,
+            name_end: d.name.end,
+            end_line: body_end(&lines, d.line, decls.get(k + 1).map(|d| d.line)) + 1,
             body_end: None,
         })
         .collect()
 }
 
-/// Each non-comment line `pattern` matches, with the name it captures.
-fn declarations<'a>(lines: &[&'a str], pattern: &Regex) -> Vec<(usize, regex::Match<'a>)> {
+/// A line that declares a function, test or helper.
+struct Decl {
+    /// 0-based line.
+    line: usize,
+    /// Byte range of the name in the line.
+    name: Range<usize>,
+    /// The suite's pattern matched it, so it can be a test.
+    test: bool,
+}
+
+/// Each non-comment line that is a [`declaration`].
+fn declarations(lines: &[&str], pattern: &Regex) -> Vec<Decl> {
     lines
         .iter()
         .enumerate()
         .filter(|(_, l)| !is_comment_line(l))
-        .filter_map(|(i, l)| Some((i, pattern.captures(l)?.get(1)?)))
+        .filter_map(|(line, l)| {
+            let (name, test) = declaration(l, pattern)?;
+            Some(Decl { line, name, test })
+        })
         .collect()
+}
+
+/// The name's byte range in `line` if it declares a function, and whether the suite's `pattern`
+/// matched it: a line `pattern` matches, or that the default pattern matches once leading
+/// modifiers such as `private` are dropped (AUDIT-043).
+fn declaration(line: &str, pattern: &Regex) -> Option<(Range<usize>, bool)> {
+    static MODIFIERS: OnceLock<Regex> = OnceLock::new();
+    if let Some(name) = pattern.captures(line).and_then(|c| c.get(1)) {
+        return Some((name.range(), true));
+    }
+    let modifiers = MODIFIERS.get_or_init(|| {
+        Regex::new(r"^\s*(?:(?:public|private|protected|internal|static|final|open|override|suspend|async|inline|export)\s+)+")
+            .unwrap()
+    });
+    let skip = modifiers.find(line)?.end();
+    let name = default_pattern().captures(&line[skip..])?.get(1)?;
+    Some((name.start() + skip..name.end() + skip, false))
 }
 
 /// The 0-based last line of the body declared on line `start`: the line before the next
