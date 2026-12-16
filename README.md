@@ -730,7 +730,7 @@ default globs (`*.rs` with `#[test]`, `*.test.ts`/`*.spec.js` and friends,
 | Finding | What happened | Severity |
 | --- | --- | --- |
 | `removed-test` | a test was deleted (a test moved or renamed with the same body is not) | fail |
-| `skipped-test` | a skip marker was added: `#[ignore]`, `.skip`, `.todo`, `xit`, `@pytest.mark.skip`, `pytest.skip(` … | fail |
+| `skipped-test` | a skip marker was added: `#[ignore]`, `.skip`, `.todo`, `xit`, `@pytest.mark.skip`, `pytest.skip(` … (a marker in a comment doesn't count) | fail |
 | `focused-test` | a focus marker was added (`.only`, `fit`, `fdescribe`); reported once per `describe` | fail |
 | `weakened-test` | a test, or a same-file assertion helper, has fewer assertions than on base, e.g. `(5 → 2 assertions)` | fail |
 | `assertion-free-test` | a new test asserts nothing | fail |
@@ -743,7 +743,9 @@ Assertions are counted per language: `assert*!`, `prop_assert*!`, `panic!` and
 `self.assert*` in Python. Comments don't count in these languages: `//` and `/* */` in Rust
 and JS/TS and `#` in Python, on their own line or after code, so commenting an assertion out
 weakens the test. A `//` or `#` inside a string (`"http://x"`, `"#1"`) doesn't start a
-comment; an assertion inside a string literal still counts. In a test the
+comment; an assertion inside a string literal still counts. In Rust, a line inside a
+string literal (normal, raw or byte) never starts a test: a fixture holding `#[test]` and
+`fn x() {}` is not read as a test. In a test the
 [generic reader](#tests-in-other-languages)
 found (Go, Ruby, Kotlin, Java, Swift, …), each `expect`, `assert*` and `should*` word
 counts, and so does each Go `t.Error`, `t.Errorf`, `t.Fatal`, `t.Fatalf`, `t.Fail` and
@@ -766,7 +768,10 @@ same file that asserts, directly or through another such function, counts as one
 So dropping a call, or commenting it out, weakens the test. A helper that loses assertions is reported once, as
 `weakened-test <file> › <helper>`, not once per test that calls it. If a helper's definition
 is removed, its callers lose those calls. A moved or renamed test is compared with the base
-test that has the same body.
+test that has the same body. A helper that moves to another file (a renamed file, or a
+helper moved into another test file) is compared with the base helper of the same name
+that left its file, so `weakened-test <new file> › <helper>` reports a partial loss there
+too; a helper that loses every assertion on the way is reported on its callers instead.
 
 The same holds in a test the [generic reader](#tests-in-other-languages) found, where a
 helper is any other declaration in the same file (see the body rule above): Go's
