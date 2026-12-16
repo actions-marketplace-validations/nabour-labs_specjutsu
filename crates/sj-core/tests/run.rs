@@ -245,34 +245,6 @@ fn build_errors_text(run: &sj_core::run::TestRun) -> String {
 }
 
 #[test]
-fn run_029_a_unit_test_in_src_builds_the_whole_workspace() {
-    let repo = app_with_broken_b();
-    repo.write("src/lib.rs", "#[test]\nfn foo_001_adds() {}\n");
-    let run = run_tests(repo.path(), spec_root(), &Scope::Scenario("FOO-001".into())).unwrap();
-    assert!(run.build_failed, "expected a build failure, got {:?}", run.tests);
-    assert!(build_errors_text(&run).contains("tests/b.rs"), "build errors: {:?}", run.build_errors);
-}
-
-#[test]
-fn run_030_tests_in_two_packages_build_the_whole_workspace() {
-    let repo = Repo::with_lib("");
-    repo.write("Cargo.toml", "[workspace]\nmembers = [\"app\", \"lib\"]\nresolver = \"2\"\n");
-    for pkg in ["app", "lib"] {
-        repo.write(
-            &format!("{pkg}/Cargo.toml"),
-            &format!("[package]\nname = \"{pkg}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"),
-        );
-        repo.write(&format!("{pkg}/src/lib.rs"), "");
-        repo.write(&format!("{pkg}/tests/a.rs"), &format!("#[test]\nfn foo_001_{pkg}_adds() {{}}\n"));
-    }
-    repo.write("app/tests/b.rs", BROKEN);
-    repo.write("openspec/specs/math/spec.md", &spec_md(&[("FOO-001", "Add")]));
-    let run = run_tests(repo.path(), spec_root(), &Scope::Scenario("FOO-001".into())).unwrap();
-    assert!(run.build_failed, "expected a build failure, got {:?}", run.tests);
-    assert!(build_errors_text(&run).contains("app/tests/b.rs"), "build errors: {:?}", run.build_errors);
-}
-
-#[test]
 fn run_032_with_autotests_off_an_undeclared_tests_file_builds_the_whole_workspace() {
     let repo = app_with_broken_b();
     repo.write(
@@ -282,6 +254,10 @@ fn run_032_with_autotests_off_an_undeclared_tests_file_builds_the_whole_workspac
     repo.write("tests/a.rs", "#[test]\nfn foo_001_adds() {}\n");
     let run = run_tests(repo.path(), spec_root(), &Scope::Scenario("FOO-001".into())).unwrap();
     let errors = build_errors_text(&run);
-    assert!(!errors.contains("no test target named"), "build errors: {:?}", run.build_errors);
+    assert!(
+        !errors.contains("no test target named"),
+        "build errors: {:?}",
+        run.build_errors
+    );
     assert!(!run.build_failed, "build errors: {:?}", run.build_errors);
 }

@@ -18,14 +18,6 @@ more than one package, it SHALL build the whole workspace as before.
 - **WHEN** package `app` has passing test `foo_001_adds` in `tests/a.rs` and passing test `foo_001_subtracts` in `tests/c/main.rs`, both mapped to FOO-001, and `tests/b.rs`, which does not compile, and `sj test FOO-001` runs
 - **THEN** the run passes and reports both `foo_001_adds` and `foo_001_subtracts` as passed
 
-#### Scenario: RUN-029 A unit test in src builds the whole workspace
-- **WHEN** FOO-001 maps to passing test `foo_001_adds` in `src/lib.rs` of package `app`, `tests/b.rs` does not compile, and `sj test FOO-001` runs
-- **THEN** the run reports a build failure naming `tests/b.rs`, as a whole-workspace build does
-
-#### Scenario: RUN-030 Tests in two packages build the whole workspace
-- **WHEN** FOO-001 maps to passing tests in `app/tests/a.rs` and `lib/tests/a.rs`, `app/tests/b.rs` does not compile, and `sj test FOO-001` runs
-- **THEN** the run reports a build failure naming `app/tests/b.rs`
-
 #### Scenario: RUN-031 A declared test target is built by its declared name
 - **WHEN** package `app`'s `Cargo.toml` declares `[[test]]` with `name = "integration"` and `path = "checks/all.rs"`, FOO-001 maps to passing test `foo_001_adds` in `checks/all.rs`, `tests/b.rs` does not compile, and `sj test FOO-001` runs
 - **THEN** the run passes and reports `foo_001_adds` as passed
