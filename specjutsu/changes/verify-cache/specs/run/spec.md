@@ -3,8 +3,8 @@
 ### Requirement: A target-scoped Cargo run records only the scenarios its targets hold
 When a scenario-scoped Cargo run builds only some integration-test targets (`--test <name>`), each
 ledger record of a test in that run SHALL carry only the IDs of scenarios mapped to a test of that
-name in those targets' files. A scenario whose same-named test lives in a target the run did not
-build SHALL NOT get a record from that run. A run that builds the whole workspace SHALL record the
+name in the files of the scenario being run. A scenario whose same-named test lives only in other
+files SHALL NOT get a record from that run. A run that builds the whole workspace SHALL record the
 IDs as before.
 
 #### Scenario: RUN-052 A same-named test in another binary doesn't record for its scenario
