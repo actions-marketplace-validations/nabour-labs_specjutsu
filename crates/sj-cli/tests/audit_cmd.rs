@@ -713,3 +713,83 @@ fn audit_037_a_constructor_that_asserts_does_not_make_other_types_constructors_c
     assert!(!out.contains("fixture"), "{out}");
     assert_eq!(code, Some(1), "{out}");
 }
+
+const CART_RS_BEFORE: &str = "use demo::{run, total};\n\n#[test]\nfn totals() {\n    assert_eq!(total(), 5);\n}\n\n#[test]\nfn trailing() {\n    assert_eq!(total(), 5);\n}\n\n#[test]\nfn nested() {\n    assert_eq!(total(), 5);\n}\n";
+const CART_TS_BEFORE: &str = "import { add } from \"./cart\"\n\nit(\"adds\", () => {\n  expect(add(2, 3)).toBe(5);\n})\n\nit(\"block\", () => {\n  expect(add(2, 3)).toBe(5);\n})\n";
+
+#[test]
+fn audit_046_commenting_out_an_assertion_weakens_a_rust_or_typescript_test() {
+    let f = Fixture::new(&[
+        ("tests/cart.rs", CART_RS_BEFORE),
+        ("cart.test.ts", CART_TS_BEFORE),
+    ]);
+    f.write(
+        "tests/cart.rs",
+        &CART_RS_BEFORE.replacen(
+            "    assert_eq!(total(), 5);",
+            "    // assert_eq!(total(), 5);",
+            1,
+        ),
+    );
+    f.write(
+        "cart.test.ts",
+        &CART_TS_BEFORE.replacen(
+            "  expect(add(2, 3)).toBe(5);",
+            "  // expect(add(2, 3)).toBe(5);",
+            1,
+        ),
+    );
+    f.commit("comment out");
+
+    let (code, out) = f.audit(&[]);
+    assert!(
+        out.contains("weakened-test tests/cart.rs › totals (1 → 0 assertions)"),
+        "{out}"
+    );
+    assert!(
+        out.contains("weakened-test cart.test.ts › adds (1 → 0 assertions)"),
+        "{out}"
+    );
+    assert_eq!(code, Some(1), "{out}");
+}
+
+#[test]
+fn audit_047_trailing_and_block_comments_do_not_count() {
+    let f = Fixture::new(&[
+        ("tests/cart.rs", CART_RS_BEFORE),
+        ("cart.test.ts", CART_TS_BEFORE),
+    ]);
+    let rs = CART_RS_BEFORE
+        .replace(
+            "fn trailing() {\n    assert_eq!(total(), 5);",
+            "fn trailing() {\n    run(); // assert_eq!(total(), 5);",
+        )
+        .replace(
+            "fn nested() {\n    assert_eq!(total(), 5);",
+            "fn nested() {\n    /* a /* b */ assert_eq!(total(), 5); */",
+        );
+    let ts = CART_TS_BEFORE.replace(
+        "it(\"block\", () => {\n  expect(add(2, 3)).toBe(5);",
+        "it(\"block\", () => {\n  /*\n  expect(add(2, 3)).toBe(5);\n  */",
+    );
+    assert_ne!(rs, CART_RS_BEFORE);
+    assert_ne!(ts, CART_TS_BEFORE);
+    f.write("tests/cart.rs", &rs);
+    f.write("cart.test.ts", &ts);
+    f.commit("comment out");
+
+    let (code, out) = f.audit(&[]);
+    for name in [
+        "tests/cart.rs › trailing",
+        "tests/cart.rs › nested",
+        "cart.test.ts › block",
+    ] {
+        assert!(
+            out.contains(&format!("weakened-test {name} (1 → 0 assertions)")),
+            "{name}: {out}"
+        );
+    }
+    assert!(!out.contains("› totals"), "{out}");
+    assert!(!out.contains("› adds"), "{out}");
+    assert_eq!(code, Some(1), "{out}");
+}
