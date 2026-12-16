@@ -20,13 +20,13 @@ use crate::run::{self, Outcome, Scope};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Problem {
     /// `untested`, `not-property`, `failing`, `build-failed`, `unproven`, `orphan`, `baseline-added`,
-    /// `uncovered`, `unknown`, `clarify`, `archive`, `gate`, `audit` or `drift`.
+    /// `uncovered`, `unknown`, `clarify`, `archive`, `gate`, `id-clash`, `audit` or `drift`.
     pub kind: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     pub message: String,
-    /// How to fix it, for an unproven scenario the gate can prove (LOOP-061), or an
-    /// unspecified change (LOOP-082, LOOP-090).
+    /// How to fix it, for an unproven scenario the gate can prove (LOOP-061), an
+    /// unspecified change (LOOP-082, LOOP-090), or an ID clash (LOOP-108).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hint: Option<String>,
     /// The `Specjutsu-Allow:` trailer that would allow an audit finding, printed under the
@@ -301,6 +301,14 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
     // The gate's rules on the whole branch.
     for f in gate::exemption_failures(&prep.exemptions, &base) {
         r.problems.push(problem("gate", None, f));
+    }
+    // LOOP-108: the gate's `id-taken` and `duplicate-id` failures, each with its fix.
+    for (f, fix) in &prep.id_clashes {
+        r.problems.push(Problem {
+            hint: Some(fix.hint.clone()).filter(|h| !h.is_empty()),
+            allow: Some(fix.allow.clone()).filter(|a| !a.is_empty()),
+            ..problem("id-clash", None, f.clone())
+        });
     }
     // Verify doesn't run base, so it can't see `green:linked`. An implemented scenario not
     // proven red on base source may be one, and a linked scenario covers no source change

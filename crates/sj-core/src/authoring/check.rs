@@ -192,5 +192,6 @@ pub fn check(spec_root: &Path, change: &str) -> Result<CheckReport> {
             }
         }
     }
+    r.warnings.extend(super::archive::overlaps(spec_root, &c)?);
     Ok(r)
 }
