@@ -7,6 +7,13 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `sj verify` reuses a scenario's latest run when it passed, ran every linked test, and was
+  recorded on the same work tree, and prints `info    cached <IDs> (same tree as their last
+  passing run; --fresh re-runs them)`. A repeat verify on an unchanged tree runs no scenario
+  test. `--fresh` runs everything; `--json` lists `cached`. `sj gate` is unchanged.
+- Every `sj verify` problem line now has a `fix:` line: `untested`, `failing`,
+  `build-failed`, `orphan`, `uncovered`, `unknown`, `clarify` and `archive` join the kinds
+  that had one.
 - `sj test` explains when its total differs from the runner's: an `it.each`, `test.each` or
   pytest `parametrize` test counts once, so the summary adds
   `(114 runner cases: each .each/parametrize test counts once)` when cases were folded.
@@ -185,6 +192,10 @@ All notable changes are recorded here. The format follows
   asserts only with `prop_assert!`, `prop_assert_eq!` or `prop_assert_ne!`.
 
 ### Changed
+- **BREAKING (output):** the `sj-verify` skill no longer has a table of problem lines and is
+  under 500 words: each problem line's `fix:` says what to do. A repeated `sj verify` on an
+  unchanged tree prints an `info    cached` line, so scripts that compare its stdout
+  exactly should pass `--fresh`.
 - The generated `CLAUDE.md` and `AGENTS.md` block ends with
   "`sj update` rewrites only this block; text above and below it is kept, so edit there."
   instead of "edit outside it", and the `sj update` docs say the same.
