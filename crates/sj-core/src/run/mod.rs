@@ -138,6 +138,9 @@ pub struct TestRun {
     pub passed: usize,
     pub failed: usize,
     pub ignored: usize,
+    /// Runner cases behind the counts: an `.each`/parametrize test counts once in
+    /// `passed`/`failed`/`ignored` but once per case here.
+    pub cases: usize,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub build_errors: Vec<String>,
     pub tests: Vec<TestCase>,
@@ -356,6 +359,7 @@ pub fn run_tests_limited(
             run.passed += sub.passed;
             run.failed += sub.failed;
             run.ignored += sub.ignored;
+            run.cases += sub.cases;
             run.raw_bytes += sub.raw_bytes;
             run.tests.extend(sub.tests);
             run.selected.extend(sub.selected.iter().cloned());
@@ -443,6 +447,7 @@ pub fn run_tests_limited(
                     continue;
                 }
             };
+            run.cases += j.cases;
             match result {
                 Outcome::Passed => run.passed += 1,
                 Outcome::Failed => {
@@ -531,6 +536,7 @@ fn run_cargo(root: &Path, spec_root: &Path, scope: &Scope, limit: usize) -> Resu
                 continue;
             }
         }
+        run.cases += 1;
         match r.outcome {
             Outcome::Passed => run.passed += 1,
             Outcome::Failed => run.failed += 1,

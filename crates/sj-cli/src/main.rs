@@ -1671,11 +1671,16 @@ fn test_cmd(
             .filter(|s| !s.pass)
             .map(|s| s.name.as_str())
             .collect();
-        let suffix = if run.suites.len() > 1 && !failed.is_empty() {
-            format!(" (failed: {})", failed.join(", "))
-        } else {
-            String::new()
-        };
+        let mut suffix = String::new();
+        if run.cases > run.passed + run.failed + run.ignored {
+            suffix.push_str(&format!(
+                " ({} runner cases: each .each/parametrize test counts once)",
+                run.cases
+            ));
+        }
+        if run.suites.len() > 1 && !failed.is_empty() {
+            suffix.push_str(&format!(" (failed: {})", failed.join(", ")));
+        }
         writeln!(out, "test: {verdict} — {}{suffix}", counts.join(", "))?;
         let mut slow: Vec<(&sj_core::run::TestCase, u64)> = run
             .tests
