@@ -255,6 +255,14 @@ enum Command {
         /// List open [P] tasks in batches that share no test file.
         #[arg(long)]
         parallel: bool,
+        /// The open task with this number (e.g. 1.2) instead of the first open one.
+        #[arg(
+            long,
+            value_name = "N",
+            requires = "change",
+            conflicts_with = "parallel"
+        )]
+        task: Option<String>,
         /// Base ref for changed files (default: origin/HEAD, origin/main, main, ...).
         #[arg(long)]
         base: Option<String>,
@@ -814,9 +822,10 @@ fn run() -> Result<ExitCode> {
             change,
             args,
             parallel,
+            task,
             base,
             json,
-        } => next_cmd(change, &args, parallel, base, json),
+        } => next_cmd(change, &args, parallel, task, base, json),
         Command::Verify {
             change,
             args,
@@ -2463,6 +2472,7 @@ fn next_cmd(
     change: Option<String>,
     args: &SpecArgs,
     parallel: bool,
+    task: Option<String>,
     base: Option<String>,
     json: bool,
 ) -> Result<ExitCode> {
@@ -2496,7 +2506,13 @@ fn next_cmd(
             }
         }
     } else {
-        match next::next(&root, &spec_root, change.as_deref(), base.as_deref())? {
+        match next::next_task(
+            &root,
+            &spec_root,
+            change.as_deref(),
+            task.as_deref(),
+            base.as_deref(),
+        )? {
             None => {
                 writeln!(out, "{}", if json { "null" } else { "next: no open tasks" })?;
                 None

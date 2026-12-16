@@ -125,17 +125,33 @@ fn changed_files(root: &Path, base: Option<&str>) -> Option<Vec<String>> {
 
 /// The change to work on: the one named, or the first open change with an unchecked task.
 pub fn pick(spec_root: &Path, change: Option<&str>) -> Result<Option<(Change, authoring::Task)>> {
+    pick_task(spec_root, change, None)
+}
+
+/// Like [`pick`], but with `task` the open task numbered `task`; an error when there is none.
+pub fn pick_task(
+    spec_root: &Path,
+    change: Option<&str>,
+    task: Option<&str>,
+) -> Result<Option<(Change, authoring::Task)>> {
     let candidates = match change {
         Some(name) => vec![authoring::find_change(spec_root, name)?],
         None => authoring::open_changes(spec_root)?,
     };
     for c in candidates {
         let tasks = authoring::tasks(&c.dir.join("tasks.md"))?;
-        if let Some(t) = tasks.into_iter().find(|t| !t.done) {
+        if let Some(t) = tasks
+            .into_iter()
+            .find(|t| !t.done && task.map_or(true, |n| super::task_number(&t.text) == n))
+        {
             return Ok(Some((c, t)));
         }
     }
-    Ok(None)
+    match (task, change) {
+        (Some(n), Some(name)) => anyhow::bail!("{name} has no open task {n}"),
+        (Some(n), None) => anyhow::bail!("no open task {n}"),
+        (None, _) => Ok(None),
+    }
 }
 
 /// The next task's context, or `None` when no task is open.
@@ -145,7 +161,19 @@ pub fn next(
     change: Option<&str>,
     base: Option<&str>,
 ) -> Result<Option<Next>> {
-    let Some((c, task)) = pick(spec_root, change)? else {
+    next_task(root, spec_root, change, None, base)
+}
+
+/// Like [`next`], but with `task` the context of the open task numbered `task` (see
+/// [`pick_task`]).
+pub fn next_task(
+    root: &Path,
+    spec_root: &Path,
+    change: Option<&str>,
+    task: Option<&str>,
+    base: Option<&str>,
+) -> Result<Option<Next>> {
+    let Some((c, task)) = pick_task(spec_root, change, task)? else {
         return Ok(None);
     };
     let mut ids: Vec<String> = Vec::new();
