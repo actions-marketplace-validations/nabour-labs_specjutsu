@@ -1,5 +1,5 @@
-//! CONF-064 and CONF-066 from specjutsu/changes/skill-chain-instructions: `sj init` suggests
-//! the recommended stage models as a commented `[models]` block.
+//! CONF-064..066 from specjutsu/changes/skill-chain-instructions: `sj init` suggests
+//! the recommended stage models as a commented `[models]` block, and so does `sj adopt`.
 
 #[path = "../../sj-core/tests/support/mod.rs"]
 mod support;
@@ -106,4 +106,39 @@ fn conf_066_the_uncommented_suggestion_is_a_valid_models_table() {
             stage.as_str()
         );
     }
+}
+
+// spec: CONF-065
+#[test]
+fn conf_065_adopt_writes_the_same_commented_models() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("Cargo.toml"),
+        "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+    )
+    .unwrap();
+    let adopt = |extra: &[&str]| {
+        Command::cargo_bin("sj")
+            .unwrap()
+            .arg("adopt")
+            .args(extra)
+            .arg("--root")
+            .arg(dir.path())
+            .assert()
+            .success()
+            .get_output()
+            .clone()
+    };
+    let review = SUGGESTED[3];
+
+    let printed = String::from_utf8(adopt(&["--dry-run"]).stdout).unwrap();
+    let printed_lines: Vec<&str> = printed.lines().collect();
+    assert!(printed_lines.contains(&"# [models]"), "{printed}");
+    assert!(printed_lines.contains(&review), "{printed}");
+
+    adopt(&[]);
+    let text = std::fs::read_to_string(dir.path().join(config::FILE)).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(lines.contains(&"# [models]"), "{text}");
+    assert!(lines.contains(&review), "{text}");
 }
