@@ -104,7 +104,11 @@ pub fn task_commits(
 ) -> Result<Commits> {
     let git = Git::new(root);
     let (from, label) = match since {
-        Some(rev) => (git.resolve(rev)?, rev.to_string()),
+        Some(rev) => (
+            git.resolve(rev)
+                .map_err(|_| anyhow::anyhow!("--since {rev}: no such commit"))?,
+            rev.to_string(),
+        ),
         None => {
             let base = default_base(root, base)
                 .context("no base branch found; pass --base or --since <commit>")?;
