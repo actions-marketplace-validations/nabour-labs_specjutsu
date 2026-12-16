@@ -16,7 +16,8 @@ the first open task. When the change has no open task `<N>`, it SHALL print
 project's `sj-apply` skill, read from `.claude/skills/sj-apply/`, then
 `.agents/skills/sj-apply/`, else the copy built into `sj`. It SHALL print the text after the
 prompt's first line that is exactly `---`, with these fields filled in: `<change>`, `<N>` (the
-task number), `<sj next output>` (what `sj next <change> --task <N>` prints), and
+task number), `<sj next output>` (what `sj next <change> --task <N>` prints, less any `notice:` line,
+which is for the controller), and
 `<spec_root>`; for `review` and `re-review` also `<BASE>`, `<HEAD>` (the commit `HEAD`
 names) and `<commits>` (the task's commits, oldest first, as short hashes separated by
 spaces). The task's commits SHALL be `<rev>..HEAD` when `--since <rev>` is given, and
@@ -28,7 +29,7 @@ brief with no task commits SHALL print `sj: task <N> has no commits since <base>
 
 #### Scenario: LOOP-132 The tests brief is the filled-in prompt
 - **WHEN** change `autorun-window` has open task 1.1 (AUTO-007) and `sj next autorun-window --brief tests` runs
-- **THEN** it prints the shipped `test-writer-prompt.md` from after its `---` line, with `autorun-window, task 1.1` in its first line, the whole output of `sj next autorun-window --task 1.1` in it, and none of `<change>`, `<N>`, `<sj next output>` or `<spec_root>` left
+- **THEN** it prints the shipped `test-writer-prompt.md` from after its `---` line, with `autorun-window, task 1.1` in its first line, the whole output of `sj next autorun-window --task 1.1` (less any `notice:` line) in it, and none of `<change>`, `<N>`, `<sj next output>` or `<spec_root>` left
 
 #### Scenario: LOOP-133 The review brief names only the task's commits
 - **WHEN** after commit `B`, the branch has `test(AUTO-007): red`, then `test(AUTO-008): red` for another task, then `feat(AUTO-007): green`, and `sj next autorun-window --task 1.1 --brief review` runs
