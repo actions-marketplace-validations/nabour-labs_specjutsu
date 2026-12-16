@@ -133,6 +133,9 @@ All notable changes are recorded here. The format follows
   work tree; `sj status` and `sj next` print one `notice:` line. Notices never fail anything.
 
 ### Fixed
+- `sj test` and `sj verify` record the work tree's hash from when a run starts, as the ledger
+  documents, not from when it ends: a file edited during a run is no longer recorded as
+  passing on the edited tree.
 - A project whose `specjutsu.toml` is in a subfolder of its git repository is judged like one
   at the top. The gate and `sj verify` stopped with `git show <base>:<path> failed` once the
   base held a spec file; `sj audit` printed `audit: clean` for a test that lost its
