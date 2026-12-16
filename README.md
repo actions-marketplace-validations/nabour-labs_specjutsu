@@ -740,7 +740,11 @@ default globs (`*.rs` with `#[test]`, `*.test.ts`/`*.spec.js` and friends,
 
 Assertions are counted per language: `assert*!`, `prop_assert*!`, `panic!` and
 `#[should_panic]` in Rust; `expect(` and `assert(` in JS/TS; `assert`, `pytest.raises` and
-`self.assert*` in Python. In a test the [generic reader](#tests-in-other-languages)
+`self.assert*` in Python. Comments don't count in these languages: `//` and `/* */` in Rust
+and JS/TS and `#` in Python, on their own line or after code, so commenting an assertion out
+weakens the test. A `//` or `#` inside a string (`"http://x"`, `"#1"`) doesn't start a
+comment; an assertion inside a string literal still counts. In a test the
+[generic reader](#tests-in-other-languages)
 found (Go, Ruby, Kotlin, Java, Swift, …), each `expect`, `assert*` and `should*` word
 counts, and so does each Go `t.Error`, `t.Errorf`, `t.Fatal`, `t.Fatalf`, `t.Fail` and
 `t.FailNow` call. The test's own name doesn't count (`fun shouldRefund()` is not an
