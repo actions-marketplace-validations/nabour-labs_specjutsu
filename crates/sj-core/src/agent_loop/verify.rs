@@ -101,7 +101,9 @@ pub struct Options {
 /// (LOOP-122..LOOP-125), and no record of `id` in that run failed or was skipped.
 ///
 /// A JUnit-runner record names its test `<file>::<name>` and must match the linked test's
-/// file and name; a Cargo record carries only the libtest path, so it matches by name. A
+/// file and name; a Cargo record carries only the libtest path, so it matches by name, and a
+/// scenario run of Cargo test binaries gives it only the IDs of the tests of that name in
+/// the binaries that ran, so a same-named test in another binary can't stand in. A
 /// skipped or ignored linked test never has a passed record, so its scenario is never
 /// reused.
 fn reusable_run<'a>(

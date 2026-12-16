@@ -199,22 +199,35 @@ pub fn resolve(root: &Path, spec_root: &Path, scope: &Scope) -> Result<Selection
                 bail!("scenario {id} has no mapped test");
             };
             let names: BTreeSet<&str> = m.tests.iter().map(|t| t.name.as_str()).collect();
+            let mut only: BTreeMap<String, Vec<String>> = names
+                .iter()
+                .map(|n| (n.to_string(), sel.ids[*n].clone()))
+                .collect();
             match test_targets(root, m.tests.iter().map(|t| t.file.as_path())) {
                 Some((pkg, targets)) => {
                     sel.cargo_args.extend(["-p".to_string(), pkg]);
                     for t in targets {
                         sel.cargo_args.extend(["--test".to_string(), t]);
                     }
+                    // Only this scenario's test files run, so a result carries the IDs of
+                    // the tests of that name in those files, not of a same-named test in
+                    // another binary (LOOP-125).
+                    let files: BTreeSet<&Path> = m.tests.iter().map(|t| t.file.as_path()).collect();
+                    for (name, ids) in only.iter_mut() {
+                        ids.retain(|i| {
+                            report.mapped.iter().any(|o| {
+                                &o.id == i
+                                    && o.tests.iter().any(|t| {
+                                        &t.name == name && files.contains(t.file.as_path())
+                                    })
+                            })
+                        });
+                    }
                 }
                 None => sel.cargo_args.push("--workspace".into()),
             }
             sel.filters = names.iter().map(|n| n.to_string()).collect();
-            sel.only = Some(
-                names
-                    .iter()
-                    .map(|n| (n.to_string(), sel.ids[*n].clone()))
-                    .collect(),
-            );
+            sel.only = Some(only);
         }
     }
     Ok(sel)
@@ -630,7 +643,13 @@ fn run_cargo(root: &Path, spec_root: &Path, scope: &Scope, limit: usize) -> Resu
         run.tests.push(TestCase {
             path: r.path.clone(),
             result: r.outcome,
-            ids: sel.ids.get(name).cloned().unwrap_or_default(),
+            ids: sel
+                .only
+                .as_ref()
+                .and_then(|o| o.get(name))
+                .or(sel.ids.get(name))
+                .cloned()
+                .unwrap_or_default(),
             excerpt: failure.map(|t| excerpt(t, limit)),
             counterexample: failure
                 .filter(|_| sel.property.contains(name))
