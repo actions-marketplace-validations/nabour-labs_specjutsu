@@ -270,6 +270,15 @@ fn file_target(file: &Path) -> Option<(String, String)> {
                     }
                 }
             }
+            // RUN-032: with `autotests = false`, only declared `[[test]]`s are targets.
+            if doc
+                .get("package")
+                .and_then(|p| p.get("autotests"))
+                .and_then(|v| v.as_bool())
+                == Some(false)
+            {
+                return None;
+            }
             let parts: Vec<&str> = rel.iter().filter_map(|c| c.to_str()).collect();
             let target = match parts.as_slice() {
                 ["tests", f] => f.strip_suffix(".rs")?,
