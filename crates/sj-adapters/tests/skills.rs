@@ -1498,3 +1498,28 @@ fn skill_038_sj_apply_sends_the_printed_brief() {
         "re-review-prompt.md ends otherwise"
     );
 }
+
+// spec: SKILL-039
+#[test]
+fn skill_039_writing_good_tests_fits_6000_bytes() {
+    let (_, _, text) = sj_adapters::claude::REFERENCES
+        .iter()
+        .find(|(s, f, _)| *s == "sj-apply" && *f == "writing-good-tests.md")
+        .expect("sj-apply ships no writing-good-tests.md");
+    assert!(
+        text.len() <= 6000,
+        "writing-good-tests.md is {} bytes, over 6,000",
+        text.len()
+    );
+    let headings: Vec<String> = text
+        .lines()
+        .filter(|l| l.starts_with("## "))
+        .map(str::to_lowercase)
+        .collect();
+    for want in ["infrastructure", "fast"] {
+        assert!(
+            headings.iter().any(|h| h.contains(want)),
+            "writing-good-tests.md has no {want} section: {headings:?}"
+        );
+    }
+}
