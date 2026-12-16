@@ -996,7 +996,8 @@ fn audit_063_a_test_after_a_multi_line_raw_string_is_still_found() {
     assert_eq!(code, Some(1), "{out}");
 }
 
-const CHECK_TWO: &str = "fn check(got: u32, want: u32) {\n    assert_eq!(got, want);\n    assert!(got > 0);\n}\n";
+const CHECK_TWO: &str =
+    "fn check(got: u32, want: u32) {\n    assert_eq!(got, want);\n    assert!(got > 0);\n}\n";
 const CHECK_ONE: &str = "fn check(got: u32, want: u32) {\n    assert_eq!(got, want);\n}\n";
 const TOTALS_RS: &str = "#[test]\nfn totals() { check(1, 1); }\n";
 
