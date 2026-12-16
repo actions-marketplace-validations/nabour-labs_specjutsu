@@ -488,6 +488,35 @@ sj init --remove-agents claude   <span class="c-m"># remove everything it added<
           <tr><td><code>sj hook claude pre-edit</code></td><td>Before <code>Edit</code>, <code>Write</code>, <code>MultiEdit</code> and <code>NotebookEdit</code> on a source file, blocks the edit until each scenario of the active task has a red run in the ledger, except <code>[keep]</code> scenarios and ones the gate classifies as unchanged or implemented against the merge-base. Tests, specs and docs are always allowed. <code>advisory</code> mode only warns. With no active task at all (no open change, or none with an open task) it allows the edit in every mode and warns <code>no active task gates this edit; run `sj next` to see the task</code>. Every warning, in <code>advisory</code> mode or with no active task, is printed as JSON on stdout (<code>hookSpecificOutput.additionalContext</code>, at most 10,000 characters) with exit 0, which is how Claude Code passes text to the model on an allowed call. Blocks still exit 2 with the reason on stderr.</td></tr>
         </tbody>
       </table></div>
+      <h3 id="skill-chain">The skill chain</h3>
+      <p>The skills form one chain from an idea to a merged PR. Each step hands its output to the next, and each runs on the model of its stage in <a href="#stage-models"><code>[models]</code></a>:</p>
+      <div class="tbl"><table>
+        <thead><tr><th>Step</th><th>Skill</th><th>What comes out</th><th>Stage</th></tr></thead>
+        <tbody>
+          <tr><td>1. Explore</td><td><code>sj-explore</code></td><td>An agreed direction: the problem, two or three options, the one chosen.</td><td><code>explore</code></td></tr>
+          <tr><td>2. Specify</td><td><code>sj-propose</code></td><td><code>proposal.md</code>, delta specs whose scenarios (with IDs) are the acceptance criteria, <code>design.md</code>.</td><td><code>explore</code></td></tr>
+          <tr><td>3. Clarify</td><td><code>sj-clarify</code></td><td>No <code>[NEEDS CLARIFICATION]</code> markers left, no decision hidden in a <code>(no-scenario: …)</code> task.</td><td><code>explore</code></td></tr>
+          <tr><td>4. Plan</td><td><code>sj-propose</code></td><td><code>tasks.md</code>, checked by <code>sj spec validate</code> and <code>sj spec check</code>; with <code>[review] plan = true</code>, a plan review before any test.</td><td><code>explore</code>, plan review on <code>review</code></td></tr>
+          <tr><td>5. Red</td><td><code>sj-apply</code> → <code>sj-tests</code></td><td>The task's failing tests, a red run, a <code>test(&lt;ID&gt;): red</code> commit.</td><td><code>tests</code></td></tr>
+          <tr><td>6. Green</td><td><code>sj-apply</code> → <code>sj-implement</code></td><td>The code that makes them pass without editing them, a <code>feat(&lt;ID&gt;): green</code> commit.</td><td><code>implement</code></td></tr>
+          <tr><td>7. Review</td><td><code>sj-apply</code> → <code>sj-review</code>, then <code>sj-review</code> over the change</td><td><code>APPROVED</code> per task (as <code>[review]</code> sets) and for the whole diff.</td><td><code>review</code></td></tr>
+          <tr><td>8. Ship</td><td><code>sj-verify</code>, <code>sj-finish</code></td><td><code>verify: ok</code>, the PR, CI fixes, the archived change, worktrees removed.</td><td><code>finish</code></td></tr>
+        </tbody>
+      </table></div>
+      <p>Steps 5 to 7 repeat for every task. Four skills sit beside the chain rather than in it: <code>sj-principles</code> writes the rules that steps 4 and 7 check against, <code>sj-verify</code> runs before any claim that something is done, <code>sj-debug</code> turns a bug into a failing scenario test and then a fix (steps 5 and 6 for one scenario), and <code>sj-onboard</code> runs the whole chain once on a toy change.</p>
+      <h3 id="chain-new-project">How agents in a new project pick it up</h3>
+      <p>Nothing has to be explained to an agent by hand. Setting the project up writes the chain into the files every agent reads:</p>
+<pre class="code">sj init                  <span class="c-m"># or sj adopt on existing code: specjutsu.toml and the spec folder</span>
+sj init --agents auto    <span class="c-m"># an adapter for every agent found in the project</span></pre>
+      <p>The <code>specjutsu</code> setup skill runs the same commands (see <a href="#install">Install</a>). Then:</p>
+      <ul>
+        <li><strong>The instructions block</strong> in <code>CLAUDE.md</code> or <code>AGENTS.md</code>, which each agent loads at the start of every session, says to start with <code>sj status</code> and <code>sj next</code>, to implement with <code>sj-apply</code>, and lists the skills.</li>
+        <li><strong>The skills</strong> in <code>.claude/skills/</code> and <code>.agents/skills/</code> each say in their description when to use them, so "let's brainstorm" reaches <code>sj-explore</code> and "open the PR" reaches <code>sj-finish</code> without the user naming a skill.</li>
+        <li><strong>The subagents</strong> in <code>.claude/agents/</code> (<code>sj-tests</code>, <code>sj-implement</code>, <code>sj-review</code>, <code>sj-finish</code>) are dispatched by name from <code>sj-apply</code>, each on its stage's model.</li>
+        <li><strong><code>sj status</code> and <code>sj next</code></strong> tell the agent where the change is and what to do next: the task, its scenarios, its test command and the <code>review:</code> line. The agent doesn't have to remember the chain; specjutsu tells it the next step. Claude Code's session-start hook prints <code>sj status</code> and the active task into context on its own.</li>
+        <li><strong>The hooks and the CLI hold the order.</strong> The pre-edit hook blocks source edits until the task's scenarios have a red run, <code>sj task done</code> closes a task only through the CLI, and <code>sj verify</code> stands between the agent and "done".</li>
+      </ul>
+      <p>Two limits for now: the instructions block names the skills but not their order, so an agent follows the order from the skills' own descriptions and from <code>sj next</code>; and <code>sj init</code> writes no <code>[models]</code>, so every stage runs on the session's model until you add one (see <a href="#recommended-models">Recommended models</a>).</p>
       <h3 id="stage-models">Models per stage and review settings</h3>
       <p>Planning, test design and review gain from a stronger model; implementing and the mechanical finishing steps run fine on a cheaper one. <code>[models]</code> in <code>specjutsu.toml</code> sets the model and effort per stage, and <code>sj update</code> writes them into the generated frontmatter:</p>
 <pre class="code">[models]
@@ -504,6 +533,31 @@ final      = true   <span class="c-m"># one sj-review over the whole diff at the
 max_rounds = 3      <span class="c-m"># fix rounds before the user decides, 1 to 10</span></pre>
       <p>Each stage takes an optional <code>model</code> (an alias such as <code>opus</code>, <code>sonnet</code> or <code>haiku</code>, or a full model ID) and an optional <code>effort</code> (<code>low</code>, <code>medium</code>, <code>high</code>, <code>xhigh</code> or <code>max</code>). A stage left out inherits the session's model: its agent gets <code>model: inherit</code> and its skills get no model line, so a project without <code>[models]</code> behaves as before. An unknown stage, key or effort, or a model name with spaces, is a config error. Only Claude Code's own copies carry the fields: <code>.claude/agents/</code> and <code>.claude/skills/</code>. The <code>.agents/skills/</code> copy that Codex, Gemini CLI and Antigravity read has none. Claude Code applies a skill's model when you run it yourself, as <code>/sj-explore</code>; when the agent loads the skill on its own, the session keeps its model. Change <code>[models]</code>, then run <code>sj update</code>; hand-edited files are kept as usual.</p>
       <p><code>[review]</code> decides when <code>sj-apply</code> reviews, through the <code>review:</code> line of <code>sj next</code>. With <code>per_task = false</code>, a task closes on <code>sj verify</code> evidence alone, and the final review runs over the whole diff. Two kinds of task are reviewed whatever the setting: a <code>(no-scenario: …)</code> task that edits source files, and one whose implementer reported <code>DONE_WITH_CONCERNS</code>. <code>per_task = false</code> with <code>final = false</code> is refused (<code>[review] per_task and final cannot both be false; some review must run</code>). Keep <code>per_task = true</code> when the implementer runs on a cheaper model, since it catches drift early, and run the reviewer on a mid-tier model to save cost. <code>plan = true</code> makes the per-task-off setting stronger, because the tests were reviewed before any code existed. The gate is unchanged: <code>sj gate</code> still proves red-on-base and green-on-head for every scenario.</p>
+      <h3 id="recommended-models">Recommended models</h3>
+      <p>Put the strongest model where a mistake carries into every later step, and a cheaper one where failing tests or a fixed procedure already bound the work. For the current Claude models:</p>
+<pre class="code">[models]
+explore   = { model = "claude-fable-5-2",  effort = "high" }   <span class="c-m"># the scenarios are the contract every later step works to</span>
+tests     = { model = "claude-opus-5-5",   effort = "medium" } <span class="c-m"># the tests design the interface the implementer fills in</span>
+review    = { model = "claude-opus-5-5",   effort = "high" }   <span class="c-m"># a different model from implement catches what it missed</span>
+implement = { model = "claude-sonnet-5-5", effort = "medium" } <span class="c-m"># the most tokens, bounded by tests that already fail</span>
+finish    = { model = "claude-sonnet-5-5", effort = "low" }    <span class="c-m"># mostly mechanical; CI fixes need some reasoning</span></pre>
+      <div class="tbl"><table>
+        <thead><tr><th>Stage</th><th>Quality</th><th>Balanced (above)</th><th>Budget</th></tr></thead>
+        <tbody>
+          <tr><td><code>explore</code></td><td>Fable 5.2, high</td><td>Fable 5.2, high</td><td>Opus 5.5, high</td></tr>
+          <tr><td><code>tests</code></td><td>Opus 5.5, high</td><td>Opus 5.5, medium</td><td>Sonnet 5.5, medium</td></tr>
+          <tr><td><code>review</code></td><td>Fable 5.2, high</td><td>Opus 5.5, high</td><td>Opus 5.5, medium</td></tr>
+          <tr><td><code>implement</code></td><td>Opus 5.5, medium</td><td>Sonnet 5.5, medium</td><td>Haiku 5.5, medium</td></tr>
+          <tr><td><code>finish</code></td><td>Sonnet 5.5, low</td><td>Sonnet 5.5, low</td><td>Haiku 5.5, low</td></tr>
+        </tbody>
+      </table></div>
+      <ul>
+        <li>Keep <code>review</code> on a different model from <code>implement</code>: the same model tends to repeat its own blind spots.</li>
+        <li>On the budget set, keep <code>per_task = true</code>, so a reviewer catches a cheap implementer's drift task by task.</li>
+        <li>When a task still fails review after <code>max_rounds</code>, raise <code>implement</code> one tier for that change (Haiku → Sonnet → Opus) rather than raising it for every change.</li>
+        <li>Full model IDs pin a version; an alias such as <code>opus</code> follows the newest model of that family.</li>
+      </ul>
+      <p>These are starting points chosen from what each stage demands, not benchmark results; measure them on your own changes with the skill evals. As above, only Claude Code applies them.</p>
       <h3>Codex, Cursor, Cline, Copilot, Gemini CLI, Windsurf, Kiro, Antigravity and AGENTS.md</h3>
 <pre class="code">sj init --agents codex,cursor    <span class="c-m"># several at once; AGENTS.md is written once</span>
 sj init --agents auto            <span class="c-m"># the agents the repo already has files for</span>

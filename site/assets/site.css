@@ -250,7 +250,25 @@ footer a { color: var(--muted); }
 .bench-notes { margin-top: 28px; }
 .bench-more { margin: 28px 0 0; }
 
+/* lifecycle */
+.chain { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.stage { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 18px; }
+.stage::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; border-radius: var(--radius) var(--radius) 0 0; background: var(--grad); opacity: .55; }
+.stage.loop { border-color: rgba(34,211,238,.45); background: rgba(34,211,238,.05); }
+.stage .n { font-family: var(--mono); color: var(--cyan); font-size: 12.5px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.stage .per-task { font-size: 11px; color: var(--amber); border: 1px solid rgba(251,191,36,.4); border-radius: 999px; padding: 1px 7px; }
+.stage h3 { margin: 0; font-size: 18px; }
+.stage .skill { align-self: flex-start; font-family: var(--mono); font-size: 13px; color: var(--magenta); }
+.stage p { color: var(--muted); font-size: 14.5px; margin: 0; flex: 1; }
+.stage .model { align-self: flex-start; font-family: var(--mono); font-size: 12px; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
+.chain-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: center; margin-top: 36px; }
+.chain-foot > * { min-width: 0; }
+.chain-foot pre.code { margin: 0; }
+.chain-note { color: var(--muted); font-size: 14px; margin: 18px 0 0; }
+
 @media (max-width: 920px) {
+  .chain { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .chain-foot { grid-template-columns: minmax(0, 1fr); }
   .gap-grid, .pillars, .steps, .rob, .agents, .qs { grid-template-columns: minmax(0, 1fr); }
   .qs { grid-template-areas: "install" "run" "gate"; }
   .moat { grid-template-columns: 1fr 1fr; }
@@ -261,6 +279,7 @@ footer a { color: var(--muted); }
   section { padding: 64px 0; }
 }
 @media (max-width: 560px) {
+  .chain { grid-template-columns: minmax(0, 1fr); }
   .wrap { padding: 0 16px; }
   .moat, .road { grid-template-columns: 1fr; }
   .bench-row { grid-template-columns: minmax(0, 1fr) 64px; gap: 6px 10px; }
