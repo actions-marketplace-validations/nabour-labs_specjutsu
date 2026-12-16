@@ -98,7 +98,12 @@ pub struct Options {
 
 /// The records of `id`'s latest ledger run when that run can stand in for running its tests
 /// again: it ran on `tree`, and every test now linked to `id` has a passed record in it
-/// (LOOP-122..LOOP-125).
+/// (LOOP-122..LOOP-125), and no record of `id` in that run failed or was skipped.
+///
+/// A JUnit-runner record names its test `<file>::<name>` and must match the linked test's
+/// file and name; a Cargo record carries only the libtest path, so it matches by name. A
+/// skipped or ignored linked test never has a passed record, so its scenario is never
+/// reused.
 fn reusable_run<'a>(
     records: &'a [ledger::Record],
     id: &str,
@@ -112,18 +117,35 @@ fn reusable_run<'a>(
     if latest.tree != tree || linked.is_empty() {
         return None;
     }
-    let names =
-        |r: &ledger::Record, name: &str| r.test == name || r.test.ends_with(&format!("::{name}"));
-    let mut used = Vec::new();
+    let in_run: Vec<&ledger::Record> = records.iter().filter(|r| r.run == latest.run).collect();
+    if in_run
+        .iter()
+        .any(|r| r.ids.iter().any(|i| i == id) && r.result != ledger::LedgerResult::Passed)
+    {
+        return None;
+    }
+    let mut used: Vec<&ledger::Record> = Vec::new();
     for t in linked {
-        let rec = records
-            .iter()
-            .rev()
-            .find(|r| r.run == latest.run && names(r, &t.name))?;
+        let matches = |r: &ledger::Record| match t.suite {
+            None | Some(crate::config::Runner::Cargo) => {
+                r.test == t.name || r.test.ends_with(&format!("::{}", t.name))
+            }
+            Some(_) => {
+                r.test
+                    == format!(
+                        "{}::{}",
+                        t.file.to_string_lossy().replace('\\', "/"),
+                        t.name
+                    )
+            }
+        };
+        let rec = in_run.iter().rev().copied().find(|r| matches(r))?;
         if rec.result != ledger::LedgerResult::Passed {
             return None;
         }
-        used.push(rec);
+        if !used.iter().any(|u| std::ptr::eq(*u, rec)) {
+            used.push(rec);
+        }
     }
     Some(used)
 }
