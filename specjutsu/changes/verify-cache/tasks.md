@@ -6,7 +6,7 @@ Files: crates/sj-core/src/agent_loop/**, crates/sj-core/src/run/**, crates/sj-co
 
 ## 2. Fix lines
 Files: crates/sj-core/src/agent_loop/**, crates/sj-cli/tests/**
-- [ ] 2.1 A fix line under every problem line (LOOP-127..129)
+- [x] 2.1 A fix line under every problem line (LOOP-127..129)
 
 ## 3. Shorter sj-verify
 Files: crates/sj-adapters/assets/**, crates/sj-adapters/tests/**, .claude/**, .agents/**, adapters/**
