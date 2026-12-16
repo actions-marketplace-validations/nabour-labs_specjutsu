@@ -223,7 +223,7 @@ sj view             # one-screen dashboard: capabilities, open changes, evidence
 sj next             # the next task: its scenarios, changed files, test commands
 sj watch            # live feed of the agent's work, with out-of-scope and stuck warnings, for steering while it runs
 sj task done add-oauth-login 2.1  # check the box (strict mode needs red-before-green); also 1.1-1.7, 1.1 2.3, all
-sj verify           # before a PR: what the gate checks, without red-on-base
+sj verify           # before a PR: what the gate checks, without red-on-base; reuses passing runs of an unchanged tree (--fresh re-runs)
 sj init --agents claude  # install the Claude Code adapter: CLAUDE.md block, skills, hooks
 sj init --agents auto    # install for every agent the repo already has files for
 sj update           # regenerate installed adapters; hand-edited files are kept
@@ -1743,6 +1743,12 @@ takes `--json`, except `sj task done`.
   warning at once). Warnings don't change the result: `--json`
   lists them under `assumed` and `slow` (each slow entry with its `id`, `test` and `ms`;
   `slow` is left out when empty).
+  On an unchanged work tree (spec Markdown edits, such as a ticked task, don't count) it
+  reuses a scenario's latest run when that run passed and ran every test linked to the scenario, prints `info    cached <IDs> (same tree as their
+  last passing run; --fresh re-runs them)`, and records nothing new; `--fresh` runs
+  everything, and `--json` lists them under `cached`. Every `untested`, `failing`,
+  `build-failed`, `orphan`, `uncovered`, `unknown`, `clarify` and `archive` line is
+  followed by a `fix:` line saying what to do.
 
   Both `sj verify` and `sj task done` classify each scenario against the
   merge-base the way the gate does, and need a red run only for **added** and

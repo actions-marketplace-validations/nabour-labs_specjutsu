@@ -63,7 +63,7 @@ fn loop_060_scenario_added_after_its_code_passes_verify_once_the_gate_proved_it(
             "gate: pass — 1 scenario proven (1 red:assert)\n",
         ));
 
-    sj(&repo, &["verify"])
+    sj(&repo, &["verify", "--fresh"])
         .assert()
         .success()
         .stdout("verify: ok\n");

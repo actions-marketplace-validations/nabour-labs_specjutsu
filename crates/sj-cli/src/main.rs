@@ -287,6 +287,9 @@ enum Command {
         /// Base ref (default: origin/HEAD, origin/main, origin/master, main, master).
         #[arg(long)]
         base: Option<String>,
+        /// Run every scenario's tests, even those whose last run passed on the same tree.
+        #[arg(long)]
+        fresh: bool,
         #[arg(long)]
         json: bool,
     },
@@ -493,11 +496,27 @@ enum TaskCommand {
     },
 }
 
+/// Stack for the thread `sj` runs on. Unoptimised builds of the command dispatch need more than
+/// the 1 MiB main-thread stack Windows gives, and overflowed it in `sj init`.
+const STACK_BYTES: usize = 8 * 1024 * 1024;
+
 fn main() -> ExitCode {
-    match run() {
-        Ok(code) => code,
+    let worker = std::thread::Builder::new()
+        .name("sj".into())
+        .stack_size(STACK_BYTES)
+        .spawn(|| match run() {
+            Ok(code) => code,
+            Err(e) => {
+                eprintln!("sj: {e:#}");
+                ExitCode::from(2)
+            }
+        });
+    match worker {
+        Ok(handle) => handle
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
         Err(e) => {
-            eprintln!("sj: {e:#}");
+            eprintln!("sj: starting: {e}");
             ExitCode::from(2)
         }
     }
@@ -802,8 +821,9 @@ fn run() -> Result<ExitCode> {
             change,
             args,
             base,
+            fresh,
             json,
-        } => verify_cmd(change, &args, base, json),
+        } => verify_cmd(change, &args, base, fresh, json),
         Command::Instructions {
             change,
             artifact,
@@ -1630,10 +1650,16 @@ fn test_cmd(
     } else {
         sj_core::run::EXCERPT_LINES
     };
+    // The tree is hashed when the run starts, so a file edited during it isn't recorded as
+    // passing. `None`: not in a git repository.
+    let git = sj_core::git::Git::new(&root);
+    let started = (!no_ledger && git.is_repo()).then(|| git.worktree_tree_hash());
     let run = run_tests_limited(&root, &spec_root, &Scope::parse(scope.as_deref()), limit)?;
     // The ledger's answer settles "in a git repository" for the gain record too.
     let record_gain = !no_ledger
-        && match ledger::record(&root, &run) {
+        && match started.map_or(Ok(Recorded::NotGit), |tree| {
+            tree.and_then(|tree| ledger::record_with_tree(&root, &run, &tree))
+        }) {
             Ok(Recorded::Records(_)) => true,
             Ok(Recorded::NotGit) => {
                 eprintln!("warn    not a git repository; run not recorded");
@@ -2504,6 +2530,7 @@ fn verify_cmd(
     change: Option<String>,
     args: &SpecArgs,
     base: Option<String>,
+    fresh: bool,
     json: bool,
 ) -> Result<ExitCode> {
     use sj_core::agent_loop::verify;
@@ -2514,6 +2541,7 @@ fn verify_cmd(
         spec_root,
         change,
         base,
+        fresh,
     })?;
     for w in &r.warnings {
         eprintln!("warn    {w}");
@@ -2552,6 +2580,13 @@ fn verify_cmd(
         }
         if let Some(line) = sj_core::gate::excluded_line(&r.excluded) {
             writeln!(out, "info    {line}")?;
+        }
+        if !r.cached.is_empty() {
+            writeln!(
+                out,
+                "info    cached {} (same tree as their last passing run; --fresh re-runs them)",
+                r.cached.join(", ")
+            )?;
         }
         if r.ok {
             writeln!(out, "verify: ok")?;

@@ -66,6 +66,10 @@ pub struct VerifyReport {
     /// finding; never a problem (LOOP-073, LOOP-074).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub notices: Vec<String>,
+    /// Scenarios whose latest passing run on the same work tree was reused instead of run
+    /// again, in the order verify checked them (LOOP-122).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cached: Vec<String>,
     /// `[test] slow_after`, in seconds.
     #[serde(skip)]
     pub slow_after: u32,
@@ -88,6 +92,101 @@ pub struct Options {
     pub spec_root: PathBuf,
     pub change: Option<String>,
     pub base: Option<String>,
+    /// Run every scenario's tests, reusing no earlier run (LOOP-126).
+    pub fresh: bool,
+}
+
+/// Whether a run on a recorded tree still stands for the current work tree: the trees are
+/// equal, or differ only in Markdown files under the spec root (LOOP-130). Each recorded tree
+/// is diffed at most once per verify; a missing tree or a failed diff never matches.
+struct SameTree<'a> {
+    git: Git,
+    current: &'a str,
+    /// The spec root's folder in the repository, `/`-separated with a trailing `/`; `None`
+    /// when the spec root is not a plain path inside the root, so only equal trees match.
+    spec_prefix: Option<String>,
+    seen: std::collections::HashMap<String, bool>,
+}
+
+impl SameTree<'_> {
+    fn matches(&mut self, recorded: &str) -> bool {
+        if recorded == self.current {
+            return true;
+        }
+        let Some(spec_prefix) = &self.spec_prefix else {
+            return false;
+        };
+        if let Some(&same) = self.seen.get(recorded) {
+            return same;
+        }
+        let same = self
+            .git
+            .tree_diff_names(recorded, self.current)
+            .is_ok_and(|paths| {
+                paths
+                    .iter()
+                    .all(|p| p.starts_with(spec_prefix.as_str()) && p.ends_with(".md"))
+            });
+        self.seen.insert(recorded.to_string(), same);
+        same
+    }
+}
+
+/// The records of `id`'s latest ledger run when that run can stand in for running its tests
+/// again: it ran on a tree that `same` matches (the current tree, or one differing only in
+/// spec Markdown: LOOP-122, LOOP-130), every test now linked to `id` has a passed record in
+/// it (LOOP-123..LOOP-125), and no record of `id` in that run failed or was skipped.
+///
+/// A JUnit-runner record names its test `<file>::<name>` and must match the linked test's
+/// file and name; a Cargo record carries only the libtest path, so it matches by name, and a
+/// scenario run of Cargo test binaries gives it only the IDs of the scenarios with a test of
+/// that name in the scenario's own test files (RUN-052), so a same-named test in another file
+/// can't stand in. A skipped or ignored linked test never has a passed record, so its
+/// scenario is never reused.
+fn reusable_run<'a>(
+    records: &'a [ledger::Record],
+    id: &str,
+    same: &mut SameTree,
+    linked: &[crate::trace::TestRef],
+) -> Option<Vec<&'a ledger::Record>> {
+    let latest = records
+        .iter()
+        .rev()
+        .find(|r| r.ids.iter().any(|i| i == id))?;
+    if linked.is_empty() || !same.matches(&latest.tree) {
+        return None;
+    }
+    let in_run: Vec<&ledger::Record> = records.iter().filter(|r| r.run == latest.run).collect();
+    if in_run
+        .iter()
+        .any(|r| r.ids.iter().any(|i| i == id) && r.result != ledger::LedgerResult::Passed)
+    {
+        return None;
+    }
+    let mut used: Vec<&ledger::Record> = Vec::new();
+    for t in linked {
+        let matches = |r: &ledger::Record| match t.suite {
+            None | Some(crate::config::Runner::Cargo) => {
+                r.test == t.name || r.test.ends_with(&format!("::{}", t.name))
+            }
+            Some(_) => {
+                r.test
+                    == format!(
+                        "{}::{}",
+                        t.file.to_string_lossy().replace('\\', "/"),
+                        t.name
+                    )
+            }
+        };
+        let rec = in_run.iter().rev().copied().find(|r| matches(r))?;
+        if rec.result != ledger::LedgerResult::Passed {
+            return None;
+        }
+        if !used.iter().any(|u| std::ptr::eq(*u, rec)) {
+            used.push(rec);
+        }
+    }
+    Some(used)
 }
 
 fn problem(kind: &'static str, id: Option<&str>, message: String) -> Problem {
@@ -98,6 +197,34 @@ fn problem(kind: &'static str, id: Option<&str>, message: String) -> Problem {
         hint: None,
         allow: None,
     }
+}
+
+/// A problem with the fix printed under it as `fix: <hint>` (LOOP-127..LOOP-129).
+fn fixable(kind: &'static str, id: Option<&str>, message: String, hint: String) -> Problem {
+    Problem {
+        hint: Some(hint),
+        ..problem(kind, id, message)
+    }
+}
+
+fn untested(id: &str) -> Problem {
+    fixable(
+        "untested",
+        Some(id),
+        format!("untested {id}"),
+        format!(
+            "write a test that names {id} (in its name or a spec: {id} comment), then run sj test {id}"
+        ),
+    )
+}
+
+fn build_failed(id: &str) -> Problem {
+    fixable(
+        "build-failed",
+        Some(id),
+        format!("build-failed {id}"),
+        format!("run sj test {id} to see the compile error"),
+    )
 }
 
 fn rel(path: &Path, root: &Path) -> String {
@@ -151,21 +278,61 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
     // LOOP-109: build every Cargo test target once, and name each test file that fails to
     // compile, whether or not a scenario of the change uses it.
     for file in build_failed_files(root, &config)? {
-        r.problems.push(problem(
+        r.problems.push(fixable(
             "build-failed",
             None,
             format!("build-failed {file}"),
+            format!("fix the compile error in {file}"),
         ));
     }
+
+    // LOOP-122: a passing run of the same work tree is reused, hashed once for every scenario.
+    let (earlier, tree) = if opts.fresh {
+        (Vec::new(), None)
+    } else {
+        (
+            ledger::load(root)?.records,
+            Git::new(root).worktree_tree_hash().ok(),
+        )
+    };
+    // LOOP-130: a run on a tree that differs only in spec Markdown is reused too.
+    // Only a spec root inside the root (no `..`, no absolute path) relaxes reuse; any other
+    // spec root keeps exact-tree reuse, so Markdown outside the real spec root still runs.
+    let in_root = opts.spec_root.components().all(|c| {
+        matches!(
+            c,
+            std::path::Component::Normal(_) | std::path::Component::CurDir
+        )
+    });
+    let mut same = match (&tree, Git::new(root).prefix()) {
+        (Some(current), Ok(prefix)) => {
+            let spec_prefix = in_root.then(|| {
+                let mut spec_prefix = prefix;
+                for c in opts.spec_root.components() {
+                    if let std::path::Component::Normal(c) = c {
+                        spec_prefix.push_str(&c.to_string_lossy());
+                        spec_prefix.push('/');
+                    }
+                }
+                spec_prefix
+            });
+            Some(SameTree {
+                git: Git::new(root),
+                current: current.as_str(),
+                spec_prefix,
+                seen: Default::default(),
+            })
+        }
+        _ => None,
+    };
 
     // Run each linked target and record the run.
     let mut passing = Vec::new();
     for id in &ids {
-        if !prep.report.mapped.iter().any(|m| &m.id == id) {
-            r.problems
-                .push(problem("untested", Some(id), format!("untested {id}")));
+        let Some(mapped) = prep.report.mapped.iter().find(|m| &m.id == id) else {
+            r.problems.push(untested(id));
             continue;
-        }
+        };
         // LOOP-038: example tests can't prove a FOR ALL scenario.
         let np = not_property(&prep.report, classified, id);
         if !np.is_empty() {
@@ -174,9 +341,29 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
             }
             continue;
         }
+        if let Some(recs) = same
+            .as_mut()
+            .and_then(|same| reusable_run(&earlier, id, same, &mapped.tests))
+        {
+            for rec in recs {
+                if let Some(ms) = rec.ms.filter(|&ms| config.is_slow(ms)) {
+                    r.slow.push(Slow {
+                        id: id.clone(),
+                        test: rec.test.clone(),
+                        ms,
+                    });
+                }
+            }
+            r.cached.push(id.clone());
+            passing.push(id.clone());
+            continue;
+        }
+        // The tree is hashed before the run, so a file edited during it isn't recorded as
+        // passing.
+        let started = Git::new(root).worktree_tree_hash();
         let run = run::run_tests(root, &opts.spec_root, &Scope::Scenario(id.clone()))?;
         r.raw_bytes += run.raw_bytes;
-        if let Err(e) = ledger::record(root, &run) {
+        if let Err(e) = started.and_then(|tree| ledger::record_with_tree(root, &run, &tree)) {
             r.warnings.push(format!("run not recorded: {e:#}"));
         }
         // The run just recorded is each test's latest record, and only the tests that still
@@ -191,11 +378,7 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
             }
         }
         if run.build_failed {
-            r.problems.push(problem(
-                "build-failed",
-                Some(id),
-                format!("build-failed {id}"),
-            ));
+            r.problems.push(build_failed(id));
             continue;
         }
         let failing: Vec<&run::TestCase> = run
@@ -204,20 +387,20 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
             .filter(|t| t.result == Outcome::Failed)
             .collect();
         for t in &failing {
-            r.problems.push(problem(
+            r.problems.push(fixable(
                 "failing",
                 Some(id),
                 format!("failing {}  {id}", t.path),
+                format!(
+                    "run sj test {id} to see the failure; fix the code, not the test \
+                     (sj-debug if it is unexpected)"
+                ),
             ));
         }
         if failing.is_empty() && run.partial_build_failed.is_empty() {
             passing.push(id.clone());
         } else if !run.partial_build_failed.is_empty() {
-            r.problems.push(problem(
-                "build-failed",
-                Some(id),
-                format!("build-failed {id}"),
-            ));
+            r.problems.push(build_failed(id));
         }
     }
 
@@ -250,21 +433,29 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
     }
     r.warnings.extend(rules.warnings);
     for o in &rules.orphans {
-        r.problems.push(problem(
+        r.problems.push(fixable(
             "orphan",
             Some(&o.id),
             format!("orphan {} {}", o.id, o.test.name),
+            format!(
+                "correct the ID in the test, or add scenario {} to a spec",
+                o.id
+            ),
         ));
     }
 
     for c in &changes {
         let ck = check::check(&spec_root, &c.name)?;
         for id in &ck.uncovered {
-            r.problems
-                .push(problem("uncovered", Some(id), format!("uncovered {id}")));
+            r.problems.push(fixable(
+                "uncovered",
+                Some(id),
+                format!("uncovered {id}"),
+                format!("name {id} in a task of the change's tasks.md"),
+            ));
         }
         for u in &ck.unknown {
-            r.problems.push(problem(
+            r.problems.push(fixable(
                 "unknown",
                 Some(&u.id),
                 format!(
@@ -273,10 +464,15 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
                     rel(&c.dir.join(&u.file), root),
                     u.line
                 ),
+                format!(
+                    "a task names {}, which no scenario defines: correct the ID or add the \
+                     scenario",
+                    u.id
+                ),
             ));
         }
         for q in &ck.clarify {
-            r.problems.push(problem(
+            r.problems.push(fixable(
                 "clarify",
                 None,
                 format!(
@@ -285,15 +481,21 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
                     rel(&c.dir.join(&q.file), root),
                     q.line
                 ),
+                "answer it with the user (sj-clarify), then replace the marker".to_string(),
             ));
         }
         // LOOP-059: a merge archive would refuse. Unlike `sj spec validate`, a delta file with
         // another error is tried too, as verify doesn't report format errors.
         for p in archive::dry_run(&spec_root, c)? {
-            r.problems.push(problem(
+            r.problems.push(fixable(
                 "archive",
                 None,
                 format!("archive {}: {} ({})", c.name, p.message, rel(&p.file, root)),
+                format!(
+                    "correct the delta spec so sj spec archive can merge it (sj spec validate \
+                     {} shows the same)",
+                    c.name
+                ),
             ));
         }
     }

@@ -202,6 +202,17 @@ impl Git {
             .to_string())
     }
 
+    /// The paths that differ between trees `a` and `b`, relative to the repository's top.
+    /// Fails when either tree object is missing.
+    pub fn tree_diff_names(&self, a: &str, b: &str) -> Result<Vec<String>> {
+        let out = self.run(&["diff-tree", "-r", "-z", "--no-renames", "--name-only", a, b])?;
+        Ok(out
+            .split('\0')
+            .filter(|p| !p.is_empty())
+            .map(str::to_string)
+            .collect())
+    }
+
     /// The files `diff` names plus untracked files, sorted and deduplicated. `-z`: git would
     /// otherwise quote names that aren't ASCII.
     fn changed(&self, diff: &[&str]) -> Result<Vec<String>> {
@@ -344,6 +355,17 @@ impl Git {
         let tmp = dir.path().join("index");
         if real.is_file() {
             std::fs::copy(&real, &tmp).context("copying the git index")?;
+            // Git trusts an entry's cached stat data unless the entry is as new as the index
+            // file. A copy with a fresh mtime (as on Linux) would make a same-size edit made in
+            // the same second as the last index write look unchanged, and hash the old tree.
+            // Keep the original's mtime so git re-reads those racily clean entries.
+            if let Ok(mtime) = std::fs::metadata(&real).and_then(|m| m.modified()) {
+                std::fs::File::options()
+                    .write(true)
+                    .open(&tmp)
+                    .and_then(|f| f.set_modified(mtime))
+                    .context("keeping the git index's modification time")?;
+            }
         }
         let env = [("GIT_INDEX_FILE", tmp.as_os_str())];
         self.run_env(&["add", "-A", "--", ":/"], &env)?;

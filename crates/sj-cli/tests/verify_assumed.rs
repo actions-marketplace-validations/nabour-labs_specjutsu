@@ -109,7 +109,7 @@ fn loop_055_verify_warns_about_an_assumed_scenario_and_still_passes() {
         "demo::feed(); assert_eq!(1 + 1, 2);",
     );
 
-    sj(repo.path(), &["verify"])
+    sj(repo.path(), &["verify", "--fresh"])
         .assert()
         .success()
         .stdout(format!(
