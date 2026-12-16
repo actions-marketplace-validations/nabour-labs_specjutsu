@@ -352,6 +352,19 @@ fn attributes_above<'a>(lines: &[&'a str], start: usize) -> Vec<&'a str> {
     out
 }
 
+/// The attribute, decorator and `//` comment lines at the end of `lines`, nearest first.
+fn lines_above<'a>(lines: &[&'a str]) -> Vec<&'a str> {
+    lines
+        .iter()
+        .rev()
+        .take_while(|l| {
+            let l = l.trim();
+            l.starts_with("#[") || l.starts_with("//") || l.starts_with('@')
+        })
+        .copied()
+        .collect()
+}
+
 impl AuditTest {
     /// `local` matches calls to same-file helpers; each call counts one assertion. `impls` are
     /// the file's [`impl_types`].
@@ -367,17 +380,15 @@ impl AuditTest {
         let end = t.end_line.max(t.line).min(lines.len());
         let text = lines[start..end].join("\n");
         let body_key = body_key(&t.name, &text);
-        // Attributes and decorators directly above the declaration (Rust `#[ignore]`).
-        let above: Vec<&str> = lines[..start]
-            .iter()
-            .rev()
-            .take_while(|l| {
-                let l = l.trim();
-                l.starts_with("#[") || l.starts_with("//") || l.starts_with('@')
-            })
-            .copied()
-            .collect();
         let file = t.file.to_string_lossy().replace('\\', "/");
+        // Attributes and decorators directly above the declaration (Rust `#[ignore]`).
+        let mut above = lines_above(&lines[..start]);
+        // A Rust block comment that ends on one of those lines (`#[ignore] */`) is not code.
+        let blanked: String;
+        if file.ends_with(".rs") && above.iter().any(|l| l.contains("*/")) {
+            blanked = testscan::blank_rust_strings_and_block_comments(content);
+            above = lines_above(&blanked.lines().take(start).collect::<Vec<_>>());
+        }
         let skipped = t.skipped
             || above.iter().any(|l| l.trim().starts_with("#[ignore"))
             || testscan::blank_comments(&file, &text).contains("pytest.skip(");
