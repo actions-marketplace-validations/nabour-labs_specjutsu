@@ -7,6 +7,27 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `sj test` explains when its total differs from the runner's: an `it.each`, `test.each` or
+  pytest `parametrize` test counts once, so the summary adds
+  `(114 runner cases: each .each/parametrize test counts once)` when cases were folded.
+  `--json` carries `cases`.
+- `sj spec new <change> --capability <name>` prints `next <PREFIX>-001` for a capability
+  with no scenarios yet (its `[ids.prefixes]` entry, else its letters uppercased:
+  `crm-auth` gives `CRMAUTH`), and refuses a prefix another capability already uses.
+- The manual and README describe how the Antigravity adapter differs from Claude Code's
+  (hook protocol, no `SessionStart` hook, no subagents) and how to add an
+  `.agents/rules/` file pointing at `AGENTS.md`.
+- `sj gate` and `sj verify` fail when a branch adds a scenario ID that the base branch's
+  tip already uses for a different scenario, in `specs/` or an open change:
+  `id-taken MATH-002 (main: openspec/specs/math/spec.md:15 Subtracts)`. Two branches that
+  each took the next free ID used to pass, and the clash surfaced only after both merged.
+  An ID the head tree has twice, as after merging base into such a branch, fails as
+  `duplicate-id MATH-002 (<file>:<line> and <file>:<line>)`, by `sj spec validate`'s rule.
+  Each comes with `fix: renumber MATH-002 to MATH-003 in the change and in its tests' spec
+  tags`, naming the next ID free on both sides, archives included. The same scenario on
+  both sides is not a clash.
+- `sj spec check` warns `overlap: <other> also edits <capability>: <name>` when another open
+  change edits a requirement this change edits, before `sj spec archive` would refuse the pair.
 - `sj trace`, `sj test` and the gate find tests in Go, Ruby, Kotlin, Java, C#, Swift, Lua and
   other languages in a `junit` suite. A generic reader takes each line a pattern matches as a
   test (by default `func`, `fun`, `def`, `fn` and `function` declarations, also after
@@ -44,6 +65,15 @@ All notable changes are recorded here. The format follows
 - `[review]` in `specjutsu.toml` (`plan`, `per_task`, `final`, `max_rounds`) sets when
   `sj-apply` reviews; `sj next` prints it as a `review:` line (`review` in `--json`).
   `per_task = false` with `final = false` is a config error.
+- `sj init` and `sj adopt` (also `--dry-run`) end `specjutsu.toml` with the recommended
+  `[models]` set commented out (explore `claude-fable-5-2`/high, tests and review
+  `claude-opus-5-5`, implement and finish `claude-sonnet-5-5`). Every stage still inherits
+  the session's model until you remove the `# `.
+- The `CLAUDE.md` instructions block gives the skill chain in order on a `Lifecycle:` line
+  (`sj-explore → sj-propose → sj-clarify → sj-apply (tests → implement → review) → sj-review →
+  sj-finish`) and names the side skills on the next; it replaces the unordered `Skills:` list.
+  The `AGENTS.md` block gives the same chain as stages, without skill names. `sj update`
+  brings existing projects' blocks up to date.
 - `sj-apply` splits its implementer in two: a test-writer (`test-writer-prompt.md`) writes
   the failing tests and commits `test(<ID>): red`, and the implementer makes them pass
   without editing them. It dispatches the stage subagents by name and can run a plan review.
@@ -95,6 +125,28 @@ All notable changes are recorded here. The format follows
   work tree; `sj status` and `sj next` print one `notice:` line. Notices never fail anything.
 
 ### Fixed
+- A project whose `specjutsu.toml` is in a subfolder of its git repository is judged like one
+  at the top. The gate and `sj verify` stopped with `git show <base>:<path> failed` once the
+  base held a spec file; `sj audit` printed `audit: clean` for a test that lost its
+  assertions; `sj next` listed changed files from the repository's top (`pkg/src/lib.rs`)
+  next to untracked ones from the project's (`src/scratch.rs`), with other folders' files
+  among them. Every git path is now relative to the project root, files outside it are left
+  out, and red-on-base runs in the project's folder of the base checkout.
+- `sj audit`, the gate and `sj verify` no longer report `skipped-test` for a `pytest.skip(`
+  in a comment, such as `# pytest.skip("flaky")` or `x = 1  # pytest.skip("later")`. A
+  live `pytest.skip(` call is still reported.
+- Lines inside a Rust string literal (normal, raw or byte) no longer make a test: a fixture
+  holding `#[test]` and `fn x() {}` used to be reported as `assertion-free-test … › x`.
+- A same-file assertion helper that moves to another file, by a file rename or into another
+  test file, is compared with its base version by name. Removing some of its assertions on
+  the way now reports `weakened-test <new file> › <helper> (<before> → <after> assertions)`;
+  before, the change passed as `audit: clean`.
+- `sj audit`, the gate and `sj verify` no longer count assertions in comments in Rust, JS/TS
+  and Python tests: `//` and `/* */` (nested in Rust) and Python `#`, on their own line or
+  after code. Commenting out a test's assertions, a same-file helper's assertions, a call to
+  such a helper or `#[should_panic]` now reports `weakened-test`; before, the change passed as
+  `audit: clean`. Editing an assertion that is commented out is no longer a
+  `rewritten-expectation`. A `//` or `#` inside a string doesn't start a comment.
 - `sj coverage map` reports `coverage map up to date` instead of rebuilding every time when
   `.gitignore` covers only `.specjutsu/ledger/`, as `sj adopt` writes it. The map's own file
   no longer counts as a change to the working tree.
@@ -133,6 +185,9 @@ All notable changes are recorded here. The format follows
   asserts only with `prop_assert!`, `prop_assert_eq!` or `prop_assert_ne!`.
 
 ### Changed
+- The generated `CLAUDE.md` and `AGENTS.md` block ends with
+  "`sj update` rewrites only this block; text above and below it is kept, so edit there."
+  instead of "edit outside it", and the `sj update` docs say the same.
 - **Breaking:** `sj verify` and `sj task done` count an `sj test` red run only if every
   source file the branch changes still matched the merge-base at that run (`sj task done`
   refuses in strict mode and warns in guided and advisory modes). A red run made

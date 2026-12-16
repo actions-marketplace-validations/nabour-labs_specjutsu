@@ -89,7 +89,9 @@ pub fn scan_rust(file: &Path, content: &str) -> Vec<TestFn> {
     let mut pending_ids: Vec<String> = Vec::new();
     let mut pending_skip = false;
     let mut pending_property = false;
-    for (i, line) in content.lines().enumerate() {
+    // Matched against with string bodies blanked, so lines inside a literal are not code.
+    let blanked = blank_rust_strings(content);
+    for (i, line) in blanked.lines().enumerate() {
         if proptest_block.is_match(line) {
             block_end = rust_body_end(content, i);
             continue;
@@ -177,6 +179,115 @@ pub fn functions(file: &Path, content: &str) -> Vec<FnDef> {
         }
         _ => Vec::new(),
     }
+}
+
+/// `content` with every comment character replaced by a space and line breaks kept, so
+/// commented-out code is not read as code: Rust for `.rs`, Python for `.py`, and JS/TS for any
+/// other file. Only tests a built-in reader found reach here, and a file that is neither `.rs` nor
+/// `.py` is only read by [`scan_js`], which a Vitest, Jest or Playwright suite applies to any
+/// extension (`.vue`, say), so the JS/TS lexer is the right one for it.
+pub fn blank_comments(file: &str, content: &str) -> String {
+    if file.ends_with(".rs") {
+        blank_rust_comments(content)
+    } else if file.ends_with(".py") {
+        python::blank_python_comments(content)
+    } else {
+        js::blank_js_comments(content)
+    }
+}
+
+/// Spaces for every byte in `b[from..to]` but line breaks.
+fn blank(b: &mut [u8], from: usize, to: usize) {
+    for x in &mut b[from..to] {
+        if *x != b'\n' {
+            *x = b' ';
+        }
+    }
+}
+
+/// A comment or the text inside a string literal in Rust source, as byte offsets.
+enum RustSpan {
+    Comment(usize, usize),
+    StringBody(usize, usize),
+}
+
+/// The comments and string bodies of Rust source, stepping over char literals and lifetimes
+/// as [`rust_item_end`] does. A string body excludes its quotes, prefix and `#`s.
+fn rust_spans(b: &[u8]) -> Vec<RustSpan> {
+    let ident = |c: u8| c == b'_' || c.is_ascii_alphanumeric() || c >= 0x80;
+    let mut spans = Vec::new();
+    let mut j = 0;
+    while j < b.len() {
+        let c = b[j];
+        let next = match c {
+            b'/' if b.get(j + 1) == Some(&b'/') => {
+                let end = b[j..]
+                    .iter()
+                    .position(|&x| x == b'\n')
+                    .map_or(b.len(), |n| j + n);
+                spans.push(RustSpan::Comment(j, end));
+                end
+            }
+            b'/' if b.get(j + 1) == Some(&b'*') => {
+                let end = skip_block_comment(b, j);
+                spans.push(RustSpan::Comment(j, end));
+                end
+            }
+            b'"' => {
+                let end = skip_string(b, j + 1);
+                let closed = end > j + 1 && b[end - 1] == b'"';
+                spans.push(RustSpan::StringBody(
+                    j + 1,
+                    if closed { end - 1 } else { end },
+                ));
+                end
+            }
+            b'\'' => skip_char_or_lifetime(b, j),
+            _ if ident(c) && (j == 0 || !ident(b[j - 1])) => match skip_raw_string(b, j) {
+                Some(end) => {
+                    // Past the `b`/`c` and `r` prefix: the `#`s, then the opening quote.
+                    let hashes_at = j + b[j..].iter().position(|&x| x == b'r').unwrap_or(0) + 1;
+                    let hashes = b[hashes_at..].iter().take_while(|&&x| x == b'#').count();
+                    let open = hashes_at + hashes + 1;
+                    let close = end.saturating_sub(1 + hashes);
+                    let closed = close >= open && b.get(close) == Some(&b'"');
+                    spans.push(RustSpan::StringBody(open, if closed { close } else { end }));
+                    end
+                }
+                None => j + b[j..].iter().take_while(|&&x| ident(x)).count(),
+            },
+            _ => j + 1,
+        };
+        j = next;
+    }
+    spans
+}
+
+/// [`blank_comments`] for Rust: `//` and nested `/* */` comments, stepping over strings, raw
+/// strings and char literals.
+fn blank_rust_comments(content: &str) -> String {
+    let mut out = content.as_bytes().to_vec();
+    for span in rust_spans(content.as_bytes()) {
+        if let RustSpan::Comment(from, to) = span {
+            blank(&mut out, from, to);
+        }
+    }
+    // Only whole comments, which start and end at ASCII bytes, were replaced.
+    String::from_utf8(out).expect("blanking keeps UTF-8")
+}
+
+/// `content` with every byte inside a Rust string literal (normal, raw and byte forms) replaced
+/// by a space, keeping line breaks, the quotes and comments, so a `#[test]` or `fn` line inside a
+/// string is not read as code and offsets and line numbers don't change.
+fn blank_rust_strings(content: &str) -> String {
+    let mut out = content.as_bytes().to_vec();
+    for span in rust_spans(content.as_bytes()) {
+        if let RustSpan::StringBody(from, to) = span {
+            blank(&mut out, from, to);
+        }
+    }
+    // Only whole string bodies, which sit between ASCII quotes, were replaced.
+    String::from_utf8(out).expect("blanking keeps UTF-8")
 }
 
 /// Every `fn` item in a Rust file, at any indent, and those on the line that opens their
@@ -691,4 +802,37 @@ pub fn ids_in_name(name: &str) -> Vec<String> {
         })
         .map(|w| format!("{}-{}", w[0].to_ascii_uppercase(), w[1]))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn breaks(s: &str) -> Vec<usize> {
+        s.match_indices('\n').map(|(i, _)| i).collect()
+    }
+
+    #[test]
+    fn blanking_rust_strings_keeps_quotes_comments_and_line_breaks() {
+        let src = "let a = \"é\\\"x\"; // \"c\"\nlet b = br##\"\n#[test]\"#\n\"##; 'x';\n";
+        let want = "let a = \"     \"; // \"c\"\nlet b = br##\"\n         \n\"##; 'x';\n";
+        assert_eq!(blank_rust_strings(src), want);
+    }
+
+    #[test]
+    fn blanking_comments_keeps_byte_length_and_line_breaks_with_non_ascii_text() {
+        for (file, src) in [
+            (
+                "a.test.ts",
+                "/* ✓ é */ it('a', () => {}) // ✓ done\n/* ✓\n✓ */ x()\n",
+            ),
+            ("a.rs", "/* ✓ é */ fn a() {} // ✓ done\n/* ✓\n✓ */ x()\n"),
+            ("a.py", "def a(): pass  # ✓ é done\n# ✓\nx()\n"),
+        ] {
+            let out = blank_comments(file, src);
+            assert_eq!(out.len(), src.len(), "{file}: {out:?}");
+            assert_eq!(breaks(&out), breaks(src), "{file}: {out:?}");
+            assert!(!out.contains('✓'), "{file}: {out:?}");
+        }
+    }
 }

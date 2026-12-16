@@ -305,6 +305,8 @@ pub struct Joined {
     pub message: Option<String>,
     /// Milliseconds the runner reported, summed over every case joined into this result.
     pub ms: Option<u64>,
+    /// Runner cases folded into this result (0 for a file that failed to load).
+    pub cases: usize,
 }
 
 /// One title segment of a traced test: exact, or a pattern for `.each` placeholders.
@@ -372,7 +374,7 @@ pub fn match_cases(
         }
     }
 
-    let mut results: BTreeMap<usize, (JoinedOutcome, Option<String>, Option<u64>)> =
+    let mut results: BTreeMap<usize, (JoinedOutcome, Option<String>, Option<u64>, usize)> =
         BTreeMap::new();
     let mut loose: Vec<Joined> = Vec::new();
     let mut file_errors: Vec<(Vec<String>, String)> = Vec::new();
@@ -420,10 +422,11 @@ pub fn match_cases(
         match hit {
             Some(i) => match results.entry(i) {
                 std::collections::btree_map::Entry::Vacant(v) => {
-                    v.insert((outcome, message, c.ms));
+                    v.insert((outcome, message, c.ms, 1));
                 }
                 std::collections::btree_map::Entry::Occupied(mut o) => {
                     let e = o.get_mut();
+                    e.3 += 1;
                     if rank(outcome) > rank(e.0) {
                         (e.0, e.1) = (outcome, message);
                     }
@@ -439,6 +442,7 @@ pub fn match_cases(
                 outcome,
                 message,
                 ms: c.ms,
+                cases: 1,
             }),
         }
     }
@@ -451,13 +455,14 @@ pub fn match_cases(
             t.file.to_string_lossy().replace('\\', "/"),
             t.name
         );
-        if let Some((outcome, message, ms)) = results.remove(&i) {
+        if let Some((outcome, message, ms, cases)) = results.remove(&i) {
             out.push(Joined {
                 test: Some(i),
                 path,
                 outcome,
                 message,
                 ms,
+                cases,
             });
             continue;
         }
@@ -473,6 +478,7 @@ pub fn match_cases(
                 outcome: JoinedOutcome::BuildFailed,
                 message: Some(file_errors[k].1.clone()),
                 ms: None,
+                cases: 0,
             });
         }
     }
@@ -485,6 +491,7 @@ pub fn match_cases(
                 outcome: JoinedOutcome::BuildFailed,
                 message: Some(message),
                 ms: None,
+                cases: 0,
             });
         }
     }

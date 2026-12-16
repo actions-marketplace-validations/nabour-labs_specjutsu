@@ -356,6 +356,129 @@ fn spec_085_a_keep_scenario_no_task_names_is_not_uncovered() {
         .stdout("check: ok\n");
 }
 
+/// `auth` with requirements `Login flow` (AUTH-001) and `Session expiry` (AUTH-002).
+fn overlap_project() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    put(
+        dir.path(),
+        "openspec/specs/auth/spec.md",
+        "# auth Specification\n\n## Purpose\nSign users in with tokens the API checks on every call.\n\n## Requirements\n\n\
+         ### Requirement: Login flow\nThe system SHALL log in.\n\n#### Scenario: AUTH-001 Login works\n- **WHEN** asked\n- **THEN** it works\n\n\
+         ### Requirement: Session expiry\nThe system SHALL expire sessions.\n\n#### Scenario: AUTH-002 Session expires\n- **WHEN** asked\n- **THEN** it works\n",
+    );
+    dir
+}
+
+/// An open or archived change under `changes/<change>` with one requirement block, whose
+/// scenario `id` is named by a task.
+fn delta_on(dir: &Path, change: &str, capability: &str, section: &str, name: &str, id: &str) {
+    put(
+        dir,
+        &format!("openspec/changes/{change}/specs/{capability}/spec.md"),
+        &format!(
+            "## {section} Requirements\n\n### Requirement: {name}\nThe system SHALL do it.\n\n#### Scenario: {id} It works\n- **WHEN** asked\n- **THEN** it works differently\n"
+        ),
+    );
+    put(
+        dir,
+        &format!("openspec/changes/{change}/tasks.md"),
+        &format!("# Tasks\n\n- [ ] 1.1 Do it ({id})\n"),
+    );
+}
+
+#[test]
+fn spec_095_an_overlapping_open_change_is_named() {
+    let dir = overlap_project();
+    for change in ["add-login", "add-sso"] {
+        delta_on(
+            dir.path(),
+            change,
+            "auth",
+            "MODIFIED",
+            "Login flow",
+            "AUTH-001",
+        );
+    }
+    let out = sj(dir.path(), &["check", "add-sso"]).assert().code(0);
+    let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(
+        stdout.lines().any(|l| l
+            == "overlap: add-login also edits auth: Login flow; archive one first, then rebase the other's delta"),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn spec_096_no_overlap_no_warning() {
+    let dir = overlap_project();
+    let root = dir.path();
+    delta_on(
+        root,
+        "add-login",
+        "auth",
+        "MODIFIED",
+        "Login flow",
+        "AUTH-001",
+    );
+    delta_on(
+        root,
+        "add-sso",
+        "auth",
+        "MODIFIED",
+        "Session expiry",
+        "AUTH-002",
+    );
+    delta_on(
+        root,
+        "archive/2026-01-01-old-login",
+        "auth",
+        "MODIFIED",
+        "Login flow",
+        "AUTH-001",
+    );
+    delta_on(
+        root,
+        "add-invoices",
+        "billing",
+        "ADDED",
+        "Login flow",
+        "BILL-001",
+    );
+    let out = sj(root, &["check", "add-login"]).assert().success();
+    let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(
+        !stdout.lines().any(|l| l.starts_with("overlap:")),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn spec_097_another_changes_unreadable_delta_does_not_fail_the_check() {
+    let dir = overlap_project();
+    let root = dir.path();
+    for change in ["add-login", "add-sso"] {
+        delta_on(root, change, "auth", "MODIFIED", "Login flow", "AUTH-001");
+    }
+    std::fs::write(
+        root.join("openspec/changes/add-sso/specs/auth/spec.md"),
+        b"## MODIFIED Requirements\n\n\xff\xfe\n",
+    )
+    .unwrap();
+    let out = sj(root, &["check", "add-login"]).assert().code(0);
+    let output = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.get_output().stdout),
+        String::from_utf8_lossy(&out.get_output().stderr)
+    );
+    assert!(
+        output
+            .lines()
+            .any(|l| l.starts_with("warn")
+                && l.contains("cannot check add-sso for overlapping edits")),
+        "{output}"
+    );
+}
+
 // ---------- archive ----------
 
 #[test]
@@ -826,4 +949,41 @@ fn spec_046_a_missing_id_in_a_modified_copy_names_the_same_fix() {
         .stdout(predicate::str::contains(
             "fail    Role change is recorded has no ID; run sj ids --write staff first (openspec/changes/audit-roles/specs/staff/spec.md:6)\n",
         ));
+}
+
+#[test]
+fn spec_100_a_new_capabilitys_prefix_is_shown() {
+    let dir = project();
+    sj(dir.path(), &["new", "add-crm", "--capability", "crm-auth"])
+        .assert()
+        .success()
+        .stdout("created openspec/changes/add-crm\nnext AUTH-005\nnext CRMAUTH-001\n");
+}
+
+#[test]
+fn spec_101_a_configured_prefix_wins() {
+    let dir = project();
+    put(
+        dir.path(),
+        "specjutsu.toml",
+        "schema = 1\n\n[ids.prefixes]\ncrm-auth = \"CRM\"\n",
+    );
+    sj(dir.path(), &["new", "add-crm", "--capability", "crm-auth"])
+        .assert()
+        .success()
+        .stdout("created openspec/changes/add-crm\nnext AUTH-005\nnext CRM-001\n");
+}
+
+#[test]
+fn spec_102_a_prefix_another_capability_uses_is_refused() {
+    let dir = project();
+    sj(dir.path(), &["new", "add-x", "--capability", "au-th"])
+        .assert()
+        .code(2)
+        .stderr(
+            predicate::str::contains("au-th")
+                .and(predicate::str::contains("auth"))
+                .and(predicate::str::contains("both use prefix AUTH")),
+        );
+    assert!(!dir.path().join("openspec/changes/add-x").exists());
 }

@@ -518,3 +518,45 @@ against `specs/` without writing, and report a refusal as an error with the delt
 #### Scenario: SPEC-081 A merge that archive would refuse fails validate
 - **WHEN** `specs/auth/spec.md` has AUTH-001 and AUTH-002 under `Login`, a change's MODIFIED `Login` has only AUTH-001, and `sj spec validate` runs
 - **THEN** it prints an error with the delta's path containing `current spec contains scenario(s) not present in the modified block: "AUTH-002 Wrong password"`, exits 1, and changes no file
+
+### Requirement: sj spec new shows a new capability's prefix
+`sj spec new <change> --capability <name>` SHALL accept a capability name, more than once,
+and print `next <PREFIX>-<NNN>` for each one after the lines for prefixes in use, unless a
+line for that prefix is already printed. The prefix SHALL be the one `sj ids` would give
+that capability: its `[ids.prefixes]` entry, else its ASCII letters uppercased. When
+another capability already uses that prefix, it SHALL create nothing and exit 2 naming
+both capabilities and the prefix.
+
+#### Scenario: SPEC-100 A new capability's prefix is shown
+- **WHEN** `sj spec new add-crm --capability crm-auth` runs and no capability `crm-auth` exists
+- **THEN** the output ends with `next CRMAUTH-001`
+
+#### Scenario: SPEC-101 A configured prefix wins
+- **WHEN** specjutsu.toml maps `crm-auth = "CRM"` under `[ids.prefixes]` and `sj spec new add-crm --capability crm-auth` runs
+- **THEN** the output ends with `next CRM-001`
+
+#### Scenario: SPEC-102 A prefix another capability uses is refused
+- **WHEN** capability `auth` has AUTH-001 and `sj spec new add-x --capability au-th` runs
+- **THEN** no change folder is created and it exits 2 with a message naming `au-th`, `auth` and prefix AUTH
+
+### Requirement: sj spec check warns when another open change edits the same requirement
+`sj spec check <change>` SHALL print one warning for each requirement the change edits in place
+(under `## MODIFIED Requirements`, `## REMOVED Requirements`, or as the `FROM:` name of a
+`## RENAMED Requirements` entry) that another open change also edits in the same capability,
+matching names case-insensitively. The warning SHALL name the other change and read
+`overlap: <other> also edits <capability>: <name>; archive one first, then rebase the other's delta`.
+It SHALL be a warning only: the exit code and the clean status are unchanged. Changes under
+`changes/archive/` and `## ADDED Requirements` SHALL NOT count. When another open change's delta
+files cannot be read, the check SHALL warn with a line naming that change and go on.
+
+#### Scenario: SPEC-095 An overlapping open change is named
+- **WHEN** `add-login` and `add-sso` both have `## MODIFIED Requirements` › `### Requirement: Login flow` in capability `auth`, and `sj spec check add-sso` runs with every scenario covered
+- **THEN** the output has `overlap: add-login also edits auth: Login flow; archive one first, then rebase the other's delta` and the command exits 0
+
+#### Scenario: SPEC-096 No overlap, no warning
+- **WHEN** `add-login` edits `auth: Login flow`, `add-sso` edits `auth: Session expiry`, a change in `changes/archive/` edited `auth: Login flow`, and a third open change only ADDS `### Requirement: Login flow` under capability `billing`, and `sj spec check add-login` runs
+- **THEN** the output has no line starting `overlap:`
+
+#### Scenario: SPEC-097 Another change's unreadable delta doesn't fail the check
+- **WHEN** open change `add-sso` has a `specs/auth/spec.md` that is not valid UTF-8, `add-login` is valid with every scenario covered, and `sj spec check add-login` runs
+- **THEN** the output has a warning line containing `cannot check add-sso for overlapping edits` and the command exits 0

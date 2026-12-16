@@ -226,7 +226,11 @@ pub fn count_assertions(file: &str, text: &str, above: &[&str], helpers: &[Strin
         JS.get_or_init(|| Regex::new(r"\bexpect\s*\(|\bassert(?:\.\w+)*\s*\(").unwrap())
     };
     let mut n = re.find_iter(text).count();
-    if above.iter().any(|l| l.contains("should_panic")) {
+    // A commented-out `#[should_panic]` is not a check (AUDIT-051).
+    if above
+        .iter()
+        .any(|l| testscan::blank_comments(file, l).contains("should_panic"))
+    {
         n += 1;
     }
     n + helper_mentions(text, helpers)
@@ -373,17 +377,19 @@ impl AuditTest {
             })
             .copied()
             .collect();
+        let file = t.file.to_string_lossy().replace('\\', "/");
         let skipped = t.skipped
             || above.iter().any(|l| l.trim().starts_with("#[ignore"))
-            || text.contains("pytest.skip(");
-        let file = t.file.to_string_lossy().replace('\\', "/");
-        let direct = match &t.generic_name {
-            Some(name) => count_generic(&file, name.clone(), &text, helpers),
-            None => count_assertions(&file, &text, &above, helpers),
-        };
-        let calls = match &t.generic_name {
-            Some(name) => generic_code(&file, &without(&text, name.clone())),
-            None => text.clone(),
+            || testscan::blank_comments(&file, &text).contains("pytest.skip(");
+        let (direct, calls) = match &t.generic_name {
+            Some(name) => (
+                count_generic(&file, name.clone(), &text, helpers),
+                generic_calls(&file, &without(&text, name.clone())),
+            ),
+            None => {
+                let code = testscan::blank_comments(&file, &text);
+                (count_assertions(&file, &code, &above, helpers), code)
+            }
         };
         let assertions = direct + helper_calls(&call_text(&file, &calls, impls), local);
         AuditTest {
@@ -575,7 +581,13 @@ fn local_fns(
     helpers: &[String],
     generic: Option<&Regex>,
 ) -> Vec<LocalFn> {
-    let lines: Vec<&str> = content.lines().collect();
+    // The functions are found in `content`; their bodies are read from `code`, the same text
+    // with comments blanked byte for byte, so the offsets match (design decision 3).
+    let code = match generic {
+        Some(_) => content.to_string(),
+        None => testscan::blank_comments(rel, content),
+    };
+    let lines: Vec<&str> = code.lines().collect();
     let impls = impl_types(rel, content);
     let fns = match generic {
         Some(pattern) => testscan::generic_functions(content, pattern),
@@ -598,7 +610,7 @@ fn local_fns(
         }
         let direct = if generic.is_some() {
             let direct = count_generic(rel, 0..0, &body, helpers);
-            body = generic_code(rel, &body);
+            body = generic_calls(rel, &body);
             direct
         } else {
             count_assertions(rel, &body, &[], helpers)
@@ -688,25 +700,27 @@ fn call_re(rel: &str, name: &str) -> Option<Regex> {
     Regex::new(&format!(r"{before}{}{type_args}\(", regex::escape(name))).ok()
 }
 
-/// `text` with what is not a call to a same-file helper masked: comment lines, the names of
-/// declared functions and, in Rust, the function name of a `<Type>::<name>` path to a type with
-/// no `impl` block in the file (design decision 8).
+/// The generic reader's text for helper calls: [`generic_code`] without the block comments
+/// that start a line.
+fn generic_calls(file: &str, text: &str) -> String {
+    use std::sync::OnceLock;
+    static BLOCK: OnceLock<Regex> = OnceLock::new();
+    let block = BLOCK.get_or_init(|| Regex::new(r"(?m)^[ \t]*/\*(?s:.*?)\*/").unwrap());
+    block
+        .replace_all(&generic_code(file, text), "")
+        .into_owned()
+}
+
+/// `text`, already without comments, with what is not a call to a same-file helper masked: the
+/// names of declared functions and, in Rust, the function name of a `<Type>::<name>` path to a
+/// type with no `impl` block in the file (design decision 8).
 fn call_text(rel: &str, text: &str, impls: &BTreeSet<String>) -> String {
     use std::sync::OnceLock;
-    static PY_COMMENT: OnceLock<Regex> = OnceLock::new();
-    static COMMENT: OnceLock<Regex> = OnceLock::new();
     static DECLARED: OnceLock<Regex> = OnceLock::new();
     static PATH: OnceLock<Regex> = OnceLock::new();
-    let comment = if rel.ends_with(".py") {
-        PY_COMMENT.get_or_init(|| Regex::new(r"(?m)^[ \t]*#.*$").unwrap())
-    } else {
-        // Line comments, and block comments that start a line.
-        COMMENT.get_or_init(|| Regex::new(r"(?m)^[ \t]*(?://.*$|/\*(?s:.*?)\*/)").unwrap())
-    };
     let declared = DECLARED
         .get_or_init(|| Regex::new(r"\b(?:(?:fn|def)\s+|function\b\s*\*?\s*)[\w$]+").unwrap());
-    let text = comment.replace_all(text, "");
-    let text = declared.replace_all(&text, "_");
+    let text = declared.replace_all(text, "_");
     if !rel.ends_with(".rs") {
         return text.into_owned();
     }
@@ -819,18 +833,21 @@ fn helper_calls(text: &str, local: &[Regex]) -> usize {
 }
 
 /// Lines of `t` that hold an assertion, read as its own count was: a generic test's name, on its
-/// first line, is not one (AUDIT-040).
-fn assertion_lines(t: &AuditTest) -> Vec<&str> {
+/// first line, is not one (AUDIT-040), and comments are blanked first (AUDIT-052).
+fn assertion_lines(t: &AuditTest) -> Vec<String> {
+    let text = match &t.generic_name {
+        Some(_) => t.text.clone(),
+        None => testscan::blank_comments(&t.file, &t.text),
+    };
     let count = |i: usize, l: &str| match &t.generic_name {
         Some(name) if i == 0 => count_generic(&t.file, name.clone(), l, &[]),
         Some(_) => count_generic(&t.file, 0..0, l, &[]),
         None => count_assertions(&t.file, l, &[], &[]),
     };
-    t.text
-        .lines()
+    text.lines()
         .enumerate()
         .filter(|&(i, l)| count(i, l) > 0)
-        .map(|(_, l)| l)
+        .map(|(_, l)| l.to_string())
         .collect()
 }
 
@@ -960,11 +977,26 @@ pub fn check_tests(base: &[AuditTest], head: &[AuditTest], source_changed: bool)
     out
 }
 
-/// A same-file helper present at base and head whose own count dropped, as one
-/// `weakened-test` (design decision 4). A helper is never an assertion-free or removed test.
+/// A helper whose own count dropped since base, as one `weakened-test` under its head file
+/// (design decisions 3 and 4). A head helper is compared with the base helper of its name in
+/// its own file; with none there, with the most-asserting base helper of that name in another
+/// file that no longer defines it at head, so a moved helper is still compared. A helper is
+/// never an assertion-free or removed test.
 fn check_helpers(base: &HelperCounts, head: &HelperCounts) -> Vec<Finding> {
     head.iter()
-        .filter_map(|(key, &h)| weakened(format!("{} › {}", key.0, key.1), *base.get(key)?, h))
+        .filter_map(|((file, name), &h)| {
+            let b = match base.get(&(file.clone(), name.clone())) {
+                Some(&b) => b,
+                None => base
+                    .iter()
+                    .filter(|((bf, bn), _)| {
+                        bn == name && bf != file && !head.contains_key(&(bf.clone(), bn.clone()))
+                    })
+                    .map(|(_, &c)| c)
+                    .max()?,
+            };
+            weakened(format!("{file} › {name}"), b, h)
+        })
         .collect()
 }
 

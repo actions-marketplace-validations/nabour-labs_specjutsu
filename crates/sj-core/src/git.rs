@@ -177,13 +177,12 @@ impl Git {
         }
     }
 
-    /// Files that differ between `base` and the working tree, plus untracked files (repo-relative).
+    /// Files that differ between `base` and the working tree, plus untracked files, relative to
+    /// the root; paths outside the root are left out. Every path `Git` returns or takes is
+    /// relative to the root, even when it is a subfolder of the repository.
     pub fn changed_files(&self, base: &str) -> Result<Vec<String>> {
-        self.changed(&["diff", "--name-only", "--no-renames", "-z", base])
-    }
-
-    /// [`Git::changed_files`] relative to the root, leaving out paths outside it.
-    pub fn changed_files_under_root(&self, base: &str) -> Result<Vec<String>> {
+        // `--relative`: `diff` names files from the repository's top otherwise, while
+        // `ls-files` names them from the folder git runs in.
         self.changed(&[
             "diff",
             "--name-only",
@@ -192,6 +191,15 @@ impl Git {
             "-z",
             base,
         ])
+    }
+
+    /// The root's folder in the repository, `/`-separated with a trailing `/`; empty when the
+    /// root is the repository's top.
+    pub fn prefix(&self) -> Result<String> {
+        Ok(self
+            .run(&["rev-parse", "--show-prefix"])?
+            .trim_end_matches(['\n', '\r'])
+            .to_string())
     }
 
     /// The files `diff` names plus untracked files, sorted and deduplicated. `-z`: git would
@@ -212,11 +220,20 @@ impl Git {
         Ok(files)
     }
 
-    /// Files that differ between tree-ishes `from` and `to` (repo-relative).
+    /// Files that differ between tree-ishes `from` and `to`, relative to the root; paths outside
+    /// it are left out.
     pub fn diff_names(&self, from: &str, to: &str) -> Result<Vec<String>> {
         // `-z`: git would otherwise quote names that aren't ASCII.
         Ok(self
-            .run(&["diff", "--name-only", "--no-renames", "-z", from, to])?
+            .run(&[
+                "diff",
+                "--name-only",
+                "--no-renames",
+                "--relative",
+                "-z",
+                from,
+                to,
+            ])?
             .split('\0')
             .filter(|p| !p.is_empty())
             .map(str::to_string)
@@ -234,7 +251,7 @@ impl Git {
         Ok(parse_hunks(&self.run(&args)?))
     }
 
-    /// Every file path in the tree of `rev`.
+    /// Every file path in the tree of `rev` under the root, relative to it.
     pub fn ls_tree(&self, rev: &str) -> Result<Vec<String>> {
         // `-z`: git would otherwise quote names that aren't ASCII.
         Ok(self
@@ -245,9 +262,10 @@ impl Git {
             .collect())
     }
 
-    /// Contents of `path` at `rev`.
+    /// Contents of `path`, relative to the root, at `rev`.
     pub fn show(&self, rev: &str, path: &str) -> Result<String> {
-        self.run(&["show", &format!("{rev}:{path}")])
+        // `./`: git reads `<rev>:<path>` from the repository's top otherwise.
+        self.run(&["show", &format!("{rev}:./{path}")])
     }
 
     /// Commits in `range`, oldest first.
@@ -283,8 +301,7 @@ impl Git {
     /// lists both paths. Takes no index lock and never rewrites the index, so it is safe to run
     /// next to an agent's `git add` or `git commit`.
     pub fn status_paths(&self) -> Result<Vec<String>> {
-        let prefix = self.run(&["rev-parse", "--show-prefix"])?;
-        let prefix = prefix.trim_end_matches(['\n', '\r']);
+        let prefix = self.prefix()?;
         let out = self.run(&[
             "--no-optional-locks",
             "status",
@@ -305,7 +322,7 @@ impl Git {
         // Porcelain paths are relative to the repo top level, wherever git runs.
         Ok(paths
             .iter()
-            .filter_map(|p| p.strip_prefix(prefix))
+            .filter_map(|p| p.strip_prefix(prefix.as_str()))
             .map(str::to_string)
             .collect())
     }

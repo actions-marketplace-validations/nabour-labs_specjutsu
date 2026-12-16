@@ -355,6 +355,9 @@ enum SpecCommand {
         /// Scaffold a bug fix: current, expected and unchanged behaviour, and `Kind: bug`.
         #[arg(long)]
         bug: bool,
+        /// Also print the first ID of this new capability; repeatable.
+        #[arg(long = "capability", value_name = "NAME")]
+        capability: Vec<String>,
         #[command(flatten)]
         args: SpecArgs,
     },
@@ -1671,11 +1674,16 @@ fn test_cmd(
             .filter(|s| !s.pass)
             .map(|s| s.name.as_str())
             .collect();
-        let suffix = if run.suites.len() > 1 && !failed.is_empty() {
-            format!(" (failed: {})", failed.join(", "))
-        } else {
-            String::new()
-        };
+        let mut suffix = String::new();
+        if run.cases > run.passed + run.failed + run.ignored {
+            suffix.push_str(&format!(
+                " ({} runner cases: each .each/parametrize test counts once)",
+                run.cases
+            ));
+        }
+        if run.suites.len() > 1 && !failed.is_empty() {
+            suffix.push_str(&format!(" (failed: {})", failed.join(", ")));
+        }
         writeln!(out, "test: {verdict} — {}{suffix}", counts.join(", "))?;
         let mut slow: Vec<(&sj_core::run::TestCase, u64)> = run
             .tests
@@ -1882,12 +1890,44 @@ fn location(p: &sj_core::authoring::validate::Problem, root: &Path) -> String {
 fn spec_cmd(command: SpecCommand) -> Result<ExitCode> {
     use sj_core::authoring::{self, archive, check, validate};
     match command {
-        SpecCommand::New { change, bug, args } => {
-            let (root, spec_root) = spec_paths(&args)?;
+        SpecCommand::New {
+            change,
+            bug,
+            capability,
+            args,
+        } => {
+            let (config, spec_root) = config_and_spec_root(&args.root, args.spec_root.clone())?;
+            let (root, spec_root) = (args.root.clone(), args.root.join(spec_root));
+            // Check each new capability's prefix before creating anything (SPEC-100..102).
+            let prefixes = if capability.is_empty() {
+                Default::default()
+            } else {
+                sj_core::ids::effective_prefixes(&spec_root, &config.id_prefixes)?
+            };
+            let mut new_prefixes: Vec<String> = Vec::new();
+            for cap in &capability {
+                sj_core::ids::check_prefix_free(&spec_root, &prefixes, cap)?;
+                let prefix = sj_core::ids::prefix_for(&prefixes, cap);
+                if prefix.is_empty() {
+                    anyhow::bail!(
+                        "capability `{cap}` has no letters to make a prefix; \
+                         map it in [ids.prefixes] in specjutsu.toml"
+                    );
+                }
+                if !new_prefixes.contains(&prefix) {
+                    new_prefixes.push(prefix);
+                }
+            }
             let dir = authoring::new_change(&spec_root, &change, bug)?;
             println!("created {}", rel(&dir, &root));
-            for (prefix, n) in sj_core::ids::highest_numbers(&spec_root)? {
+            let highest = sj_core::ids::highest_numbers(&spec_root)?;
+            for (prefix, n) in &highest {
                 println!("next {prefix}-{:03}", n + 1);
+            }
+            for prefix in new_prefixes {
+                if !highest.contains_key(&prefix) {
+                    println!("next {prefix}-001");
+                }
             }
             Ok(ExitCode::SUCCESS)
         }
@@ -1980,7 +2020,11 @@ fn spec_cmd(command: SpecCommand) -> Result<ExitCode> {
                     println!("fail    {e}");
                 }
                 for w in &r.warnings {
-                    println!("warn    {w}");
+                    if w.starts_with("overlap: ") {
+                        println!("{w}");
+                    } else {
+                        println!("warn    {w}");
+                    }
                 }
             }
             Ok(if r.is_clean() {

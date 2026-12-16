@@ -582,3 +582,55 @@ files under `excluded`, left out when empty.
 #### Scenario: GATE-094 Built-in non-source files are not listed as excluded
 - **WHEN** `specjutsu.toml` has `non_source = ["**/*.md", "Cargo.toml", "infra/**"]` and a change edits only `README.md`, `Cargo.toml` and `infra/main.tf`
 - **THEN** the gate passes and prints `info    excluded 1 file by non_source: infra/main.tf`, leaving out `README.md` and `Cargo.toml`, which the built-in rules already treat as non-source
+
+### Requirement: A project in a subfolder of its repository is gated like one at the top
+The gate SHALL read every path from git relative to the project root (the folder that holds `specjutsu.toml`): changed files, untracked files, the base tree and the base copy of each file. Files outside the project root SHALL NOT count as changed. Red-on-base SHALL run in the project's folder of the base checkout.
+
+#### Scenario: GATE-120 The gate reads the base's spec files in a subfolder project
+- **WHEN** the project is in `pkg/`, the base holds `openspec/specs/math/spec.md` with MATH-001 and its test, and the branch adds MATH-002, its test `tests/two.rs` and `two()` in `src/lib.rs`
+- **THEN** `sj gate --base main`, run in `pkg/`, prints `gate: pass — 1 scenario proven (1 red:compile)`, as it does with the same project at the top of its repository
+
+#### Scenario: GATE-121 An unspecified source change is named relative to the project root
+- **WHEN** the project is in `pkg/` and the branch changes no scenario, only adds `src/extra.rs`, committed, and `src/scratch.rs`, untracked
+- **THEN** `sj gate --base main` fails with `unspecified change: src/extra.rs, src/scratch.rs`
+
+#### Scenario: GATE-122 Files outside the project folder are not the project's changes
+- **WHEN** the project is in `pkg/` and the branch changes no scenario, only `other/src/lib.rs` beside the project in the repository
+- **THEN** `sj gate --base main`, run in `pkg/`, passes and does not mention `other/src/lib.rs`
+
+#### Scenario: GATE-123 A project at the top of its repository is gated as before
+- **WHEN** the GATE-120 and GATE-121 repositories are built with the project at the top of the repository
+- **THEN** `sj gate --base main` prints `gate: pass — 1 scenario proven (1 red:compile)` for the first, and fails with `unspecified change: src/extra.rs, src/scratch.rs` for the second
+
+### Requirement: Scenario IDs a branch adds are free on the base branch
+The gate SHALL fail when the branch adds a scenario ID that the base branch's tip uses for
+a different scenario, or that the head tree uses twice, and SHALL name the next free ID.
+
+#### Scenario: GATE-099 An ID the base branch took after the fork fails the gate
+- **WHEN** `main` and branch `feature` fork with `MATH-001` in `specs/math/spec.md`, `main`
+  then adds `MATH-002 Subtracts` to that file, `feature` adds `MATH-002 Multiplies` in an
+  open change, and `sj gate --base main` runs on `feature`
+- **THEN** it fails with `id-taken MATH-002 (main: openspec/specs/math/spec.md:<line> Subtracts)`
+- **AND** the fix line reads `renumber MATH-002 to MATH-003 in the change and in its tests' spec tags`
+
+#### Scenario: GATE-100 An ID an open change on the base branch took fails the gate
+- **WHEN** after the fork `main` adds an open change `sub` with `MATH-002 Subtracts`, and
+  `feature` adds `MATH-002 Multiplies` in its own open change
+- **THEN** `sj gate --base main` fails with
+  `id-taken MATH-002 (main: openspec/changes/sub/specs/math/spec.md:<line> Subtracts)`
+
+#### Scenario: GATE-101 A duplicate ID at head fails the gate
+- **WHEN** `feature` adds `MATH-002 Multiplies` in an open change, merges `main`, which has
+  `MATH-002 Subtracts` in `specs/`, and `sj gate --base main` runs
+- **THEN** it fails with
+  `duplicate-id MATH-002 (openspec/specs/math/spec.md:<line> and openspec/changes/mult/specs/math/spec.md:<line>)`
+- **AND** the fix line names `MATH-003`
+
+#### Scenario: GATE-102 The same scenario on both sides is not a clash
+- **WHEN** `feature` adds `MATH-002 Subtracts` with the same steps that `main` added after the fork
+- **THEN** `sj gate --base main` reports no `id-taken` or `duplicate-id` failure
+
+#### Scenario: GATE-103 The next free ID counts both sides and their archives
+- **WHEN** the clash is on `MATH-002`, the branch also has `MATH-004`, and `main`'s archive
+  has `MATH-006`
+- **THEN** the fix line names `MATH-007`

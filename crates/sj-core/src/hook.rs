@@ -204,7 +204,7 @@ pub fn unchecked_edits(root: &Path, mb: &str, classifier: &Classifier) -> Option
         return None;
     }
     let mut changed: Vec<String> = Git::new(root)
-        .changed_files_under_root(mb)
+        .changed_files(mb)
         .ok()?
         .into_iter()
         .filter(|f| classifier.is_impl(f) && root.join(f).exists())
