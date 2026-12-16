@@ -54,7 +54,7 @@ fn loop_108_verify_names_a_broken_test_file_the_change_does_not_use() {
     assert!(!stdout.contains("verify: ok"), "{stdout}");
 }
 
-const WS_CONFIG: &str = "schema = 1\n\n[[package]]\npath = \"crates/x\"\nsources = [\"src/**/*.rs\"]\n\n[[package.suite]]\nrunner = \"cargo\"\ntests = [\"tests/**/*.rs\"]\n\n[[package]]\npath = \"crates/y\"\nsources = [\"src/**/*.rs\"]\n\n[[package.suite]]\nrunner = \"cargo\"\ntests = [\"tests/**/*.rs\"]\n";
+const WS_CONFIG: &str = "schema = 1\n\n[[package]]\npath = \"crates/x\"\nsources = [\"crates/x/**/*.rs\"]\n\n[[package.suite]]\nrunner = \"cargo\"\ntests = [\"crates/x/tests/**/*.rs\"]\n\n[[package]]\npath = \"crates/y\"\nsources = [\"crates/y/**/*.rs\"]\n\n[[package.suite]]\nrunner = \"cargo\"\ntests = [\"crates/y/tests/**/*.rs\"]\n";
 
 fn member_toml(name: &str) -> String {
     format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n")
@@ -101,6 +101,10 @@ fn loop_109_names_a_workspace_members_broken_test_file_from_the_root() {
     assert_eq!(
         build_failed,
         ["build-failed crates/x/tests/b.rs"],
+        "{stdout}"
+    );
+    assert!(
+        !stdout.lines().any(|l| l.trim().starts_with("untested")),
         "{stdout}"
     );
     assert!(!stdout.contains("verify: ok"), "{stdout}");
