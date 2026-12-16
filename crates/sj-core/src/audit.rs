@@ -2,6 +2,7 @@
 //! (AUDIT-001..013). Works with or without a specjutsu setup.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -201,9 +202,13 @@ pub struct AuditTest {
     pub focused: bool,
     pub marker_group: Option<String>,
     pub assertions: usize,
+    /// Byte range of the name in `text`'s first line when the generic reader found the test, so
+    /// its text is read by [`count_generic`].
+    generic_name: Option<Range<usize>>,
 }
 
-/// Count assertions in a test's text by its file's language (design decision 3).
+/// Count assertions in a test's text by its file's language (design decision 3): Rust, Python, or
+/// else JS/TS. Tests the generic reader found go to [`count_generic`].
 pub fn count_assertions(file: &str, text: &str, above: &[&str], helpers: &[String]) -> usize {
     use std::sync::OnceLock;
     static RS: OnceLock<Regex> = OnceLock::new();
@@ -224,12 +229,49 @@ pub fn count_assertions(file: &str, text: &str, above: &[&str], helpers: &[Strin
     if above.iter().any(|l| l.contains("should_panic")) {
         n += 1;
     }
-    for h in helpers {
-        if let Ok(r) = Regex::new(&format!(r"\b{}\s*[!(]", regex::escape(h))) {
-            n += r.find_iter(text).count();
-        }
-    }
-    n
+    n + helper_mentions(text, helpers)
+}
+
+/// Count assertions in a test the generic reader found: `expect`, `assert*` and `should*` words,
+/// Go's testing failures and the configured helpers, leaving out comment lines and the test's own
+/// name, at the byte range `name` of `text` (AUDIT-038).
+fn count_generic(file: &str, name: Range<usize>, text: &str, helpers: &[String]) -> usize {
+    use std::sync::OnceLock;
+    static GENERIC: OnceLock<Regex> = OnceLock::new();
+    let re = GENERIC.get_or_init(|| {
+        Regex::new(
+            r"\bexpect\b|\bassert\w*|\bshould\w*|\bt\.(?:Errorf|Error|Fatalf|Fatal|FailNow|Fail)\b",
+        )
+        .unwrap()
+    });
+    let code = generic_code(file, &without(text, name));
+    re.find_iter(&code).count() + helper_mentions(&code, helpers)
+}
+
+/// `text` with the bytes at `range` replaced by `_`, so the declaration keeps a name and the
+/// declaration mask in [`call_text`] cannot reach onto the next line (AUDIT-042).
+fn without(text: &str, range: Range<usize>) -> String {
+    format!("{}_{}", &text[..range.start], &text[range.end..])
+}
+
+/// The lines of `text` that are not comments to the generic reader: `//`, `#`, `--` and `;`,
+/// but not `#` in Swift, where it starts a macro (AUDIT-039).
+fn generic_code(file: &str, text: &str) -> String {
+    let hash_is_code = file.ends_with(".swift");
+    let comment = |l: &str| {
+        testscan::is_comment_line(l) && !(hash_is_code && l.trim_start().starts_with('#'))
+    };
+    let code: Vec<&str> = text.lines().filter(|l| !comment(l)).collect();
+    code.join("\n")
+}
+
+/// Calls in `text` to the configured assertion `helpers`.
+fn helper_mentions(text: &str, helpers: &[String]) -> usize {
+    helpers
+        .iter()
+        .filter_map(|h| Regex::new(&format!(r"\b{}\s*[!(]", regex::escape(h))).ok())
+        .map(|r| r.find_iter(text).count())
+        .sum()
 }
 
 /// `text` without the test's own name and without whitespace, so a moved or renamed test with
@@ -335,12 +377,20 @@ impl AuditTest {
             || above.iter().any(|l| l.trim().starts_with("#[ignore"))
             || text.contains("pytest.skip(");
         let file = t.file.to_string_lossy().replace('\\', "/");
-        let assertions = count_assertions(&file, &text, &above, helpers)
-            + helper_calls(&call_text(&file, &text, impls), local);
+        let direct = match &t.generic_name {
+            Some(name) => count_generic(&file, name.clone(), &text, helpers),
+            None => count_assertions(&file, &text, &above, helpers),
+        };
+        let calls = match &t.generic_name {
+            Some(name) => generic_code(&file, &without(&text, name.clone())),
+            None => text.clone(),
+        };
+        let assertions = direct + helper_calls(&call_text(&file, &calls, impls), local);
         AuditTest {
             file,
             name: t.name.clone(),
             assertions,
+            generic_name: t.generic_name.clone(),
             text,
             body_key,
             skipped,
@@ -379,9 +429,12 @@ fn default_scanner(rel: &str) -> Option<fn(&Path, &str) -> Vec<TestFn>> {
 }
 
 /// One side of a change: the changed files present on it and the tests found in them.
+#[derive(Default)]
 struct Side {
     contents: BTreeMap<String, String>,
     tests: Vec<TestFn>,
+    /// The pattern of each file the generic reader reads, which also finds its helpers.
+    patterns: BTreeMap<String, Regex>,
 }
 
 /// The changed files in `paths` and their tests, read with `read` (which returns `None` for a
@@ -399,6 +452,10 @@ fn read_side(
         }
     }
     let present: Vec<String> = contents.keys().cloned().collect();
+    let patterns = match config {
+        Some(cfg) => testscan::generic_patterns(root, cfg, &present)?,
+        None => BTreeMap::new(),
+    };
     let tests: Vec<TestFn> = match config {
         Some(cfg) => testscan::scan_listed(root, cfg, &present, |rel| {
             Ok(contents.get(rel).cloned().unwrap_or_default())
@@ -409,7 +466,11 @@ fn read_side(
             .flatten()
             .collect(),
     };
-    Ok(Side { contents, tests })
+    Ok(Side {
+        contents,
+        tests,
+        patterns,
+    })
 }
 
 impl Side {
@@ -448,8 +509,11 @@ fn scan_sides(base: &Side, head: &Side, helpers: &[String]) -> [(Vec<AuditTest>,
     for rel in rels {
         let fns: Vec<Vec<LocalFn>> = files
             .iter()
-            .map(|f| match f.get(rel) {
-                Some((content, tests)) => local_fns(rel, content, tests, helpers),
+            .zip([base, head])
+            .map(|(f, side)| match f.get(rel) {
+                Some((content, tests)) => {
+                    local_fns(rel, content, tests, helpers, side.patterns.get(rel))
+                }
                 None => Vec::new(),
             })
             .collect();
@@ -501,13 +565,24 @@ struct LocalFn {
     direct: usize,
 }
 
-/// The non-test functions in `rel`. The declaration up to and including the name is left out
+/// The non-test functions in `rel`: by its language, or every line `generic` matches when the
+/// generic reader reads it (AUDIT-041). The declaration up to and including the name is left out
 /// of the body, so a helper named like an assertion does not count itself.
-fn local_fns(rel: &str, content: &str, tests: &[&TestFn], helpers: &[String]) -> Vec<LocalFn> {
+fn local_fns(
+    rel: &str,
+    content: &str,
+    tests: &[&TestFn],
+    helpers: &[String],
+    generic: Option<&Regex>,
+) -> Vec<LocalFn> {
     let lines: Vec<&str> = content.lines().collect();
     let impls = impl_types(rel, content);
+    let fns = match generic {
+        Some(pattern) => testscan::generic_functions(content, pattern),
+        None => testscan::functions(Path::new(rel), content),
+    };
     let mut out = Vec::new();
-    for f in testscan::functions(Path::new(rel), content) {
+    for f in fns {
         if tests.iter().any(|t| t.line == f.line) || call_re(rel, &f.name).is_none() {
             continue;
         }
@@ -521,7 +596,13 @@ fn local_fns(rel: &str, content: &str, tests: &[&TestFn], helpers: &[String]) ->
         if rel.ends_with(".py") {
             body = python_suite_on_new_line(&body);
         }
-        let direct = count_assertions(rel, &body, &[], helpers);
+        let direct = if generic.is_some() {
+            let direct = count_generic(rel, 0..0, &body, helpers);
+            body = generic_code(rel, &body);
+            direct
+        } else {
+            count_assertions(rel, &body, &[], helpers)
+        };
         out.push(LocalFn {
             name: f.name,
             body: call_text(rel, &body, &impls),
@@ -737,10 +818,19 @@ fn helper_calls(text: &str, local: &[Regex]) -> usize {
     local.iter().map(|r| r.find_iter(text).count()).sum()
 }
 
-/// Lines of `text` that hold an assertion, by the file's language.
-fn assertion_lines<'a>(file: &str, text: &'a str) -> Vec<&'a str> {
-    text.lines()
-        .filter(|l| count_assertions(file, l, &[], &[]) > 0)
+/// Lines of `t` that hold an assertion, read as its own count was: a generic test's name, on its
+/// first line, is not one (AUDIT-040).
+fn assertion_lines(t: &AuditTest) -> Vec<&str> {
+    let count = |i: usize, l: &str| match &t.generic_name {
+        Some(name) if i == 0 => count_generic(&t.file, name.clone(), l, &[]),
+        Some(_) => count_generic(&t.file, 0..0, l, &[]),
+        None => count_assertions(&t.file, l, &[], &[]),
+    };
+    t.text
+        .lines()
+        .enumerate()
+        .filter(|&(i, l)| count(i, l) > 0)
+        .map(|(_, l)| l)
         .collect()
 }
 
@@ -757,8 +847,8 @@ fn literals(line: &str) -> (String, Vec<String>) {
 
 /// The first expected literal that changed between two versions of a test, if the assertion
 /// lines are otherwise the same.
-fn rewritten(file: &str, base: &str, head: &str) -> Option<(String, String)> {
-    let (b, h) = (assertion_lines(file, base), assertion_lines(file, head));
+fn rewritten(base: &AuditTest, head: &AuditTest) -> Option<(String, String)> {
+    let (b, h) = (assertion_lines(base), assertion_lines(head));
     if b.len() != h.len() {
         return None;
     }
@@ -818,7 +908,7 @@ pub fn check_tests(base: &[AuditTest], head: &[AuditTest], source_changed: bool)
             continue;
         };
         if source_changed && h.text != b.text {
-            if let Some((old, new)) = rewritten(&h.file, &b.text, &h.text) {
+            if let Some((old, new)) = rewritten(b, h) {
                 out.push(Finding::new(
                     "rewritten-expectation",
                     h.target(),
@@ -1036,6 +1126,7 @@ mod tests {
         Side {
             contents: BTreeMap::from([(rel.to_string(), content.to_string())]),
             tests: default_scanner(rel).unwrap()(Path::new(rel), content),
+            ..Side::default()
         }
     }
 
@@ -1043,6 +1134,103 @@ mod tests {
     fn counts(rel: &str, content: &str) -> Vec<usize> {
         let [_, (tests, _)] = scan_sides(&side(rel, ""), &side(rel, content), &[]);
         tests.iter().map(|t| t.assertions).collect()
+    }
+
+    /// The assertion count of the only test the generic reader finds in `rel`, read by `suite`.
+    fn generic_count(suite: &str, rel: &str, content: &str, helpers: &[String]) -> usize {
+        let side = side_in_suite(suite, rel, Some(content));
+        assert_eq!(side.tests.len(), 1, "{:?}", side.tests);
+        AuditTest::from(&side.tests[0], content, helpers, &[], &BTreeSet::new()).assertions
+    }
+
+    #[test]
+    fn a_configured_helper_on_a_generic_comment_line_does_not_count() {
+        let count = |check: &str| {
+            let go = format!("// spec: PAY-001\nfunc TestRefund(t *testing.T) {{\n\t{check}\n}}\n");
+            generic_count(JUNIT, "a_test.go", &go, &["require.Equal".to_string()])
+        };
+        assert_eq!(count("// require.Equal(t, 5, got)"), 0);
+        assert_eq!(count("require.Equal(t, 5, got)"), 1);
+    }
+
+    #[test]
+    fn only_the_declarations_own_name_is_left_out_of_a_generic_test() {
+        let lua = "-- spec: PAY-001\nfunction a()\n  assert(x == 1)\nend\n";
+        assert_eq!(generic_count(JUNIT, "a.lua", lua, &[]), 1);
+        // The name's text also stands in the annotation before it.
+        let kt = "// spec: PAY-001\n@Tag(\"x_should_refund\") fun should_refund() { refund(5) }\n";
+        assert_eq!(generic_count(JUNIT, "a.kt", kt, &[]), 0);
+        let it = format!("{JUNIT}\ntest_pattern = '^\\s*it\\s+\"([^\"]+)\"'");
+        let rb = "# spec: PAY-001\nit \"should refund\" do\n  refund(5)\nend\n";
+        assert_eq!(generic_count(&it, "a.rb", rb, &[]), 0);
+    }
+
+    #[test]
+    fn a_declaration_line_starting_with_a_hash_bracket_annotation_is_counted() {
+        let pattern = format!("{JUNIT}\ntest_pattern = '\\bfunction\\s+(\\w+)'");
+        let php =
+            "// spec: PAY-001\n#[Test] public function pays() { assertSame(5, refund(5)); }\n";
+        assert_eq!(generic_count(&pattern, "a.php", php, &[]), 1);
+    }
+
+    #[test]
+    fn a_title_longer_than_its_test_is_counted_in_an_unlisted_js_extension() {
+        let vue =
+            "describe('a refund of five dollars', () => {\n  it('é', () => expect(1));\n});\n";
+        let tests = testscan::scan_js(Path::new("a.spec.vue"), vue);
+        assert_eq!(tests.len(), 1, "{tests:?}");
+        let t = AuditTest::from(&tests[0], vue, &[], &[], &BTreeSet::new());
+        assert_eq!(t.assertions, 1);
+    }
+
+    const VITEST: &str = "runner = \"vitest\"";
+    const JUNIT: &str = "runner = \"junit\"\ncommand = \"true\"\nreport = \"r.xml\"";
+
+    /// One side of a change to `rel` in a suite with the config lines `suite` that reads it.
+    fn side_in_suite(suite: &str, rel: &str, content: Option<&str>) -> Side {
+        let config = Config::parse(&format!(
+            "schema = 1\n\n[[package]]\npath = \".\"\nsources = []\n\n[[package.suite]]\n{suite}\ntests = [\"{rel}\"]\n"
+        ))
+        .unwrap();
+        read_side(Path::new("."), Some(&config), &[rel.to_string()], |_| {
+            content.map(str::to_string)
+        })
+        .unwrap()
+    }
+
+    /// The lines `sj audit` reports for `rel` going from `base` to `head` in a suite with the
+    /// config lines `suite` that reads it, along with a source change.
+    fn findings_in_suite(suite: &str, rel: &str, base: Option<&str>, head: &str) -> Vec<String> {
+        let read = |content| side_in_suite(suite, rel, content);
+        let [(b, _), (h, _)] = scan_sides(&read(base), &read(Some(head)), &[]);
+        assert_eq!(h.len(), 1, "{h:?}");
+        check_tests(&b, &h, true)
+            .iter()
+            .map(Finding::line)
+            .collect()
+    }
+
+    #[test]
+    fn a_vue_test_titled_should_without_an_expect_is_assertion_free() {
+        let vue = "it('should refund', () => {\n  refund(5);\n});\n";
+        assert_eq!(
+            findings_in_suite(VITEST, "src/a.spec.vue", None, vue),
+            ["assertion-free-test src/a.spec.vue › should refund"]
+        );
+    }
+
+    #[test]
+    fn a_rewritten_expectation_is_read_by_the_tests_reader() {
+        // `should` words are assertions to the generic reader, not in a JS/TS test.
+        let vue = |n: u8| format!("it('refunds', () => {{\n  expect(x);\n  should({n});\n}});\n");
+        let found = findings_in_suite(VITEST, "src/a.spec.vue", Some(&vue(5)), &vue(6));
+        assert_eq!(found, Vec::<String>::new());
+        let rb = |n: u8| format!("# spec: PAY-001\ndef test_refund\n  x.should eq {n}\nend\n");
+        let found = findings_in_suite(JUNIT, "spec/a.rb", Some(&rb(5)), &rb(6));
+        assert_eq!(
+            found,
+            ["rewritten-expectation spec/a.rb › test_refund: 5 → 6"]
+        );
     }
 
     #[test]
@@ -1068,6 +1256,7 @@ mod tests {
         let py = |content: &str| Side {
             contents: BTreeMap::from([(rel.to_string(), content.to_string())]),
             tests: testscan::scan_python(Path::new(rel), content),
+            ..Side::default()
         };
         let test = "def test_total():\n    check(total([]), 0)\n";
         let (base, head) = (
@@ -1231,7 +1420,7 @@ mod tests {
     ) -> BTreeSet<String> {
         helper_names(
             rel,
-            &local_fns(rel, content, tests, helpers),
+            &local_fns(rel, content, tests, helpers, None),
             &BTreeSet::new(),
         )
     }

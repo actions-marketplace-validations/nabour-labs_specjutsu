@@ -118,3 +118,147 @@ fn conf_038_adopt_adds_the_ledger_to_gitignore_once() {
     let ignore = std::fs::read_to_string(fresh.path().join(".gitignore")).unwrap();
     assert_eq!(ignore, ".specjutsu/ledger/\n");
 }
+
+/// The config and the notes `sj adopt --dry-run` prints.
+fn dry_run(root: &std::path::Path) -> (sj_core::config::Config, String) {
+    let out = adopt(root, &["--dry-run"]).success().get_output().clone();
+    let config = sj_core::config::Config::parse(&String::from_utf8(out.stdout).unwrap()).unwrap();
+    (config, String::from_utf8(out.stderr).unwrap())
+}
+
+/// The package at `path`, which must hold exactly one suite, a placeholder junit one.
+fn placeholder_package<'a>(
+    config: &'a sj_core::config::Config,
+    path: &str,
+) -> &'a sj_core::config::Package {
+    let pkg = config
+        .packages
+        .iter()
+        .find(|p| p.path == path)
+        .unwrap_or_else(|| panic!("no package {path} in {:?}", config.packages));
+    assert_eq!(pkg.suites.len(), 1, "{pkg:?}");
+    let suite = &pkg.suites[0];
+    assert_eq!(suite.runner, sj_core::config::Runner::Junit);
+    assert_eq!(
+        suite.command.as_deref(),
+        Some("TODO: a command that writes a JUnit report")
+    );
+    assert_eq!(suite.report.as_deref(), Some("TODO-junit.xml"));
+    pkg
+}
+
+/// CONF-067 (specjutsu/changes/language-neutral-test-discovery).
+#[test]
+fn conf_067_adopt_gives_a_go_module_a_placeholder_junit_suite() {
+    let dir = tempfile::tempdir().unwrap();
+    let cargo = "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"2021\"\n";
+    std::fs::write(dir.path().join("Cargo.toml"), cargo).unwrap();
+    std::fs::create_dir_all(dir.path().join("go/sdk")).unwrap();
+    std::fs::write(
+        dir.path().join("go/sdk/go.mod"),
+        "module example.com/sdk\n\ngo 1.22\n",
+    )
+    .unwrap();
+
+    let (config, notes) = dry_run(dir.path());
+
+    let sdk = placeholder_package(&config, "go/sdk");
+    assert_eq!(sdk.sources, ["go/sdk/**"]);
+    assert_eq!(sdk.suites[0].tests, ["go/sdk/**/*_test.go"]);
+    assert!(
+        notes.contains("placeholder: set command and report for go/sdk:junit\n"),
+        "{notes}"
+    );
+    // Adopt looks for no lockfile here, so it must not say there is none.
+    assert!(!notes.contains("no lockfile"), "{notes}");
+}
+
+/// CONF-068 (specjutsu/changes/language-neutral-test-discovery).
+#[test]
+fn conf_068_adopt_gives_ruby_and_gradle_packages_their_test_globs() {
+    let dir = tempfile::tempdir().unwrap();
+    for manifest in ["apps/web/Gemfile", "services/billing/build.gradle.kts"] {
+        let path = dir.path().join(manifest);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "").unwrap();
+    }
+
+    let (config, _) = dry_run(dir.path());
+
+    assert_eq!(
+        placeholder_package(&config, "apps/web").suites[0].tests,
+        ["apps/web/spec/**/*_spec.rb", "apps/web/test/**/*_test.rb"]
+    );
+    assert_eq!(
+        placeholder_package(&config, "services/billing").suites[0].tests,
+        [
+            "services/billing/src/test/**/*.java",
+            "services/billing/src/test/**/*.kt"
+        ]
+    );
+}
+
+/// CONF-070 (specjutsu/changes/language-neutral-test-discovery).
+#[test]
+fn conf_070_adopt_says_java_tests_need_a_pattern() {
+    let dir = tempfile::tempdir().unwrap();
+    for manifest in ["services/billing/pom.xml", "apps/web/Gemfile"] {
+        let path = dir.path().join(manifest);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "").unwrap();
+    }
+
+    let (_, notes) = dry_run(dir.path());
+
+    // Each note line is `note    <text>`.
+    let java: Vec<&str> = notes
+        .lines()
+        .filter_map(|l| l.find("java:").map(|i| &l[i..]))
+        .collect();
+    assert_eq!(
+        java,
+        ["java: set test_pattern for services/billing:junit to find Java tests"],
+        "{notes}"
+    );
+}
+
+/// `pom.xml` and `build.gradle` share one set of globs, and a directory holding manifests of
+/// two languages gets one junit suite with the globs of both.
+#[test]
+fn conf_068_manifests_in_one_directory_share_a_suite() {
+    let dir = tempfile::tempdir().unwrap();
+    for manifest in [
+        "maven/pom.xml",
+        "gradle/build.gradle",
+        "both/pom.xml",
+        "both/build.gradle",
+        "both/Gemfile",
+    ] {
+        let path = dir.path().join(manifest);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "").unwrap();
+    }
+
+    let (config, _) = dry_run(dir.path());
+
+    for pkg in ["maven", "gradle"] {
+        assert_eq!(
+            placeholder_package(&config, pkg).suites[0].tests,
+            [
+                format!("{pkg}/src/test/**/*.java"),
+                format!("{pkg}/src/test/**/*.kt")
+            ]
+        );
+    }
+    let mut tests = placeholder_package(&config, "both").suites[0].tests.clone();
+    tests.sort();
+    assert_eq!(
+        tests,
+        [
+            "both/spec/**/*_spec.rb",
+            "both/src/test/**/*.java",
+            "both/src/test/**/*.kt",
+            "both/test/**/*_test.rb"
+        ]
+    );
+}
