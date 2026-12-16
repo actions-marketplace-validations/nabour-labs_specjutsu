@@ -1,5 +1,6 @@
-//! LOOP-122..LOOP-126 from specjutsu/changes/verify-cache: `sj verify` reuses a scenario's
-//! latest passing run when the work tree is unchanged, and `--fresh` turns that off.
+//! LOOP-122..LOOP-126 and LOOP-130 from specjutsu/changes/verify-cache: `sj verify` reuses a
+//! scenario's latest passing run when the work tree is unchanged (or only spec Markdown changed),
+//! and `--fresh` turns that off.
 //!
 //! A fake `pnpm` on PATH logs each call to `app/pnpm.log` and copies a canned JUnit report to
 //! the path `sj` asks vitest for, so whether a test ran is visible (Unix only). The report and
@@ -538,4 +539,24 @@ fn run_052_a_same_named_test_in_another_binary_does_not_record_for_its_scenario(
             .any(|r| r["ids"].as_array().unwrap().iter().any(|i| i == "AUTO-007")),
         "no record of the run names AUTO-007: {this_run:?}"
     );
+}
+
+#[test]
+fn loop_130_spec_and_task_edits_keep_a_cached_run() {
+    let repo = repo();
+    prove(&repo, TEST_FILE, &[HOLDS]);
+    verify_until_cached(&repo);
+    let records = ledger(&repo).len();
+    let calls = runner_calls(&repo).len();
+
+    // Only the change's tasks.md changes: task 1.1's checkbox is ticked.
+    repo.write(
+        "openspec/changes/autorun-window/tasks.md",
+        "- [x] 1.1 Hold the window (AUTO-007)\n",
+    );
+    let out = sj(&repo, &["verify", "autorun-window"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert_eq!(stdout(&out), format!("{CACHED}\nverify: ok\n"));
+    assert_eq!(ledger(&repo).len(), records, "no new ledger record");
+    assert_eq!(runner_calls(&repo).len(), calls, "no test ran");
 }
