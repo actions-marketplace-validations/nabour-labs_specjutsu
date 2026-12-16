@@ -379,7 +379,12 @@ impl AuditTest {
         let file = t.file.to_string_lossy().replace('\\', "/");
         let direct = match &t.generic_name {
             Some(name) => count_generic(&file, name.clone(), &text, helpers),
-            None => count_assertions(&file, &text, &above, helpers),
+            None => count_assertions(
+                &file,
+                &testscan::blank_comments(&file, &text),
+                &above,
+                helpers,
+            ),
         };
         let calls = match &t.generic_name {
             Some(name) => generic_code(&file, &without(&text, name.clone())),

@@ -515,8 +515,27 @@ fn dedup(v: &mut Vec<String>) {
 }
 
 fn tokenize(src: &str) -> Vec<Token> {
-    let chars: Vec<char> = src.chars().collect();
+    lex(&src.chars().collect::<Vec<_>>()).0
+}
+
+/// `content` with every character of its `//` and `/* */` comments replaced by a space and
+/// line breaks kept; strings, template and regex literals are stepped over by the tokenizer.
+pub(super) fn blank_js_comments(content: &str) -> String {
+    let mut chars: Vec<char> = content.chars().collect();
+    for (from, to) in lex(&chars).1 {
+        for c in &mut chars[from..to] {
+            if *c != '\n' {
+                *c = ' ';
+            }
+        }
+    }
+    chars.into_iter().collect()
+}
+
+/// The tokens of `chars` and the char ranges of its comments.
+fn lex(chars: &[char]) -> (Vec<Token>, Vec<(usize, usize)>) {
     let mut toks: Vec<Token> = Vec::new();
+    let mut comments: Vec<(usize, usize)> = Vec::new();
     let mut line = 1;
     let mut i = 0;
     // Brace depth at each open `${`, to know when a `}` resumes the template.
@@ -532,11 +551,14 @@ fn tokenize(src: &str) -> Vec<Token> {
             }
             c if c.is_whitespace() => i += 1,
             '/' if chars.get(i + 1) == Some(&'/') => {
+                let start = i;
                 while i < chars.len() && chars[i] != '\n' {
                     i += 1;
                 }
+                comments.push((start, i));
             }
             '/' if chars.get(i + 1) == Some(&'*') => {
+                let start = i;
                 i += 2;
                 while i < chars.len() && !(chars[i] == '*' && chars.get(i + 1) == Some(&'/')) {
                     if chars[i] == '\n' {
@@ -545,6 +567,7 @@ fn tokenize(src: &str) -> Vec<Token> {
                     i += 1;
                 }
                 i += 2;
+                comments.push((start, i.min(chars.len())));
             }
             '/' if regex_allowed(toks.last()) => {
                 i += 1;
@@ -574,7 +597,7 @@ fn tokenize(src: &str) -> Vec<Token> {
             }
             '\'' | '"' => {
                 let start_line = line;
-                let (text, next) = quoted(&chars, i + 1, c, &mut line);
+                let (text, next) = quoted(chars, i + 1, c, &mut line);
                 i = next;
                 toks.push(Token {
                     tok: Tok::Str { text, plain: true },
@@ -583,7 +606,7 @@ fn tokenize(src: &str) -> Vec<Token> {
             }
             '`' => {
                 let start_line = line;
-                let (text, plain, next, opened) = template(&chars, i + 1, &mut line);
+                let (text, plain, next, opened) = template(chars, i + 1, &mut line);
                 i = next;
                 if opened {
                     tmpl.push(brace);
@@ -598,7 +621,7 @@ fn tokenize(src: &str) -> Vec<Token> {
                 // End of a `${…}`: continue the template literal.
                 tmpl.pop();
                 brace -= 1;
-                let (_, _, next, opened) = template(&chars, i + 1, &mut line);
+                let (_, _, next, opened) = template(chars, i + 1, &mut line);
                 i = next;
                 if opened {
                     tmpl.push(brace);
@@ -647,7 +670,7 @@ fn tokenize(src: &str) -> Vec<Token> {
             }
         }
     }
-    toks
+    (toks, comments)
 }
 
 /// A `/` starts a regex when the previous token cannot end an operand.

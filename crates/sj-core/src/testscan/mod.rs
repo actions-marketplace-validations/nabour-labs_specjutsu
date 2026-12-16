@@ -179,6 +179,63 @@ pub fn functions(file: &Path, content: &str) -> Vec<FnDef> {
     }
 }
 
+/// `content` with every comment character replaced by a space and line breaks kept, so
+/// commented-out code is not read as code: Rust for `.rs`, JS/TS for any other file but `.py`,
+/// which is returned as it is.
+pub fn blank_comments(file: &str, content: &str) -> String {
+    if file.ends_with(".rs") {
+        blank_rust_comments(content)
+    } else if file.ends_with(".py") {
+        content.to_string()
+    } else {
+        js::blank_js_comments(content)
+    }
+}
+
+/// Spaces for every byte in `b[from..to]` but line breaks.
+fn blank(b: &mut [u8], from: usize, to: usize) {
+    for x in &mut b[from..to] {
+        if *x != b'\n' {
+            *x = b' ';
+        }
+    }
+}
+
+/// [`blank_comments`] for Rust: `//` and nested `/* */` comments, stepping over strings, raw
+/// strings and char literals as [`rust_item_end`] does.
+fn blank_rust_comments(content: &str) -> String {
+    let mut out = content.as_bytes().to_vec();
+    let b = content.as_bytes();
+    let ident = |c: u8| c == b'_' || c.is_ascii_alphanumeric() || c >= 0x80;
+    let mut j = 0;
+    while j < b.len() {
+        let c = b[j];
+        let next = match c {
+            b'/' if b.get(j + 1) == Some(&b'/') => {
+                let end = b[j..]
+                    .iter()
+                    .position(|&x| x == b'\n')
+                    .map_or(b.len(), |n| j + n);
+                blank(&mut out, j, end);
+                end
+            }
+            b'/' if b.get(j + 1) == Some(&b'*') => {
+                let end = skip_block_comment(b, j);
+                blank(&mut out, j, end);
+                end
+            }
+            b'"' => skip_string(b, j + 1),
+            b'\'' => skip_char_or_lifetime(b, j),
+            _ if ident(c) && (j == 0 || !ident(b[j - 1])) => skip_raw_string(b, j)
+                .unwrap_or_else(|| j + b[j..].iter().take_while(|&&x| ident(x)).count()),
+            _ => j + 1,
+        };
+        j = next;
+    }
+    // Only whole comments, which start and end at ASCII bytes, were replaced.
+    String::from_utf8(out).expect("blanking keeps UTF-8")
+}
+
 /// Every `fn` item in a Rust file, at any indent, and those on the line that opens their
 /// `impl`, `trait` or `mod` block (`impl Fx { fn new() {} }`).
 fn rust_functions(content: &str) -> Vec<FnDef> {
