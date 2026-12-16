@@ -1197,7 +1197,7 @@ fn skill_028_a_no_scenario_task_that_edits_source_goes_to_a_reviewer() {
     let reviewer = reference("task-reviewer-prompt.md");
     let re_review = reference("re-review-prompt.md");
     let implementer = reference("implementer-prompt.md");
-    let placeholder = "<scenarios from sj next, or the task line if the task has none>";
+    let placeholder = "<sj next output>";
     for (text, from, to, wants) in [
         (
             *skill,
