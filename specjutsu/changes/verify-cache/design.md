@@ -34,3 +34,10 @@ repeat verify on the same tree is running the tests again.
 - [A test that depends on something outside the tree, such as an environment variable or
   network, could pass from cache when it would now fail] -> `--fresh`, and CI's gate always
   runs every test.
+- [Git-ignored inputs, such as a `.env` file or a downloaded fixture, are not in the tree
+  hash, so changing one doesn't invalidate a cached run] -> `--fresh`; CI runs every test.
+- [A property test with a random seed could find a counterexample on another run of the same
+  tree; reuse skips that extra sample] -> a cached run never hides a failure it recorded, the
+  gate in CI runs every property test again, and `--fresh` re-runs locally.
+- [A linked test that is skipped or ignored never has a passing record] -> its scenario is
+  never cached; that costs a run, not correctness.
