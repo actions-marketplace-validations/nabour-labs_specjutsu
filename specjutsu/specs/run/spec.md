@@ -182,3 +182,25 @@ SHALL stay as it is. `sj test --json` SHALL carry the number of runner cases as 
 #### Scenario: RUN-051 JSON output carries the runner's case count
 - **WHEN** `sj test --json` runs the same suite
 - **THEN** the JSON object has `"passed": 2` and `"cases": 4`
+
+### Requirement: A scenario run builds only its tests' Cargo targets
+When `sj test <ID>` runs a Cargo suite and every test mapped to the scenario is in an
+integration-test target of one package (`<package>/tests/<name>.rs`,
+`<package>/tests/<name>/main.rs`, or a `[[test]]` the package's `Cargo.toml` declares, by its
+declared `name`), it SHALL build and run only those targets, as
+`cargo test -p <package> --test <name>` for each target. A file under `tests/` is not such a target when the package sets `autotests = false` and
+does not declare it. When any mapped test is in another
+kind of target (a unit test under `src/`, a bench or an example), or the mapped tests are in
+more than one package, it SHALL build the whole workspace as before.
+
+#### Scenario: RUN-027 A broken unrelated test file doesn't stop a scenario run
+- **WHEN** package `app` has `tests/a.rs` with passing test `foo_001_adds`, mapped to FOO-001, and `tests/b.rs`, which does not compile, and `sj test FOO-001` runs
+- **THEN** the run passes, reports `foo_001_adds` as passed, and reports no build failure
+
+#### Scenario: RUN-028 Tests in two targets of one package both run
+- **WHEN** package `app` has passing test `foo_001_adds` in `tests/a.rs` and passing test `foo_001_subtracts` in `tests/c/main.rs`, both mapped to FOO-001, and `tests/b.rs`, which does not compile, and `sj test FOO-001` runs
+- **THEN** the run passes and reports both `foo_001_adds` and `foo_001_subtracts` as passed
+
+#### Scenario: RUN-031 A declared test target is built by its declared name
+- **WHEN** package `app`'s `Cargo.toml` declares `[[test]]` with `name = "integration"` and `path = "checks/all.rs"`, FOO-001 maps to passing test `foo_001_adds` in `checks/all.rs`, `tests/b.rs` does not compile, and `sj test FOO-001` runs
+- **THEN** the run passes and reports `foo_001_adds` as passed

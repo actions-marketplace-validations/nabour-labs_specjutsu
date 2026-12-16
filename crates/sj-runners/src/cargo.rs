@@ -151,6 +151,46 @@ pub fn cargo_test_detailed(dir: &Path, cargo_args: &[&str], filters: &[&str]) ->
     })
 }
 
+/// The root directory of the Cargo workspace that `dir` belongs to.
+pub fn cargo_workspace_root(dir: &Path) -> Result<std::path::PathBuf> {
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let out = Command::new(&cargo)
+        .args(["locate-project", "--workspace", "--message-format", "plain"])
+        .current_dir(dir)
+        .output()
+        .with_context(|| format!("running cargo locate-project in {}", dir.display()))?;
+    let manifest = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    match std::path::Path::new(&manifest).parent() {
+        Some(p) if out.status.success() && !manifest.is_empty() => Ok(p.to_path_buf()),
+        _ => Ok(dir.to_path_buf()),
+    }
+}
+
+/// Build every test target of the workspace at `dir` once (`cargo test --workspace --no-run`).
+/// Returns the compiler `error` lines and their `-->` locations; empty when the build passed.
+pub fn cargo_build_workspace_tests(dir: &Path) -> Result<Vec<String>> {
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let build = Command::new(&cargo)
+        .args(["test", "--workspace", "--no-run", "--color", "never"])
+        .current_dir(dir)
+        .output()
+        .with_context(|| {
+            format!(
+                "running cargo test --workspace --no-run in {}",
+                dir.display()
+            )
+        })?;
+    if build.status.success() {
+        return Ok(Vec::new());
+    }
+    let stderr = String::from_utf8_lossy(&build.stderr);
+    let mut errors = parse_build_errors(&stderr, usize::MAX);
+    if errors.is_empty() {
+        errors.push("error: cargo test --workspace --no-run failed".to_string());
+    }
+    Ok(errors)
+}
+
 fn output_bytes(out: &std::process::Output) -> u64 {
     (out.stdout.len() + out.stderr.len()) as u64
 }

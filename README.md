@@ -750,8 +750,9 @@ Assertions are counted per language: `assert*!`, `prop_assert*!`, `panic!` and
 and JS/TS and `#` in Python, on their own line or after code, so commenting an assertion out
 weakens the test. A `//` or `#` inside a string (`"http://x"`, `"#1"`) doesn't start a
 comment; an assertion inside a string literal still counts. In Rust, a line inside a
-string literal (normal, raw or byte) never starts a test: a fixture holding `#[test]` and
-`fn x() {}` is not read as a test. In a test the
+string literal (normal, raw or byte) or a `/* … */` block comment never starts a test or
+marks one skipped: a fixture or a commented-out block holding `#[test]` and `fn x() {}` is
+not read as a test, and a `fn` in a string or comment is never a same-file helper. In a test the
 [generic reader](#tests-in-other-languages)
 found (Go, Ruby, Kotlin, Java, Swift, …), each `expect`, `assert*` and `should*` word
 counts, and so does each Go `t.Error`, `t.Errorf`, `t.Fatal`, `t.Fatalf`, `t.Fail` and
@@ -1775,6 +1776,14 @@ none exists, as before a new repository's first push, `sj verify` checks against
 and prints `note: no default branch found, so changes already committed on this branch
 weren't checked for scenarios; pass --base <ref>` on stderr: the scenario tests, ledger
 proof (every scenario needs a red run) and spec checks still apply.
+
+In a Cargo project, `sj test <ID>` builds only the test targets that hold the scenario's
+tests (`cargo test -p <package> --test <name>`), so a test file elsewhere that doesn't
+compile doesn't stop it. It builds the whole workspace when a test is a unit test under
+`src/`, the tests span more than one package, or the package sets `autotests = false` and
+doesn't declare the file as a `[[test]]`. `sj verify` first builds every Cargo workspace's
+tests once and reports each test file that doesn't compile as `build-failed <file>`, even
+one the change doesn't use, then runs each scenario the narrow way.
 
 ### Watching the agent
 

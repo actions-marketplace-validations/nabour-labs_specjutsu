@@ -148,6 +148,16 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
     };
     let classified = classification(root, &prep);
 
+    // LOOP-109: build every Cargo test target once, and name each test file that fails to
+    // compile, whether or not a scenario of the change uses it.
+    for file in build_failed_files(root, &config)? {
+        r.problems.push(problem(
+            "build-failed",
+            None,
+            format!("build-failed {file}"),
+        ));
+    }
+
     // Run each linked target and record the run.
     let mut passing = Vec::new();
     for id in &ids {
@@ -403,4 +413,73 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
     r.slow_after = config.test_slow_after;
     r.ok = r.problems.is_empty();
     Ok(r)
+}
+
+/// Build the tests of each Cargo workspace once and return the files that failed to compile,
+/// relative to `root` with forward slashes, once each (LOOP-109, LOOP-110). A failed build with
+/// no file location names the workspace instead (LOOP-111).
+fn build_failed_files(root: &Path, config: &crate::config::Config) -> Result<Vec<String>> {
+    let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let mut workspaces: Vec<PathBuf> = Vec::new();
+    for p in &config.packages {
+        if !p
+            .suites
+            .iter()
+            .any(|s| s.runner == crate::config::Runner::Cargo)
+        {
+            continue;
+        }
+        let dir = if p.path == "." {
+            root.clone()
+        } else {
+            root.join(&p.path)
+        };
+        if !dir.join("Cargo.toml").is_file() {
+            continue;
+        }
+        let ws = sj_runners::cargo::cargo_workspace_root(&dir)?;
+        let ws = ws.canonicalize().unwrap_or(ws);
+        if !workspaces.contains(&ws) {
+            workspaces.push(ws);
+        }
+    }
+    let rel = |abs: &Path| -> String {
+        let r = abs.strip_prefix(&root).unwrap_or(abs);
+        let s = r
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join("/");
+        if s.is_empty() {
+            ".".to_string()
+        } else {
+            s
+        }
+    };
+    let mut files = Vec::new();
+    for ws in &workspaces {
+        let errors = sj_runners::cargo::cargo_build_workspace_tests(ws)?;
+        let mut named = false;
+        for line in &errors {
+            let Some(loc) = line.trim_start().strip_prefix("-->") else {
+                continue;
+            };
+            // `path:line:col`
+            let path = loc.trim().rsplitn(3, ':').last().unwrap_or("");
+            if path.is_empty() {
+                continue;
+            }
+            named = true;
+            let file = rel(&ws.join(path));
+            if !files.contains(&file) {
+                files.push(file);
+            }
+        }
+        if !named {
+            if let Some(first) = errors.first() {
+                files.push(format!("{} {}", rel(ws), first.trim_start()));
+            }
+        }
+    }
+    Ok(files)
 }

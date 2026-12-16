@@ -125,6 +125,12 @@ All notable changes are recorded here. The format follows
   work tree; `sj status` and `sj next` print one `notice:` line. Notices never fail anything.
 
 ### Fixed
+- In Rust test files, a `/* … */` block comment no longer starts a test or marks one skipped.
+  A commented-out `#[test] fn old() {}` used to be reported as `assertion-free-test … › old`,
+  and `#[ignore] */` closing a comment marked the test below it skipped.
+- A `fn` written inside a Rust string or comment is no longer a same-file assertion helper. An
+  asserting `fn check` in a fixture string used to make calls to a real, non-asserting `check`
+  count as assertions.
 - A project whose `specjutsu.toml` is in a subfolder of its git repository is judged like one
   at the top. The gate and `sj verify` stopped with `git show <base>:<path> failed` once the
   base held a spec file; `sj audit` printed `audit: clean` for a test that lost its
