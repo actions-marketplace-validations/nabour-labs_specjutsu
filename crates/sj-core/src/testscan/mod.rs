@@ -311,9 +311,12 @@ fn rust_functions(content: &str) -> Vec<FnDef> {
         Regex::new(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:unsafe\s+)?(?:impl|trait|mod)\b").unwrap()
     });
     let inner = INNER.get_or_init(|| Regex::new(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)").unwrap());
+    // Names are matched with strings and comments blanked, so a `fn` inside one is not a
+    // function; blanking keeps every byte offset, so ends are found on `content`.
+    let code = blank_rust_spans(content, |_| true);
     let mut out = Vec::new();
     let mut from = 0;
-    for (i, raw) in content.split_inclusive('\n').enumerate() {
+    for (i, raw) in code.split_inclusive('\n').enumerate() {
         let re = if block.is_match(raw) {
             inner
         } else {
