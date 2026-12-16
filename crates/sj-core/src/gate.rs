@@ -184,6 +184,9 @@ pub struct Input {
     /// Tests of modified scenarios that base already has, linked to the same scenario with the
     /// same text, keyed like `base` (GATE-081/082).
     pub untouched: BTreeSet<(String, String)>,
+    /// IDs the branch adds that the base branch already uses for another scenario: each
+    /// failure line with its fix (GATE-099/100).
+    pub id_clashes: Vec<(String, Fix)>,
 }
 
 /// `<ID> <name>`, or just the name when it already starts with the ID (JS and Python names
@@ -801,6 +804,10 @@ pub fn evaluate(input: &Input) -> GateReport {
     for u in &input.unidentified {
         r.failures.push(format!("unidentified {u}"));
     }
+    for (failure, fix) in &input.id_clashes {
+        r.fixes.insert(failure.clone(), fix.clone());
+        r.failures.push(failure.clone());
+    }
     if input.unidentified_known > 0 {
         r.warnings.push(if input.unidentified_known == 1 {
             "1 scenario without ID".to_string()
@@ -1135,6 +1142,9 @@ pub struct Prepared {
     pub property: BTreeSet<String>,
     /// (ID, test) of modified scenarios' tests that are untouched since base (GATE-081/082).
     pub untouched: BTreeSet<(String, String)>,
+    /// IDs the branch adds that the base tip uses for another scenario, with their fixes
+    /// (GATE-099/100).
+    pub id_clashes: Vec<(String, Fix)>,
 }
 
 /// Gather the gate's inputs against the merge-base of `base` and `HEAD`, without running tests.
@@ -1201,6 +1211,8 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
     // Scenarios without an ID: new text fails, text already on base only counts (GATE-024/025).
     let mut unidentified = Vec::new();
     let mut unidentified_known = 0;
+    // Each ID's scenario texts at head (specs/ and open changes), for the clash check.
+    let mut head_ids: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for file in spec::discover_spec_files(&head_spec_root)? {
         let content = std::fs::read_to_string(&file)?;
         let mut fps = spec::fingerprints(&content);
@@ -1217,7 +1229,8 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
         }
         head_fps.extend(fps);
         for (s, text) in spec::scenario_texts(&file, &content) {
-            if s.id.is_some() {
+            if let Some(id) = s.id {
+                head_ids.entry(id).or_default().insert(text);
                 continue;
             }
             if base_texts.contains(&text) {
@@ -1232,6 +1245,21 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
             }
         }
     }
+    // Added by the branch: at head, not at the merge-base (GATE-099/100).
+    let mb_ids: BTreeSet<&str> = base_fps.iter().map(|f| f.id.as_str()).collect();
+    head_ids.retain(|id, _| !mb_ids.contains(id.as_str()));
+    let id_clashes = if base_sha != mb {
+        id_clashes(
+            &git,
+            base,
+            &base_sha,
+            &spec_root,
+            &head_spec_root,
+            &head_ids,
+        )?
+    } else {
+        Vec::new()
+    };
     let mut changes = classify(&base_fps, &head_fps);
     // GATE-036: an added ID whose text (last occurrence, as `classify`) existed without an ID.
     let head_text: BTreeMap<&str, &str> = head_fps
@@ -1316,7 +1344,76 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
         keep,
         property,
         untouched,
+        id_clashes,
     })
+}
+
+/// `id-taken <ID> (<base>: <file>:<line> <name>)` for each ID in `added` (an ID the branch adds,
+/// with its texts at head) that the base tip uses for a scenario with other text, with the fix
+/// naming the next free ID: the highest number for the prefix across head and the base tip,
+/// archives included, plus one (GATE-099/100/102/103).
+fn id_clashes(
+    git: &Git,
+    base: &str,
+    base_sha: &str,
+    spec_root: &str,
+    head_spec_root: &Path,
+    added: &BTreeMap<String, BTreeSet<String>>,
+) -> Result<Vec<(String, Fix)>> {
+    let paths = git.ls_tree(base_sha)?;
+    let tip_root = base_spec_root(git, base_sha, spec_root, &paths);
+    let specs_dir = under_root(&tip_root, "specs/");
+    let changes_dir = under_root(&tip_root, "changes/");
+    // The base tip's scenarios with an ID (specs/ and open changes): (file, scenario, text).
+    let mut tip: BTreeMap<String, Vec<(String, usize, String, String)>> = BTreeMap::new();
+    let mut highest = crate::ids::highest_numbers(head_spec_root)?;
+    for path in &paths {
+        let under = path.starts_with(&specs_dir) || path.starts_with(&changes_dir);
+        if !under || !path.ends_with("/spec.md") {
+            continue;
+        }
+        let content = git.show(base_sha, path)?;
+        let live = spec::is_spec_path(path, &tip_root);
+        for (s, text) in spec::scenario_texts(Path::new(path), &content) {
+            let Some(id) = s.id.clone() else { continue };
+            if let Some((prefix, n)) = id.rsplit_once('-') {
+                if let Ok(n) = n.parse::<u64>() {
+                    let e = highest.entry(prefix.to_string()).or_insert(0);
+                    *e = (*e).max(n);
+                }
+            }
+            if live {
+                tip.entry(id)
+                    .or_default()
+                    .push((path.clone(), s.line, s.name, text));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for (id, texts) in added {
+        let Some(theirs) = tip.get(id) else { continue };
+        if theirs.iter().any(|(_, _, _, t)| texts.contains(t)) {
+            continue;
+        }
+        let (file, line, name, _) = &theirs[0];
+        let failure = format!("id-taken {id} ({base}: {file}:{line} {name})");
+        let hint = match id.rsplit_once('-') {
+            Some((prefix, digits)) => {
+                let next = highest.get(prefix).copied().unwrap_or(0) + 1;
+                let next = format!("{prefix}-{next:0width$}", width = digits.len());
+                format!("renumber {id} to {next} in the change and in its tests' spec tags")
+            }
+            None => format!("renumber {id} in the change and in its tests' spec tags"),
+        };
+        out.push((
+            failure,
+            Fix {
+                hint,
+                allow: String::new(),
+            },
+        ));
+    }
+    Ok(out)
 }
 
 pub struct Options {
@@ -1362,6 +1459,7 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         keep,
         property,
         untouched,
+        id_clashes,
     } = prepare(root, &opts.spec_root, &config, &opts.base)?;
 
     let targets: Vec<&String> = changes
@@ -1575,6 +1673,7 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         base_messages,
         changed_helpers,
         untouched,
+        id_clashes,
     };
     let mut gate = evaluate(&input);
     // AUDIT-013: the audit's test checks (never the registry ones) over the same range.
