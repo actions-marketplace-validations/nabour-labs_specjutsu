@@ -117,7 +117,11 @@ fn adapt_087_the_agents_md_block_gives_the_chain_as_stages() {
     let b = text.find(BEGIN).expect("begin marker");
     let e = text.find(END).expect("end marker") + END.len();
     let block = &text[b..e];
-    assert!(block.len() <= 1200, "block is {} bytes: {block}", block.len());
+    assert!(
+        block.len() <= 1200,
+        "block is {} bytes: {block}",
+        block.len()
+    );
 
     let bytes = block.as_bytes();
     let skill_name = block

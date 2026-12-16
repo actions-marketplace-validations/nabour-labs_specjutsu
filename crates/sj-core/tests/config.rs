@@ -198,8 +198,7 @@ fn conf_006_a_config_without_packages_is_three_lines() {
     let text = Config::default_for(dir.path()).to_toml();
     let first_three: String = text.lines().take(3).map(|l| format!("{l}\n")).collect();
     assert_eq!(
-        first_three,
-        "schema = 1\nspec_root = \"specjutsu\"\nmode = \"guided\"\n",
+        first_three, "schema = 1\nspec_root = \"specjutsu\"\nmode = \"guided\"\n",
         "{text}"
     );
 }
