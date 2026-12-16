@@ -469,7 +469,7 @@ fn build_failed_files(root: &Path, config: &crate::config::Config) -> Result<Vec
         }
         if !named {
             if let Some(first) = errors.first() {
-                files.push(format!("{}  {first}", rel(ws)));
+                files.push(format!("{} {}", rel(ws), first.trim_start()));
             }
         }
     }
