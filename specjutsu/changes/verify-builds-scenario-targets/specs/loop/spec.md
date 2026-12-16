@@ -16,4 +16,4 @@ then run each scenario through the same scenario-scoped selection as `sj test <I
 
 #### Scenario: LOOP-110 A failed build with no file location is still a problem
 - **WHEN** an open change's FOO-001 test passes after a red run, and the workspace's `Cargo.toml` is then changed so that `cargo test --workspace --no-run` fails with an error that names no source file, and `sj verify` runs
-- **THEN** it prints a problem line starting `build-failed` and does not print `verify: ok`
+- **THEN** it prints a problem line `build-failed . <error>`, where `<error>` is cargo's first `error` line, with one space between the parts, and does not print `verify: ok`

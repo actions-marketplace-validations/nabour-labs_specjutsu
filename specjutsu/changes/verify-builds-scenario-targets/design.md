@@ -37,5 +37,11 @@ the same results as today.
 
 ## Risks / Trade-offs
 
-- [A wrong target name fails the build with "no test target named …"] → fall back to
-  `--workspace` when the computed target isn't among the package's test targets.
+- [A wrong target name fails the build with "no test target named …"] → the inference
+  follows Cargo's own rules (declared `[[test]]` paths, `tests/<n>.rs`, `tests/<n>/main.rs`,
+  and no inferred targets with `autotests = false`) and falls back to `--workspace` for
+  anything else. The `autotests` fallback behaves as base does, so it has no scenario of its
+  own (a test for it would pass on base); it is kept as a guard.
+- [A mapped test in a crate outside the workspace (nested fixture, `exclude`)] → it now
+  gets `-p <name>` and cargo fails loudly, where base silently didn't run it. Accepted for
+  now; a follow-up can fall back to `--workspace` there.

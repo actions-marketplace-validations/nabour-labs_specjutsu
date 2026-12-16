@@ -239,25 +239,3 @@ fn run_031_a_declared_test_target_is_built_by_its_declared_name() {
     assert_eq!(names(&run), ["foo_001_adds"]);
     assert_eq!(run.tests[0].result, Outcome::Passed);
 }
-
-fn build_errors_text(run: &sj_core::run::TestRun) -> String {
-    format!("{:?}", run.build_errors)
-}
-
-#[test]
-fn run_032_with_autotests_off_an_undeclared_tests_file_builds_the_whole_workspace() {
-    let repo = app_with_broken_b();
-    repo.write(
-        "Cargo.toml",
-        "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2021\"\nautotests = false\n\n[workspace]\n",
-    );
-    repo.write("tests/a.rs", "#[test]\nfn foo_001_adds() {}\n");
-    let run = run_tests(repo.path(), spec_root(), &Scope::Scenario("FOO-001".into())).unwrap();
-    let errors = build_errors_text(&run);
-    assert!(
-        !errors.contains("no test target named"),
-        "build errors: {:?}",
-        run.build_errors
-    );
-    assert!(!run.build_failed, "build errors: {:?}", run.build_errors);
-}
