@@ -158,3 +158,12 @@ When a JS runner reports that a test file failed to load (for example a missing 
 #### Scenario: RUN-025 A missing import records red in an unscoped run
 - **WHEN** `sj test` (no scope) runs a vitest suite whose report has a file-level failure `Cannot find module './nope'` for `src/a.test.ts`, which holds `it("AUTH-001 adds")`
 - **THEN** the ledger records that test with `build-failed` and ID AUTH-001, and `sj status` shows AUTH-001 as red
+
+### Requirement: A test found by the generic reader joins its JUnit case
+When a `junit` suite's report names a case after a test the generic reader found, the system
+SHALL record that case's result for the test, matching the case name against the test name
+when the report gives no file.
+
+#### Scenario: RUN-026 A Go test's result is read from its report
+- **WHEN** `sj test PAY-001` runs a junit suite whose command writes a report with a passing case named `TestRefund` (classname `example.com/pay`, no file attribute), and `pay/refund_test.go` has `// spec: PAY-001` above `func TestRefund(t *testing.T) {`
+- **THEN** the run records PAY-001 as passed by test `pay/refund_test.go::TestRefund`

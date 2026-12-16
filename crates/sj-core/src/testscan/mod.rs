@@ -1,8 +1,12 @@
 //! Test discovery: per-language scanners that find test functions and the scenario IDs they name.
 
+mod generic;
 mod js;
 mod python;
 
+pub use generic::generic_functions;
+pub(crate) use generic::is_comment_line;
+use generic::{default_pattern, scan_generic};
 pub use js::scan_js;
 pub use python::scan_python;
 
@@ -50,6 +54,10 @@ pub struct TestFn {
     /// not split; empty for other languages.
     #[serde(skip)]
     pub titles: Vec<String>,
+    /// Byte range of the name in the test's first line, set by the generic reader only: `Some`
+    /// marks a test in a language without a dedicated reader.
+    #[serde(skip)]
+    pub generic_name: Option<std::ops::Range<usize>>,
 }
 
 /// Find test functions (`fn` items carrying a `#[...test...]` attribute) in one Rust file.
@@ -404,11 +412,13 @@ const SKIP_DIRS: [&str; 6] = [
     ".git",
 ];
 
-/// One suite's compiled globs, with the literal prefix length of each for tie-breaking.
+/// One suite's compiled globs, with the literal prefix length of each for tie-breaking, and
+/// its compiled `test_pattern`.
 struct SuiteGlobs {
     runner: Runner,
     set: GlobSet,
     prefixes: Vec<usize>,
+    pattern: Option<Regex>,
 }
 
 /// Whether [`scan_project`] would scan the root-relative, `/`-separated `rel` for tests.
@@ -489,11 +499,34 @@ pub fn scan_listed(
     Ok(tests)
 }
 
-enum Place {
+/// The pattern the generic reader reads each listed file with, for the files a suite reads
+/// that way; other files are left out.
+pub fn generic_patterns(
+    root: &Path,
+    config: &Config,
+    paths: &[String],
+) -> Result<std::collections::BTreeMap<String, Regex>> {
+    let placer = Placer::new(root, config)?;
+    Ok(paths
+        .iter()
+        .filter_map(|rel| match placer.place(rel) {
+            Place::Test(_, _, Reader::Generic(pattern)) => Some((rel.clone(), pattern.clone())),
+            _ => None,
+        })
+        .collect())
+}
+
+enum Place<'a> {
     None,
     /// A file of package `idx` with no suite; counts towards `unsuited` when it is a source.
     Source(usize),
-    Test(usize, Runner, fn(&Path, &str) -> Vec<TestFn>),
+    Test(usize, Runner, Reader<'a>),
+}
+
+/// How a test file is read: a built-in language reader, or the generic reader with a pattern.
+enum Reader<'a> {
+    Builtin(fn(&Path, &str) -> Vec<TestFn>),
+    Generic(&'a Regex),
 }
 
 /// Compiled suite and source globs: which suite, if any, scans a file.
@@ -516,10 +549,13 @@ impl<'a> Placer<'a> {
                     s.tests.clone()
                 };
                 let (set, prefixes) = compile(&globs)?;
+                // Validated when the config loads.
+                let pattern = s.test_pattern.as_deref().map(Regex::new).transpose()?;
                 v.push(SuiteGlobs {
                     runner: s.runner,
                     set,
                     prefixes,
+                    pattern,
                 });
             }
             suites.push(v);
@@ -532,7 +568,7 @@ impl<'a> Placer<'a> {
         })
     }
 
-    fn place(&self, rel: &str) -> Place {
+    fn place(&self, rel: &str) -> Place<'_> {
         let Some(pkg) = self.config.package_for(rel) else {
             return Place::None;
         };
@@ -549,53 +585,62 @@ impl<'a> Placer<'a> {
                 Place::None
             };
         }
-        let Some(runner) = pick_suite(&self.suites[idx], rel) else {
+        let Some(suite) = pick_suite(&self.suites[idx], rel) else {
             return Place::None;
         };
-        let scanner: fn(&Path, &str) -> Vec<TestFn> = match runner {
+        let runner = suite.runner;
+        let builtin: fn(&Path, &str) -> Vec<TestFn> = match runner {
             Runner::Cargo if rel.ends_with(".rs") => scan_rust,
             Runner::Cargo => return Place::None,
             Runner::Vitest | Runner::Jest | Runner::Playwright => scan_js,
             Runner::Pytest if rel.ends_with(".py") => scan_python,
             Runner::Pytest => return Place::None,
-            // A generic JUnit suite can hold any language: pick by extension.
+            // A generic JUnit suite can hold any language: pick by extension, else the generic
+            // pattern reader with the suite's `test_pattern` or the default.
             Runner::Junit => match rel.rsplit('.').next() {
                 Some("rs") => scan_rust,
                 Some("py") => scan_python,
                 Some("ts" | "tsx" | "js" | "jsx" | "mts" | "cts" | "mjs" | "cjs") => scan_js,
-                _ => return Place::None,
+                _ => {
+                    let pattern = suite.pattern.as_ref().unwrap_or_else(|| default_pattern());
+                    return Place::Test(idx, runner, Reader::Generic(pattern));
+                }
             },
         };
-        Place::Test(idx, runner, scanner)
+        Place::Test(idx, runner, Reader::Builtin(builtin))
     }
 
     fn scan(&self, rel: &str, content: &str) -> Vec<TestFn> {
-        let Place::Test(idx, runner, scanner) = self.place(rel) else {
+        let Place::Test(idx, runner, reader) = self.place(rel) else {
             return Vec::new();
         };
         let pkg = &self.config.packages[idx];
-        scanner(Path::new(rel), content)
-            .into_iter()
-            .map(|mut t| {
-                t.package = Some(pkg.path.clone());
-                t.suite = Some(runner);
-                t
-            })
-            .collect()
+        let file = Path::new(rel);
+        match reader {
+            Reader::Builtin(scan) => scan(file, content),
+            Reader::Generic(pattern) => scan_generic(file, content, pattern),
+        }
+        .into_iter()
+        .map(|mut t| {
+            t.package = Some(pkg.path.clone());
+            t.suite = Some(runner);
+            t
+        })
+        .collect()
     }
 }
 
-fn pick_suite(suites: &[SuiteGlobs], rel: &str) -> Option<Runner> {
-    let mut best: Option<(usize, Runner)> = None;
+fn pick_suite<'s>(suites: &'s [SuiteGlobs], rel: &str) -> Option<&'s SuiteGlobs> {
+    let mut best: Option<(usize, &SuiteGlobs)> = None;
     for s in suites {
         let longest = s.set.matches(rel).into_iter().map(|i| s.prefixes[i]).max();
         if let Some(len) = longest {
             if best.map_or(true, |(b, _)| len > b) {
-                best = Some((len, s.runner));
+                best = Some((len, s));
             }
         }
     }
-    best.map(|(_, r)| r)
+    best.map(|(_, s)| s)
 }
 
 /// A runner's default test globs under a package, relative to the repository root.
