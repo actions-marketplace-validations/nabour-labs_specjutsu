@@ -126,12 +126,16 @@ fn loop_111_a_failed_build_with_no_file_location_is_still_a_problem() {
     repo.commit("feat(FOO-001): green");
     let out = sj(&repo, &["test", "FOO-001"]);
     assert!(out.status.success(), "{out:?}");
-    // A test target whose source file is missing: rustc fails with no `-->` location.
+    // A build script that panics: cargo fails with no `-->` location on any version.
     repo.write(
         "Cargo.toml",
-        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[workspace]\n\n[[test]]\nname = \"ghost\"\npath = \"tests/ghost/main.rs\"\n",
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\nbuild = \"build.rs\"\n\n[workspace]\n",
     );
-    repo.commit("chore: a test target with no source");
+    repo.write(
+        "build.rs",
+        "fn main() {\n    panic!(\"broken build\");\n}\n",
+    );
+    repo.commit("chore: a build script that fails");
 
     let out = sj(&repo, &["verify"]);
     let stdout = String::from_utf8_lossy(&out.stdout);
