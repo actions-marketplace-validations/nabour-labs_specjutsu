@@ -434,3 +434,64 @@ fn loop_125_a_failing_same_named_test_is_not_hidden() {
     );
     assert!(!out.status.success(), "the failure is reported: {out:?}");
 }
+
+/// `works` in tests/a.rs fails while the git-ignored `fail_a` exists, so the tree's hash
+/// stays the same either way.
+const CARGO_A: &str = "// spec: AUTO-007\n#[test]\nfn works() {\n    \
+     assert!(!std::path::Path::new(env!(\"CARGO_MANIFEST_DIR\")).join(\"fail_a\").exists());\n}\n";
+const CARGO_B: &str = "// spec: AUTO-008\n#[test]\nfn works() {\n    assert_eq!(1 + 1, 2);\n}\n";
+
+#[test]
+fn loop_125_a_same_named_cargo_test_in_another_binary_does_not_stand_in() {
+    let repo = Repo::with_lib("");
+    repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/\nfail_a\n");
+    repo.commit("ignore");
+    repo.branch("feature");
+    repo.write(
+        "openspec/specs/auto/spec.md",
+        "## Requirements\n\n### Requirement: Share\nThe system SHALL share the window.\n\n\
+         #### Scenario: AUTO-008 Share the window\n- **WHEN** x\n- **THEN** y\n",
+    );
+    repo.write(
+        "openspec/changes/autorun-window/proposal.md",
+        "## Why\n\nTest.\n",
+    );
+    repo.write(
+        "openspec/changes/autorun-window/specs/auto/spec.md",
+        "## ADDED Requirements\n\n### Requirement: Window\nThe system SHALL hold the window.\n\n\
+         #### Scenario: AUTO-007 Hold the window\n- **WHEN** x\n- **THEN** y\n",
+    );
+    repo.write(
+        "openspec/changes/autorun-window/tasks.md",
+        "- [ ] 1.1 Hold the window (AUTO-007)\n",
+    );
+    // AUTO-007 is linked to `works` in binary a, AUTO-008 to `works` in binary b.
+    repo.write("tests/a.rs", CARGO_A);
+    repo.write("tests/b.rs", CARGO_B);
+    let fail_a = repo.path().join("fail_a");
+    std::fs::write(&fail_a, "").unwrap();
+    repo.commit("red");
+    assert_eq!(sj(&repo, &["test", "AUTO-007"]).status.code(), Some(1));
+    repo.write("src/lib.rs", "pub fn open() {}\n");
+    std::fs::remove_file(&fail_a).unwrap();
+    repo.commit("green");
+    let out = sj(&repo, &["test", "AUTO-007"]);
+    assert!(out.status.success(), "{out:?}");
+    verify_until_cached(&repo);
+
+    // On the same tree, a's `works` fails; then AUTO-008's run passes b's `works` only.
+    std::fs::write(&fail_a, "").unwrap();
+    assert_eq!(sj(&repo, &["test", "AUTO-007"]).status.code(), Some(1));
+    let out = sj(&repo, &["test", "AUTO-008"]);
+    assert!(out.status.success(), "{out:?}");
+
+    let out = sj(&repo, &["verify", "autorun-window"]);
+    let text = stdout(&out);
+    assert!(!text.contains("cached"), "{out:?}");
+    assert!(
+        text.lines()
+            .any(|l| l.contains("failing") && l.contains("AUTO-007")),
+        "AUTO-007 re-ran and failed: {out:?}"
+    );
+    assert!(!out.status.success(), "the failure is reported: {out:?}");
+}
