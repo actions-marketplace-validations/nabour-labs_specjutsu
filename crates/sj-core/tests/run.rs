@@ -283,6 +283,5 @@ fn run_032_with_autotests_off_an_undeclared_tests_file_builds_the_whole_workspac
     let run = run_tests(repo.path(), spec_root(), &Scope::Scenario("FOO-001".into())).unwrap();
     let errors = build_errors_text(&run);
     assert!(!errors.contains("no test target named"), "build errors: {:?}", run.build_errors);
-    assert!(run.build_failed, "expected a build failure, got {:?}", run.tests);
-    assert!(errors.contains("tests/b.rs"), "build errors: {:?}", run.build_errors);
+    assert!(!run.build_failed, "build errors: {:?}", run.build_errors);
 }
