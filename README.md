@@ -943,7 +943,18 @@ sources = ["python/worker/**"]
 [[package.suite]]
 runner = "pytest"
 tests = ["python/worker/**/test_*.py", "python/worker/**/*_test.py"]
+
+# Recommended model per stage; uncomment to use.
+# [models]
+# explore = { model = "claude-fable-5-2", effort = "high" }
+# tests = { model = "claude-opus-5-5", effort = "medium" }
+# review = { model = "claude-opus-5-5", effort = "high" }
+# implement = { model = "claude-sonnet-5-5", effort = "medium" }
+# finish = { model = "claude-sonnet-5-5", effort = "low" }
 ```
+
+Both commands end the file with the [recommended models](#recommended-models) as
+comments, so every stage inherits the session's model until you uncomment them.
 
 Paths and globs are relative to the repository root and use forward slashes on
 every OS. A file belongs to the package with the longest matching path. A
@@ -1914,7 +1925,10 @@ The `specjutsu` setup skill runs the same commands (see
 
 - **The instructions block** in `CLAUDE.md` or `AGENTS.md`, which each agent loads at the
   start of every session, says to start with `sj status` and `sj next`, to implement with
-  `sj-apply`, and lists the skills.
+  `sj-apply`, and gives the chain in order on a `Lifecycle:` line: the skills in `CLAUDE.md`
+  (`sj-explore → sj-propose → sj-clarify → sj-apply (tests → implement → review) →
+  sj-review → sj-finish`, then the side skills), the stages in `AGENTS.md`, which names no
+  skill because not every agent that reads it can load one.
 - **The skills** in `.claude/skills/` and `.agents/skills/` each say in their description when
   to use them, so "let's brainstorm" reaches `sj-explore` and "open the PR" reaches
   `sj-finish` without the user naming a skill.
@@ -1928,10 +1942,9 @@ The `specjutsu` setup skill runs the same commands (see
   task's scenarios have a red run, `sj task done` closes a task only through the CLI, and
   `sj verify` stands between the agent and "done".
 
-Two limits for now: the instructions block names the skills but not their order, so an
-agent follows the order from the skills' own descriptions and from `sj next`; and `sj init`
-writes no `[models]`, so every stage runs on the session's model until you add one (see
-[Recommended models](#recommended-models)).
+`sj init` and `sj adopt` also end `specjutsu.toml` with the recommended `[models]` set as
+comments, so the stages and their models are in front of you from the start; uncomment
+them to use them (see [Recommended models](#recommended-models)).
 
 ### Models per stage
 
@@ -1980,7 +1993,8 @@ cost instead. The gate, the ledger and `sj audit` are the same whatever the sett
 
 Put the strongest model where a mistake carries into every later step, and a cheaper one
 where failing tests or a fixed procedure already bound the work. For the current Claude
-models:
+models (`sj init` and `sj adopt` write this set into `specjutsu.toml` commented out; remove
+the `# ` to use it):
 
 ```toml
 [models]

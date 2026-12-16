@@ -30,9 +30,10 @@ fn conf_006_init_in_an_empty_repository() {
     let repo = empty_repo();
     init(&repo, &[]).success();
     let written = std::fs::read_to_string(repo.path().join("specjutsu.toml")).unwrap();
+    let first_three: String = written.lines().take(3).map(|l| format!("{l}\n")).collect();
     assert_eq!(
-        written,
-        "schema = 1\nspec_root = \"specjutsu\"\nmode = \"guided\"\n"
+        first_three, "schema = 1\nspec_root = \"specjutsu\"\nmode = \"guided\"\n",
+        "{written}"
     );
     assert!(repo.path().join("specjutsu/specs").is_dir());
     assert!(repo.path().join("specjutsu/changes").is_dir());
