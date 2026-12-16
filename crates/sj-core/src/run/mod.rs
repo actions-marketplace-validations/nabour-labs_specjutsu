@@ -256,10 +256,16 @@ fn file_target(file: &Path) -> Option<(String, String)> {
                 .into_iter()
                 .flatten()
             {
+                // A `[[test]]` with no `path` uses Cargo's default `tests/<name>.rs` (or
+                // `tests/<name>/main.rs`), which the inference below covers.
                 let n = t.get("name").and_then(|v| v.as_str());
                 let p = t.get("path").and_then(|v| v.as_str());
                 if let (Some(n), Some(p)) = (n, p) {
-                    if Path::new(p) == rel {
+                    let declared = Path::new(&p.replace('\\', "/"))
+                        .components()
+                        .filter(|c| !matches!(c, std::path::Component::CurDir))
+                        .collect::<PathBuf>();
+                    if declared == rel {
                         return Some((name, n.to_string()));
                     }
                 }
