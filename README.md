@@ -730,7 +730,7 @@ default globs (`*.rs` with `#[test]`, `*.test.ts`/`*.spec.js` and friends,
 | Finding | What happened | Severity |
 | --- | --- | --- |
 | `removed-test` | a test was deleted (a test moved or renamed with the same body is not) | fail |
-| `skipped-test` | a skip marker was added: `#[ignore]`, `.skip`, `.todo`, `xit`, `@pytest.mark.skip`, `pytest.skip(` … (a marker in a comment doesn't count) | fail |
+| `skipped-test` | a skip marker was added: `#[ignore]`, `.skip`, `.todo`, `xit`, `@pytest.mark.skip`, `pytest.skip(` … (a `pytest.skip(` in a `#` comment doesn't count) | fail |
 | `focused-test` | a focus marker was added (`.only`, `fit`, `fdescribe`); reported once per `describe` | fail |
 | `weakened-test` | a test, or a same-file assertion helper, has fewer assertions than on base, e.g. `(5 → 2 assertions)` | fail |
 | `assertion-free-test` | a new test asserts nothing | fail |
