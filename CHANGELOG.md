@@ -104,6 +104,12 @@ All notable changes are recorded here. The format follows
   work tree; `sj status` and `sj next` print one `notice:` line. Notices never fail anything.
 
 ### Fixed
+- `sj audit`, the gate and `sj verify` no longer count assertions in comments in Rust, JS/TS
+  and Python tests: `//` and `/* */` (nested in Rust) and Python `#`, on their own line or
+  after code. Commenting out a test's assertions, a same-file helper's assertions, a call to
+  such a helper or `#[should_panic]` now reports `weakened-test`; before, the change passed as
+  `audit: clean`. Editing an assertion that is commented out is no longer a
+  `rewritten-expectation`. A `//` or `#` inside a string doesn't start a comment.
 - `sj coverage map` reports `coverage map up to date` instead of rebuilding every time when
   `.gitignore` covers only `.specjutsu/ledger/`, as `sj adopt` writes it. The map's own file
   no longer counts as a change to the working tree.
