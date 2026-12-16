@@ -1,4 +1,4 @@
-//! CONF-064..066 from specjutsu/changes/skill-chain-instructions: `sj init` suggests
+//! CONF-071..073 from specjutsu/changes/skill-chain-instructions: `sj init` suggests
 //! the recommended stage models as a commented `[models]` block, and so does `sj adopt`.
 
 #[path = "../../sj-core/tests/support/mod.rs"]
@@ -37,9 +37,9 @@ fn written(repo: &Repo) -> String {
     std::fs::read_to_string(repo.path().join(config::FILE)).unwrap()
 }
 
-// spec: CONF-064
+// spec: CONF-071
 #[test]
-fn conf_064_init_writes_the_recommended_models_commented_out() {
+fn conf_071_init_writes_the_recommended_models_commented_out() {
     let repo = init_empty_repo();
     let text = written(&repo);
     let lines: Vec<&str> = text.lines().collect();
@@ -65,9 +65,9 @@ fn conf_064_init_writes_the_recommended_models_commented_out() {
     }
 }
 
-// spec: CONF-066
+// spec: CONF-073
 #[test]
-fn conf_066_the_uncommented_suggestion_is_a_valid_models_table() {
+fn conf_073_the_uncommented_suggestion_is_a_valid_models_table() {
     let repo = init_empty_repo();
     let text = written(&repo);
     let lines: Vec<&str> = text.lines().collect();
@@ -108,9 +108,9 @@ fn conf_066_the_uncommented_suggestion_is_a_valid_models_table() {
     }
 }
 
-// spec: CONF-065
+// spec: CONF-072
 #[test]
-fn conf_065_adopt_writes_the_same_commented_models() {
+fn conf_072_adopt_writes_the_same_commented_models() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(
         dir.path().join("Cargo.toml"),

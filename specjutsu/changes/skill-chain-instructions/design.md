@@ -20,7 +20,7 @@ projects' `specjutsu.toml`; a `--models` flag on init.
   active only with `--agents claude` (a branch on a flag for little gain).
 - **The recommended set lives in `stages.rs`** next to `Stage::ALL`, as a
   `Stage::recommended()` (model, effort) pair, and `to_toml` renders it. One source for code,
-  and CONF-066 proves it parses. `sj migrate` writes its config through the same adopt
+  and CONF-073 proves it parses. `sj migrate` writes its config through the same adopt
   path, so it gets the block too, as intended. Rejected: a literal string in `to_toml` (could drift from the
   validator unnoticed).
 - **The CLAUDE.md `Lifecycle:` and side-skill lines replace the `Skills:` list**, which they
