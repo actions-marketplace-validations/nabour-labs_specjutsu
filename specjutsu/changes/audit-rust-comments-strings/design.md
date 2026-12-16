@@ -20,6 +20,8 @@ PR #149 made `scan_rust` match lines on a copy with string bodies blanked (`blan
 
 2. **`rust_functions` finds names on a copy with strings and all comments blanked.** It still finds each function's end with `rust_item_end` on the original content. Offsets and line numbers match, because blanking keeps every byte position and line break. A commented-out `fn` already had a blank body (helper bodies are read with comments blanked), but leaving it out of the list is simpler and costs nothing. Rejected: filtering found functions afterwards by checking whether their header falls inside a span, which needs a second lookup for the same result.
 
+3. **The audit's own `#[ignore]` check reads blanked lines when a block comment ends above a test.** `AuditTest::from` reads the lines above each test again to find `#[ignore`, separately from `scan_rust`. In a `.rs` file, if one of those lines contains `*/`, it reads them from `blank_rust_strings_and_block_comments` instead (AUDIT-068). Rejected: always blanking, which costs a lexer pass per test for a rare case.
+
 ## Risks / Trade-offs
 
 - [A test whose header line also opens a block comment, e.g. `#[test] /* note */`] → the comment's bytes become spaces, so the line still matches.
