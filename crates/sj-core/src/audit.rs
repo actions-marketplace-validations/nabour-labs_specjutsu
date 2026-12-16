@@ -377,10 +377,10 @@ impl AuditTest {
             })
             .copied()
             .collect();
+        let file = t.file.to_string_lossy().replace('\\', "/");
         let skipped = t.skipped
             || above.iter().any(|l| l.trim().starts_with("#[ignore"))
-            || text.contains("pytest.skip(");
-        let file = t.file.to_string_lossy().replace('\\', "/");
+            || testscan::blank_comments(&file, &text).contains("pytest.skip(");
         let (direct, calls) = match &t.generic_name {
             Some(name) => (
                 count_generic(&file, name.clone(), &text, helpers),
