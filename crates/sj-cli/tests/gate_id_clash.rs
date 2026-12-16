@@ -206,3 +206,38 @@ fn gate_101_a_duplicate_id_at_head_fails_the_gate() {
     assert_eq!(v["pass"], false, "{v}");
     assert!(fix_hint(&v, &expected).contains("MATH-003"), "{v}");
 }
+
+#[test]
+fn loop_108_sj_verify_reports_an_id_the_base_branch_took() {
+    let repo = forked();
+    let main_content = math_spec(&[("MATH-001", "Adds"), ("MATH-002", "Subtracts")]);
+    on_main(&repo, |r| r.write(MAIN_SPEC, &main_content));
+    repo.add_change("mult", &[("MATH-002", "Multiplies")]);
+    repo.commit("spec: propose mult");
+
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .args(["verify", "--base", "main", "--root"])
+        .arg(repo.path())
+        .assert()
+        .code(1)
+        .get_output()
+        .stdout
+        .clone();
+    let out = String::from_utf8(out).unwrap();
+    let lines: Vec<&str> = out.lines().collect();
+    let expected = format!(
+        "id-taken MATH-002 (main: openspec/specs/math/spec.md:{} Subtracts)",
+        heading_line(&main_content, "MATH-002")
+    );
+    let at = lines
+        .iter()
+        .position(|l| *l == expected)
+        .unwrap_or_else(|| panic!("no {expected:?} line in:\n{out}"));
+    assert!(
+        lines
+            .get(at + 1)
+            .is_some_and(|l| l.starts_with("        fix: renumber MATH-002 to MATH-003")),
+        "no fix line after the id-taken line in:\n{out}"
+    );
+}
