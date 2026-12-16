@@ -32,7 +32,11 @@ const TWO_TESTS: &str = "// spec: AUTO-007\n\
 fn report(cases: &[(&str, bool)]) -> String {
     let mut s = String::from("<testsuites><testsuite name=\"src/window.test.ts\">");
     for (name, failed) in cases {
-        let body = if *failed { "<failure>red</failure>" } else { "" };
+        let body = if *failed {
+            "<failure>red</failure>"
+        } else {
+            ""
+        };
         s.push_str(&format!(
             "<testcase classname=\"src/window.test.ts\" name=\"{name}\" time=\"0.1\">{body}</testcase>"
         ));
@@ -205,12 +209,17 @@ fn loop_124_a_failing_run_is_never_reused() {
 
     let out = sj(&repo, &["verify", "autorun-window"]);
     assert!(!stdout(&out).contains("cached"), "{out:?}");
-    assert!(runner_calls(&repo).len() > calls, "AUTO-007's test ran again");
+    assert!(
+        runner_calls(&repo).len() > calls,
+        "AUTO-007's test ran again"
+    );
     let after = ledger(&repo);
     assert!(
-        after[records..]
+        after[records..].iter().any(|r| r["ids"]
+            .as_array()
+            .unwrap()
             .iter()
-            .any(|r| r["ids"].as_array().unwrap().iter().any(|i| i == "AUTO-007")),
+            .any(|i| i == "AUTO-007")),
         "a new record for AUTO-007: {after:?}"
     );
 }
@@ -230,10 +239,16 @@ fn loop_125_a_run_that_missed_a_linked_test_is_not_reused() {
     let out = sj(&repo, &["test", "AUTO-008"]);
     assert!(out.status.success(), "{out:?}");
     let latest = ledger(&repo);
-    assert_eq!(latest.last().unwrap()["test"], format!("app/src/window.test.ts::{SHARES}"));
+    assert_eq!(
+        latest.last().unwrap()["test"],
+        format!("app/src/window.test.ts::{SHARES}")
+    );
     let calls = runner_calls(&repo).len();
 
-    repo.write("app/report.src.xml", &report(&[(HOLDS, false), (SHARES, false)]));
+    repo.write(
+        "app/report.src.xml",
+        &report(&[(HOLDS, false), (SHARES, false)]),
+    );
     let out = sj(&repo, &["verify", "autorun-window"]);
     assert!(!stdout(&out).contains("cached"), "{out:?}");
     let new_calls = &runner_calls(&repo)[calls..];
@@ -262,9 +277,11 @@ fn loop_126_fresh_runs_every_scenario() {
     assert!(runner_calls(&repo).len() > calls, "AUTO-007's test ran");
     let after = ledger(&repo);
     assert!(
-        after[records..]
+        after[records..].iter().any(|r| r["ids"]
+            .as_array()
+            .unwrap()
             .iter()
-            .any(|r| r["ids"].as_array().unwrap().iter().any(|i| i == "AUTO-007")),
+            .any(|i| i == "AUTO-007")),
         "a new record for AUTO-007: {after:?}"
     );
 }

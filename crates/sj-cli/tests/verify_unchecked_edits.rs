@@ -88,7 +88,7 @@ fn project_with(dir: &str, install: (&str, &str), on_main: &[&str], sources: &[&
 }
 
 fn verify(root: &Path) -> String {
-    let out = sj(root, &["verify"]).assert().success();
+    let out = sj(root, &["verify", "--fresh"]).assert().success();
     String::from_utf8(out.get_output().stdout.clone()).unwrap()
 }
 

@@ -117,7 +117,7 @@ fn loop_064_verify_warns_about_a_slow_scenario_and_still_passes() {
     let repo = repo();
     prove(&repo, "31.204");
 
-    let out = sj(&repo, &["verify", "autorun-window"]);
+    let out = sj(&repo, &["verify", "autorun-window", "--fresh"]);
     assert!(out.status.success(), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
@@ -151,7 +151,7 @@ fn loop_065_only_the_latest_record_counts() {
     );
     repo.write("app/report.src.xml", &report("0.120", ""));
 
-    let out = sj(&repo, &["verify", "autorun-window"]);
+    let out = sj(&repo, &["verify", "autorun-window", "--fresh"]);
     assert!(out.status.success(), "{out:?}");
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(!stdout.contains("slow"), "{stdout}");
