@@ -180,13 +180,15 @@ pub fn functions(file: &Path, content: &str) -> Vec<FnDef> {
 }
 
 /// `content` with every comment character replaced by a space and line breaks kept, so
-/// commented-out code is not read as code: Rust for `.rs`, JS/TS for any other file but `.py`,
-/// which is returned as it is.
+/// commented-out code is not read as code: Rust for `.rs`, Python for `.py`, and JS/TS for any
+/// other file. Only tests a built-in reader found reach here, and a file that is neither `.rs` nor
+/// `.py` is only read by [`scan_js`], which a Vitest, Jest or Playwright suite applies to any
+/// extension (`.vue`, say), so the JS/TS lexer is the right one for it.
 pub fn blank_comments(file: &str, content: &str) -> String {
     if file.ends_with(".rs") {
         blank_rust_comments(content)
     } else if file.ends_with(".py") {
-        content.to_string()
+        python::blank_python_comments(content)
     } else {
         js::blank_js_comments(content)
     }

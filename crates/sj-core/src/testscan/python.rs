@@ -332,6 +332,45 @@ fn triple_quote_after(line: &str, mut open: Option<u8>) -> Option<u8> {
     open
 }
 
+/// [`super::blank_comments`] for Python: `#` comments, stepping over single-, double- and
+/// triple-quoted strings (any prefix, as `r`, `b` and `f` change nothing here) and their escapes.
+pub(super) fn blank_python_comments(content: &str) -> String {
+    let b = content.as_bytes();
+    let mut out = b.to_vec();
+    let triple = |j: usize, q: u8| b.get(j..j + 3) == Some(&[q, q, q][..]);
+    let mut j = 0;
+    while j < b.len() {
+        let c = b[j];
+        j = match c {
+            b'#' => {
+                let end = b[j..]
+                    .iter()
+                    .position(|&x| x == b'\n')
+                    .map_or(b.len(), |n| j + n);
+                super::blank(&mut out, j, end);
+                end
+            }
+            b'"' | b'\'' if triple(j, c) => {
+                let mut k = j + 3;
+                while k < b.len() && !triple(k, c) {
+                    k += if b[k] == b'\\' { 2 } else { 1 };
+                }
+                (k + 3).min(b.len())
+            }
+            b'"' | b'\'' => {
+                // A single-quoted string ends at its quote or, unterminated, at the line's end.
+                let mut k = j + 1;
+                while k < b.len() && b[k] != c && b[k] != b'\n' {
+                    k += if b[k] == b'\\' { 2 } else { 1 };
+                }
+                k + 1
+            }
+            _ => j + 1,
+        };
+    }
+    String::from_utf8(out).expect("blanking keeps UTF-8")
+}
+
 fn indent_of(line: &str) -> usize {
     line.chars()
         .take_while(|c| c.is_whitespace())
