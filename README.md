@@ -1213,7 +1213,11 @@ and *clarify* passes. Existing `openspec/` folders work unchanged.
 
 - **`sj spec new <change>`** creates `changes/<change>/` with `proposal.md`,
   `design.md`, `tasks.md` and an empty `specs/`. The name must be kebab-case. It
-  prints the next free ID for every prefix in use. `--bug` scaffolds a bug fix
+  prints the next free ID for every prefix in use. `--capability <name>` (repeatable)
+  also prints the first ID of a capability with no scenarios yet, so you know its prefix
+  before writing any: `--capability crm-auth` prints `next CRMAUTH-001`, or the
+  `[ids.prefixes]` entry when there is one. A prefix another capability already uses is
+  refused, naming both, and nothing is created. `--bug` scaffolds a bug fix
   instead (see [Bug fixes and kept behaviour](#bug-fixes-and-kept-behaviour)).
 - **`sj instructions <change> [<artifact>]`** tells an agent what to write
   next: the file and its template, the project context, the rules for that
@@ -1565,6 +1569,18 @@ written yet, is listed under `build failed` and records its scenarios as red
 and Jest run with `--passWithNoTests`, so a package with no test files yet is an empty
 pass rather than a failed suite. Exit codes match the gate: 0 pass, 1 fail, 2 error.
 Pass `--json` for tools.
+
+The summary counts tests, not runner cases, so its total can be lower than your runner's.
+Every case of an `it.each`, `test.each` or pytest `parametrize` test joins the one test
+in your source it comes from and counts once: a failing case fails it, else a passing one
+passes it. Tests with no scenario are counted too. When cases were folded, the summary
+says how many the runners reported:
+
+```
+test: pass — 108 passed (114 runner cases: each .each/parametrize test counts once)
+```
+
+`--json` gives the same number as `cases`.
 
 After the summary, `sj test` prints one `slow` line for each test that took at least
 `slow_after` seconds, slowest first, with the time to one decimal place and the scenario
@@ -2043,7 +2059,9 @@ It writes three things and touches nothing else:
 
 - **A block in CLAUDE.md**, between `<!-- specjutsu:begin -->` and
   `<!-- specjutsu:end -->`, appended after your own content. It is under 1,200
-  bytes.
+  bytes. `sj update` rewrites only the text between the markers: whatever you write
+  above or below the block is kept as it is, so put your own instructions there. An
+  edit inside the block is replaced on the next `sj update`.
 - **The ten skills**, under `.claude/skills/sj-*/`: each `SKILL.md` and its reference
   files. Each file ends with a generated-hash line. `sj update` reports a skill you edited by hand
   (`modified … (kept; sj update --force replaces it)`), keeps it, and exits 1.
@@ -2074,6 +2092,9 @@ valid. The hooks call `sj` from `PATH`:
   or beside the main checkout, uses that worktree's `specjutsu.toml`, active
   task and ledger, even though Claude Code points the hook at the main checkout.
   Agents working side by side in their own worktrees don't block each other.
+
+The `AGENTS.md` block works the same way: only the text between its markers is
+regenerated.
 
 `sj update --dry-run` prints the plan without changing anything: one line per
 file, `write <path>`, `keep <path>` (a hand-edited file `--force` would replace)
@@ -2165,6 +2186,38 @@ check directly. It exits 0 to allow and 2 to block, with the reason on stderr:
 ```bash
 sj hook check-edit apps/api/src/auth.ts
 ```
+
+### Antigravity
+
+Antigravity gets less than Claude Code, and its hook speaks a different protocol:
+
+| | Claude Code | Antigravity |
+| --- | --- | --- |
+| Instructions | `CLAUDE.md` block | `AGENTS.md` block |
+| Skills | `.claude/skills/`, with `[models]` fields | `.agents/skills/`, no model fields |
+| Subagents | `sj-tests`, `sj-implement`, `sj-review`, `sj-finish` in `.claude/agents/` | none: `sj-apply` falls back to a general subagent or does the steps itself |
+| Hooks | `PreToolUse` and `SessionStart` in `.claude/settings.json` | `PreToolUse` only, as a `specjutsu` hook in `.agents/hooks.json` |
+| Tools the hook sees | `Edit`, `Write`, `MultiEdit`, `NotebookEdit` | `write_to_file`, `replace_file_content`, `multi_replace_file_content` |
+| Path of the edit | `tool_input.file_path` (or `notebook_path`) | `toolCall.args`: `TargetFile`, else `file_path`, else `path` |
+| Answer | exit 2 with the reason on stderr to block | always one JSON line on stdout: `{"decision":"allow"}` or `{"decision":"deny","reason":…}` |
+
+The blocking decision is the same: `sj hook antigravity pre-edit` blocks a source file
+until the active task's scenarios have a red run, exactly as Claude's hook does. With no
+`SessionStart` hook, an Antigravity session doesn't see `sj status` when it starts; the
+`AGENTS.md` block tells it to run `sj status` first. Input the hook can't read (no
+path in `toolCall.args`) allows the edit with a warning, and the CI gate is the backstop.
+
+`sj init --agents auto` picks Antigravity when the repo has `.agents/rules/` or
+`.agent/rules/`. sj writes no rule file there. If your Antigravity version doesn't load
+`AGENTS.md` on its own, add a rule that points to it, such as
+`.agents/rules/specjutsu.md`:
+
+```markdown
+Follow the specjutsu section of AGENTS.md: start with `sj status`, write the failing
+test first, and run `sj verify` before saying anything is done.
+```
+
+`sj update` never touches files in `.agents/rules/`.
 
 ### Shared skills
 
