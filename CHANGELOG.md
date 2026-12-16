@@ -7,6 +7,15 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `sj gate` and `sj verify` fail when a branch adds a scenario ID that the base branch's
+  tip already uses for a different scenario, in `specs/` or an open change:
+  `id-taken MATH-002 (main: openspec/specs/math/spec.md:15 Subtracts)`. Two branches that
+  each took the next free ID used to pass, and the clash surfaced only after both merged.
+  An ID the head tree has twice, as after merging base into such a branch, fails as
+  `duplicate-id MATH-002 (<file>:<line> and <file>:<line>)`, by `sj spec validate`'s rule.
+  Each comes with `fix: renumber MATH-002 to MATH-003 in the change and in its tests' spec
+  tags`, naming the next ID free on both sides, archives included. The same scenario on
+  both sides is not a clash.
 - `sj spec check` warns `overlap: <other> also edits <capability>: <name>` when another open
   change edits a requirement this change edits, before `sj spec archive` would refuse the pair.
 - `sj trace`, `sj test` and the gate find tests in Go, Ruby, Kotlin, Java, C#, Swift, Lua and
