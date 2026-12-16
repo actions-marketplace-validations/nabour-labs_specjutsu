@@ -1,7 +1,7 @@
 # Tasks
 
 ## 1. Instructions blocks
-Files: crates/sj-adapters/assets/**, crates/sj-cli/tests/**
+Files: adapters/**, crates/sj-adapters/assets/**, CLAUDE.md, AGENTS.md, crates/sj-cli/tests/**
 - [ ] 1.1 CLAUDE.md block lifecycle line (ADAPT-086)
 - [ ] 1.2 [P] AGENTS.md block lifecycle line (ADAPT-087)
 
