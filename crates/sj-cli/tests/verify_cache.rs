@@ -285,3 +285,152 @@ fn loop_126_fresh_runs_every_scenario() {
         "a new record for AUTO-007: {after:?}"
     );
 }
+
+/// A JUnit report with one testcase per `(file under app/, name, failed)`, in that order.
+fn report_in(cases: &[(&str, &str, bool)]) -> String {
+    let mut s = String::from("<testsuites>");
+    for (file, name, failed) in cases {
+        let body = if *failed {
+            "<failure>red</failure>"
+        } else {
+            ""
+        };
+        s.push_str(&format!(
+            "<testsuite name=\"{file}\"><testcase classname=\"{file}\" name=\"{name}\" time=\"0.1\">{body}</testcase></testsuite>"
+        ));
+    }
+    s.push_str("</testsuites>");
+    s
+}
+
+/// Record AUTO-007 red, then green on a later tree, with `files` written and the report
+/// listing `cases` (`(file under app/, name)`).
+fn prove_in(repo: &Repo, files: &[(&str, &str)], cases: &[(&str, &str)]) {
+    for (path, body) in files {
+        repo.write(path, body);
+    }
+    let red: Vec<(&str, &str, bool)> = cases.iter().map(|(f, n)| (*f, *n, true)).collect();
+    repo.write("app/report.src.xml", &report_in(&red));
+    repo.commit("red");
+    assert_eq!(sj(repo, &["test", "AUTO-007"]).status.code(), Some(1));
+    repo.write("app/src/window.ts", "export const open = 2;\n");
+    let green: Vec<(&str, &str, bool)> = cases.iter().map(|(f, n)| (*f, *n, false)).collect();
+    repo.write("app/report.src.xml", &report_in(&green));
+    repo.commit("green");
+    let out = sj(repo, &["test", "AUTO-007"]);
+    assert!(out.status.success(), "{out:?}");
+}
+
+const WORKS: &str = "works";
+const SHARED: &str = "shares";
+
+#[test]
+fn loop_125_a_same_named_test_in_another_file_does_not_stand_in() {
+    let repo = repo();
+    repo.write(
+        "openspec/specs/auto/spec.md",
+        "## Requirements\n\n### Requirement: Share\nThe system SHALL share the window.\n\n\
+         #### Scenario: AUTO-008 Share the window\n- **WHEN** x\n- **THEN** y\n",
+    );
+    // AUTO-007: `works` in a.test.ts and `shares` in b.test.ts; AUTO-008: `shares` and its
+    // own `works` in b.test.ts.
+    prove_in(
+        &repo,
+        &[
+            (
+                "app/src/a.test.ts",
+                "// spec: AUTO-007\nit(\"works\", () => { expect(1 + 1).toBe(2) })\n",
+            ),
+            (
+                "app/src/b.test.ts",
+                "// spec: AUTO-007, AUTO-008\nit(\"shares\", () => { expect(1 + 1).toBe(2) })\n\
+                 // spec: AUTO-008\nit(\"works\", () => { expect(1 + 1).toBe(2) })\n",
+            ),
+        ],
+        &[("src/a.test.ts", WORKS), ("src/b.test.ts", SHARED)],
+    );
+    verify_until_cached(&repo);
+    // AUTO-008's run on the same tree runs b.test.ts only: AUTO-007's `works` never runs.
+    repo.write(
+        "app/report.src.xml",
+        &report_in(&[
+            ("src/b.test.ts", SHARED, false),
+            ("src/b.test.ts", WORKS, false),
+        ]),
+    );
+    let out = sj(&repo, &["test", "AUTO-008"]);
+    assert!(out.status.success(), "{out:?}");
+    let latest = ledger(&repo);
+    let run = latest.last().unwrap()["run"].clone();
+    let tests: Vec<_> = latest
+        .iter()
+        .filter(|r| r["run"] == run)
+        .map(|r| r["test"].as_str().unwrap().to_string())
+        .collect();
+    assert!(
+        tests.contains(&"app/src/b.test.ts::works".to_string())
+            && !tests.contains(&"app/src/a.test.ts::works".to_string()),
+        "AUTO-008's run has b.test.ts's works only: {latest:?}"
+    );
+    let calls = runner_calls(&repo).len();
+
+    repo.write(
+        "app/report.src.xml",
+        &report_in(&[
+            ("src/a.test.ts", WORKS, false),
+            ("src/b.test.ts", SHARED, false),
+        ]),
+    );
+    let out = sj(&repo, &["verify", "autorun-window"]);
+    assert!(!stdout(&out).contains("cached"), "{out:?}");
+    assert!(
+        runner_calls(&repo).len() > calls,
+        "AUTO-007's tests ran again"
+    );
+}
+
+#[test]
+fn loop_125_a_failing_same_named_test_is_not_hidden() {
+    let repo = repo();
+    // AUTO-007 is linked to `works` in both a.test.ts and b.test.ts.
+    let test = "// spec: AUTO-007\nit(\"works\", () => { expect(1 + 1).toBe(2) })\n";
+    let cases = [("src/a.test.ts", WORKS), ("src/b.test.ts", WORKS)];
+    prove_in(
+        &repo,
+        &[("app/src/a.test.ts", test), ("app/src/b.test.ts", test)],
+        &cases,
+    );
+    verify_until_cached(&repo);
+    // The latest run, on the same tree: a.test.ts's `works` fails, b.test.ts's passes.
+    repo.write(
+        "app/report.src.xml",
+        &report_in(&[
+            ("src/a.test.ts", WORKS, true),
+            ("src/b.test.ts", WORKS, false),
+        ]),
+    );
+    assert_eq!(sj(&repo, &["test", "AUTO-007"]).status.code(), Some(1));
+    let latest = ledger(&repo);
+    let n = latest.len();
+    assert_eq!(
+        latest[n - 2]["test"],
+        "app/src/a.test.ts::works",
+        "{latest:?}"
+    );
+    assert_eq!(latest[n - 2]["result"], "failed", "{latest:?}");
+    assert_eq!(
+        latest[n - 1]["test"],
+        "app/src/b.test.ts::works",
+        "{latest:?}"
+    );
+    assert_eq!(latest[n - 1]["result"], "passed", "{latest:?}");
+    let calls = runner_calls(&repo).len();
+
+    let out = sj(&repo, &["verify", "autorun-window"]);
+    assert!(!stdout(&out).contains("cached"), "{out:?}");
+    assert!(
+        runner_calls(&repo).len() > calls,
+        "AUTO-007's tests ran again"
+    );
+    assert!(!out.status.success(), "the failure is reported: {out:?}");
+}
