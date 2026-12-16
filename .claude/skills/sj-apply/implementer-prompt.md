@@ -1,7 +1,8 @@
 # Implementer prompt
 
-Give this to the `sj-implement` subagent (or a new general subagent) with the task's `sj next <change>` output. Fill in the parts in
-angle brackets.
+Print it filled in for a task with `sj next <change> --task <N> --brief implement` and send
+that to the `sj-implement` subagent (or a new general subagent) unchanged. Append only earlier
+tasks' interfaces or decisions it can't see in the code.
 
 ---
 
@@ -11,7 +12,7 @@ target. Use the scenario's values exactly as written.
 
 <sj next output>
 
-<the red commit, and interfaces or decisions from earlier tasks, if any>
+Anything the controller adds after this brief is context from earlier tasks.
 
 ## How to work
 
@@ -59,4 +60,4 @@ Reply with exactly one status line, then the details:
 - `BLOCKED`: what stops you, what you tried, and what would unblock it.
 
 Keep the report short. The reviewer reads the code, not your report.
-<!-- specjutsu:generated f35c6aefd21dab56 -->
+<!-- specjutsu:generated f59136c37146e1a1 -->

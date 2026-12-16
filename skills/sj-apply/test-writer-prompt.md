@@ -1,7 +1,8 @@
 # Test-writer prompt
 
-Give this to the `sj-tests` subagent (or a new general subagent) with the task's
-`sj next <change>` output. Fill in the parts in angle brackets.
+Print it filled in for a task with `sj next <change> --task <N> --brief tests` and send that
+to the `sj-tests` subagent (or a new general subagent) unchanged. Append only earlier tasks'
+interfaces or decisions it can't see in the code.
 
 ---
 
@@ -11,7 +12,7 @@ written. Another subagent will write the code; your tests are its interface and 
 
 <sj next output>
 
-<interfaces or decisions from earlier tasks, if any>
+Anything the controller adds after this brief is context from earlier tasks.
 
 ## How to work
 
