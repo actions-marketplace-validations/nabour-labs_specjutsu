@@ -4,7 +4,7 @@
 
 Files: crates/sj-core/src/agent_loop/next.rs, crates/sj-cli/src/main.rs, crates/sj-cli/tests/next_brief.rs
 
-- [ ] 1.1 `sj next --task <N>` (LOOP-131)
+- [x] 1.1 `sj next --task <N>` (LOOP-131)
 - [ ] 1.2 `sj next --brief` with the prompts filled in, `--since` and the project's prompt (LOOP-132, LOOP-133, LOOP-134, LOOP-135)
 
 ## 2. Prompts, agents and skills
