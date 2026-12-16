@@ -1059,3 +1059,44 @@ fn audit_066_a_new_helper_is_not_compared_with_one_that_stays_in_its_file() {
     assert_eq!(out.trim(), "audit: clean", "{out}");
     assert_eq!(code, Some(0), "{out}");
 }
+
+const CART_TOTALS_RS: &str = "#[test]\nfn totals() {\n    assert_eq!(1, 1);\n}\n";
+
+#[test]
+fn audit_067_a_test_attribute_inside_a_block_comment_is_not_a_test() {
+    let (code, out) = audit_new_test(
+        "tests/cart.rs",
+        CART_TOTALS_RS,
+        &format!("/*\n#[test]\nfn old() {{}}\n*/\n{CART_TOTALS_RS}"),
+    );
+    assert_eq!(out.trim(), "audit: clean", "{out}");
+    assert_eq!(code, Some(0), "{out}");
+}
+
+#[test]
+fn audit_068_an_ignore_that_ends_a_block_comment_does_not_skip_the_test_below() {
+    let (code, out) = audit_new_test(
+        "tests/cart.rs",
+        CART_TOTALS_RS,
+        &format!("/* disabled while flaky:\n#[ignore] */\n{CART_TOTALS_RS}"),
+    );
+    assert_eq!(out.trim(), "audit: clean", "{out}");
+    assert_eq!(code, Some(0), "{out}");
+}
+
+#[test]
+fn audit_070_a_test_below_a_block_comment_is_still_found() {
+    let (code, out) = audit_new_test(
+        "tests/cart.rs",
+        CART_TOTALS_RS,
+        &format!(
+            "{CART_TOTALS_RS}\n/* checks the empty cart */\n#[test]\nfn bare() {{ let _ = 1; }}\n"
+        ),
+    );
+    assert!(
+        out.lines()
+            .any(|l| l.ends_with("assertion-free-test tests/cart.rs › bare")),
+        "{out}"
+    );
+    assert_eq!(code, Some(1), "{out}");
+}
