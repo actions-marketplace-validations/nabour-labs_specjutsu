@@ -1,4 +1,4 @@
-//! GATE-099, GATE-100, GATE-102 and GATE-103 (specjutsu/changes/gate-id-clash): an ID the
+//! GATE-099 to GATE-103 (specjutsu/changes/gate-id-clash): an ID the
 //! branch adds that the base branch took after the fork fails the gate, with the next free ID.
 
 #[path = "../../sj-core/tests/support/mod.rs"]
@@ -184,4 +184,25 @@ fn gate_103_the_next_free_id_counts_both_sides_and_their_archives() {
         !hint.contains("MATH-003") && !hint.contains("MATH-005"),
         "{hint}"
     );
+}
+
+#[test]
+fn gate_101_a_duplicate_id_at_head_fails_the_gate() {
+    let repo = forked();
+    repo.add_change("mult", &[("MATH-002", "Multiplies")]);
+    repo.commit("spec: propose mult");
+    let main_content = math_spec(&[("MATH-001", "Adds"), ("MATH-002", "Subtracts")]);
+    on_main(&repo, |r| r.write(MAIN_SPEC, &main_content));
+    repo.git(&["merge", "-q", "--no-edit", "main"]);
+
+    let v = gate_json(&repo);
+    let expected = format!(
+        "duplicate-id MATH-002 (openspec/specs/math/spec.md:{} and \
+         openspec/changes/mult/specs/math/spec.md:{})",
+        heading_line(&main_content, "MATH-002"),
+        heading_line(&spec_md(&[("MATH-002", "Multiplies")]), "MATH-002"),
+    );
+    assert!(failures(&v).contains(&expected), "want {expected:?} in {v}");
+    assert_eq!(v["pass"], false, "{v}");
+    assert!(fix_hint(&v, &expected).contains("MATH-003"), "{v}");
 }
