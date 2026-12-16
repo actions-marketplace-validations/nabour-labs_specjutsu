@@ -133,6 +133,11 @@ All notable changes are recorded here. The format follows
   work tree; `sj status` and `sj next` print one `notice:` line. Notices never fail anything.
 
 ### Fixed
+- On Linux, the ledger's work tree hash could miss a file rewritten at the same size in the
+  same second as git's last index write, and record the old tree; the copied index now keeps
+  the original's modification time, so git re-reads such files.
+- `sj` runs on an 8 MiB stack, so unoptimised Windows builds no longer overflow the stack in
+  `sj init`.
 - `sj test` and `sj verify` record the work tree's hash from when a run starts, as the ledger
   documents, not from when it ends: a file edited during a run is no longer recorded as
   passing on the edited tree.

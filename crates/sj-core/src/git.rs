@@ -355,6 +355,17 @@ impl Git {
         let tmp = dir.path().join("index");
         if real.is_file() {
             std::fs::copy(&real, &tmp).context("copying the git index")?;
+            // Git trusts an entry's cached stat data unless the entry is as new as the index
+            // file. A copy with a fresh mtime (as on Linux) would make a same-size edit made in
+            // the same second as the last index write look unchanged, and hash the old tree.
+            // Keep the original's mtime so git re-reads those racily clean entries.
+            if let Ok(mtime) = std::fs::metadata(&real).and_then(|m| m.modified()) {
+                std::fs::File::options()
+                    .write(true)
+                    .open(&tmp)
+                    .and_then(|f| f.set_modified(mtime))
+                    .context("keeping the git index's modification time")?;
+            }
         }
         let env = [("GIT_INDEX_FILE", tmp.as_os_str())];
         self.run_env(&["add", "-A", "--", ":/"], &env)?;

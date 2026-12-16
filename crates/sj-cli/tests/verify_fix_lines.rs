@@ -102,7 +102,9 @@ fn loop_127_an_untested_scenario_says_how_to_test_it() {
     let repo = repo("", "## Why\n\nTest.\n");
     repo.commit("change");
 
-    let out = stdout(&sj(&repo, &["verify", "autorun-window", "--fresh"]));
+    let output = sj(&repo, &["verify", "autorun-window", "--fresh"]);
+    assert_eq!(output.status.code(), Some(1), "verify reports problems");
+    let out = stdout(&output);
     assert_fix_under(
         &out,
         |l| l == "untested AUTO-007",
@@ -128,7 +130,9 @@ fn loop_128_a_failing_test_and_an_orphan_say_how_to_fix_them() {
     );
     repo.commit("tests");
 
-    let out = stdout(&sj(&repo, &["verify", "autorun-window", "--fresh"]));
+    let output = sj(&repo, &["verify", "autorun-window", "--fresh"]);
+    assert_eq!(output.status.code(), Some(1), "verify reports problems");
+    let out = stdout(&output);
     assert_fix_under(
         &out,
         |l| l.starts_with("failing ") && l.ends_with("  AUTO-007"),
@@ -151,7 +155,9 @@ fn loop_129_spec_check_problems_say_how_to_fix_them() {
     );
     repo.commit("change");
 
-    let out = stdout(&sj(&repo, &["verify", "autorun-window", "--fresh"]));
+    let output = sj(&repo, &["verify", "autorun-window", "--fresh"]);
+    assert_eq!(output.status.code(), Some(1), "verify reports problems");
+    let out = stdout(&output);
     assert_fix_under(
         &out,
         |l| l == "uncovered AUTO-008",

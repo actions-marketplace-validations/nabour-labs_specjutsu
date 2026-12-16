@@ -496,11 +496,27 @@ enum TaskCommand {
     },
 }
 
+/// Stack for the thread `sj` runs on. Unoptimised builds of the command dispatch need more than
+/// the 1 MiB main-thread stack Windows gives, and overflowed it in `sj init`.
+const STACK_BYTES: usize = 8 * 1024 * 1024;
+
 fn main() -> ExitCode {
-    match run() {
-        Ok(code) => code,
+    let worker = std::thread::Builder::new()
+        .name("sj".into())
+        .stack_size(STACK_BYTES)
+        .spawn(|| match run() {
+            Ok(code) => code,
+            Err(e) => {
+                eprintln!("sj: {e:#}");
+                ExitCode::from(2)
+            }
+        });
+    match worker {
+        Ok(handle) => handle
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
         Err(e) => {
-            eprintln!("sj: {e:#}");
+            eprintln!("sj: starting: {e}");
             ExitCode::from(2)
         }
     }
