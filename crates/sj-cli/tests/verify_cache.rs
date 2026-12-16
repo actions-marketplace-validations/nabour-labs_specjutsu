@@ -495,3 +495,47 @@ fn loop_125_a_same_named_cargo_test_in_another_binary_does_not_stand_in() {
     );
     assert!(!out.status.success(), "the failure is reported: {out:?}");
 }
+
+#[test]
+fn run_052_a_same_named_test_in_another_binary_does_not_record_for_its_scenario() {
+    let repo = Repo::with_lib("");
+    repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/\n");
+    repo.write(
+        "Cargo.toml",
+        "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[workspace]\n",
+    );
+    repo.write(
+        "openspec/specs/auto/spec.md",
+        "## Requirements\n\n### Requirement: Window\nThe system SHALL hold the window.\n\n\
+         #### Scenario: AUTO-007 Hold the window\n- **WHEN** x\n- **THEN** y\n\n\
+         #### Scenario: AUTO-008 Share the window\n- **WHEN** x\n- **THEN** y\n",
+    );
+    // Package `app`'s test `works` in tests/a.rs is AUTO-007's; `works` in tests/b.rs is
+    // AUTO-008's.
+    repo.write(
+        "tests/a.rs",
+        "// spec: AUTO-007\n#[test]\nfn works() {\n    assert_eq!(1 + 1, 2);\n}\n",
+    );
+    repo.write("tests/b.rs", CARGO_B);
+    repo.commit("tests");
+
+    let out = sj(&repo, &["test", "AUTO-008"]);
+    assert!(out.status.success(), "{out:?}");
+
+    let records = ledger(&repo);
+    let run = records.last().expect("the run is recorded")["run"].clone();
+    let this_run: Vec<_> = records.iter().filter(|r| r["run"] == run).collect();
+    let works: Vec<_> = this_run.iter().filter(|r| r["test"] == "works").collect();
+    assert_eq!(works.len(), 1, "one record for `works`: {this_run:?}");
+    assert_eq!(
+        works[0]["ids"],
+        serde_json::json!(["AUTO-008"]),
+        "{this_run:?}"
+    );
+    assert!(
+        !this_run
+            .iter()
+            .any(|r| r["ids"].as_array().unwrap().iter().any(|i| i == "AUTO-007")),
+        "no record of the run names AUTO-007: {this_run:?}"
+    );
+}
