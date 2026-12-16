@@ -2194,7 +2194,7 @@ Antigravity gets less than Claude Code, and its hook speaks a different protocol
 | | Claude Code | Antigravity |
 | --- | --- | --- |
 | Instructions | `CLAUDE.md` block | `AGENTS.md` block |
-| Skills | `.claude/skills/`, with `[models]` fields | `.agents/skills/`, no model fields |
+| Skills | `.claude/skills/`, with model lines when `[models]` sets them | `.agents/skills/`, no model fields |
 | Subagents | `sj-tests`, `sj-implement`, `sj-review`, `sj-finish` in `.claude/agents/` | none: `sj-apply` falls back to a general subagent or does the steps itself |
 | Hooks | `PreToolUse` and `SessionStart` in `.claude/settings.json` | `PreToolUse` only, as a `specjutsu` hook in `.agents/hooks.json` |
 | Tools the hook sees | `Edit`, `Write`, `MultiEdit`, `NotebookEdit` | `write_to_file`, `replace_file_content`, `multi_replace_file_content` |

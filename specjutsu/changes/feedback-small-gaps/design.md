@@ -26,6 +26,8 @@ only gap between `sj test` and the runner's own total is the folded cases.
   the clash check from `ids::check_prefix_free`, the same code `sj ids` and `sj spec infer`
   use. Rejected: printing the 4-letter `suggest_prefixes` form, which `sj ids` doesn't use.
 - **The clash check runs before the folder is created**, so a refusal leaves nothing behind.
+  A capability name with no letters (`--capability 123`) is refused the same way, with the
+  message `sj ids` gives for it; it reuses that existing rule, so it has no scenario of its own.
 
 ## Risks / Trade-offs
 

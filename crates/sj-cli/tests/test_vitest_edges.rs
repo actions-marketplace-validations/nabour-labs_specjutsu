@@ -1,5 +1,6 @@
 //! RUN-024 and RUN-025 from specjutsu/changes/fix-vitest-monorepo: a vitest package with no
-//! test files, and a test file that fails to load in an unscoped run.
+//! test files, and a test file that fails to load in an unscoped run. RUN-050 and RUN-051
+//! from specjutsu/changes/feedback-small-gaps: folded `.each` cases in the summary and JSON.
 //!
 //! A fake `pnpm` on PATH stands in for vitest 5: it copies a canned JUnit report to the path
 //! `sj` asks for, logs its arguments, and exits like vitest does (Unix only).

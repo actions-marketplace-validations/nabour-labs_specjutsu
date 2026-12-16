@@ -1899,7 +1899,11 @@ fn spec_cmd(command: SpecCommand) -> Result<ExitCode> {
             let (config, spec_root) = config_and_spec_root(&args.root, args.spec_root.clone())?;
             let (root, spec_root) = (args.root.clone(), args.root.join(spec_root));
             // Check each new capability's prefix before creating anything (SPEC-100..102).
-            let prefixes = sj_core::ids::effective_prefixes(&spec_root, &config.id_prefixes)?;
+            let prefixes = if capability.is_empty() {
+                Default::default()
+            } else {
+                sj_core::ids::effective_prefixes(&spec_root, &config.id_prefixes)?
+            };
             let mut new_prefixes: Vec<String> = Vec::new();
             for cap in &capability {
                 sj_core::ids::check_prefix_free(&spec_root, &prefixes, cap)?;
