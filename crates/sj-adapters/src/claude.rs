@@ -474,6 +474,15 @@ pub fn generated(source: &str) -> String {
     format!("{source}{MARK}{:016x} -->\n", fnv64(source))
 }
 
+/// An installed file without its generated-file marker line, when its last line is one.
+pub fn strip_generated(installed: &str) -> &str {
+    let body = installed.trim_end_matches('\n');
+    match body.rfind('\n').map_or(0, |i| i + 1) {
+        at if body[at..].starts_with(MARK) => &installed[..at],
+        _ => installed,
+    }
+}
+
 /// Whether an installed file is exactly what some version of specjutsu wrote.
 pub fn is_unmodified(installed: &str) -> bool {
     let Some(at) = installed.rfind(MARK) else {

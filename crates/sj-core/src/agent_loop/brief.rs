@@ -46,13 +46,15 @@ impl Stage {
 }
 
 /// The stage's prompt: the project's `.claude/skills/sj-apply/` copy, then
-/// `.agents/skills/sj-apply/`, else the one built into `sj`.
+/// `.agents/skills/sj-apply/`, else the one built into `sj`; an installed copy's
+/// generated-file marker line left out.
 pub fn prompt(root: &Path, stage: Stage) -> Result<String> {
     for dir in [".claude", ".agents"] {
         let path = root.join(dir).join("skills/sj-apply").join(stage.file());
         if path.is_file() {
-            return std::fs::read_to_string(&path)
-                .with_context(|| format!("reading {}", path.display()));
+            let text = std::fs::read_to_string(&path)
+                .with_context(|| format!("reading {}", path.display()))?;
+            return Ok(sj_adapters::claude::strip_generated(&text).to_string());
         }
     }
     sj_adapters::claude::REFERENCES
