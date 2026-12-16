@@ -702,6 +702,16 @@ impl Config {
                 }
             }
         }
+        out.push_str("\n# Recommended model per stage; uncomment to use.\n# [models]\n");
+        for stage in sj_adapters::stages::Stage::ALL {
+            let (model, effort) = stage.recommended();
+            out.push_str(&format!(
+                "# {} = {{ model = {}, effort = {} }}\n",
+                stage.as_str(),
+                quote(model),
+                quote(effort)
+            ));
+        }
         out
     }
 
