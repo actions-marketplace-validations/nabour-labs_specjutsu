@@ -53,6 +53,15 @@ All notable changes are recorded here. The format follows
 - `[review]` in `specjutsu.toml` (`plan`, `per_task`, `final`, `max_rounds`) sets when
   `sj-apply` reviews; `sj next` prints it as a `review:` line (`review` in `--json`).
   `per_task = false` with `final = false` is a config error.
+- `sj init` and `sj adopt` (also `--dry-run`) end `specjutsu.toml` with the recommended
+  `[models]` set commented out (explore `claude-fable-5-2`/high, tests and review
+  `claude-opus-5-5`, implement and finish `claude-sonnet-5-5`). Every stage still inherits
+  the session's model until you remove the `# `.
+- The `CLAUDE.md` instructions block gives the skill chain in order on a `Lifecycle:` line
+  (`sj-explore → sj-propose → sj-clarify → sj-apply (tests → implement → review) → sj-review →
+  sj-finish`) and names the side skills on the next; it replaces the unordered `Skills:` list.
+  The `AGENTS.md` block gives the same chain as stages, without skill names. `sj update`
+  brings existing projects' blocks up to date.
 - `sj-apply` splits its implementer in two: a test-writer (`test-writer-prompt.md`) writes
   the failing tests and commits `test(<ID>): red`, and the implementer makes them pass
   without editing them. It dispatches the stage subagents by name and can run a plan review.
