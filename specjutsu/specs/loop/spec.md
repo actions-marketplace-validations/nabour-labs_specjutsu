@@ -563,6 +563,17 @@ as a problem: with no problems `sj verify` still prints `verify: ok` and exits 0
 - **WHEN** `specjutsu.toml` has `[review]` with `plan = true`, `per_task = false` and `max_rounds = 2`, and `sj next --json` and `sj next` run
 - **THEN** the text output has the line `review: plan, final, 2 rounds`, and the JSON has `"review": {"plan": true, "per_task": false, "final": true, "max_rounds": 2}`
 
+### Requirement: The loop lists a subfolder project's files from its root
+`sj verify` and `sj next` SHALL read changed files relative to the project root and leave out files outside it, so a project in a subfolder of its repository gets the same results as one at the top.
+
+#### Scenario: LOOP-120 sj next lists changed files relative to the project root
+- **WHEN** the project is in `pkg/`, the branch commits `src/lib.rs` and `tests/two.rs`, `src/scratch.rs` is untracked, and `other/notes.md` beside the project changed
+- **THEN** the `files` section of `sj next` lists `src/lib.rs`, `src/scratch.rs` and `tests/two.rs`, and no path that starts with `pkg/` or `other/`
+
+#### Scenario: LOOP-121 sj verify passes a subfolder project whose base has specs
+- **WHEN** the project is in `pkg/`, the base holds `openspec/specs/math/spec.md` with MATH-001, and the branch's MATH-002 is proven red then green
+- **THEN** `sj verify`, run in `pkg/`, ends with `verify: ok`
+
 ### Requirement: sj verify reports scenario ID clashes as the gate does
 `sj verify` SHALL report the gate's `id-taken` and `duplicate-id` failures as problems,
 each followed by its fix line, and SHALL NOT print `verify: ok` while one remains.
