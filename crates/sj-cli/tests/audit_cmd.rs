@@ -1100,3 +1100,18 @@ fn audit_070_a_test_below_a_block_comment_is_still_found() {
     );
     assert_eq!(code, Some(1), "{out}");
 }
+
+#[test]
+fn audit_069_a_fn_inside_a_string_is_not_a_same_file_helper() {
+    let (code, out) = audit_new_test(
+        "tests/gen.rs",
+        "use std::fmt;\n",
+        "use std::fmt;\n\nconst SRC: &str = \"\nfn check(x: u32) { assert!(x > 0); }\n\";\n\nfn check(x: u32) -> u32 { x }\n\n#[test]\nfn uses() { check(1); }\n",
+    );
+    assert!(
+        out.lines()
+            .any(|l| l.ends_with("assertion-free-test tests/gen.rs › uses")),
+        "{out}"
+    );
+    assert_eq!(code, Some(1), "{out}");
+}
