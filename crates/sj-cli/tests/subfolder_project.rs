@@ -15,6 +15,9 @@ const CARGO: &str =
 const ONE: &str = "pub fn one() -> i32 { 1 }\n";
 const MATH_SPEC: &str = "## Requirements\n\n### Requirement: Math\nThe system SHALL do math.\n\n\
                          #### Scenario: MATH-001 One\n- **WHEN** called\n- **THEN** it works\n";
+const TWO_SPEC: &str =
+    "## ADDED Requirements\n\n### Requirement: Two\nThe system SHALL count to two.\n\n\
+                        #### Scenario: MATH-002 Two\n- **WHEN** called\n- **THEN** it works\n";
 const ONE_TEST: &str = "#[test]\nfn math_001_one() { assert_eq!(demo::one(), 1); }\n";
 
 /// A repository on `main` whose project sits in `dir` (empty, or ending in `/`): a crate with
@@ -38,10 +41,7 @@ fn project(dir: &str) -> (Repo, PathBuf) {
 fn add_two(repo: &Repo, dir: &str) {
     let w = |rel: &str, content: &str| repo.write(&format!("{dir}{rel}"), content);
     w("openspec/changes/add-two/proposal.md", "## Why\n\nTest.\n");
-    w(
-        "openspec/changes/add-two/specs/math/spec.md",
-        &support::spec_md(&[("MATH-002", "Two")]),
-    );
+    w("openspec/changes/add-two/specs/math/spec.md", TWO_SPEC);
     w(
         "openspec/changes/add-two/tasks.md",
         "- [ ] 1.1 Two (MATH-002)\n",
@@ -173,10 +173,7 @@ fn loop_121_sj_verify_passes_a_subfolder_project_whose_base_has_specs() {
     let (repo, root) = project("pkg/");
     let w = |rel: &str, content: &str| repo.write(&format!("pkg/{rel}"), content);
     w("openspec/changes/add-two/proposal.md", "## Why\n\nTest.\n");
-    w(
-        "openspec/changes/add-two/specs/math/spec.md",
-        &support::spec_md(&[("MATH-002", "Two")]),
-    );
+    w("openspec/changes/add-two/specs/math/spec.md", TWO_SPEC);
     w(
         "openspec/changes/add-two/tasks.md",
         "- [ ] 1.1 Two (MATH-002)\n",

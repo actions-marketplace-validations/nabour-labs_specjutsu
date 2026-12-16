@@ -1947,8 +1947,10 @@ fn run_on_base(
     suite_jobs: &[SuiteJob],
 ) -> Result<BaseResults> {
     let tmp = tempfile::tempdir().context("creating temp dir for base checkout")?;
-    let wt = tmp.path().join("base");
-    git.worktree_add(&wt, rev)?;
+    let checkout = tmp.path().join("base");
+    git.worktree_add(&checkout, rev)?;
+    // The checkout holds the whole repository; the project is in its folder of it (GATE-120).
+    let wt = checkout.join(git.prefix().unwrap_or_default());
     let result = (|| -> Result<BaseResults> {
         for f in overlay {
             let dest = wt.join(f);
@@ -2052,7 +2054,7 @@ fn run_on_base(
         }
         Ok((out, messages))
     })();
-    let cleanup = git.worktree_remove(&wt);
+    let cleanup = git.worktree_remove(&checkout);
     let out = result?;
     cleanup?;
     Ok(out)
