@@ -7,6 +7,16 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `sj test` explains when its total differs from the runner's: an `it.each`, `test.each` or
+  pytest `parametrize` test counts once, so the summary adds
+  `(114 runner cases: each .each/parametrize test counts once)` when cases were folded.
+  `--json` carries `cases`.
+- `sj spec new <change> --capability <name>` prints `next <PREFIX>-001` for a capability
+  with no scenarios yet (its `[ids.prefixes]` entry, else its letters uppercased:
+  `crm-auth` gives `CRMAUTH`), and refuses a prefix another capability already uses.
+- The manual and README describe how the Antigravity adapter differs from Claude Code's
+  (hook protocol, no `SessionStart` hook, no subagents) and how to add an
+  `.agents/rules/` file pointing at `AGENTS.md`.
 - `sj gate` and `sj verify` fail when a branch adds a scenario ID that the base branch's
   tip already uses for a different scenario, in `specs/` or an open change:
   `id-taken MATH-002 (main: openspec/specs/math/spec.md:15 Subtracts)`. Two branches that
@@ -175,6 +185,9 @@ All notable changes are recorded here. The format follows
   asserts only with `prop_assert!`, `prop_assert_eq!` or `prop_assert_ne!`.
 
 ### Changed
+- The generated `CLAUDE.md` and `AGENTS.md` block ends with
+  "`sj update` rewrites only this block; text above and below it is kept, so edit there."
+  instead of "edit outside it", and the `sj update` docs say the same.
 - **Breaking:** `sj verify` and `sj task done` count an `sj test` red run only if every
   source file the branch changes still matched the merge-base at that run (`sj task done`
   refuses in strict mode and warns in guided and advisory modes). A red run made
