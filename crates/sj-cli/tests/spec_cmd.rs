@@ -356,6 +356,102 @@ fn spec_085_a_keep_scenario_no_task_names_is_not_uncovered() {
         .stdout("check: ok\n");
 }
 
+/// `auth` with requirements `Login flow` (AUTH-001) and `Session expiry` (AUTH-002).
+fn overlap_project() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    put(
+        dir.path(),
+        "openspec/specs/auth/spec.md",
+        "# auth Specification\n\n## Purpose\nSign users in with tokens the API checks on every call.\n\n## Requirements\n\n\
+         ### Requirement: Login flow\nThe system SHALL log in.\n\n#### Scenario: AUTH-001 Login works\n- **WHEN** asked\n- **THEN** it works\n\n\
+         ### Requirement: Session expiry\nThe system SHALL expire sessions.\n\n#### Scenario: AUTH-002 Session expires\n- **WHEN** asked\n- **THEN** it works\n",
+    );
+    dir
+}
+
+/// An open or archived change under `changes/<change>` with one requirement block, whose
+/// scenario `id` is named by a task.
+fn delta_on(dir: &Path, change: &str, capability: &str, section: &str, name: &str, id: &str) {
+    put(
+        dir,
+        &format!("openspec/changes/{change}/specs/{capability}/spec.md"),
+        &format!(
+            "## {section} Requirements\n\n### Requirement: {name}\nThe system SHALL do it.\n\n#### Scenario: {id} It works\n- **WHEN** asked\n- **THEN** it works differently\n"
+        ),
+    );
+    put(
+        dir,
+        &format!("openspec/changes/{change}/tasks.md"),
+        &format!("# Tasks\n\n- [ ] 1.1 Do it ({id})\n"),
+    );
+}
+
+#[test]
+fn spec_095_an_overlapping_open_change_is_named() {
+    let dir = overlap_project();
+    for change in ["add-login", "add-sso"] {
+        delta_on(
+            dir.path(),
+            change,
+            "auth",
+            "MODIFIED",
+            "Login flow",
+            "AUTH-001",
+        );
+    }
+    let out = sj(dir.path(), &["check", "add-sso"]).assert().code(0);
+    let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(
+        stdout.lines().any(|l| l
+            == "overlap: add-login also edits auth: Login flow; archive one first, then rebase the other's delta"),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn spec_096_no_overlap_no_warning() {
+    let dir = overlap_project();
+    let root = dir.path();
+    delta_on(
+        root,
+        "add-login",
+        "auth",
+        "MODIFIED",
+        "Login flow",
+        "AUTH-001",
+    );
+    delta_on(
+        root,
+        "add-sso",
+        "auth",
+        "MODIFIED",
+        "Session expiry",
+        "AUTH-002",
+    );
+    delta_on(
+        root,
+        "archive/2026-01-01-old-login",
+        "auth",
+        "MODIFIED",
+        "Login flow",
+        "AUTH-001",
+    );
+    delta_on(
+        root,
+        "add-invoices",
+        "billing",
+        "ADDED",
+        "Login flow",
+        "BILL-001",
+    );
+    let out = sj(root, &["check", "add-login"]).assert().success();
+    let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(
+        !stdout.lines().any(|l| l.starts_with("overlap:")),
+        "{stdout}"
+    );
+}
+
 // ---------- archive ----------
 
 #[test]
