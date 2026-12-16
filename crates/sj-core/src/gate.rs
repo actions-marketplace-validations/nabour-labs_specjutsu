@@ -1950,7 +1950,7 @@ fn run_on_base(
     let checkout = tmp.path().join("base");
     git.worktree_add(&checkout, rev)?;
     // The checkout holds the whole repository; the project is in its folder of it (GATE-120).
-    let wt = checkout.join(git.prefix().unwrap_or_default());
+    let wt = checkout.join(git.prefix()?);
     let result = (|| -> Result<BaseResults> {
         for f in overlay {
             let dest = wt.join(f);

@@ -963,10 +963,10 @@ comments, so every stage inherits the session's model until you uncomment them.
 Paths and globs are relative to the project root, the folder that holds
 `specjutsu.toml`, and use forward slashes on every OS. The project root may be a
 subfolder of its git repository: every command then reads git's changed files, base
-files and untracked files relative to it, and leaves out files outside it. A file belongs to the package with the longest matching path. A
-package with no runner is written with no suites, and adopt reports it as
-`no runner detected: <path>`. Both commands refuse to replace an existing file
-without `--force`.
+files and untracked files relative to it, and leaves out files outside it. A file
+belongs to the package with the longest matching path. A package with no runner is
+written with no suites, and adopt reports it as `no runner detected: <path>`. Both
+commands refuse to replace an existing file without `--force`.
 
 A directory with `go.mod`, `Gemfile`, `pom.xml`, `build.gradle` or `build.gradle.kts` is a
 package too. specjutsu has no built-in runner for it, so adopt gives it a `junit` suite
