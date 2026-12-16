@@ -204,3 +204,14 @@ more than one package, it SHALL build the whole workspace as before.
 #### Scenario: RUN-031 A declared test target is built by its declared name
 - **WHEN** package `app`'s `Cargo.toml` declares `[[test]]` with `name = "integration"` and `path = "checks/all.rs"`, FOO-001 maps to passing test `foo_001_adds` in `checks/all.rs`, `tests/b.rs` does not compile, and `sj test FOO-001` runs
 - **THEN** the run passes and reports `foo_001_adds` as passed
+
+### Requirement: A target-scoped Cargo run records only the scenarios its targets hold
+When a scenario-scoped Cargo run builds only some integration-test targets (`--test <name>`), each
+ledger record of a test in that run SHALL carry only the IDs of scenarios mapped to a test of that
+name in the files of the scenario being run. A scenario whose same-named test lives only in other
+files SHALL NOT get a record from that run. A run that builds the whole workspace SHALL record the
+IDs as before.
+
+#### Scenario: RUN-052 A same-named test in another binary doesn't record for its scenario
+- **WHEN** package `app` has test `works` in `tests/a.rs`, mapped to AUTO-007, and test `works` in `tests/b.rs`, mapped to AUTO-008, and `sj test AUTO-008` runs only `--test b`
+- **THEN** the run's ledger record for `works` has ids `["AUTO-008"]`, and no record of that run names AUTO-007

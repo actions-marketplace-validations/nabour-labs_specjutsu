@@ -226,15 +226,6 @@ searches.
 - **WHEN** the installed `sj-finish/SKILL.md` is read
 - **THEN** it says to remove the worktree and branch used to archive and one an agent tool created, names `.claude/worktrees/`, and names `git worktree list`
 
-### Requirement: The sj-verify skill names non_source as a fix for unspecified changes
-The sj-verify skill's table of problem lines SHALL give, for `unspecified change`, three
-fixes: add a scenario, add an exemption with the user's OK, or list files that hold no
-behaviour (infrastructure, generated or build files) in `non_source` with the user's OK.
-
-#### Scenario: SKILL-033 sj-verify offers non_source for files with no behaviour
-- **WHEN** the generated sj-verify skill is read
-- **THEN** its `unspecified change: <files>` row says to add a scenario, or with the user's OK an exemption or a `non_source` entry for files with no behaviour to test
-
 ### Requirement: sj-apply splits test writing from implementing
 The installed `sj-apply` skill SHALL ship a `test-writer-prompt.md` that has the subagent write
 the failing tests, record red with `sj test <ID>` and commit `test(<ID>): red`, and that tells
@@ -268,3 +259,13 @@ order of the tasks, and answers `APPROVED` or `CHANGES_REQUESTED`.
 #### Scenario: SKILL-036 sj-review reviews a plan
 - **WHEN** the installed `sj-review` skill is read
 - **THEN** it has a `## Plan mode` section that names scenarios, task order, `APPROVED` and `CHANGES_REQUESTED`
+
+### Requirement: sj-verify is short and leaves fixes to the output
+The installed `sj-verify` skill SHALL be at most 500 words, frontmatter included. It SHALL NOT
+have a table of problem lines; it SHALL say to follow the `fix:` line printed under a problem
+line, and how to handle a line that has none. It SHALL keep the rule that only `verify: ok` means done, the `[keep]` rule for a
+scenario whose behaviour did not change, and the rule that a subagent's report is not evidence.
+
+#### Scenario: SKILL-037 sj-verify has no problem-line table and fits 500 words
+- **WHEN** the installed `sj-verify/SKILL.md` is read
+- **THEN** it has at most 500 words, no line starting `| Line |`, and it names `fix:`, `verify: ok`, `[keep]` and `cached`
