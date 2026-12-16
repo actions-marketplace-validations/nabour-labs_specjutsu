@@ -355,6 +355,9 @@ enum SpecCommand {
         /// Scaffold a bug fix: current, expected and unchanged behaviour, and `Kind: bug`.
         #[arg(long)]
         bug: bool,
+        /// Also print the first ID of this new capability; repeatable.
+        #[arg(long = "capability", value_name = "NAME")]
+        capability: Vec<String>,
         #[command(flatten)]
         args: SpecArgs,
     },
@@ -1887,12 +1890,40 @@ fn location(p: &sj_core::authoring::validate::Problem, root: &Path) -> String {
 fn spec_cmd(command: SpecCommand) -> Result<ExitCode> {
     use sj_core::authoring::{self, archive, check, validate};
     match command {
-        SpecCommand::New { change, bug, args } => {
-            let (root, spec_root) = spec_paths(&args)?;
+        SpecCommand::New {
+            change,
+            bug,
+            capability,
+            args,
+        } => {
+            let (config, spec_root) = config_and_spec_root(&args.root, args.spec_root.clone())?;
+            let (root, spec_root) = (args.root.clone(), args.root.join(spec_root));
+            // Check each new capability's prefix before creating anything (SPEC-100..102).
+            let prefixes = sj_core::ids::effective_prefixes(&spec_root, &config.id_prefixes)?;
+            let mut new_prefixes: Vec<String> = Vec::new();
+            for cap in &capability {
+                sj_core::ids::check_prefix_free(&spec_root, &prefixes, cap)?;
+                let prefix = sj_core::ids::prefix_for(&prefixes, cap);
+                if prefix.is_empty() {
+                    anyhow::bail!(
+                        "capability `{cap}` has no letters to make a prefix; \
+                         map it in [ids.prefixes] in specjutsu.toml"
+                    );
+                }
+                if !new_prefixes.contains(&prefix) {
+                    new_prefixes.push(prefix);
+                }
+            }
             let dir = authoring::new_change(&spec_root, &change, bug)?;
             println!("created {}", rel(&dir, &root));
-            for (prefix, n) in sj_core::ids::highest_numbers(&spec_root)? {
+            let highest = sj_core::ids::highest_numbers(&spec_root)?;
+            for (prefix, n) in &highest {
                 println!("next {prefix}-{:03}", n + 1);
+            }
+            for prefix in new_prefixes {
+                if !highest.contains_key(&prefix) {
+                    println!("next {prefix}-001");
+                }
             }
             Ok(ExitCode::SUCCESS)
         }
