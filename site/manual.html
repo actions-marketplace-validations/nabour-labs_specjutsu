@@ -283,7 +283,16 @@ sources = ["python/worker/**"]
 
 [[package.suite]]
 runner = "pytest"
-tests = ["python/worker/**/test_*.py", "python/worker/**/*_test.py"]</pre>
+tests = ["python/worker/**/test_*.py", "python/worker/**/*_test.py"]
+
+<span class="c-m"># Recommended model per stage; uncomment to use.</span>
+<span class="c-m"># [models]</span>
+<span class="c-m"># explore = { model = "claude-fable-5-2", effort = "high" }</span>
+<span class="c-m"># tests = { model = "claude-opus-5-5", effort = "medium" }</span>
+<span class="c-m"># review = { model = "claude-opus-5-5", effort = "high" }</span>
+<span class="c-m"># implement = { model = "claude-sonnet-5-5", effort = "medium" }</span>
+<span class="c-m"># finish = { model = "claude-sonnet-5-5", effort = "low" }</span></pre>
+      <p>Both commands end the file with the <a href="#recommended-models">recommended models</a> as comments, so every stage inherits the session's model until you uncomment them.</p>
       <p><code>mode</code> sets how strict the agent loop is: <code>strict</code> refuses to tick a task until its scenarios are proven, <code>guided</code> warns, <code>advisory</code> only reports. The CI gate is the same in every mode.</p>
 
       <h3 id="infer">Specs from existing tests</h3>
@@ -485,13 +494,13 @@ sj init --remove-agents claude   <span class="c-m"># remove everything it added<
 sj init --agents auto    <span class="c-m"># an adapter for every agent found in the project</span></pre>
       <p>The <code>specjutsu</code> setup skill runs the same commands (see <a href="#install">Install</a>). Then:</p>
       <ul>
-        <li><strong>The instructions block</strong> in <code>CLAUDE.md</code> or <code>AGENTS.md</code>, which each agent loads at the start of every session, says to start with <code>sj status</code> and <code>sj next</code>, to implement with <code>sj-apply</code>, and lists the skills.</li>
+        <li><strong>The instructions block</strong> in <code>CLAUDE.md</code> or <code>AGENTS.md</code>, which each agent loads at the start of every session, says to start with <code>sj status</code> and <code>sj next</code>, to implement with <code>sj-apply</code>, and gives the chain in order on a <code>Lifecycle:</code> line: the skills in <code>CLAUDE.md</code> (<code>sj-explore → sj-propose → sj-clarify → sj-apply (tests → implement → review) → sj-review → sj-finish</code>, then the side skills), the stages in <code>AGENTS.md</code>, which names no skill because not every agent that reads it can load one.</li>
         <li><strong>The skills</strong> in <code>.claude/skills/</code> and <code>.agents/skills/</code> each say in their description when to use them, so "let's brainstorm" reaches <code>sj-explore</code> and "open the PR" reaches <code>sj-finish</code> without the user naming a skill.</li>
         <li><strong>The subagents</strong> in <code>.claude/agents/</code> (<code>sj-tests</code>, <code>sj-implement</code>, <code>sj-review</code>, <code>sj-finish</code>) are dispatched by name from <code>sj-apply</code>, each on its stage's model.</li>
         <li><strong><code>sj status</code> and <code>sj next</code></strong> tell the agent where the change is and what to do next: the task, its scenarios, its test command and the <code>review:</code> line. The agent doesn't have to remember the chain; specjutsu tells it the next step. Claude Code's session-start hook prints <code>sj status</code> and the active task into context on its own.</li>
         <li><strong>The hooks and the CLI hold the order.</strong> The pre-edit hook blocks source edits until the task's scenarios have a red run, <code>sj task done</code> closes a task only through the CLI, and <code>sj verify</code> stands between the agent and "done".</li>
       </ul>
-      <p>Two limits for now: the instructions block names the skills but not their order, so an agent follows the order from the skills' own descriptions and from <code>sj next</code>; and <code>sj init</code> writes no <code>[models]</code>, so every stage runs on the session's model until you add one (see <a href="#recommended-models">Recommended models</a>).</p>
+      <p><code>sj init</code> and <code>sj adopt</code> also end <code>specjutsu.toml</code> with the recommended <code>[models]</code> set as comments, so the stages and their models are in front of you from the start; uncomment them to use them (see <a href="#recommended-models">Recommended models</a>).</p>
       <h3 id="stage-models">Models per stage and review settings</h3>
       <p>Planning, test design and review gain from a stronger model; implementing and the mechanical finishing steps run fine on a cheaper one. <code>[models]</code> in <code>specjutsu.toml</code> sets the model and effort per stage, and <code>sj update</code> writes them into the generated frontmatter:</p>
 <pre class="code">[models]
@@ -509,7 +518,7 @@ max_rounds = 3      <span class="c-m"># fix rounds before the user decides, 1 to
       <p>Each stage takes an optional <code>model</code> (an alias such as <code>opus</code>, <code>sonnet</code> or <code>haiku</code>, or a full model ID) and an optional <code>effort</code> (<code>low</code>, <code>medium</code>, <code>high</code>, <code>xhigh</code> or <code>max</code>). A stage left out inherits the session's model: its agent gets <code>model: inherit</code> and its skills get no model line, so a project without <code>[models]</code> behaves as before. An unknown stage, key or effort, or a model name with spaces, is a config error. Only Claude Code's own copies carry the fields: <code>.claude/agents/</code> and <code>.claude/skills/</code>. The <code>.agents/skills/</code> copy that Codex, Gemini CLI and Antigravity read has none. Claude Code applies a skill's model when you run it yourself, as <code>/sj-explore</code>; when the agent loads the skill on its own, the session keeps its model. Change <code>[models]</code>, then run <code>sj update</code>; hand-edited files are kept as usual.</p>
       <p><code>[review]</code> decides when <code>sj-apply</code> reviews, through the <code>review:</code> line of <code>sj next</code>. With <code>per_task = false</code>, a task closes on <code>sj verify</code> evidence alone, and the final review runs over the whole diff. Two kinds of task are reviewed whatever the setting: a <code>(no-scenario: …)</code> task that edits source files, and one whose implementer reported <code>DONE_WITH_CONCERNS</code>. <code>per_task = false</code> with <code>final = false</code> is refused (<code>[review] per_task and final cannot both be false; some review must run</code>). Keep <code>per_task = true</code> when the implementer runs on a cheaper model, since it catches drift early, and run the reviewer on a mid-tier model to save cost. <code>plan = true</code> makes the per-task-off setting stronger, because the tests were reviewed before any code existed. The gate is unchanged: <code>sj gate</code> still proves red-on-base and green-on-head for every scenario.</p>
       <h3 id="recommended-models">Recommended models</h3>
-      <p>Put the strongest model where a mistake carries into every later step, and a cheaper one where failing tests or a fixed procedure already bound the work. For the current Claude models:</p>
+      <p>Put the strongest model where a mistake carries into every later step, and a cheaper one where failing tests or a fixed procedure already bound the work. For the current Claude models (<code>sj init</code> and <code>sj adopt</code> write this set into <code>specjutsu.toml</code> commented out; remove the <code># </code> to use it):</p>
 <pre class="code">[models]
 explore   = { model = "claude-fable-5-2",  effort = "high" }   <span class="c-m"># the scenarios are the contract every later step works to</span>
 tests     = { model = "claude-opus-5-5",   effort = "medium" } <span class="c-m"># the tests design the interface the implementer fills in</span>
