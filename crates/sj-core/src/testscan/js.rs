@@ -518,8 +518,8 @@ fn tokenize(src: &str) -> Vec<Token> {
     lex(&src.chars().collect::<Vec<_>>()).0
 }
 
-/// `content` with every character of its `//` and `/* */` comments replaced by a space and
-/// line breaks kept; strings, template and regex literals are stepped over by the tokenizer.
+/// `content` with every byte of its `//` and `/* */` comments, but line breaks, replaced by a
+/// space; strings, template and regex literals are stepped over by the tokenizer.
 pub(super) fn blank_js_comments(content: &str) -> String {
     let chars: Vec<char> = content.chars().collect();
     let mut out = String::with_capacity(content.len());
@@ -531,7 +531,7 @@ pub(super) fn blank_js_comments(content: &str) -> String {
             if c == '\n' {
                 out.push('\n');
             } else {
-                out.extend(std::iter::repeat_n(' ', c.len_utf8()));
+                out.extend(std::iter::repeat(' ').take(c.len_utf8()));
             }
         }
         at = to;
