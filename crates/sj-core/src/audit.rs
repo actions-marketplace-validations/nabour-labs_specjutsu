@@ -226,7 +226,11 @@ pub fn count_assertions(file: &str, text: &str, above: &[&str], helpers: &[Strin
         JS.get_or_init(|| Regex::new(r"\bexpect\s*\(|\bassert(?:\.\w+)*\s*\(").unwrap())
     };
     let mut n = re.find_iter(text).count();
-    if above.iter().any(|l| l.contains("should_panic")) {
+    // A commented-out `#[should_panic]` is not a check (AUDIT-051).
+    if above
+        .iter()
+        .any(|l| testscan::blank_comments(file, l).contains("should_panic"))
+    {
         n += 1;
     }
     n + helper_mentions(text, helpers)
@@ -827,18 +831,21 @@ fn helper_calls(text: &str, local: &[Regex]) -> usize {
 }
 
 /// Lines of `t` that hold an assertion, read as its own count was: a generic test's name, on its
-/// first line, is not one (AUDIT-040).
-fn assertion_lines(t: &AuditTest) -> Vec<&str> {
+/// first line, is not one (AUDIT-040), and comments are blanked first (AUDIT-052).
+fn assertion_lines(t: &AuditTest) -> Vec<String> {
+    let text = match &t.generic_name {
+        Some(_) => t.text.clone(),
+        None => testscan::blank_comments(&t.file, &t.text),
+    };
     let count = |i: usize, l: &str| match &t.generic_name {
         Some(name) if i == 0 => count_generic(&t.file, name.clone(), l, &[]),
         Some(_) => count_generic(&t.file, 0..0, l, &[]),
         None => count_assertions(&t.file, l, &[], &[]),
     };
-    t.text
-        .lines()
+    text.lines()
         .enumerate()
         .filter(|&(i, l)| count(i, l) > 0)
-        .map(|(_, l)| l)
+        .map(|(_, l)| l.to_string())
         .collect()
 }
 
