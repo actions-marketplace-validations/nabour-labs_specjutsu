@@ -1688,6 +1688,62 @@ that names brainstorming, a go-wide step, and a reference with a YAGNI pass that
 design one section at a time), and complete coverage. Agent adapters install the
 ten `sj-*` skills with their reference files; the setup skill is fetched on its own.
 
+### The skill chain
+
+The skills form one chain from an idea to a merged PR. Each step hands its output to the
+next, and each runs on the model of its stage in [`[models]`](#models-per-stage):
+
+| Step | Skill | What comes out | Stage |
+| --- | --- | --- | --- |
+| 1. Explore | `sj-explore` | an agreed direction: the problem, two or three options, the one chosen | `explore` |
+| 2. Specify | `sj-propose` | `proposal.md`, delta specs whose scenarios (with IDs) are the acceptance criteria, `design.md` | `explore` |
+| 3. Clarify | `sj-clarify` | no `[NEEDS CLARIFICATION]` markers left, no decision hidden in a `(no-scenario: …)` task | `explore` |
+| 4. Plan | `sj-propose` | `tasks.md`, checked by `sj spec validate` and `sj spec check`; with `[review] plan = true`, a plan review before any test | `explore`, plan review on `review` |
+| 5. Red | `sj-apply` → `sj-tests` | the task's failing tests, a red run, a `test(<ID>): red` commit | `tests` |
+| 6. Green | `sj-apply` → `sj-implement` | the code that makes them pass without editing them, a `feat(<ID>): green` commit | `implement` |
+| 7. Review | `sj-apply` → `sj-review`, then `sj-review` over the change | `APPROVED` per task (as `[review]` sets) and for the whole diff | `review` |
+| 8. Ship | `sj-verify`, `sj-finish` | `verify: ok`, the PR, CI fixes, the archived change, worktrees removed | `finish` |
+
+Steps 5 to 7 repeat for every task. Four skills sit beside the chain rather than in it:
+`sj-principles` writes the rules that steps 4 and 7 check against, `sj-verify` runs before
+any claim that something is done, `sj-debug` turns a bug into a failing scenario test and
+then a fix (steps 5 and 6 for one scenario), and `sj-onboard` runs the whole chain once on a
+toy change.
+
+#### How agents in a new project pick it up
+
+Nothing has to be explained to an agent by hand. Setting the project up writes the chain
+into the files every agent reads:
+
+```bash
+sj init                  # or sj adopt on existing code: specjutsu.toml and the spec folder
+sj init --agents auto    # an adapter for every agent found in the project
+```
+
+The `specjutsu` setup skill runs the same commands (see
+[Let your agent install it](#let-your-agent-install-it)). Then:
+
+- **The instructions block** in `CLAUDE.md` or `AGENTS.md`, which each agent loads at the
+  start of every session, says to start with `sj status` and `sj next`, to implement with
+  `sj-apply`, and lists the skills.
+- **The skills** in `.claude/skills/` and `.agents/skills/` each say in their description when
+  to use them, so "let's brainstorm" reaches `sj-explore` and "open the PR" reaches
+  `sj-finish` without the user naming a skill.
+- **The subagents** in `.claude/agents/` (`sj-tests`, `sj-implement`, `sj-review`,
+  `sj-finish`) are dispatched by name from `sj-apply`, each on its stage's model.
+- **`sj status` and `sj next`** tell the agent where the change is and what to do next: the
+  task, its scenarios, its test command and the `review:` line. The agent doesn't have to
+  remember the chain; specjutsu tells it the next step. Claude Code's session-start hook
+  prints `sj status` and the active task into context on its own.
+- **The hooks and the CLI hold the order.** The pre-edit hook blocks source edits until the
+  task's scenarios have a red run, `sj task done` closes a task only through the CLI, and
+  `sj verify` stands between the agent and "done".
+
+Two limits for now: the instructions block names the skills but not their order, so an
+agent follows the order from the skills' own descriptions and from `sj next`; and `sj init`
+writes no `[models]`, so every stage runs on the session's model until you add one (see
+[Recommended models](#recommended-models)).
+
 ### Models per stage
 
 Planning, test design and review gain from a stronger model; implementing and the
@@ -1730,6 +1786,42 @@ the whole diff; a `(no-scenario: …)` task that edits source files and a task r
 refused, so some review always runs. Keep `per_task = true` when the implementer runs on a
 cheaper model, since it catches drift early; run the reviewer on a mid-tier model to cut its
 cost instead. The gate, the ledger and `sj audit` are the same whatever the settings.
+
+#### Recommended models
+
+Put the strongest model where a mistake carries into every later step, and a cheaper one
+where failing tests or a fixed procedure already bound the work. For the current Claude
+models:
+
+```toml
+[models]
+explore   = { model = "claude-fable-5-2",  effort = "high" }   # the scenarios are the contract every later step works to
+tests     = { model = "claude-opus-5-5",   effort = "medium" } # the tests design the interface the implementer fills in
+review    = { model = "claude-opus-5-5",   effort = "high" }   # a different model from implement catches what it missed
+implement = { model = "claude-sonnet-5-5", effort = "medium" } # the most tokens, bounded by tests that already fail
+finish    = { model = "claude-sonnet-5-5", effort = "low" }    # mostly mechanical; CI fixes need some reasoning
+```
+
+| Stage | Quality | Balanced (above) | Budget |
+| --- | --- | --- | --- |
+| `explore` | Fable 5.2, high | Fable 5.2, high | Opus 5.5, high |
+| `tests` | Opus 5.5, high | Opus 5.5, medium | Sonnet 5.5, medium |
+| `review` | Fable 5.2, high | Opus 5.5, high | Opus 5.5, medium |
+| `implement` | Opus 5.5, medium | Sonnet 5.5, medium | Haiku 5.5, medium |
+| `finish` | Sonnet 5.5, low | Sonnet 5.5, low | Haiku 5.5, low |
+
+- Keep `review` on a different model from `implement`: the same model tends to repeat its
+  own blind spots.
+- On the budget set, keep `per_task = true`, so a reviewer catches a cheap implementer's
+  drift task by task.
+- When a task still fails review after `max_rounds`, raise `implement` one tier for that
+  change (Haiku → Sonnet → Opus) rather than raising it for every change.
+- Full model IDs pin a version; an alias such as `opus` follows the newest model of that
+  family.
+
+These are starting points chosen from what each stage demands, not benchmark results.
+Measure them on your own changes with the skill evals in
+[docs/skill-evals.md](docs/skill-evals.md). As above, only Claude Code applies them.
 
 ## The Claude Code adapter
 
