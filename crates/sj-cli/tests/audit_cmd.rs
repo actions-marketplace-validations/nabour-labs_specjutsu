@@ -815,8 +815,9 @@ fn audit_048_commented_out_python_checks_do_not_count() {
     let (code, out) = f.audit(&[]);
     for name in ["test_rejects", "test_total"] {
         assert!(
-            out.lines().any(|l| l.contains("weakened-test tests/test_cart.py ›")
-                && l.ends_with(&format!("{name} (1 → 0 assertions)"))),
+            out.lines()
+                .any(|l| l.contains("weakened-test tests/test_cart.py ›")
+                    && l.ends_with(&format!("{name} (1 → 0 assertions)"))),
             "{name}: {out}"
         );
     }
@@ -849,8 +850,9 @@ fn audit_049_a_comment_marker_inside_a_string_hides_nothing() {
         "{out}"
     );
     assert!(
-        out.lines().any(|l| l.contains("assertion-free-test tests/test_tags.py ›")
-            && l.ends_with("test_unchecked")),
+        out.lines()
+            .any(|l| l.contains("assertion-free-test tests/test_tags.py ›")
+                && l.ends_with("test_unchecked")),
         "{out}"
     );
     assert!(!out.contains("links"), "{out}");
@@ -889,4 +891,38 @@ fn audit_050_a_helper_call_or_helper_assertion_in_a_comment_does_not_count() {
         "{out}"
     );
     assert_eq!(code, Some(1), "{out}");
+}
+
+#[test]
+fn audit_051_a_commented_out_should_panic_does_not_count() {
+    let before = "use demo::add;\n\n#[test]\n#[should_panic]\nfn rejects() {\n    add(0);\n}\n";
+    let f = Fixture::new(&[("tests/cart.rs", before)]);
+    let after = before.replace("\n#[should_panic]\n", "\n// #[should_panic]\n");
+    assert_ne!(after, before);
+    f.write("tests/cart.rs", &after);
+    f.commit("comment out should_panic");
+
+    let (code, out) = f.audit(&[]);
+    assert!(
+        out.lines()
+            .any(|l| l.ends_with("weakened-test tests/cart.rs › rejects (1 → 0 assertions)")),
+        "{out}"
+    );
+    assert_eq!(code, Some(1), "{out}");
+}
+
+#[test]
+fn audit_052_editing_a_commented_out_assertion_is_not_a_rewritten_expectation() {
+    let lib = "pub fn total() -> u32 {\n    5\n}\n";
+    let test = "use demo::total;\n\n#[test]\nfn totals() {\n    // assert_eq!(total(), 4);\n    assert_eq!(total(), 5);\n}\n";
+    let f = Fixture::new(&[("src/lib.rs", lib), ("tests/cart.rs", test)]);
+    f.write("src/lib.rs", "pub fn total() -> u32 {\n    2 + 3\n}\n");
+    let after = test.replace("// assert_eq!(total(), 4);", "// assert_eq!(total(), 5);");
+    assert_ne!(after, test);
+    f.write("tests/cart.rs", &after);
+    f.commit("edit the commented-out assertion");
+
+    let (code, out) = f.audit(&[]);
+    assert_eq!(out.trim(), "audit: clean", "{out}");
+    assert_eq!(code, Some(0), "{out}");
 }
