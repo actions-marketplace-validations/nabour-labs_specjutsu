@@ -969,3 +969,29 @@ fn audit_061_a_live_pytest_skip_call_is_still_reported() {
     );
     assert_eq!(code, Some(1), "{out}");
 }
+
+#[test]
+fn audit_062_a_test_attribute_line_inside_a_string_is_not_a_test() {
+    let (code, out) = audit_new_test(
+        "tests/gen.rs",
+        "use std::fmt;\n",
+        "use std::fmt;\n\nconst SRC: &str = \"\n#[test]\nfn x() {}\n\";\n\nconst RAW: &str = r#\"\n#[test]\nfn y() {}\n\"#;\n\n#[test]\nfn renders() { assert!(SRC.contains(\"x\") && RAW.contains(\"y\")); }\n",
+    );
+    assert_eq!(out.trim(), "audit: clean", "{out}");
+    assert_eq!(code, Some(0), "{out}");
+}
+
+#[test]
+fn audit_063_a_test_after_a_multi_line_raw_string_is_still_found() {
+    let (code, out) = audit_new_test(
+        "tests/gen.rs",
+        "use std::fmt;\n",
+        "use std::fmt;\n\nconst RAW: &str = r#\"\n{\n}\"#;\n\n#[test]\nfn bare() { let _ = RAW; }\n",
+    );
+    assert!(
+        out.lines()
+            .any(|l| l.ends_with("assertion-free-test tests/gen.rs › bare")),
+        "{out}"
+    );
+    assert_eq!(code, Some(1), "{out}");
+}
