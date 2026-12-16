@@ -49,12 +49,24 @@ fn report(cases: &[(&str, bool)]) -> String {
 /// A repo on `main` with a vitest package, then a `feature` branch whose change
 /// `autorun-window` adds AUTO-007, not yet tested.
 fn repo() -> Repo {
-    use std::os::unix::fs::PermissionsExt;
-
     let repo = Repo {
         dir: tempfile::tempdir().unwrap(),
     };
     repo.git(&["init", "-q", "-b", "main"]);
+    project(repo)
+}
+
+/// The same project in a subfolder of a git repo at `top`, which `git init` already made.
+fn repo_in(top: &std::path::Path) -> Repo {
+    project(Repo {
+        dir: tempfile::tempdir_in(top).unwrap(),
+    })
+}
+
+/// Fill `repo`, already inside a git work tree on `main`, with the project of [`repo`].
+fn project(repo: Repo) -> Repo {
+    use std::os::unix::fs::PermissionsExt;
+
     repo.write(
         ".gitignore",
         ".specjutsu/\nfakebin/\napp/report.src.xml\napp/pnpm.log\n",
@@ -559,4 +571,56 @@ fn loop_130_spec_and_task_edits_keep_a_cached_run() {
     assert_eq!(stdout(&out), format!("{CACHED}\nverify: ok\n"));
     assert_eq!(ledger(&repo).len(), records, "no new ledger record");
     assert_eq!(runner_calls(&repo).len(), calls, "no test ran");
+}
+
+#[test]
+fn loop_130_markdown_outside_the_spec_root_runs_again() {
+    let repo = repo();
+    prove(&repo, TEST_FILE, &[HOLDS]);
+    verify_until_cached(&repo);
+    let records = ledger(&repo).len();
+    let calls = runner_calls(&repo).len();
+
+    // A Markdown file outside the spec root changes: a new app/README.md.
+    repo.write("app/README.md", "# App\n");
+    let out = sj(&repo, &["verify", "autorun-window"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(!stdout(&out).contains("cached"), "{out:?}");
+    assert_eq!(runner_calls(&repo).len(), calls + 1, "the test ran again");
+    assert!(ledger(&repo).len() > records, "a new ledger record");
+}
+
+#[test]
+fn loop_130_spec_edits_keep_the_cache_in_a_subfolder_project() {
+    let top = tempfile::tempdir().unwrap();
+    let init = std::process::Command::new("git")
+        .args(["init", "-q", "-b", "main"])
+        .current_dir(top.path())
+        .output()
+        .unwrap();
+    assert!(init.status.success(), "{init:?}");
+    let repo = repo_in(top.path());
+    prove(&repo, TEST_FILE, &[HOLDS]);
+    verify_until_cached(&repo);
+    let records = ledger(&repo).len();
+    let calls = runner_calls(&repo).len();
+
+    // Only tasks.md under the subfolder's spec root changes: the run is reused.
+    repo.write(
+        "openspec/changes/autorun-window/tasks.md",
+        "- [x] 1.1 Hold the window (AUTO-007)\n",
+    );
+    let out = sj(&repo, &["verify", "autorun-window"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert_eq!(stdout(&out), format!("{CACHED}\nverify: ok\n"));
+    assert_eq!(ledger(&repo).len(), records, "no new ledger record");
+    assert_eq!(runner_calls(&repo).len(), calls, "no test ran");
+
+    // A Markdown file at the repo's top, outside the project, changes: the test runs again.
+    std::fs::write(top.path().join("NOTES.md"), "notes\n").unwrap();
+    let out = sj(&repo, &["verify", "autorun-window"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(!stdout(&out).contains("cached"), "{out:?}");
+    assert_eq!(runner_calls(&repo).len(), calls + 1, "the test ran again");
+    assert!(ledger(&repo).len() > records, "a new ledger record");
 }
