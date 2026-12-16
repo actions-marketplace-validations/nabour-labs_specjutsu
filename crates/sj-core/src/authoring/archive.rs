@@ -724,7 +724,16 @@ pub(super) fn overlaps(spec_root: &Path, change: &super::Change) -> Result<Vec<S
         if other.name == change.name {
             continue;
         }
-        let theirs = keys(&other)?;
+        let theirs = match keys(&other) {
+            Ok(theirs) => theirs,
+            Err(e) => {
+                out.push(format!(
+                    "cannot check {} for overlapping edits: {e:#}",
+                    other.name
+                ));
+                continue;
+            }
+        };
         for (key, name) in own.iter().filter(|(k, _)| theirs.contains_key(*k)) {
             out.push(format!(
                 "overlap: {} also edits {}: {name}; archive one first, then rebase the other's delta",
