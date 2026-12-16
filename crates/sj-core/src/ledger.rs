@@ -200,15 +200,22 @@ pub fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// Hash the working tree and append the run's records.
+/// Hash the working tree and append the run's records. Hashing after the run records a file
+/// edited during it as passing: callers that can should hash before the run and use
+/// [`record_with_tree`].
 pub fn record(root: &Path, run: &TestRun) -> Result<Recorded> {
     let git = Git::new(root);
     if !git.is_repo() {
         return Ok(Recorded::NotGit);
     }
     let tree = git.worktree_tree_hash()?;
+    record_with_tree(root, run, &tree)
+}
+
+/// Append the run's records on `tree`, the working tree hashed when the run started.
+pub fn record_with_tree(root: &Path, run: &TestRun, tree: &str) -> Result<Recorded> {
     let ts = now_ms();
-    let recs = records_for(run, &format!("{ts}-{}", std::process::id()), ts, &tree);
+    let recs = records_for(run, &format!("{ts}-{}", std::process::id()), ts, tree);
     append(root, &recs)?;
     Ok(Recorded::Records(recs.len()))
 }

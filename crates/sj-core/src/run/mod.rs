@@ -211,7 +211,7 @@ pub fn resolve(root: &Path, spec_root: &Path, scope: &Scope) -> Result<Selection
                     }
                     // Only this scenario's test files run, so a result carries the IDs of
                     // the tests of that name in those files, not of a same-named test in
-                    // another binary (LOOP-125).
+                    // another binary (RUN-052).
                     let files: BTreeSet<&Path> = m.tests.iter().map(|t| t.file.as_path()).collect();
                     for (name, ids) in only.iter_mut() {
                         ids.retain(|i| {

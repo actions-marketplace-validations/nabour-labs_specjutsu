@@ -202,6 +202,17 @@ impl Git {
             .to_string())
     }
 
+    /// The paths that differ between trees `a` and `b`, relative to the repository's top.
+    /// Fails when either tree object is missing.
+    pub fn tree_diff_names(&self, a: &str, b: &str) -> Result<Vec<String>> {
+        let out = self.run(&["diff-tree", "-r", "-z", "--no-renames", "--name-only", a, b])?;
+        Ok(out
+            .split('\0')
+            .filter(|p| !p.is_empty())
+            .map(str::to_string)
+            .collect())
+    }
+
     /// The files `diff` names plus untracked files, sorted and deduplicated. `-z`: git would
     /// otherwise quote names that aren't ASCII.
     fn changed(&self, diff: &[&str]) -> Result<Vec<String>> {

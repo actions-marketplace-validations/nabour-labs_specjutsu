@@ -96,28 +96,60 @@ pub struct Options {
     pub fresh: bool,
 }
 
+/// Whether a run on a recorded tree still stands for the current work tree: the trees are
+/// equal, or differ only in Markdown files under the spec root (LOOP-130). Each recorded tree
+/// is diffed at most once per verify; a missing tree or a failed diff never matches.
+struct SameTree<'a> {
+    git: Git,
+    current: &'a str,
+    /// The spec root's folder in the repository, `/`-separated with a trailing `/`.
+    spec_prefix: String,
+    seen: std::collections::HashMap<String, bool>,
+}
+
+impl SameTree<'_> {
+    fn matches(&mut self, recorded: &str) -> bool {
+        if recorded == self.current {
+            return true;
+        }
+        if let Some(&same) = self.seen.get(recorded) {
+            return same;
+        }
+        let same = self
+            .git
+            .tree_diff_names(recorded, self.current)
+            .is_ok_and(|paths| {
+                paths
+                    .iter()
+                    .all(|p| p.starts_with(&self.spec_prefix) && p.ends_with(".md"))
+            });
+        self.seen.insert(recorded.to_string(), same);
+        same
+    }
+}
+
 /// The records of `id`'s latest ledger run when that run can stand in for running its tests
-/// again: it ran on `tree`, and every test now linked to `id` has a passed record in it
-/// (LOOP-122..LOOP-125), and no record of `id` in that run failed or was skipped.
+/// again: it ran on a tree that `same` matches (the current tree, or one differing only in
+/// spec Markdown: LOOP-122, LOOP-130), every test now linked to `id` has a passed record in
+/// it (LOOP-123..LOOP-125), and no record of `id` in that run failed or was skipped.
 ///
 /// A JUnit-runner record names its test `<file>::<name>` and must match the linked test's
 /// file and name; a Cargo record carries only the libtest path, so it matches by name, and a
 /// scenario run of Cargo test binaries gives it only the IDs of the scenarios with a test of
-/// that name in the scenario's own test files (RUN-052), so a same-named test in another
-/// file can't stand in. A
-/// skipped or ignored linked test never has a passed record, so its scenario is never
-/// reused.
+/// that name in the scenario's own test files (RUN-052), so a same-named test in another file
+/// can't stand in. A skipped or ignored linked test never has a passed record, so its
+/// scenario is never reused.
 fn reusable_run<'a>(
     records: &'a [ledger::Record],
     id: &str,
-    tree: &str,
+    same: &mut SameTree,
     linked: &[crate::trace::TestRef],
 ) -> Option<Vec<&'a ledger::Record>> {
     let latest = records
         .iter()
         .rev()
         .find(|r| r.ids.iter().any(|i| i == id))?;
-    if latest.tree != tree || linked.is_empty() {
+    if linked.is_empty() || !same.matches(&latest.tree) {
         return None;
     }
     let in_run: Vec<&ledger::Record> = records.iter().filter(|r| r.run == latest.run).collect();
@@ -259,6 +291,25 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
             Git::new(root).worktree_tree_hash().ok(),
         )
     };
+    // LOOP-130: a run on a tree that differs only in spec Markdown is reused too.
+    let mut same = match (&tree, Git::new(root).prefix()) {
+        (Some(current), Ok(prefix)) => {
+            let mut spec_prefix = prefix;
+            for c in opts.spec_root.components() {
+                if let std::path::Component::Normal(c) = c {
+                    spec_prefix.push_str(&c.to_string_lossy());
+                    spec_prefix.push('/');
+                }
+            }
+            Some(SameTree {
+                git: Git::new(root),
+                current: current.as_str(),
+                spec_prefix,
+                seen: Default::default(),
+            })
+        }
+        _ => None,
+    };
 
     // Run each linked target and record the run.
     let mut passing = Vec::new();
@@ -275,9 +326,9 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
             }
             continue;
         }
-        if let Some(recs) = tree
-            .as_deref()
-            .and_then(|tree| reusable_run(&earlier, id, tree, &mapped.tests))
+        if let Some(recs) = same
+            .as_mut()
+            .and_then(|same| reusable_run(&earlier, id, same, &mapped.tests))
         {
             for rec in recs {
                 if let Some(ms) = rec.ms.filter(|&ms| config.is_slow(ms)) {
@@ -292,9 +343,12 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
             passing.push(id.clone());
             continue;
         }
+        // The tree is hashed before the run, so a file edited during it isn't recorded as
+        // passing.
+        let started = Git::new(root).worktree_tree_hash();
         let run = run::run_tests(root, &opts.spec_root, &Scope::Scenario(id.clone()))?;
         r.raw_bytes += run.raw_bytes;
-        if let Err(e) = ledger::record(root, &run) {
+        if let Err(e) = started.and_then(|tree| ledger::record_with_tree(root, &run, &tree)) {
             r.warnings.push(format!("run not recorded: {e:#}"));
         }
         // The run just recorded is each test's latest record, and only the tests that still

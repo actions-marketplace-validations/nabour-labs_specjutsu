@@ -1634,10 +1634,16 @@ fn test_cmd(
     } else {
         sj_core::run::EXCERPT_LINES
     };
+    // The tree is hashed when the run starts, so a file edited during it isn't recorded as
+    // passing. `None`: not in a git repository.
+    let git = sj_core::git::Git::new(&root);
+    let started = (!no_ledger && git.is_repo()).then(|| git.worktree_tree_hash());
     let run = run_tests_limited(&root, &spec_root, &Scope::parse(scope.as_deref()), limit)?;
     // The ledger's answer settles "in a git repository" for the gain record too.
     let record_gain = !no_ledger
-        && match ledger::record(&root, &run) {
+        && match started.map_or(Ok(Recorded::NotGit), |tree| {
+            tree.and_then(|tree| ledger::record_with_tree(&root, &run, &tree))
+        }) {
             Ok(Recorded::Records(_)) => true,
             Ok(Recorded::NotGit) => {
                 eprintln!("warn    not a git repository; run not recorded");
