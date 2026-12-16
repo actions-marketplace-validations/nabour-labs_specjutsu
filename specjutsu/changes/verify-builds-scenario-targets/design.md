@@ -27,7 +27,7 @@ the same results as today.
   `tests/` that matches no target (for example, a shared `tests/common/mod.rs`) can't hold a
   mapped test.
 - **`sj test <ID>` skips unrelated broken test files; `sj verify` doesn't** (RUN-027,
-  LOOP-108). The inner red/green loop gets the narrow build. `sj verify` first builds every
+  LOOP-109). The inner red/green loop gets the narrow build. `sj verify` first builds every
   test target once and reports a test file that doesn't compile by name, so a change that
   breaks another test file's build (a renamed function, a changed signature) is never
   `verify: ok`. Rejected: narrowing verify too (it would pass changes that break other tests'

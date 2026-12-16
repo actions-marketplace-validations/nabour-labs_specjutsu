@@ -148,7 +148,7 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
     };
     let classified = classification(root, &prep);
 
-    // LOOP-108: build every Cargo test target once, and name each test file that fails to
+    // LOOP-109: build every Cargo test target once, and name each test file that fails to
     // compile, whether or not a scenario of the change uses it.
     for file in build_failed_files(root, &config)? {
         r.problems.push(problem(
@@ -408,8 +408,8 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
 }
 
 /// Build the tests of each Cargo workspace once and return the files that failed to compile,
-/// relative to `root` with forward slashes, once each (LOOP-108, LOOP-109). A failed build with
-/// no file location names the workspace instead (LOOP-110).
+/// relative to `root` with forward slashes, once each (LOOP-109, LOOP-110). A failed build with
+/// no file location names the workspace instead (LOOP-111).
 fn build_failed_files(root: &Path, config: &crate::config::Config) -> Result<Vec<String>> {
     let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
     let mut workspaces: Vec<PathBuf> = Vec::new();

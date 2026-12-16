@@ -1,4 +1,4 @@
-//! LOOP-108 from specjutsu/changes/verify-builds-scenario-targets: `sj verify` builds every
+//! LOOP-109 from specjutsu/changes/verify-builds-scenario-targets: `sj verify` builds every
 //! test target once and names a test file that fails to compile, even one the change doesn't use.
 
 #[path = "../../sj-core/tests/support/mod.rs"]
@@ -25,7 +25,7 @@ fn sj(repo: &Repo, args: &[&str]) -> std::process::Output {
 }
 
 #[test]
-fn loop_108_verify_names_a_broken_test_file_the_change_does_not_use() {
+fn loop_109_verify_names_a_broken_test_file_the_change_does_not_use() {
     let repo = Repo::with_lib(ADD_BUG);
     repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/\n");
     repo.write("specjutsu.toml", CONFIG);
@@ -61,7 +61,7 @@ fn member_toml(name: &str) -> String {
 }
 
 #[test]
-fn loop_109_names_a_workspace_members_broken_test_file_from_the_root() {
+fn loop_110_names_a_workspace_members_broken_test_file_from_the_root() {
     let repo = Repo::with_lib(ADD_BUG);
     repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/\n");
     repo.git(&["rm", "-q", "src/lib.rs"]);
@@ -111,7 +111,7 @@ fn loop_109_names_a_workspace_members_broken_test_file_from_the_root() {
 }
 
 #[test]
-fn loop_110_a_failed_build_with_no_file_location_is_still_a_problem() {
+fn loop_111_a_failed_build_with_no_file_location_is_still_a_problem() {
     let repo = Repo::with_lib(ADD_BUG);
     repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/\n");
     repo.write("specjutsu.toml", CONFIG);
