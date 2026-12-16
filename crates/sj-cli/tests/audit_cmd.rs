@@ -926,3 +926,136 @@ fn audit_052_editing_a_commented_out_assertion_is_not_a_rewritten_expectation() 
     assert_eq!(out.trim(), "audit: clean", "{out}");
     assert_eq!(code, Some(0), "{out}");
 }
+
+const CART_PY_SKIP: &str = "import pytest\n\nfrom cart import total\n\n\ndef test_total():\n    assert total() == 5\n\n\ndef test_b():\n    assert total() > 0\n";
+
+#[test]
+fn audit_060_a_commented_out_pytest_skip_does_not_skip_a_test() {
+    let f = Fixture::new(&[("tests/test_cart.py", CART_PY_SKIP)]);
+    let after = CART_PY_SKIP
+        .replace(
+            "def test_total():\n",
+            "def test_total():\n    # pytest.skip(\"flaky\")\n",
+        )
+        .replace(
+            "def test_b():\n",
+            "def test_b():\n    x = 1  # pytest.skip(\"later\")\n",
+        );
+    assert_ne!(after, CART_PY_SKIP);
+    f.write("tests/test_cart.py", &after);
+    f.commit("comment mentions pytest.skip");
+
+    let (code, out) = f.audit(&[]);
+    assert_eq!(out.trim(), "audit: clean", "{out}");
+    assert_eq!(code, Some(0), "{out}");
+}
+
+#[test]
+fn audit_061_a_live_pytest_skip_call_is_still_reported() {
+    let f = Fixture::new(&[("tests/test_cart.py", CART_PY_SKIP)]);
+    let after = CART_PY_SKIP.replace(
+        "def test_total():\n",
+        "def test_total():\n    pytest.skip(\"flaky\")\n",
+    );
+    assert_ne!(after, CART_PY_SKIP);
+    f.write("tests/test_cart.py", &after);
+    f.commit("skip test_total");
+
+    let (code, out) = f.audit(&[]);
+    assert!(
+        out.lines()
+            .any(|l| l.ends_with("skipped-test tests/test_cart.py › test_total")),
+        "{out}"
+    );
+    assert_eq!(code, Some(1), "{out}");
+}
+
+#[test]
+fn audit_062_a_test_attribute_line_inside_a_string_is_not_a_test() {
+    let (code, out) = audit_new_test(
+        "tests/gen.rs",
+        "use std::fmt;\n",
+        "use std::fmt;\n\nconst SRC: &str = \"\n#[test]\nfn x() {}\n\";\n\nconst RAW: &str = r#\"\n#[test]\nfn y() {}\n\"#;\n\n#[test]\nfn renders() { assert!(SRC.contains(\"x\") && RAW.contains(\"y\")); }\n",
+    );
+    assert_eq!(out.trim(), "audit: clean", "{out}");
+    assert_eq!(code, Some(0), "{out}");
+}
+
+#[test]
+fn audit_063_a_test_after_a_multi_line_raw_string_is_still_found() {
+    let (code, out) = audit_new_test(
+        "tests/gen.rs",
+        "use std::fmt;\n",
+        "use std::fmt;\n\nconst RAW: &str = r#\"\n{\n}\"#;\n\n#[test]\nfn bare() { let _ = RAW; }\n",
+    );
+    assert!(
+        out.lines()
+            .any(|l| l.ends_with("assertion-free-test tests/gen.rs › bare")),
+        "{out}"
+    );
+    assert_eq!(code, Some(1), "{out}");
+}
+
+const CHECK_TWO: &str =
+    "fn check(got: u32, want: u32) {\n    assert_eq!(got, want);\n    assert!(got > 0);\n}\n";
+const CHECK_ONE: &str = "fn check(got: u32, want: u32) {\n    assert_eq!(got, want);\n}\n";
+const TOTALS_RS: &str = "#[test]\nfn totals() { check(1, 1); }\n";
+
+/// The `fail`/`warn` finding lines of an audit report.
+fn findings(out: &str) -> Vec<&str> {
+    out.lines()
+        .filter(|l| l.starts_with("fail ") || l.starts_with("warn "))
+        .collect()
+}
+
+#[test]
+fn audit_064_renaming_a_helpers_file_does_not_hide_a_partial_loss() {
+    let f = Fixture::new(&[("tests/a.rs", &format!("{CHECK_TWO}\n{TOTALS_RS}"))]);
+    f.git(&["mv", "tests/a.rs", "tests/b.rs"]);
+    f.write("tests/b.rs", &format!("{CHECK_ONE}\n{TOTALS_RS}"));
+    f.commit("rename and loosen check");
+
+    let (code, out) = f.audit(&[]);
+    let found = findings(&out);
+    assert_eq!(found.len(), 1, "{out}");
+    assert!(
+        found[0].ends_with("weakened-test tests/b.rs › check (2 → 1 assertions)"),
+        "{out}"
+    );
+    assert_eq!(code, Some(1), "{out}");
+}
+
+#[test]
+fn audit_065_a_helper_moved_into_another_existing_file_is_compared_by_name() {
+    let other = "#[test]\nfn other() { assert!(true); }\n";
+    let f = Fixture::new(&[
+        ("tests/a.rs", &format!("{CHECK_TWO}\n{TOTALS_RS}")),
+        ("tests/b.rs", other),
+    ]);
+    f.remove("tests/a.rs");
+    f.write("tests/b.rs", &format!("{other}\n{CHECK_ONE}\n{TOTALS_RS}"));
+    f.commit("move check and totals into b.rs");
+
+    let (code, out) = f.audit(&[]);
+    let found = findings(&out);
+    assert_eq!(found.len(), 1, "{out}");
+    assert!(
+        found[0].ends_with("weakened-test tests/b.rs › check (2 → 1 assertions)"),
+        "{out}"
+    );
+    assert_eq!(code, Some(1), "{out}");
+}
+
+#[test]
+fn audit_066_a_new_helper_is_not_compared_with_one_that_stays_in_its_file() {
+    let f = Fixture::new(&[("tests/a.rs", &format!("{CHECK_TWO}\n{TOTALS_RS}"))]);
+    f.write(
+        "tests/b.rs",
+        "fn check(got: u32) { assert!(got > 0); }\n\n#[test]\nfn positive() { check(1); }\n",
+    );
+    f.commit("add b.rs");
+
+    let (code, out) = f.audit(&[]);
+    assert_eq!(out.trim(), "audit: clean", "{out}");
+    assert_eq!(code, Some(0), "{out}");
+}

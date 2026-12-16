@@ -122,6 +122,15 @@ All notable changes are recorded here. The format follows
   next to untracked ones from the project's (`src/scratch.rs`), with other folders' files
   among them. Every git path is now relative to the project root, files outside it are left
   out, and red-on-base runs in the project's folder of the base checkout.
+- `sj audit`, the gate and `sj verify` no longer report `skipped-test` for a `pytest.skip(`
+  in a comment, such as `# pytest.skip("flaky")` or `x = 1  # pytest.skip("later")`. A
+  live `pytest.skip(` call is still reported.
+- Lines inside a Rust string literal (normal, raw or byte) no longer make a test: a fixture
+  holding `#[test]` and `fn x() {}` used to be reported as `assertion-free-test … › x`.
+- A same-file assertion helper that moves to another file, by a file rename or into another
+  test file, is compared with its base version by name. Removing some of its assertions on
+  the way now reports `weakened-test <new file> › <helper> (<before> → <after> assertions)`;
+  before, the change passed as `audit: clean`.
 - `sj audit`, the gate and `sj verify` no longer count assertions in comments in Rust, JS/TS
   and Python tests: `//` and `/* */` (nested in Rust) and Python `#`, on their own line or
   after code. Commenting out a test's assertions, a same-file helper's assertions, a call to
