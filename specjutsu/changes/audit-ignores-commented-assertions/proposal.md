@@ -3,7 +3,9 @@
 The audit counts assertions with a regex over a test's text, comments included. So commenting
 an assertion out, the easiest way to make a failing test pass, is not reported. On main
 (3ef611a), a change that comments out the only assertion of six tests (Rust, TypeScript and
-Python; line, trailing and block comments) gets `audit: clean`. `sj gate` and `sj verify` run
+Python; line, trailing and block comments) gets `audit: clean`, and still does after
+`language-neutral-test-discovery` (430f2d2), which leaves out comment lines only in other
+languages. `sj gate` and `sj verify` run
 the same audit, so `verify: ok` hides it too.
 
 Calls to same-file helpers are already skipped on comment lines (AUDIT-033), but not in a
@@ -19,8 +21,8 @@ comment after code.
 - Editing a commented-out assertion is no longer a `rewritten-expectation` warning.
 
 Not in this change: assertions inside string literals, including a Python body turned into a
-triple-quoted string, and languages other than Rust, JS/TS and Python
-(`language-neutral-test-discovery` handles comment lines there).
+triple-quoted string, and languages other than Rust, JS/TS and Python,
+which already leave out comment lines.
 
 ## Capabilities
 

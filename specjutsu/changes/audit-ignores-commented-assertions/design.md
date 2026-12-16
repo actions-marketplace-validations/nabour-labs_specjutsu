@@ -17,7 +17,7 @@ comment lines, but only for same-file helper calls and only where the comment st
 - Assertions inside string literals, including Python code wrapped in a triple-quoted string.
   They count today and still will.
 - Assertions made unreachable in other ways (`if false`, code after `return`, `#[cfg(any())]`).
-- Other languages: `language-neutral-test-discovery` adds its own rule for those.
+- Other languages: they keep the comment-line rule `language-neutral-test-discovery` added.
 
 ## Decisions
 
@@ -36,15 +36,12 @@ comment lines, but only for same-file helper calls and only where the comment st
    test. Changing them would alter move detection and GATE-081/082.
 5. **Both sides use the same rule.** A test whose assertion was already commented out on base
    has the lower count there too, so it isn't reported as weakened.
-6. **A new requirement instead of a MODIFIED one.** `language-neutral-test-discovery` rewrites
-   "Tests that lose or lack assertions are reported". Two full copies of it would overwrite each
-   other on archive.
+6. **A new requirement instead of a MODIFIED one.** "Tests that lose or lack assertions are
+   reported" is long and was just rewritten for other languages; a separate requirement says
+   the one new rule without restating it.
 
 ## Risks / Trade-offs
 
 - [Uncommenting a base assertion that never ran] → its count rises, which is never reported.
 - [A lexer mistake hides a live assertion] → a false failure, shown with the test's name.
-  AUDIT-042 covers the likely cases.
-- [Conflict with `language-neutral-test-discovery`, which also edits `count_assertions`] →
-  implement after it merges. It holds AUDIT-028, AUDIT-029 and AUDIT-038; this change uses
-  AUDIT-039..045.
+  AUDIT-049 covers the likely cases.
