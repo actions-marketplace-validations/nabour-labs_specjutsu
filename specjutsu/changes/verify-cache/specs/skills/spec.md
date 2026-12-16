@@ -14,5 +14,6 @@ scenario whose behaviour did not change, and the rule that a subagent's report i
 
 ### Requirement: The sj-verify skill names non_source as a fix for unspecified changes
 **Reason**: `sj verify` prints the same three fixes, `non_source` included, in the `fix:` line
-under every `unspecified change` problem, so the skill no longer repeats them.
+under every `unspecified change` problem, so the skill no longer repeats them. The skill keeps
+the rule that an exemption or a `non_source` entry needs the user's OK.
 **Migration**: None; follow the `fix:` line.
