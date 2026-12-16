@@ -26,13 +26,16 @@ the same results as today.
   `Cargo.toml` `[[test]]` entries; a file listed there uses its declared name. A file in
   `tests/` that matches no target (for example, a shared `tests/common/mod.rs`) can't hold a
   mapped test.
-- **A broken unrelated test file no longer fails a scenario run** (RUN-027, LOOP-108). This is
-  the point of the change: verify judges the change's scenarios. CI's full `cargo test`, and
-  `sj gate`, still build everything and catch the broken file. Rejected: building everything
-  anyway to catch it, which is the cost being removed.
+- **`sj test <ID>` skips unrelated broken test files; `sj verify` doesn't** (RUN-027,
+  LOOP-108). The inner red/green loop gets the narrow build. `sj verify` first builds every
+  test target once and reports a test file that doesn't compile by name, so a change that
+  breaks another test file's build (a renamed function, a changed signature) is never
+  `verify: ok`. Rejected: narrowing verify too (it would pass changes that break other tests'
+  build, caught only by CI), and `cargo check --workspace --tests` in place of the build
+  (measured about 10 s against 15.7 s for the full build, too small a gain for a check that
+  differs from CI's).
 
 ## Risks / Trade-offs
 
 - [A wrong target name fails the build with "no test target named …"] → fall back to
   `--workspace` when the computed target isn't among the package's test targets.
-- [Agents relying on verify to catch unrelated breakage] → documented; the gate and CI still do.

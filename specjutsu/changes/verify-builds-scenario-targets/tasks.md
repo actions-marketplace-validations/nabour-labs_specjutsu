@@ -4,7 +4,7 @@
 Files: crates/sj-core/src/run/**, crates/sj-core/tests/**, crates/sj-cli/tests/**
 - [x] 1.1 Narrow a one-package, integration-test-only scenario run (RUN-027, RUN-028, RUN-031)
 - [x] 1.2 Fall back to the whole workspace (RUN-032)
-- [ ] 1.3 verify gets the narrow build (LOOP-108)
+- [ ] 1.3 verify builds every target once, names broken test files (LOOP-108..110)
 
 ## 2. Docs
 Files: README.md, site/manual.html

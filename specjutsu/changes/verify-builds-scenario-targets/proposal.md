@@ -15,9 +15,9 @@ takes 3 to 9 s. The same cost hits `sj test <ID>` in every Rust project that use
 - It falls back to `--workspace`, as today, when any mapped test lives outside an
   integration-test target (a unit test in `src/`, a doctest, a bench or an example) or when
   the mapped tests span more than one package.
-- A test file elsewhere in the workspace that fails to compile no longer turns a scenario run
-  into a build failure when the scenario's own targets build. `sj test` with no scope, a
-  package scope, `sj gate` and CI still build everything.
+- A test file elsewhere that fails to compile no longer turns `sj test <ID>` into a build
+  failure. `sj verify` still builds every test target once first and reports such a file as
+  `build-failed <file>`, so a change that breaks another file's build is never `verify: ok`.
 
 ## Capabilities
 
