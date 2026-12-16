@@ -859,18 +859,33 @@ fn audit_049_a_comment_marker_inside_a_string_hides_nothing() {
 }
 
 #[test]
-fn audit_050_a_helper_call_in_a_comment_after_code_does_not_count() {
+fn audit_050_a_helper_call_or_helper_assertion_in_a_comment_does_not_count() {
     let before = "use demo::{run, total};\n\nfn check(got: u32) { assert_eq!(got, 5); }\n\n#[test]\nfn totals() {\n    check(total());\n}\n";
-    let f = Fixture::new(&[("tests/cart.rs", before)]);
+
+    let call = Fixture::new(&[("tests/cart.rs", before)]);
     let after = before.replace("    check(total());", "    run(); // check(total());");
     assert_ne!(after, before);
-    f.write("tests/cart.rs", &after);
-    f.commit("comment out");
+    call.write("tests/cart.rs", &after);
+    call.commit("comment out the call");
 
-    let (code, out) = f.audit(&[]);
+    let (code, out) = call.audit(&[]);
     assert!(
         out.lines()
             .any(|l| l.ends_with("weakened-test tests/cart.rs › totals (1 → 0 assertions)")),
+        "{out}"
+    );
+    assert_eq!(code, Some(1), "{out}");
+
+    let helper = Fixture::new(&[("tests/cart.rs", before)]);
+    let after = before.replace("{ assert_eq!(got, 5); }", "{ // assert_eq!(got, 5);\n}");
+    assert_ne!(after, before);
+    helper.write("tests/cart.rs", &after);
+    helper.commit("comment out the helper's assertion");
+
+    let (code, out) = helper.audit(&[]);
+    assert!(
+        out.lines()
+            .any(|l| l.ends_with("weakened-test tests/cart.rs › check (1 → 0 assertions)")),
         "{out}"
     );
     assert_eq!(code, Some(1), "{out}");
