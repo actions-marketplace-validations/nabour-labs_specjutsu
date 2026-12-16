@@ -409,7 +409,7 @@ trace: <span class="c-g">3 mapped</span>, <span class="c-r">1 gaps</span>, <span
     <div class="chain-foot">
       <ul class="checks">
         <li><strong>Enforced, not suggested:</strong> a hook blocks code before its failing test, and <code>sj verify</code> stands between the agent and "done".</li>
-        <li><strong>Any agent picks it up:</strong> <code>sj init --agents auto</code> writes the skills and instructions, and <code>sj next</code> tells the agent its next step.</li>
+        <li><strong>Any agent picks it up:</strong> <code>sj init --agents auto</code> writes the skills and an instructions block that gives the chain in order, and <code>sj next</code> tells the agent its next step.</li>
         <li><strong>Off the main path:</strong> <code>sj-debug</code> turns a bug into a failing scenario first; <code>sj-principles</code> sets the rules plan and review check.</li>
       </ul>
 <pre class="code"><span class="c-k">[models]</span>
@@ -419,7 +419,7 @@ implement = { model = <span class="c-s">"claude-sonnet-5-5"</span>, effort = <sp
 review    = { model = <span class="c-s">"claude-opus-5-5"</span>,   effort = <span class="c-s">"high"</span> }
 finish    = { model = <span class="c-s">"claude-sonnet-5-5"</span>, effort = <span class="c-s">"low"</span> }</pre>
     </div>
-    <p class="chain-note">Models shown are our recommended set; choose your own per stage in <code>specjutsu.toml</code>. Per-stage models apply in Claude Code and arrive in the next release. <a href="manual.html#skill-chain">Read the chain in the manual →</a></p>
+    <p class="chain-note">Models shown are our recommended set: <code>sj init</code> writes them into <code>specjutsu.toml</code> commented out, so uncomment them or choose your own per stage. Per-stage models apply in Claude Code and arrive in the next release. <a href="manual.html#skill-chain">Read the chain in the manual →</a></p>
   </div>
 </section>
 
