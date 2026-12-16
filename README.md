@@ -480,7 +480,13 @@ out when empty), and the PR comment shows the line under **Info**. Files that wo
 skipped anyway (built-in rules, suite test and support globs, or outside a package's
 `sources`) aren't listed. A new
 or edited scenario without an ID fails as `unidentified`. Existing scenarios
-without IDs are counted in one warning. With no test suite configured (no
+without IDs are counted in one warning. A scenario ID the branch adds that the base
+branch's tip already uses for another scenario fails as
+`id-taken MATH-002 (main: openspec/specs/math/spec.md:15 Subtracts)`, and an ID the head
+tree has twice (after merging base into such a branch) as `duplicate-id`. Both come with
+`fix: renumber MATH-002 to MATH-003 in the change and in its tests' spec tags`, naming the
+next ID free on both sides. `sj verify` reports them too, against the base tip as of the
+last fetch. With no test suite configured (no
 `specjutsu.toml` suites and no root `Cargo.toml`), the gate exits 2 and suggests
 `sj adopt` instead of passing changes it can't test.
 
