@@ -352,3 +352,60 @@ fn run_014_the_generic_junit_runner_runs_any_command() {
             .stdout(predicate::str::contains("boom"));
     }
 }
+
+#[test]
+fn run_026_a_go_tests_result_is_read_from_its_report() {
+    let repo = Repo {
+        dir: tempfile::tempdir().unwrap(),
+    };
+    repo.git(&["init", "-q", "-b", "main"]);
+    let r = repo.path();
+    let command = if cfg!(windows) {
+        r#"(if not exist "build" mkdir "build") && copy /Y "report.src.xml" "build\junit.xml" >NUL"#
+    } else {
+        "mkdir -p build && cp report.src.xml build/junit.xml"
+    };
+    write(
+        r,
+        "specjutsu.toml",
+        &format!(
+            "schema = 1\n\n[[package]]\npath = \"pay\"\nsources = []\n\n[[package.suite]]\n\
+             runner = \"junit\"\ntests = [\"pay/**/*_test.go\"]\ncommand = '{command}'\nreport = \"build/junit.xml\"\n"
+        ),
+    );
+    write(
+        r,
+        "openspec/specs/pay/spec.md",
+        "## Requirements\n\n### Requirement: R\nThe system SHALL refund.\n\n\
+         #### Scenario: PAY-001 Refund a payment\n- **WHEN** x\n- **THEN** y\n",
+    );
+    write(
+        r,
+        "pay/refund_test.go",
+        "package pay\n\nimport \"testing\"\n\n// spec: PAY-001\nfunc TestRefund(t *testing.T) {\n}\n",
+    );
+    write(
+        r,
+        "pay/report.src.xml",
+        "<testsuites><testsuite name=\"example.com/pay\">\
+         <testcase classname=\"example.com/pay\" name=\"TestRefund\" time=\"0.00\"></testcase>\
+         </testsuite></testsuites>",
+    );
+
+    Command::cargo_bin("sj")
+        .unwrap()
+        .args(["test", "PAY-001", "--root"])
+        .arg(r)
+        .assert()
+        .code(0);
+
+    let ledger = std::fs::read_to_string(r.join(".specjutsu/ledger/runs.jsonl")).unwrap();
+    let records: Vec<serde_json::Value> = ledger
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(records.len(), 1, "{ledger}");
+    assert_eq!(records[0]["test"], "pay/refund_test.go::TestRefund");
+    assert_eq!(records[0]["ids"], serde_json::json!(["PAY-001"]));
+    assert_eq!(records[0]["result"], "passed");
+}
