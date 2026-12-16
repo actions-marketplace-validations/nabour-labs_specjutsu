@@ -73,9 +73,15 @@ fn loop_131_sj_next_task_picks_the_task() {
         "no line starting `task 1.2 `:\n{stdout}"
     );
     for line in AUTO_008.lines() {
-        assert!(stdout.contains(line), "missing AUTO-008 text {line:?}:\n{stdout}");
+        assert!(
+            stdout.contains(line),
+            "missing AUTO-008 text {line:?}:\n{stdout}"
+        );
     }
-    assert!(!stdout.contains("AUTO-007"), "AUTO-007 in the output:\n{stdout}");
+    assert!(
+        !stdout.contains("AUTO-007"),
+        "AUTO-007 in the output:\n{stdout}"
+    );
     for line in AUTO_007.lines().skip(1) {
         assert!(
             !stdout.contains(line),
