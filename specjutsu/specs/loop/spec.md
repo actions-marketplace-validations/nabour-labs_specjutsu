@@ -573,3 +573,13 @@ as a problem: with no problems `sj verify` still prints `verify: ok` and exits 0
 #### Scenario: LOOP-121 sj verify passes a subfolder project whose base has specs
 - **WHEN** the project is in `pkg/`, the base holds `openspec/specs/math/spec.md` with MATH-001, and the branch's MATH-002 is proven red then green
 - **THEN** `sj verify`, run in `pkg/`, ends with `verify: ok`
+
+### Requirement: sj verify reports scenario ID clashes as the gate does
+`sj verify` SHALL report the gate's `id-taken` and `duplicate-id` failures as problems,
+each followed by its fix line, and SHALL NOT print `verify: ok` while one remains.
+
+#### Scenario: LOOP-108 sj verify reports an ID the base branch took
+- **WHEN** a branch adds `MATH-002 Multiplies` in an open change and `main` added
+  `MATH-002 Subtracts` after the fork, and `sj verify --base main` runs
+- **THEN** it exits 1 with the line `id-taken MATH-002 (main: openspec/specs/math/spec.md:<line> Subtracts)`
+- **AND** the next line starts with `        fix: renumber MATH-002 to MATH-003`

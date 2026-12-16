@@ -485,14 +485,19 @@ pub fn used_ids(spec_root: &Path) -> Result<BTreeSet<String>> {
 pub fn highest_numbers(spec_root: &Path) -> Result<BTreeMap<String, u64>> {
     let mut out: BTreeMap<String, u64> = BTreeMap::new();
     for id in used_ids(spec_root)? {
-        if let Some((prefix, n)) = id.rsplit_once('-') {
-            if let Ok(n) = n.parse::<u64>() {
-                let e = out.entry(prefix.to_string()).or_insert(0);
-                *e = (*e).max(n);
-            }
-        }
+        note_highest(&mut out, &id);
     }
     Ok(out)
+}
+
+/// Raise `highest`'s entry for `id`'s prefix to `id`'s number, if `id` is `<PREFIX>-<number>`.
+pub fn note_highest(highest: &mut BTreeMap<String, u64>, id: &str) {
+    if let Some((prefix, n)) = id.rsplit_once('-') {
+        if let Ok(n) = n.parse::<u64>() {
+            let e = highest.entry(prefix.to_string()).or_insert(0);
+            *e = (*e).max(n);
+        }
+    }
 }
 
 /// The capability folders `targets` name (IDS-014..016): each target is a capability name or

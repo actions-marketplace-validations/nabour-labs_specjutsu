@@ -1980,7 +1980,11 @@ fn spec_cmd(command: SpecCommand) -> Result<ExitCode> {
                     println!("fail    {e}");
                 }
                 for w in &r.warnings {
-                    println!("warn    {w}");
+                    if w.starts_with("overlap: ") {
+                        println!("{w}");
+                    } else {
+                        println!("warn    {w}");
+                    }
                 }
             }
             Ok(if r.is_clean() {
