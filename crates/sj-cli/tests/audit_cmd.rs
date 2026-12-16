@@ -926,3 +926,46 @@ fn audit_052_editing_a_commented_out_assertion_is_not_a_rewritten_expectation() 
     assert_eq!(out.trim(), "audit: clean", "{out}");
     assert_eq!(code, Some(0), "{out}");
 }
+
+const CART_PY_SKIP: &str = "import pytest\n\nfrom cart import total\n\n\ndef test_total():\n    assert total() == 5\n\n\ndef test_b():\n    assert total() > 0\n";
+
+#[test]
+fn audit_060_a_commented_out_pytest_skip_does_not_skip_a_test() {
+    let f = Fixture::new(&[("tests/test_cart.py", CART_PY_SKIP)]);
+    let after = CART_PY_SKIP
+        .replace(
+            "def test_total():\n",
+            "def test_total():\n    # pytest.skip(\"flaky\")\n",
+        )
+        .replace(
+            "def test_b():\n",
+            "def test_b():\n    x = 1  # pytest.skip(\"later\")\n",
+        );
+    assert_ne!(after, CART_PY_SKIP);
+    f.write("tests/test_cart.py", &after);
+    f.commit("comment mentions pytest.skip");
+
+    let (code, out) = f.audit(&[]);
+    assert_eq!(out.trim(), "audit: clean", "{out}");
+    assert_eq!(code, Some(0), "{out}");
+}
+
+#[test]
+fn audit_061_a_live_pytest_skip_call_is_still_reported() {
+    let f = Fixture::new(&[("tests/test_cart.py", CART_PY_SKIP)]);
+    let after = CART_PY_SKIP.replace(
+        "def test_total():\n",
+        "def test_total():\n    pytest.skip(\"flaky\")\n",
+    );
+    assert_ne!(after, CART_PY_SKIP);
+    f.write("tests/test_cart.py", &after);
+    f.commit("skip test_total");
+
+    let (code, out) = f.audit(&[]);
+    assert!(
+        out.lines()
+            .any(|l| l.ends_with("skipped-test tests/test_cart.py › test_total")),
+        "{out}"
+    );
+    assert_eq!(code, Some(1), "{out}");
+}
