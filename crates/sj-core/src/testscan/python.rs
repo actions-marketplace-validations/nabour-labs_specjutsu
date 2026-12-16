@@ -359,6 +359,9 @@ pub(super) fn blank_python_comments(content: &str) -> String {
             }
             b'"' | b'\'' => {
                 // A single-quoted string ends at its quote or, unterminated, at the line's end.
+                // Python 3.12's nested same-quote f-strings (`f"{d["#"]}"`) are not known: the
+                // inner quote ends the string, so text after such a `#` on that line is blanked.
+                // That is rare, and assertions before it on the line still count.
                 let mut k = j + 1;
                 while k < b.len() && b[k] != c && b[k] != b'\n' {
                     k += if b[k] == b'\\' { 2 } else { 1 };
