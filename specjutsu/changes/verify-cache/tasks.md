@@ -14,4 +14,4 @@ Files: skills/**, crates/sj-adapters/assets/**, crates/sj-adapters/tests/**, .cl
 
 ## 4. Docs
 Files: site/**, README.md, CHANGELOG.md
-- [ ] 4.1 Manual, README and changelog for cached runs, --fresh and fix lines (no-scenario: docs)
+- [x] 4.1 Manual, README and changelog for cached runs, --fresh and fix lines (no-scenario: docs)
