@@ -977,11 +977,26 @@ pub fn check_tests(base: &[AuditTest], head: &[AuditTest], source_changed: bool)
     out
 }
 
-/// A same-file helper present at base and head whose own count dropped, as one
-/// `weakened-test` (design decision 4). A helper is never an assertion-free or removed test.
+/// A helper whose own count dropped since base, as one `weakened-test` under its head file
+/// (design decisions 3 and 4). A head helper is compared with the base helper of its name in
+/// its own file; with none there, with the most-asserting base helper of that name in another
+/// file that no longer defines it at head, so a moved helper is still compared. A helper is
+/// never an assertion-free or removed test.
 fn check_helpers(base: &HelperCounts, head: &HelperCounts) -> Vec<Finding> {
     head.iter()
-        .filter_map(|(key, &h)| weakened(format!("{} › {}", key.0, key.1), *base.get(key)?, h))
+        .filter_map(|((file, name), &h)| {
+            let b = match base.get(&(file.clone(), name.clone())) {
+                Some(&b) => b,
+                None => base
+                    .iter()
+                    .filter(|((bf, bn), _)| {
+                        bn == name && bf != file && !head.contains_key(&(bf.clone(), bn.clone()))
+                    })
+                    .map(|(_, &c)| c)
+                    .max()?,
+            };
+            weakened(format!("{file} › {name}"), b, h)
+        })
         .collect()
 }
 
