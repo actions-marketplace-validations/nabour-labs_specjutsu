@@ -838,7 +838,7 @@ total  3  1500  54000  97%  ~13125 tokens saved</pre>
       </div>
       <div class="cmd">
         <h3>sj spec check &lt;change&gt;</h3>
-        <p>Scenarios no task names, tasks naming unknown IDs, and <code>[NEEDS CLARIFICATION]</code> markers. A scenario marked <code>[keep]</code> needs no task, so it is never reported as <code>uncovered</code>; <code>sj verify</code> inherits this. A kept scenario with no test is still reported as untested.</p>
+        <p>Scenarios no task names, tasks naming unknown IDs, and <code>[NEEDS CLARIFICATION]</code> markers. A scenario marked <code>[keep]</code> needs no task, so it is never reported as <code>uncovered</code>; <code>sj verify</code> inherits this. A kept scenario with no test is still reported as untested. When another open change edits a requirement this change edits (MODIFIED, REMOVED or renamed from, same capability), it prints <code>overlap: &lt;other&gt; also edits &lt;capability&gt;: &lt;name&gt;; archive one first, then rebase the other's delta</code>. That is a warning and doesn't change the exit code.</p>
       </div>
       <div class="cmd">
         <h3>sj spec archive &lt;change&gt;…</h3>

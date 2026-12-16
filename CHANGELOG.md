@@ -7,6 +7,8 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `sj spec check` warns `overlap: <other> also edits <capability>: <name>` when another open
+  change edits a requirement this change edits, before `sj spec archive` would refuse the pair.
 - `sj trace`, `sj test` and the gate find tests in Go, Ruby, Kotlin, Java, C#, Swift, Lua and
   other languages in a `junit` suite. A generic reader takes each line a pattern matches as a
   test (by default `func`, `fun`, `def`, `fn` and `function` declarations, also after
