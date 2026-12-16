@@ -66,11 +66,15 @@ Every repository file SHALL belong to the package whose `path` is the longest pr
 - **THEN** the written config has `spec_root = "specjutsu"`
 
 ### Requirement: sj doctor checks the setup
-`sj doctor` SHALL report, one line each: config errors, packages without a runner, runners whose executable is not installed, and spec-root folders that are missing. It SHALL exit 0 when it finds nothing and 1 otherwise.
+`sj doctor` SHALL report, one line each: config errors, packages without a runner, runners whose executable is not installed, `junit` suites whose `command` or `report` is still adopt's placeholder, and spec-root folders that are missing. It SHALL exit 0 when it finds nothing and 1 otherwise.
 
 #### Scenario: CONF-011 Doctor reports a missing runner executable
 - **WHEN** package `python/worker` uses runner `pytest` and `pytest` cannot be run (neither directly nor through `uv run`)
 - **THEN** `sj doctor` prints `missing runner pytest (python/worker)` and exits 1
+
+#### Scenario: CONF-069 Doctor flags a placeholder junit suite
+- **WHEN** package `go/sdk` has a junit suite whose `command` is `TODO: a command that writes a JUnit report`
+- **THEN** `sj doctor` prints `placeholder junit suite: go/sdk (set command and report)` and exits 1
 
 ### Requirement: The project can set a spec language
 `specjutsu.toml` MAY set `language` to a BCP-47 tag (for example `fr`, `pt-BR`). When it is not set, the `language` of an unmigrated `<spec_root>/config.yaml` SHALL be used, read-only, and an invalid tag there SHALL be a warning naming the file; otherwise it SHALL default to none, meaning English. An invalid tag SHALL make every command exit 2 naming the key. Structural keywords (`### Requirement:`, `#### Scenario:`, `WHEN`, `THEN`, `SHALL`, `MUST`, `## Purpose`, `## ADDED|MODIFIED|REMOVED|RENAMED Requirements`) SHALL stay English in every language. `sj spec validate` SHALL warn, with file and line, on a heading that looks like a translated structural keyword.
@@ -211,3 +215,152 @@ config error naming the key.
 #### Scenario: CONF-045 A workspace package without tests still has no runner
 - **WHEN** the workspace root lists `vitest` in `devDependencies` and `packages/ui` has no `test` script, no test files and no runner dependency
 - **THEN** `sj adopt` writes `packages/ui` with no suites and prints `no runner detected: packages/ui`
+
+### Requirement: Adopt declares infrastructure and build tooling as non_source
+`sj adopt` SHALL detect infrastructure and build tools from their files, anywhere in the
+repository outside ignored folders, and write a fixed set of `non_source` globs for each
+tool it detects:
+
+- SST, detected by a file named `sst.config.ts`: `**/sst.config.ts`, `**/sst-env.d.ts`.
+- Terraform, detected by a file ending in `.tf`: `**/*.tf`, `**/.terraform.lock.hcl`.
+- AWS CDK, detected by a file named `cdk.json`: `**/cdk.json`, `**/cdk.context.json`.
+- Docker, detected by a file named `Dockerfile`, `Dockerfile.<suffix>`,
+  `docker-compose*.yml`, `docker-compose*.yaml`, `compose.yml` or `compose.yaml`:
+  `**/Dockerfile`, `**/Dockerfile.*`, `**/.dockerignore`, `**/docker-compose*.yml`,
+  `**/docker-compose*.yaml`, `**/compose.yml`, `**/compose.yaml`.
+
+Globs SHALL be written in the tool order above, each glob once. With no tool detected,
+the config SHALL have no `non_source` key. Detection SHALL skip files ignored by
+`.gitignore` in a git repository, hidden files and folders (such as `.devcontainer/`), and
+files under `node_modules`, `.venv`, `venv`, `target`, `.git`,
+`.terraform`, `cdk.out` and `.sst`. The CDK app's own code SHALL stay source. For each
+detected tool adopt SHALL print one note on stderr, in both `--dry-run` and write mode,
+naming the tool and its globs.
+
+#### Scenario: CONF-051 SST config and its generated types become non_source
+- **WHEN** `sj adopt --dry-run` runs in a repository with a root `package.json` depending on `vitest`, a root `sst.config.ts` and `packages/web/sst-env.d.ts`
+- **THEN** the printed config has `non_source = ["**/sst.config.ts", "**/sst-env.d.ts"]`, and the gate's classifier built from it treats `sst.config.ts` and `packages/web/sst-env.d.ts` as non-implementation files
+
+#### Scenario: CONF-052 Terraform files become non_source
+- **WHEN** `sj adopt --dry-run` runs in a repository with a root `Cargo.toml` and `infra/main.tf`
+- **THEN** the printed config has `non_source = ["**/*.tf", "**/.terraform.lock.hcl"]`
+
+#### Scenario: CONF-053 CDK config is non_source and its app stays source
+- **WHEN** `sj adopt --dry-run` runs in a repository with a root `package.json` depending on `vitest`, `infra/cdk.json`, `infra/bin/app.ts` and `infra/lib/api-stack.ts`
+- **THEN** the printed config has `non_source = ["**/cdk.json", "**/cdk.context.json"]`, the classifier built from it treats `infra/lib/api-stack.ts` as an implementation file, and adopt prints `note    non_source: CDK app code in infra stays source; add its folders to non_source if it will have no scenarios`
+
+#### Scenario: CONF-054 Docker files become non_source
+- **WHEN** `sj adopt --dry-run` runs in a repository with a root `Cargo.toml`, a root `Dockerfile` and `services/api/docker-compose.dev.yml`
+- **THEN** the printed config has `non_source = ["**/Dockerfile", "**/Dockerfile.*", "**/.dockerignore", "**/docker-compose*.yml", "**/docker-compose*.yaml", "**/compose.yml", "**/compose.yaml"]`
+
+#### Scenario: CONF-055 Several tools combine in a fixed order and none means no key
+- **WHEN** `sj adopt --dry-run` runs in a repository with a root `Cargo.toml`, `compose.yaml`, `infra/b/main.tf`, `infra/a/main.tf` and `sst.config.ts`, and again in a repository with only a root `Cargo.toml`
+- **THEN** the first config's `non_source` lists the two SST globs, then the two Terraform globs, then the seven Docker globs, each once; and the second config has no `non_source` key
+
+#### Scenario: CONF-056 Adopt names each tool's globs in a note
+- **WHEN** `sj adopt` runs, without `--dry-run`, in a repository with a root `Cargo.toml` and `infra/main.tf`
+- **THEN** the written `specjutsu.toml` has `non_source = ["**/*.tf", "**/.terraform.lock.hcl"]` and stderr has the line `note    non_source: Terraform detected: **/*.tf, **/.terraform.lock.hcl (need no scenario; remove any you want specified)`
+
+#### Scenario: CONF-057 Ignored, vendored and tool-output folders do not trigger detection
+- **WHEN** `sj adopt --dry-run` runs in a git repository with a root `Cargo.toml`, `infra/main.tf`, a `.gitignore` listing `build/`, and the files `build/Dockerfile`, `node_modules/pkg/sst.config.ts`, `.terraform/modules/vpc/main.tf` and `cdk.out/asset.abc123/Dockerfile`
+- **THEN** the printed config has `non_source = ["**/*.tf", "**/.terraform.lock.hcl"]`, with no SST or Docker glob
+
+### Requirement: [models] sets the model and effort per stage
+`specjutsu.toml` MAY have a `[models]` table with entries for the stages `explore`, `tests`,
+`review`, `implement` and `finish`, each an inline table with an optional `model` and an
+optional `effort`. A stage left out SHALL inherit the session's model. An unknown stage or key
+SHALL be a config error. `effort` SHALL be one of `low`, `medium`, `high`, `xhigh` or `max`.
+`model` SHALL start with a letter or digit and hold only letters, digits, `.`, `_`, `:`, `-`,
+`[` and `]`.
+
+#### Scenario: CONF-058 Stage models are read
+- **WHEN** `specjutsu.toml` has `[models]` with `tests = { model = "opus", effort = "medium" }` and `finish = { effort = "low" }`
+- **THEN** the loaded config gives stage `tests` model `opus` and effort `medium`, stage `finish` no model and effort `low`, and stage `implement` neither
+
+#### Scenario: CONF-059 An unknown stage is an error
+- **WHEN** `specjutsu.toml` has `[models]` with `plan = { model = "opus" }`
+- **THEN** loading it fails with `specjutsu.toml: models: unknown stage `plan` (known: explore, tests, review, implement, finish)`
+
+#### Scenario: CONF-060 An unknown effort is an error
+- **WHEN** `specjutsu.toml` has `[models]` with `tests = { effort = "huge" }`
+- **THEN** loading it fails with `specjutsu.toml: models.tests: unknown effort `huge` (known: low, medium, high, xhigh, max)`
+
+#### Scenario: CONF-061 A model name that is not a name is an error
+- **WHEN** `specjutsu.toml` has `[models]` with `review = { model = "opus 5" }`
+- **THEN** loading it fails with an error that starts `specjutsu.toml: models.review: model `opus 5``
+
+### Requirement: [review] sets when changes are reviewed
+`specjutsu.toml` MAY have a `[review]` table with `plan` (default false), `per_task` (default
+true), `final` (default true) and `max_rounds` (a whole number from 1 to 10, default 3).
+`per_task = false` together with `final = false` SHALL be a config error, so some review always
+runs.
+
+#### Scenario: CONF-062 No review at all is refused
+- **WHEN** `specjutsu.toml` has `[review]` with `per_task = false` and `final = false`
+- **THEN** loading it fails with `specjutsu.toml: [review] per_task and final cannot both be false; some review must run`
+
+#### Scenario: CONF-063 max_rounds must be between 1 and 10
+- **WHEN** `specjutsu.toml` has `[review]` with `max_rounds = 0`
+- **THEN** loading it fails with `specjutsu.toml: review.max_rounds must be a whole number from 1 to 10, got 0`
+
+### Requirement: A junit suite can set its test-name pattern
+A `junit` suite SHALL accept `test_pattern`, a regular expression with exactly one capture
+group, which the generic test reader uses to find tests and their names. Loading the config
+SHALL fail when the pattern does not compile, has a capture-group count other than one, or is
+set on a suite whose runner is not `junit`.
+
+#### Scenario: CONF-064 A test_pattern without one capture group is rejected
+- **WHEN** package `go/sdk` has a junit suite with `test_pattern = 'func Test\w+'`
+- **THEN** `sj doctor` prints an error naming `go/sdk` and saying `test_pattern` needs exactly one capture group, and exits 1
+
+#### Scenario: CONF-065 test_pattern is only for junit suites
+- **WHEN** package `apps/api` has a vitest suite with `test_pattern = '^it\("(.+)"'`
+- **THEN** `sj doctor` prints an error naming `apps/api` and saying `test_pattern` is only for the junit runner, and exits 1
+
+#### Scenario: CONF-066 test_pattern round-trips through the config file
+- **WHEN** a config with a junit suite holding `test_pattern = '^\s*it\s+"([^"]+)"'` is loaded and written back
+- **THEN** the written file holds the same `test_pattern` line
+
+### Requirement: Adopt writes a placeholder junit suite for packages with no built-in runner
+`sj adopt` SHALL treat a directory holding `go.mod`, `Gemfile`, `pom.xml`, `build.gradle` or
+`build.gradle.kts` as a package and give it a `junit` suite with
+`command = "TODO: a command that writes a JUnit report"` and `report = "TODO-junit.xml"`, and
+the test globs for its language under the package: Go `**/*_test.go`; Ruby
+`spec/**/*_spec.rb` and `test/**/*_test.rb`; Maven and Gradle `src/test/**/*.java` and
+`src/test/**/*.kt`. It SHALL print `placeholder: set command and report for <path>:junit`
+for each such suite. For a `pom.xml` or Gradle package it SHALL also print
+`java: set test_pattern for <path>:junit to find Java tests`, since the default pattern finds
+no Java method.
+
+#### Scenario: CONF-067 Adopt a Go module
+- **WHEN** `sj adopt --dry-run` runs in a repository with a root `Cargo.toml` and `go/sdk/go.mod`
+- **THEN** the printed config has package `go/sdk` with sources `go/sdk/**` and a junit suite with tests `go/sdk/**/*_test.go`, `command = "TODO: a command that writes a JUnit report"` and `report = "TODO-junit.xml"`, and it prints `placeholder: set command and report for go/sdk:junit`
+
+#### Scenario: CONF-068 Adopt a Ruby and a Gradle package
+- **WHEN** `sj adopt --dry-run` runs in a repository with `apps/web/Gemfile` and `services/billing/build.gradle.kts`
+- **THEN** package `apps/web` has a junit suite with tests `apps/web/spec/**/*_spec.rb` and `apps/web/test/**/*_test.rb`, and package `services/billing` has a junit suite with tests `services/billing/src/test/**/*.java` and `services/billing/src/test/**/*.kt`
+
+#### Scenario: CONF-070 Adopt says Java tests need a pattern
+- **WHEN** `sj adopt --dry-run` runs in a repository with `services/billing/pom.xml` and `apps/web/Gemfile`
+- **THEN** it prints `java: set test_pattern for services/billing:junit to find Java tests` and no such line for `apps/web`
+
+### Requirement: init and adopt suggest the recommended stage models
+`sj init` and `sj adopt` (also its `--dry-run` output) SHALL end `specjutsu.toml` with the
+recommended `[models]` set commented out: a `# [models]` line, then one line per stage in the
+order explore, tests, review, implement, finish, each `# <stage> = { model = "<model>",
+effort = "<effort>" }` with explore `claude-fable-5-2`/`high`, tests `claude-opus-5-5`/`medium`,
+review `claude-opus-5-5`/`high`, implement `claude-sonnet-5-5`/`medium` and finish
+`claude-sonnet-5-5`/`low`. The commented lines SHALL leave every stage inheriting the
+session's model, and removing their leading `# ` SHALL give a valid `[models]` table.
+
+#### Scenario: CONF-071 Init writes the recommended models commented out
+- **WHEN** `sj init` runs in a git repository with no `specjutsu.toml`
+- **THEN** `specjutsu.toml` contains the lines `# [models]` and `# explore = { model = "claude-fable-5-2", effort = "high" }` through `# finish = { model = "claude-sonnet-5-5", effort = "low" }` in stage order, and loading it gives no stage a model or an effort
+
+#### Scenario: CONF-072 Adopt writes the same commented models
+- **WHEN** `sj adopt --dry-run` and then `sj adopt` run in a repository with a root `Cargo.toml`
+- **THEN** both the printed config and the written `specjutsu.toml` contain `# [models]` and `# review = { model = "claude-opus-5-5", effort = "high" }`
+
+#### Scenario: CONF-073 The uncommented suggestion is a valid [models] table
+- **WHEN** `sj init` runs and the leading `# ` is removed from the `# [models]` line and the five stage lines after it
+- **THEN** loading `specjutsu.toml` gives explore `claude-fable-5-2`/`high`, tests `claude-opus-5-5`/`medium`, review `claude-opus-5-5`/`high`, implement `claude-sonnet-5-5`/`medium` and finish `claude-sonnet-5-5`/`low`

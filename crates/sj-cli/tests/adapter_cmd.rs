@@ -214,3 +214,59 @@ fn adapt_001_unknown_agents_are_refused() {
         .stderr(predicate::str::contains("claude"));
     assert_eq!(read(dir.path(), ".claude/settings.json"), SETTINGS);
 }
+
+/// The text between the specjutsu markers of a CLAUDE.md.
+fn specjutsu_block(text: &str) -> &str {
+    let begin = "<!-- specjutsu:begin -->\n";
+    let start = text.find(begin).expect("begin marker") + begin.len();
+    let end = text.find("<!-- specjutsu:end -->").expect("end marker");
+    &text[start..end]
+}
+
+/// `line` with an optional leading Markdown bullet marker removed.
+fn unbulleted(line: &str) -> &str {
+    let t = line.trim_start();
+    t.strip_prefix("- ")
+        .or_else(|| t.strip_prefix("* "))
+        .unwrap_or(t)
+}
+
+#[test]
+fn adapt_086_the_claude_md_block_gives_the_chain_in_order() {
+    let dir = tempfile::tempdir().unwrap();
+    install(dir.path());
+    let text = read(dir.path(), "CLAUDE.md");
+    let block = specjutsu_block(&text);
+    assert!(block.len() <= 1200, "{} bytes: {block}", block.len());
+
+    let lines: Vec<&str> = block.lines().collect();
+    let (idx, lifecycle) = lines
+        .iter()
+        .enumerate()
+        .find(|(_, l)| unbulleted(l).starts_with("Lifecycle:"))
+        .unwrap_or_else(|| panic!("no line starting `Lifecycle:`: {block}"));
+    let mut pos = 0;
+    for step in [
+        "sj-explore",
+        "sj-propose",
+        "sj-clarify",
+        "sj-apply",
+        "tests → implement → review",
+        "sj-review",
+        "sj-finish",
+    ] {
+        let at = lifecycle[pos..]
+            .find(step)
+            .unwrap_or_else(|| panic!("`{step}` missing or out of order in: {lifecycle}"));
+        pos += at + step.len();
+    }
+
+    let others = ["sj-verify", "sj-debug", "sj-principles", "sj-onboard"];
+    assert!(
+        lines
+            .iter()
+            .enumerate()
+            .any(|(i, l)| i != idx && others.iter().all(|s| l.contains(s))),
+        "no other line names {others:?}: {block}"
+    );
+}

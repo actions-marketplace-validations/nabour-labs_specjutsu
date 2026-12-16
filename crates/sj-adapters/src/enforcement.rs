@@ -9,7 +9,7 @@
 
 use std::path::Path;
 
-use crate::{agents_md, antigravity, claude, codex, copilot, cursor, gemini, kiro, windsurf};
+use crate::{agents_md, antigravity, claude, codex, copilot, cursor, gemini, git, kiro, windsurf};
 
 /// `hook`: edits are checked before they happen. `instructions`: the agent is told the loop
 /// and the CI gate is the backstop. `hook missing`: the adapter is installed but its hook
@@ -62,6 +62,10 @@ pub fn levels(root: &Path) -> Vec<(&'static str, &'static str)> {
         antigravity::is_installed(root),
         shared && antigravity::has_hooks_file(root),
     ));
+    // A block git ignores because `core.hooksPath` was set later checks nothing.
+    if git::is_installed(root) && git::notice(root).is_none() {
+        out.push(("git", "hook"));
+    }
     if shared && root.join(".clinerules").exists() {
         out.push(("cline", "instructions"));
     }

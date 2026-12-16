@@ -14,16 +14,86 @@ use crate::config::{default_spec_root, is_helper_dir, Config, Package, Runner, S
 const JS_TESTS: &str = "**/*.{test,spec}.{ts,tsx,js,jsx,mts,cts}";
 
 /// Suite order inside a package: unit runners first, end-to-end last.
-const SUITE_ORDER: [Runner; 5] = [
+const SUITE_ORDER: [Runner; 6] = [
     Runner::Cargo,
     Runner::Vitest,
     Runner::Jest,
     Runner::Pytest,
+    Runner::Junit,
     Runner::Playwright,
 ];
 
+/// The `command` adopt writes for a junit suite: the real one depends on the project.
+pub(crate) const PLACEHOLDER_COMMAND: &str = "TODO: a command that writes a JUnit report";
+
+/// The `report` adopt writes for a junit suite.
+pub(crate) const PLACEHOLDER_REPORT: &str = "TODO-junit.xml";
+
+/// Manifests of languages with no built-in runner, with the test globs of their junit suite.
+const JUNIT_MANIFESTS: [(&str, &[&str]); 5] = [
+    ("go.mod", &["**/*_test.go"]),
+    ("Gemfile", &["spec/**/*_spec.rb", "test/**/*_test.rb"]),
+    ("pom.xml", JVM_TESTS),
+    ("build.gradle", JVM_TESTS),
+    ("build.gradle.kts", JVM_TESTS),
+];
+
+/// Maven's and Gradle's default test files.
+const JVM_TESTS: &[&str] = &["src/test/**/*.java", "src/test/**/*.kt"];
+
 /// Directories never searched for packages.
 const SKIP_DIRS: [&str; 5] = ["node_modules", ".venv", "venv", "target", ".git"];
+
+/// Tool downloads and build output, skipped for tool detection only (CONF-057).
+/// The walker already skips hidden `.terraform` and `.sst`; they guard against a later `.hidden(false)`.
+const TOOL_SKIP_DIRS: [&str; 3] = [".terraform", "cdk.out", ".sst"];
+
+/// An infrastructure or build tool: its name, whether a file name shows it is used, and the
+/// `non_source` globs adopt writes for it.
+struct Tool {
+    name: &'static str,
+    detect: fn(&str) -> bool,
+    globs: &'static [&'static str],
+}
+
+/// Tools adopt declares as `non_source`, in output order.
+const TOOLS: [Tool; 4] = [
+    Tool {
+        name: "SST",
+        detect: |f| f == "sst.config.ts",
+        globs: &["**/sst.config.ts", "**/sst-env.d.ts"],
+    },
+    Tool {
+        name: "Terraform",
+        detect: |f| f.ends_with(".tf"),
+        globs: &["**/*.tf", "**/.terraform.lock.hcl"],
+    },
+    Tool {
+        name: "AWS CDK",
+        detect: |f| f == "cdk.json",
+        globs: &["**/cdk.json", "**/cdk.context.json"],
+    },
+    Tool {
+        name: "Docker",
+        detect: |f| {
+            f == "Dockerfile"
+                || f.starts_with("Dockerfile.")
+                || (f.starts_with("docker-compose")
+                    && (f.ends_with(".yml") || f.ends_with(".yaml")))
+                || f == "compose.yml"
+                || f == "compose.yaml"
+        },
+        globs: &[
+            "**/Dockerfile",
+            "**/Dockerfile.*",
+            "**/.dockerignore",
+            "**/docker-compose*.yml",
+            "**/docker-compose*.yaml",
+            "**/compose.yml",
+            "**/compose.yaml",
+        ],
+    },
+];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Detected {
@@ -58,6 +128,15 @@ pub fn detect(root: &Path) -> Result<Detected> {
             ));
         }
     }
+    for (dir, globs) in &manifests.junit {
+        let mut suite = Suite::new(
+            Runner::Junit,
+            globs.iter().map(|g| prefix(dir, g)).collect(),
+        );
+        suite.command = Some(PLACEHOLDER_COMMAND.into());
+        suite.report = Some(PLACEHOLDER_REPORT.into());
+        found.entry(dir.clone()).or_default().push(suite);
+    }
     if root.join("Cargo.toml").is_file() {
         found
             .entry(".".into())
@@ -87,6 +166,19 @@ pub fn detect(root: &Path) -> Result<Detected> {
                         "support: {g} (not source; overlaid on base; remove it if this folder holds product code)"
                     ));
                 }
+                if s.runner == Runner::Junit {
+                    // Adopt knows no lockfile for these; the user fills in the whole suite.
+                    notes.push(format!(
+                        "placeholder: set command and report for {path}:junit"
+                    ));
+                    // CONF-070: the default test pattern finds no Java method.
+                    if JVM_TESTS.iter().any(|g| s.tests.contains(&prefix(&path, g))) {
+                        notes.push(format!(
+                            "java: set test_pattern for {path}:junit to find Java tests"
+                        ));
+                    }
+                    continue;
+                }
                 s.setup = setup_for(root, &path, s.runner);
                 if s.setup.is_none() {
                     notes.push(format!(
@@ -109,12 +201,42 @@ pub fn detect(root: &Path) -> Result<Detected> {
         })
         .collect::<Result<_>>()?;
 
+    // Files that can show a tool: not under tool downloads or build output.
+    let tool_files: Vec<&str> = manifests
+        .files
+        .iter()
+        .map(String::as_str)
+        .filter(|f| !f.split('/').any(|p| TOOL_SKIP_DIRS.contains(&p)))
+        .collect();
+    let tools = detected_tools(&tool_files);
+    // CONF-056: name what each tool's globs take out of the scenario check.
+    for t in &tools {
+        notes.push(format!(
+            "non_source: {} detected: {} (need no scenario; remove any you want specified)",
+            t.name,
+            t.globs.join(", ")
+        ));
+    }
+    // CONF-053: the CDK app is ordinary code and stays source; say where it is.
+    for dir in tool_files
+        .iter()
+        .filter(|f| file_name(f) == "cdk.json")
+        .map(|f| parent(f))
+    {
+        notes.push(format!(
+            "non_source: CDK app code in {dir} stays source; add its folders to non_source if it will have no scenarios"
+        ));
+    }
+
     Ok(Detected {
         config: Config {
             schema: SCHEMA,
             spec_root: default_spec_root(root),
             mode: Default::default(),
-            non_source: Vec::new(),
+            non_source: tools
+                .iter()
+                .flat_map(|t| t.globs.iter().map(|g| (*g).to_string()))
+                .collect(),
             id_prefixes: Default::default(),
             packages,
             assert_helpers: Vec::new(),
@@ -123,6 +245,7 @@ pub fn detect(root: &Path) -> Result<Detected> {
             language: None,
             watch_stuck_after: crate::config::WATCH_STUCK_AFTER,
             test_slow_after: crate::config::TEST_SLOW_AFTER,
+            stages: Default::default(),
         },
         notes,
     })
@@ -218,10 +341,22 @@ fn setup_for(root: &Path, dir: &str, runner: Runner) -> Option<String> {
     }
 }
 
-/// Directories (relative, forward slashes, `.` for the root) holding each kind of manifest.
+/// The tools one of the files shows, in table order.
+fn detected_tools(files: &[&str]) -> Vec<&'static Tool> {
+    TOOLS
+        .iter()
+        .filter(|t| files.iter().any(|f| (t.detect)(file_name(f))))
+        .collect()
+}
+
+/// Directories (relative, forward slashes, `.` for the root) holding each kind of manifest,
+/// and every file seen (root-relative), for tool detection.
 struct Manifests {
     package_json: Vec<String>,
     pyproject: Vec<String>,
+    /// Directories holding a [`JUNIT_MANIFESTS`] file, with the test globs of all they hold.
+    junit: BTreeMap<String, Vec<&'static str>>,
+    files: Vec<String>,
 }
 
 fn scan(root: &Path) -> Result<Manifests> {
@@ -238,19 +373,33 @@ fn scan(root: &Path) -> Result<Manifests> {
     let mut m = Manifests {
         package_json: Vec::new(),
         pyproject: Vec::new(),
+        junit: BTreeMap::new(),
+        files: Vec::new(),
     };
     for entry in walker {
         let entry = entry?;
         if !entry.file_type().is_some_and(|t| t.is_file()) {
             continue;
         }
-        let list = match entry.file_name().to_str() {
-            Some("package.json") => &mut m.package_json,
-            Some("pyproject.toml") => &mut m.pyproject,
-            _ => continue,
+        m.files.push(rel(root, entry.path()));
+        let Some(name) = entry.file_name().to_str() else {
+            continue;
         };
-        let parent = entry.path().parent().unwrap_or(root);
-        list.push(rel(root, parent));
+        let dir = rel(root, entry.path().parent().unwrap_or(root));
+        match name {
+            "package.json" => m.package_json.push(dir),
+            "pyproject.toml" => m.pyproject.push(dir),
+            _ => {
+                if let Some((_, globs)) = JUNIT_MANIFESTS.iter().find(|(f, _)| *f == name) {
+                    let seen = m.junit.entry(dir).or_default();
+                    for g in *globs {
+                        if !seen.contains(g) {
+                            seen.push(g);
+                        }
+                    }
+                }
+            }
+        }
     }
     Ok(m)
 }
@@ -547,6 +696,16 @@ fn join(dir: &str, file: &str) -> String {
 
 fn read(root: &Path, rel: &str) -> Result<String> {
     std::fs::read_to_string(root.join(rel)).with_context(|| format!("cannot read {rel}"))
+}
+
+/// The last component of a root-relative path.
+fn file_name(rel: &str) -> &str {
+    rel.rsplit('/').next().unwrap_or(rel)
+}
+
+/// The folder of a root-relative path, `.` for the root.
+fn parent(rel: &str) -> &str {
+    rel.rsplit_once('/').map_or(".", |(dir, _)| dir)
 }
 
 fn rel(root: &Path, p: &Path) -> String {

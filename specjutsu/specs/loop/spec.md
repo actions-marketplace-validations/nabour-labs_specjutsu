@@ -432,3 +432,133 @@ open task SHALL print `task: none open` and exit 0.
 #### Scenario: LOOP-090 Verify shows the exemption hint
 - **WHEN** the branch edits `src/lib.rs` with no changed scenario and no exemption, and `sj verify` runs
 - **THEN** the line `unspecified change: src/lib.rs` is followed by a `        fix:` line containing `Specjutsu-Exempt: <kind> — <why>` and `kinds: refactor, docs, config, chore, spike`
+
+### Requirement: A red run counts as red on base only before its source changed
+`sj verify` and `sj task done` SHALL count a red ledger record from `sj test` as red on base
+only when, at that record's tree, every source file that differs between the merge-base and
+the working tree has its merge-base content. Files the branch does not change SHALL NOT be
+compared. A red record the gate recorded on base SHALL count as it does today. A red record
+whose tree is not in the repository SHALL NOT count. Without a merge-base, or when it is HEAD,
+every red record SHALL count as today. An added or modified scenario with no counting red
+record SHALL be reported `unproven <ID> (red only after source changed: <files>)`, listing the
+changed source files that differed at its latest red record, or
+`unproven <ID> (red run's tree is gone)`, followed by the same `fix:` line as other unproven
+scenarios. In verify's unspecified-change check, an implemented scenario not marked `[keep]` with no counting red
+record SHALL NOT count as covering a source change, and the `unspecified change` line SHALL be
+followed by a `fix:` line starting `        fix: run sj gate --base <base> to check <IDs> on the
+base code; if they pass there, ` and going on with the gate's hint (LOOP-090), naming the
+implemented scenarios it did not count.
+
+#### Scenario: LOOP-080 A red run after the source changed does not prove an added scenario
+- **WHEN** a branch off `main` adds AUTH-006 and AUTH-007, runs the AUTH-007 test red while `src/auth.rs` still matches `main`, merges a later `main` that changed `src/billing.rs`, edits `src/auth.rs`, runs the AUTH-006 test red, edits `src/auth.rs` again and runs both tests green, with no gate run
+- **THEN** `sj verify` prints `unproven AUTH-006 (red only after source changed: src/auth.rs)` followed by a line starting `        fix: run sj gate --base main`, prints no unproven line for AUTH-007, and exits 1
+- **AND** once `sj gate --base main` has proven AUTH-006 `red:assert`, `sj verify` prints `verify: ok`
+
+#### Scenario: LOOP-082 A weak test for an existing scenario does not cover a source change
+- **WHEN** `main` has scenario WEB-001 with no test and `hidden()` in `src/lib.rs` returning `(403, None)`, and a branch changes it to `(404, Some("/login"))`, adds a test for WEB-001 asserting only that the redirect is `None`, runs it red, changes `hidden()` to `(404, None)` and runs it green
+- **THEN** `sj verify` prints `unspecified change: src/lib.rs` followed by a line starting `        fix: run sj gate --base main to check WEB-001 on the base code; if they pass there, `, and exits 1
+
+#### Scenario: LOOP-085 A red run whose tree is gone does not count
+- **WHEN** the only red record for AUTH-006 names no tree the repository has (a missing object, an id that isn't a full id of the repository's object format, or another kind of object), and its latest record passed
+- **THEN** `sj verify` prints `unproven AUTH-006 (red run's tree is gone)` followed by a line starting `        fix: run sj gate --base main`, and exits 1
+
+#### Scenario: LOOP-086 Strict task done refuses a red run after the source changed
+- **WHEN** mode is `strict` and task 2.1 names AUTH-006 on the branch of LOOP-080
+- **THEN** `sj task done <change> 2.1` leaves `tasks.md` unchanged, prints `unproven AUTH-006 (red only after source changed: src/auth.rs)` followed by a line starting `        fix: run sj gate --base main`, and exits 1
+
+#### Scenario: LOOP-087 An implemented keep scenario still covers a source change
+- **WHEN** `main` has scenario WEB-002 marked `[keep]` with no test, and a branch adds a test for WEB-002 that has only `passed` records in the ledger, edits `src/lib.rs`, and names no other scenario
+- **THEN** `sj verify` prints no `unspecified change` line, as the gate never counts a `[keep]` scenario as linked
+
+#### Scenario: LOOP-088 On the default branch a red run after a source edit still counts
+- **WHEN** a change that adds AUTH-006 is worked on `main` itself, so the merge-base is HEAD, and `src/auth.rs` is edited before the AUTH-006 test runs red and then green
+- **THEN** `sj verify` prints no unproven line for AUTH-006 and prints `verify: ok`
+
+### Requirement: sj reports source edits the edit hook never checked
+When at least one agent's pre-edit hook is installed (an `sj doctor` line `<agent>: hook`),
+`sj verify`, `sj status` and `sj next` SHALL compare the implementation files changed since the
+merge-base with the default branch, including uncommitted and untracked ones, against the paths in
+`<git-dir>/specjutsu/edits`. With no trace at all and at least one changed implementation file,
+they SHALL report that the edit hook has never run in this work tree. Otherwise they SHALL report
+each changed implementation file the trace does not hold. A file deleted since the merge-base SHALL
+NOT be reported, since no edit hook sees a deletion. Changed files and trace paths SHALL be compared
+in the same frame, so a project root in a subfolder of its repository is judged like one at the top. `sj verify` SHALL print one
+`notice  ` line per finding; `sj status` and `sj next` SHALL print a single `notice:` line with the
+count and at most three paths, sorted. A notice SHALL NOT be a problem: it SHALL NOT change
+`verify: ok` or any exit code. With no pre-edit hook installed, none of them SHALL print a notice.
+
+#### Scenario: LOOP-073 Verify notices a source file the hook never checked and still passes
+- **WHEN** the Claude adapter is installed, `src/auth.rs` and `src/token.rs` changed since the merge-base, the trace holds `src/auth.rs`, and nothing else is wrong
+- **THEN** `sj verify` prints `notice  src/token.rs changed without the edit hook; start the agent in this repository so its hook runs` before `verify: ok` and exits 0
+
+#### Scenario: LOOP-074 Verify says when the edit hook has never run
+- **WHEN** the Claude adapter is installed, `src/auth.rs` changed since the merge-base, and `.git/specjutsu/edits` does not exist
+- **THEN** `sj verify` prints `notice  the edit hook has never run in this work tree; start the agent in this repository so its hook runs`, and no per-file notice
+
+#### Scenario: LOOP-078 A deleted source file is not reported
+- **WHEN** the Claude adapter is installed, `src/old.rs` was deleted and `src/auth.rs` and `src/token.rs` changed since the merge-base, and the trace holds `src/auth.rs`
+- **THEN** `sj verify` prints exactly one line starting with `notice`, the one for `src/token.rs`, and none for `src/old.rs`
+
+#### Scenario: LOOP-075 Status prints one notice line with at most three paths
+- **WHEN** the Claude adapter is installed and `src/a.rs`, `src/b.rs`, `src/c.rs` and `src/d.rs` changed since the merge-base with none of them in the trace, which holds `src/z.rs`
+- **THEN** `sj status` prints exactly one line `notice: 4 source files changed without the edit hook (src/a.rs, src/b.rs, src/c.rs, …)`
+
+#### Scenario: LOOP-076 Next prints the same notice line
+- **WHEN** the same repository runs `sj next`
+- **THEN** it prints the same `notice:` line as `sj status`
+
+#### Scenario: LOOP-077 No notice without an installed pre-edit hook
+- **WHEN** only the `agents-md` adapter is installed and `src/token.rs` changed with no trace
+- **THEN** `sj verify`, `sj status` and `sj next` print no line starting with `notice`
+- **AND** once the Claude adapter is installed as well, `sj status` prints `notice: the edit hook has never run in this work tree`
+
+### Requirement: sj verify lists files excluded by non_source
+`sj verify` SHALL print the gate's `excluded <n> files by non_source` info line when changed
+files match `non_source`, and `--json` SHALL list them under `excluded`. The line SHALL NOT count
+as a problem: with no problems `sj verify` still prints `verify: ok` and exits 0.
+
+#### Scenario: LOOP-091 Verify lists excluded files and still passes
+- **WHEN** `specjutsu.toml` has `non_source = ["infra/**"]`, the branch edits only `infra/main.tf`, and `sj verify` runs
+- **THEN** it prints `info    excluded 1 file by non_source: infra/main.tf` and `verify: ok`, and exits 0
+
+### Requirement: sj verify reports the gate's audit and drift findings
+`sj verify` SHALL run the same test audit as `sj gate` (AUDIT-013), without registry lookups, over the same range: the merge-base with the default branch to the working tree, for every changed test file on the branch, whichever change or scenarios it was asked about. Each audit failure SHALL be a problem with the gate's line, followed by its fix hint and, for a kind a reason can excuse, its `Specjutsu-Allow:` trailer. Each audit warning SHALL be a verify warning. A finding allowed by a `Specjutsu-Allow:` trailer with a reason SHALL NOT be a problem. `sj verify` SHALL also run the gate's drift check: each finding that fails the gate SHALL be a problem with the gate's reason, and each finding the gate prints as a warning SHALL be a verify warning.
+
+#### Scenario: LOOP-100 Verify fails on a test that asserts only through an unlisted helper
+- **WHEN** the change adds MATH-001, whose test `math_001_two_plus_two_is_four` in `tests/math.rs` asserts only by calling a helper `common::check` defined in `tests/common/mod.rs` and not listed in `[audit] assert_helpers`, and the test was recorded red, then green
+- **THEN** `sj verify` prints `assertion-free-test tests/math.rs › math_001_two_plus_two_is_four` followed by `fix: assert the behaviour the test exercises; for an assertion helper in another file, list it in `[audit] assert_helpers``, does not print `verify: ok`, and exits 1
+
+#### Scenario: LOOP-101 Verify audits tests outside the change's scenarios
+- **WHEN** the branch adds `#[ignore]` to `parses_empty_input` in `tests/parse.rs`, a test linked to no scenario of the change, and every scenario of the change is proven
+- **THEN** `sj verify add-numbers` prints `skipped-test tests/parse.rs › parses_empty_input` followed by its fix hint and a `Specjutsu-Allow: skipped-test tests/parse.rs › parses_empty_input — <reason>` trailer, and exits 1
+
+#### Scenario: LOOP-102 An allowed audit finding does not fail verify
+- **WHEN** the branch from LOOP-101 also adds `#[ignore]` to `parses_whitespace` in `tests/parse.rs`, and has a commit with the trailer `Specjutsu-Allow: skipped-test tests/parse.rs › parses_empty_input — flaky on Windows, tracked in #88`
+- **THEN** `sj verify add-numbers` prints `skipped-test tests/parse.rs › parses_whitespace`, prints no line naming `parses_empty_input`, and exits 1
+
+#### Scenario: LOOP-105 An audit warning is a verify warning
+- **WHEN** every scenario of the change is proven, the branch changes `src/lib.rs`, and in the existing test `doubles_two` in `tests/math.rs` it changes `assert_eq!(fx::double(2), 4)` to `assert_eq!(fx::double(2), 5)`
+- **THEN** `sj verify` prints the warning `warn    rewritten-expectation tests/math.rs › doubles_two: 4 → 5`, prints `verify: ok` and exits 0
+
+#### Scenario: LOOP-103 Verify never looks up package registries
+- **WHEN** the change from LOOP-100 also adds a dependency `left-padd` to `Cargo.toml`, a name no registry has
+- **THEN** `sj verify` prints `assertion-free-test tests/math.rs › math_001_two_plus_two_is_four`, prints no `unknown-package` or `new-package` line, makes no registry lookup, and exits 1
+
+#### Scenario: LOOP-104 Verify reports drift the way the gate does
+- **WHEN** every scenario of the change is proven and the change has one `code-drift` for AUTH-003 at `src/auth.rs:15`, once with default config and once with `[drift] fail = true`
+- **THEN** the first `sj verify` prints `verify: ok` with the warning `warn    code-drift AUTH-003 …` and exits 0, and the second prints `code-drift AUTH-003 src/auth.rs:15` as a problem and exits 1
+
+### Requirement: sj next prints the review settings
+`sj next` SHALL print, after the scenarios and before the `principles` line, one line
+`review: <parts>` joining with `, ` the parts that apply, in this order: `plan` when
+`[review] plan` is true, `per-task` when `per_task` is true, `final` when `final` is true, and
+`<max_rounds> rounds`. `sj next --json` SHALL have a `review` object with `plan`, `per_task`,
+`final` and `max_rounds`.
+
+#### Scenario: LOOP-106 Default review settings
+- **WHEN** `specjutsu.toml` has no `[review]` table and `sj next` runs on a change with an open task
+- **THEN** it prints the line `review: per-task, final, 3 rounds`
+
+#### Scenario: LOOP-107 Configured review settings
+- **WHEN** `specjutsu.toml` has `[review]` with `plan = true`, `per_task = false` and `max_rounds = 2`, and `sj next --json` and `sj next` run
+- **THEN** the text output has the line `review: plan, final, 2 rounds`, and the JSON has `"review": {"plan": true, "per_task": false, "final": true, "max_rounds": 2}`

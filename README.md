@@ -95,7 +95,8 @@ comparison, its sources, and the change that closes each gap.
 **Pre-alpha, v0.6.2. Beta is next**: it opens once specjutsu has fully replaced
 OpenSpec and Superpowers in our own production monorepo. `sj trace`, `sj test` and
 `sj gate` work with Rust, vitest, Jest, Playwright and pytest, and any runner that
-writes JUnit XML. Adapters install into Claude Code, Codex, Cursor, Cline, Copilot,
+writes JUnit XML; a generic reader finds the tests in Go, Ruby, Kotlin and other
+languages. Adapters install into Claude Code, Codex, Cursor, Cline, Copilot,
 Gemini CLI, Windsurf, Kiro, Antigravity and any agent that reads `AGENTS.md`. See the [user manual](https://nabour-labs.github.io/specjutsu/manual.html)
 for install, your first change, CI setup, agent setup and the command reference, and
 the [design doc](docs/specjutsu%20%E2%80%94%20Project%20Kickoff%20%26%20Design.md)
@@ -203,7 +204,7 @@ sj test GATE-004    # run only the tests mapped to one scenario (or pass a packa
 sj ledger           # per scenario: latest result, red-before-green proven or not
 sj gain             # bytes sj printed vs the raw output it replaced, per command
 sj init             # new project: write specjutsu.toml, create specjutsu/specs and changes
-sj adopt --dry-run  # existing project: detect packages and runners, print the config
+sj adopt --dry-run  # existing project: detect packages, runners and infra files, print the config
 sj doctor           # check the config, runner executables and spec folders
 sj ids              # list scenarios without IDs and the IDs they would get
 sj ids --write      # assign them in place
@@ -290,6 +291,111 @@ for a proptest, Hypothesis or fast-check test (see
 no suite gets a `warn    no test suite: <path>` line. Titles built at runtime
 (variables, `${}` templates) are not read. Use a `// spec:` comment for those.
 
+### Tests in other languages
+
+A `junit` suite (see [Test runs](#test-runs-and-the-evidence-ledger)) can hold tests in
+any language. Rust, JS/TS and Python files in it keep their own readers; every other file
+(Go, Ruby, Kotlin, Java, C#, Swift, Lua, …) is read by a generic reader:
+
+- **Tests** are the lines the suite's `test_pattern` matches, each named by the pattern's
+  capture group. Without one, the default matches `func`, `fun`, `def`, `fn` and
+  `function` declarations, also after a Go receiver (`func (s *RefundSuite) TestVoid()`)
+  and after annotations on the same line (`@Test fun refundsFive()`). A comment line is
+  never a test.
+- **Links** come from a `spec: ID` comment written with any line-comment marker (`//`,
+  `#`, `--`, `;`), or from IDs in the test's name: an ID written as is
+  (`it "PAY-004 refunds the charge"`), or a run of capitals closing a `_`-separated
+  segment followed by a number segment, so `TestPAY_005_partial` and `Test_PAY_005_x`
+  give PAY-005. Lowercase segments give no ID (`test_refund_2`, `helper_v_2`), and
+  neither does `test_PAY-004`.
+- **A match with no ID is not a test.** The default pattern also matches helpers, so
+  only matches that carry an ID are listed. Unlinked tests in these languages don't show
+  in `sj trace`, and `sj spec infer` can't draft from them.
+- **A `spec:` comment links the next test** only across blank lines, comment lines and
+  lines that hold nothing but annotations: `@name` with optional arguments, `[…]` or
+  `#[…]`, several on a line, with an optional trailing comment. Brackets inside quotes
+  don't count. Any other line between them breaks the link.
+- **A test's body** runs from its line to the line before the next declaration, or to the
+  end of the file, leaving out blank, comment and annotation lines at its end. A declaration
+  is a line the suite's pattern matches, a line the default pattern matches, or one it
+  matches once leading modifiers (`public`, `private`, `protected`, `internal`, `static`,
+  `final`, `open`, `override`, `suspend`, `async`, `inline`, `export`, `local`) are dropped, so a
+  `private fun` or `def` helper after a test is not part of it. Only lines the suite's
+  pattern matches can be tests. A named function nested inside a test is a declaration too,
+  so it ends the body.
+  `sj audit` counts its assertions there, calls to same-file helpers included (see
+  [Works without specs](#works-without-specs-sj-audit)).
+
+```go
+// spec: PAY-001
+// refunds the whole charge
+func TestRefund(t *testing.T) { /* ... */ }
+
+func TestPAY_005_partial(t *testing.T) { /* ... */ }
+```
+
+```ruby
+# spec: PAY-002
+def test_refund
+```
+
+```kotlin
+// spec: PAY-006
+@Test
+@DisplayName("refunds twice")
+fun refundsTwice() { /* ... */ }
+```
+
+A broken link raises no error; the scenario just shows as a gap. Watch for:
+
+- **A multi-line block comment** (KDoc and Javadoc included) between the `spec:` line and
+  the test. Put the `spec:` line directly above the test or its annotations.
+- **An annotated declaration the pattern misses**, such as
+  ``@Test fun `refunds five`()``, `@Test private fun refundsFive()` or
+  `#[Test] public function refundsFive()`. It breaks the link, and its lines count as the
+  body of the test above it. Set a `test_pattern` that matches it.
+- **Elixir's `@tag :slow`** between the comment and the test is not an annotation by this
+  rule, so it breaks the link too. Put the `spec:` line below it.
+
+When the default doesn't fit a language's test syntax, set `test_pattern` on the suite: a
+regular expression with exactly one capture group, the test's name. It is only for `junit`
+suites. Loading the config fails when it doesn't compile, has another number of capture
+groups, or is set on another runner, so every command exits 2 and `sj doctor` prints, for
+example, ``specjutsu.toml: package go/sdk: junit suite: `test_pattern` needs exactly one capture group``.
+Write it as a TOML literal string (single quotes) so backslashes stay as they are:
+
+```toml
+# C# (xUnit, NUnit, MSTest): public void X() and public async Task X()
+[[package.suite]]
+runner = "junit"
+tests = ["cs/**/*Tests.cs"]
+command = "dotnet test --logger junit"
+report = "TestResults/results.xml"
+test_pattern = '^\s*(?:\[[^\]]*\]\s*)*public\s+(?:async\s+)?(?:void|Task)\s+(\w+)\s*\('
+
+# RSpec: it "PAY-003 refunds the charge" do
+[[package.suite]]
+runner = "junit"
+tests = ["rb/spec/**/*_spec.rb"]
+command = "bundle exec rspec --format RspecJunitFormatter --out rspec.xml"
+report = "rspec.xml"
+test_pattern = '^\s*it\s+"([^"]+)"'
+
+# JUnit-style Java: void refundsFive(), also after @Test on the same line
+[[package.suite]]
+runner = "junit"
+tests = ["java/src/test/**/*.java"]
+command = "mvn test"
+report = "target/surefire-reports/TEST-RefundTest.xml"
+test_pattern = '^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:public\s+|protected\s+)?void\s+(\w+)\s*\('
+```
+
+With the RSpec pattern the test is named by its title, so `it "PAY-003 refunds the charge"`
+links PAY-003 with no comment. Tests are found in source: when `sj test` runs the suite, a
+report case named after a test records that test's result when the report gives no file,
+such as a Go case with classname `example.com/pay` and name `TestRefund`. Linking a test from the names in a JUnit report
+alone is not supported; a test the reader doesn't find links nothing.
+
 ### Trace baseline
 
 A project that adopts specjutsu late may have thousands of scenarios without
@@ -351,7 +457,9 @@ The gate fails closed. Any changed file counts as source, so it needs a scenario
 or an exemption, unless it is a test, a spec, documentation or media (`*.md`,
 `*.txt`, images), repository metadata (`.github/`, `.gitignore`, `LICENSE`), tool
 configuration (`specjutsu.toml` and the root agent folders `.claude/`, `.agents/`,
-`.agent/`, `.codex/`, `.cursor/`, `.gemini/`, `.kiro/`, `.windsurf/`, `.clinerules/`), or a
+`.agent/`, `.codex/`, `.cursor/`, `.gemini/`, `.kiro/`, `.windsurf/`, `.clinerules/`),
+specjutsu's own files (the root `.specjutsu/ledger/` and `.specjutsu/coverage-map.json`, even
+when they aren't gitignored), or a
 manifest or lockfile (`Cargo.toml`, `package.json`, `pyproject.toml`, …). Files
 that hold no behaviour a scenario could check, such as infrastructure as code,
 generated files and build configuration, go in a top-level `non_source` list in
@@ -360,6 +468,10 @@ generated files and build configuration, go in a top-level `non_source` list in
 ```toml
 non_source = ["sst.config.ts", "**/sst-env.d.ts", "**/Dockerfile", "infra/**"]
 ```
+
+`sj adopt` fills this list for the infrastructure and container tools it detects (see
+[The project file](#the-project-file)); add or remove globs by hand
+afterwards.
 
 The gate, `sj verify` and the PR comment list the changed files these globs left
 out, as `info    excluded 3 files by non_source: …` (`file` when there is one), so
@@ -620,7 +732,7 @@ default globs (`*.rs` with `#[test]`, `*.test.ts`/`*.spec.js` and friends,
 | `removed-test` | a test was deleted (a test moved or renamed with the same body is not) | fail |
 | `skipped-test` | a skip marker was added: `#[ignore]`, `.skip`, `.todo`, `xit`, `@pytest.mark.skip`, `pytest.skip(` … | fail |
 | `focused-test` | a focus marker was added (`.only`, `fit`, `fdescribe`); reported once per `describe` | fail |
-| `weakened-test` | a test has fewer assertions than on base, e.g. `(5 → 2 assertions)` | fail |
+| `weakened-test` | a test, or a same-file assertion helper, has fewer assertions than on base, e.g. `(5 → 2 assertions)` | fail |
 | `assertion-free-test` | a new test asserts nothing | fail |
 | `rewritten-expectation` | an expected literal changed in a change that also edits source, e.g. `108 → 110` | warn |
 | `unknown-package` | with `--registry`: an added dependency doesn't exist on crates.io, npm or PyPI | fail |
@@ -628,12 +740,59 @@ default globs (`*.rs` with `#[test]`, `*.test.ts`/`*.spec.js` and friends,
 
 Assertions are counted per language: `assert*!`, `prop_assert*!`, `panic!` and
 `#[should_panic]` in Rust; `expect(` and `assert(` in JS/TS; `assert`, `pytest.raises` and
-`self.assert*` in Python. Add your own helpers in `specjutsu.toml`:
+`self.assert*` in Python. Comments don't count in these languages: `//` and `/* */` in Rust
+and JS/TS and `#` in Python, on their own line or after code, so commenting an assertion out
+weakens the test. A `//` or `#` inside a string (`"http://x"`, `"#1"`) doesn't start a
+comment; an assertion inside a string literal still counts. In a test the
+[generic reader](#tests-in-other-languages)
+found (Go, Ruby, Kotlin, Java, Swift, …), each `expect`, `assert*` and `should*` word
+counts, and so does each Go `t.Error`, `t.Errorf`, `t.Fatal`, `t.Fatalf`, `t.Fail` and
+`t.FailNow` call. The test's own name doesn't count (`fun shouldRefund()` is not an
+assertion), and neither do comment lines (`//`, `#`, `--`, `;`), except that a `#` line is
+code in Swift, so `#expect(refund(5) == 5)` counts, and a line starting with `#[` is
+always code. The words are matched case-sensitively, so testify's `require.Equal`, xUnit's
+`Assert.Equal` and XCTest's `XCTAssertEqual` are not counted; list them, and any other
+assertion helper, in `[audit] assert_helpers`:
+
+```toml
+[audit]
+assert_helpers = ["require.Equal", "require.NoError", "Assert.Equal", "XCTAssertEqual"]
+```
+
+A test may also assert through a helper defined in its own file, such as
+`fn check(got: u32, want: u32) { assert_eq!(got, want); }`: each call to a function in the
+same file that asserts, directly or through another such function, counts as one assertion
+(Rust `fn`, Python `def` and `self.<name>(` calls, JS/TS `function` and `const name = (…) =>`).
+So dropping a call, or commenting it out, weakens the test. A helper that loses assertions is reported once, as
+`weakened-test <file> › <helper>`, not once per test that calls it. If a helper's definition
+is removed, its callers lose those calls. A moved or renamed test is compared with the base
+test that has the same body.
+
+The same holds in a test the [generic reader](#tests-in-other-languages) found, where a
+helper is any other declaration in the same file (see the body rule above): Go's
+`func TestRefund(t *testing.T) { checkRefund(t, 5) }` counts one assertion when
+`func checkRefund(t *testing.T, n int)` calls `t.Errorf`. A call is found as `name(`, so a
+Ruby helper called without parentheses (`check_refund 5`) is not counted, and neither is a
+method call after a `.` (`s.checkRefund(t, 5)`).
+
+In every language, helpers in other files are not followed; list them
+in `specjutsu.toml`:
 
 ```toml
 [audit]
 assert_helpers = ["assert_snapshot", "expect_json"]
 ```
+
+In a test the generic reader found, watch for:
+
+- **A named function nested inside a test**, such as a Kotlin local `fun setup() = 5`. It is a
+  declaration, so it ends the test's body: assertions after it don't count for the
+  test, which can then be `assertion-free-test`. Move the function out of the test, or
+  use a lambda (`val setup = { 5 }`).
+- **The last test in a file runs to the end of the file**, so code after it that the
+  pattern doesn't match (a class or object holding assertions) counts as its body.
+- **Go's `panic(...)`** is not an assertion. A test that only panics is
+  `assertion-free-test`; list `panic` in `[audit] assert_helpers` to count it.
 
 Each failure is followed by how to fix it. For a removed, skipped or weakened test,
 the next line is a trailer you can paste:
@@ -719,6 +878,10 @@ runner = "pytest"
 coverage = "uv run pytest --cov --cov-report=lcov:{lcov} {tests}"
 ```
 
+With no edit since the last map, `sj coverage map` runs nothing and prints
+`coverage map up to date`. The map's own file doesn't count as an edit, whether or not
+git ignores it.
+
 The map runs each scenario's tests once, so build it on the default branch and
 reuse it on pull requests:
 
@@ -747,10 +910,13 @@ A restored map from a commit that isn't an ancestor of the base is not used, and
 packages and test suites the project has. Without one, every command uses
 `specjutsu/` (or `openspec/`, when only that folder exists) and, when there is a root
 `Cargo.toml`, one Cargo suite at the root.
+It may also set the model per stage of the skill chain and when changes are
+reviewed, in `[models]` and `[review]`; see [Models per stage](#models-per-stage).
 
 Nobody should write it by hand. `sj init` writes it for a new project. `sj adopt`
 reads an existing one's manifests (Cargo, pnpm, npm and yarn workspaces,
-`pyproject.toml`) and config files, and never runs a tool. It detects `cargo`,
+`pyproject.toml`, `go.mod`, `Gemfile`, `pom.xml`, `build.gradle` and
+`build.gradle.kts`) and config files, and never runs a tool. It detects `cargo`,
 `vitest`, `jest`, `pytest` and `playwright`. A JS package gets a vitest or jest
 suite when its own dependencies list the runner, it has a `vitest.config.*` or
 `jest.config.*`, its `test` script names the runner (`"test": "vitest run"`), or the
@@ -781,13 +947,71 @@ sources = ["python/worker/**"]
 [[package.suite]]
 runner = "pytest"
 tests = ["python/worker/**/test_*.py", "python/worker/**/*_test.py"]
+
+# Recommended model per stage; uncomment to use.
+# [models]
+# explore = { model = "claude-fable-5-2", effort = "high" }
+# tests = { model = "claude-opus-5-5", effort = "medium" }
+# review = { model = "claude-opus-5-5", effort = "high" }
+# implement = { model = "claude-sonnet-5-5", effort = "medium" }
+# finish = { model = "claude-sonnet-5-5", effort = "low" }
 ```
+
+Both commands end the file with the [recommended models](#recommended-models) as
+comments, so every stage inherits the session's model until you uncomment them.
 
 Paths and globs are relative to the repository root and use forward slashes on
 every OS. A file belongs to the package with the longest matching path. A
 package with no runner is written with no suites, and adopt reports it as
 `no runner detected: <path>`. Both commands refuse to replace an existing file
 without `--force`.
+
+A directory with `go.mod`, `Gemfile`, `pom.xml`, `build.gradle` or `build.gradle.kts` is a
+package too. specjutsu has no built-in runner for it, so adopt gives it a `junit` suite
+with placeholder `command` and `report` and its language's test globs:
+
+| Manifest | `tests` |
+| --- | --- |
+| `go.mod` | `<path>/**/*_test.go` |
+| `Gemfile` | `<path>/spec/**/*_spec.rb`, `<path>/test/**/*_test.rb` |
+| `pom.xml`, `build.gradle`, `build.gradle.kts` | `<path>/src/test/**/*.java`, `<path>/src/test/**/*.kt` |
+
+```toml
+[[package]]
+path = "go/sdk"
+sources = ["go/sdk/**"]
+
+[[package.suite]]
+runner = "junit"
+tests = ["go/sdk/**/*_test.go"]
+command = "TODO: a command that writes a JUnit report"
+report = "TODO-junit.xml"
+```
+
+It prints a note on stderr for each, in `--dry-run` too:
+
+```
+note    placeholder: set command and report for go/sdk:junit
+```
+
+A `pom.xml` or Gradle package gets a second note, since the default pattern finds no Java
+method (it does find Kotlin's `fun`):
+
+```
+note    java: set test_pattern for services/billing:junit to find Java tests
+```
+
+Set the suite's `test_pattern`, for example the JUnit-style Java one in
+[Tests in other languages](#tests-in-other-languages).
+
+Fill in the suite yourself: a `command` that runs the tests and writes a JUnit report,
+such as `gotestsum --junitfile report.xml ./...` or `bundle exec rspec --format
+RspecJunitFormatter --out rspec.xml`, and the `report` path it writes.
+Widen `tests` when your tests live elsewhere, for example Kotlin tests outside `src/test`
+or Minitest files not named `*_test.rb`, and set a `test_pattern` when the default doesn't
+find them (see [Tests in other languages](#tests-in-other-languages)). Until both
+placeholders are replaced, the suite's command fails when it runs and `sj doctor` reports
+`placeholder junit suite: go/sdk (set command and report)`.
 
 For each non-Cargo suite, adopt also declares the package's test helper folders
 (`testing`, `test-utils`, `test-helpers`, `testutils`, `fixtures`, `__fixtures__`,
@@ -807,10 +1031,38 @@ Support files are not source: they need no scenario, and the gate runs the head 
 against the base code. Don't mark a folder of product code as support; remove the glob if
 one is. A helper folder adopt can't read stops it with the error.
 
+Adopt also writes `non_source` globs for the infrastructure and container tools it finds,
+so changes to their files need no scenario. It reads only file names, honours
+`.gitignore` in a git repository, and skips hidden files and folders (so a
+`.devcontainer/Dockerfile` alone doesn't count) and `node_modules`, `.venv`, `venv`,
+`target`, `.terraform`, `cdk.out` and `.sst`:
+
+| Tool | Detected by | Globs |
+| --- | --- | --- |
+| SST | `sst.config.ts` | `**/sst.config.ts`, `**/sst-env.d.ts` |
+| Terraform | any `*.tf` | `**/*.tf`, `**/.terraform.lock.hcl` |
+| AWS CDK | `cdk.json` | `**/cdk.json`, `**/cdk.context.json` |
+| Docker | `Dockerfile`, `Dockerfile.*`, `docker-compose*.yml`/`.yaml`, `compose.yml`/`.yaml` | `**/Dockerfile`, `**/Dockerfile.*`, `**/.dockerignore`, `**/docker-compose*.yml`, `**/docker-compose*.yaml`, `**/compose.yml`, `**/compose.yaml` |
+
+Globs follow the table's order, each once; with no tool found there is no `non_source`
+key. A tool's globs are the same whichever of its files was found. The CDK app itself
+(`bin/`, `lib/`) is ordinary code with its own tests, so it stays source. Adopt prints a
+note on stderr for each tool, and one for each CDK app, in `--dry-run` too:
+
+```
+note    non_source: Terraform detected: **/*.tf, **/.terraform.lock.hcl (need no scenario; remove any you want specified)
+note    non_source: CDK app code in infra stays source; add its folders to non_source if it will have no scenarios
+```
+
+Remove a glob if your project keeps behaviour in those files, for example logic in
+`sst.config.ts` you want specified.
+
 Every command reads the file first. An unknown key or runner exits 2 and names
 the problem. `--spec-root` still overrides `spec_root`. `sj doctor` lists config
-errors, packages without a runner, runners that are not installed, and missing
-spec folders, one per line. It never installs anything: pytest is checked on
+errors, packages without a runner, runners that are not installed, `junit` suites that
+still hold adopt's placeholder `command` or `report`
+(`placeholder junit suite: <path> (set command and report)`), and missing
+spec folders, one per line, and exits 1 when it finds any. It never installs anything: pytest is checked on
 `PATH` or with `uv run --no-sync`, and Node runners in `node_modules/.bin`.
 
 `sj trace`, `sj test` and `sj gate` read the packages and suites.
@@ -1357,7 +1609,9 @@ the summary names the suites that failed.
 Each run appends one line per test to `.specjutsu/ledger/runs.jsonl`
 (gitignored, local only). Each line holds the run ID, the time, the git tree hash
 of the working tree, the test, its scenario IDs and the result, and the test's time in
-milliseconds as `ms` when the runner reports one (never for Cargo). `sj ledger`
+milliseconds as `ms` when the runner reports one (never for Cargo). The tree hash leaves
+out `.specjutsu/ledger/` and the coverage map even when git doesn't ignore them, so running the same code twice
+records the same hash. `sj ledger`
 reads it back. A scenario is **proven** when a failing run was recorded before
 a passing one, on different code. When a property test fails, `sj test` stores
 the counterexample it printed on the `failed` record. `sj ledger` shows the
@@ -1408,7 +1662,10 @@ takes `--json`, except `sj task done`.
   per scenario. Apart from the scenario texts it stays under 1,600 bytes.
   When the task's group has a [`Files:` line](#watching-the-agent), it prints
   `files: <globs>` after the task line (the group's scope, not the changed
-  files); `--json` has it as `task_files`.
+  files); `--json` has it as `task_files`. A `review:` line before
+  `principles` gives the project's review settings, such as
+  `review: per-task, final, 3 rounds` (`review` in `--json`); see
+  [Models per stage](#models-per-stage).
   `--parallel` lists the open tasks marked `[P]` in batches whose tests share no
   file.
 - **`sj task done <change> <task>...`** checks each named task's box and changes
@@ -1576,7 +1833,7 @@ spec folders and logs:
 | `sj-propose` | write the proposal, delta specs, design and tasks, or draft scenarios from existing tests with `sj spec infer` | Superpowers writing-plans; OpenSpec propose, update; Spec Kit specify, plan, tasks, analyze |
 | `sj-clarify` | resolve `[NEEDS CLARIFICATION]` markers with the user, and find decisions hidden in `(no-scenario: …)` tasks | Spec Kit clarify |
 | `sj-principles` | create or amend `<spec_root>/principles.md` | Spec Kit constitution |
-| `sj-apply` | implement tasks test-first, each by an implementer subagent and checked by a fresh reviewer subagent, in parallel where `[P]` allows | Superpowers TDD, executing-plans, subagent and parallel-agent skills; OpenSpec apply; Spec Kit implement |
+| `sj-apply` | implement tasks test-first: a test-writer subagent writes the failing tests, an implementer subagent makes them pass, and a fresh reviewer subagent checks each task, in parallel where `[P]` allows | Superpowers TDD, executing-plans, subagent and parallel-agent skills; OpenSpec apply; Spec Kit implement |
 | `sj-debug` | find a bug's root cause in four phases, capture it as a failing scenario test, then fix it | Superpowers systematic-debugging |
 | `sj-review` | review a diff against its scenarios and the principles | Superpowers code review; Spec Kit checklist |
 | `sj-verify` | check `sj verify` before calling anything done | Superpowers verification-before-completion |
@@ -1596,12 +1853,17 @@ and one an agent tool created, such as `.claude/worktrees/<name>`, and to check
 leftovers: a forgotten worktree shows up in a plain `grep -r` as a second copy of the
 project (`sj` itself skips hidden folders, so its own commands don't see it).
 
-`sj-apply` runs every task as a loop. An implementer subagent gets the task's `sj next`
-output and does red, green and refactor. A fresh reviewer subagent, which never sees the
-implementer's report, checks the scenario, the diff and `sj verify`, and answers
-`APPROVED` or `CHANGES_REQUESTED`. Fixes go to a fresh re-reviewer, for at most 3 rounds
-before the user decides. Only the main agent runs `sj task done`, and the change ends
-with a whole-change `sj-review` in a fresh subagent.
+`sj-apply` runs every task as a loop. The `sj-tests` subagent gets the task's `sj next`
+output, writes the failing tests, records red and commits `test(<ID>): red`. The
+`sj-implement` subagent makes them pass without editing them and commits
+`feat(<ID>): green`, so the stronger model can design the interface through the tests and
+a cheaper one fill it in. A fresh reviewer subagent (`sj-review`), which never sees the
+others' reports, checks the scenario, the diff and `sj verify`, and answers `APPROVED` or
+`CHANGES_REQUESTED`. Fixes go to a fresh re-reviewer, for at most 3 rounds (`max_rounds`)
+before the user decides. Only the main agent runs `sj task done`, and the change ends with
+a whole-change `sj-review` in a fresh subagent. The `review:` line of `sj next` says which
+reviews run; see [Models per stage](#models-per-stage). Tools without named subagents run
+the same prompts in general ones.
 
 A `(no-scenario: …)` task skips the test steps and runs on its own, not in a `[P]` batch.
 One that edits source files always gets the reviewer, who works from the task line and
@@ -1613,7 +1875,7 @@ only at the step that needs it:
 
 | Skill | Reference files |
 | --- | --- |
-| `sj-apply` | `implementer-prompt.md`, `task-reviewer-prompt.md`, `re-review-prompt.md`, `writing-good-tests.md` |
+| `sj-apply` | `test-writer-prompt.md`, `implementer-prompt.md`, `task-reviewer-prompt.md`, `re-review-prompt.md`, `writing-good-tests.md` |
 | `sj-debug` | `root-cause-tracing.md`, `defense-in-depth.md`, `condition-based-waiting.md` |
 | `sj-explore` | `brainstorming.md` |
 
@@ -1629,6 +1891,144 @@ loop and discipline sections above, the brainstorming rules of `sj-explore` (a d
 that names brainstorming, a go-wide step, and a reference with a YAGNI pass that presents the
 design one section at a time), and complete coverage. Agent adapters install the
 ten `sj-*` skills with their reference files; the setup skill is fetched on its own.
+
+### The skill chain
+
+The skills form one chain from an idea to a merged PR. Each step hands its output to the
+next, and each runs on the model of its stage in [`[models]`](#models-per-stage):
+
+| Step | Skill | What comes out | Stage |
+| --- | --- | --- | --- |
+| 1. Explore | `sj-explore` | an agreed direction: the problem, two or three options, the one chosen | `explore` |
+| 2. Specify | `sj-propose` | `proposal.md`, delta specs whose scenarios (with IDs) are the acceptance criteria, `design.md` | `explore` |
+| 3. Clarify | `sj-clarify` | no `[NEEDS CLARIFICATION]` markers left, no decision hidden in a `(no-scenario: …)` task | `explore` |
+| 4. Plan | `sj-propose` | `tasks.md`, checked by `sj spec validate` and `sj spec check`; with `[review] plan = true`, a plan review before any test | `explore`, plan review on `review` |
+| 5. Red | `sj-apply` → `sj-tests` | the task's failing tests, a red run, a `test(<ID>): red` commit | `tests` |
+| 6. Green | `sj-apply` → `sj-implement` | the code that makes them pass without editing them, a `feat(<ID>): green` commit | `implement` |
+| 7. Review | `sj-apply` → `sj-review`, then `sj-review` over the change | `APPROVED` per task (as `[review]` sets) and for the whole diff | `review` |
+| 8. Ship | `sj-verify`, `sj-finish` | `verify: ok`, the PR, CI fixes, the archived change, worktrees removed | `finish` |
+
+Steps 5 to 7 repeat for every task. Four skills sit beside the chain rather than in it:
+`sj-principles` writes the rules that steps 4 and 7 check against, `sj-verify` runs before
+any claim that something is done, `sj-debug` turns a bug into a failing scenario test and
+then a fix (steps 5 and 6 for one scenario), and `sj-onboard` runs the whole chain once on a
+toy change.
+
+#### How agents in a new project pick it up
+
+Nothing has to be explained to an agent by hand. Setting the project up writes the chain
+into the files every agent reads:
+
+```bash
+sj init                  # or sj adopt on existing code: specjutsu.toml and the spec folder
+sj init --agents auto    # an adapter for every agent found in the project
+```
+
+The `specjutsu` setup skill runs the same commands (see
+[Let your agent install it](#let-your-agent-install-it)). Then:
+
+- **The instructions block** in `CLAUDE.md` or `AGENTS.md`, which each agent loads at the
+  start of every session, says to start with `sj status` and `sj next`, to implement with
+  `sj-apply`, and gives the chain in order on a `Lifecycle:` line: the skills in `CLAUDE.md`
+  (`sj-explore → sj-propose → sj-clarify → sj-apply (tests → implement → review) →
+  sj-review → sj-finish`, then the side skills), the stages in `AGENTS.md`, which names no
+  skill because not every agent that reads it can load one.
+- **The skills** in `.claude/skills/` and `.agents/skills/` each say in their description when
+  to use them, so "let's brainstorm" reaches `sj-explore` and "open the PR" reaches
+  `sj-finish` without the user naming a skill.
+- **The subagents** in `.claude/agents/` (`sj-tests`, `sj-implement`, `sj-review`,
+  `sj-finish`) are dispatched by name from `sj-apply`, each on its stage's model.
+- **`sj status` and `sj next`** tell the agent where the change is and what to do next: the
+  task, its scenarios, its test command and the `review:` line. The agent doesn't have to
+  remember the chain; specjutsu tells it the next step. Claude Code's session-start hook
+  prints `sj status` and the active task into context on its own.
+- **The hooks and the CLI hold the order.** The pre-edit hook blocks source edits until the
+  task's scenarios have a red run, `sj task done` closes a task only through the CLI, and
+  `sj verify` stands between the agent and "done".
+
+`sj init` and `sj adopt` also end `specjutsu.toml` with the recommended `[models]` set as
+comments, so the stages and their models are in front of you from the start; uncomment
+them to use them (see [Recommended models](#recommended-models)).
+
+### Models per stage
+
+Planning, test design and review gain from a stronger model; implementing and the
+mechanical finishing steps run fine on a cheaper one. `[models]` in `specjutsu.toml` sets
+the model and effort per stage, and `sj update` writes them into the frontmatter of the
+generated skills and subagents:
+
+```toml
+[models]
+explore   = { model = "opus",   effort = "high" }   # sj-explore, sj-propose, sj-clarify
+tests     = { model = "opus",   effort = "medium" } # sj-tests: writes failing tests, records red
+review    = { model = "opus",   effort = "high" }   # sj-review: plan, per-task and final review
+implement = { model = "sonnet", effort = "medium" } # sj-implement: makes red tests green
+finish    = { model = "sonnet", effort = "low" }    # sj-verify, sj-finish, the sj-finish agent
+
+[review]
+plan       = false  # review scenarios, coverage and task order before any test
+per_task   = true   # a fresh reviewer after each task
+final      = true   # one sj-review over the whole diff at the end
+max_rounds = 3      # fix rounds before the user decides, 1 to 10
+```
+
+The Claude Code adapter writes four subagents, `.claude/agents/sj-tests.md`,
+`sj-implement.md`, `sj-review.md` and `sj-finish.md`, each with its stage's `model` (or
+`inherit`) and `effort`, and adds `model:` and `effort:` to the Claude Code copy of
+`sj-explore`, `sj-propose` and `sj-clarify` (explore), `sj-review` (review), and
+`sj-verify` and `sj-finish` (finish). A stage left out inherits the session's model, so a
+project without `[models]` behaves as before. `model` is an alias (`opus`, `sonnet`,
+`haiku`) or a full model ID; `effort` is `low`, `medium`, `high`, `xhigh` or `max`;
+anything else is a config error. The `.agents/skills/` copy read by Codex, Gemini CLI and
+Antigravity carries no model fields: those tools have no per-skill model. Claude Code
+applies a skill's model when you run it yourself (`/sj-explore`); when the agent loads the
+skill on its own, the session keeps its model.
+
+`[review]` reaches the `sj-apply` controller through `sj next`, which prints
+`review: per-task, final, 3 rounds` (or `plan`, and fewer parts, as configured). With
+`per_task = false` a task closes on `sj verify` evidence alone and the final review covers
+the whole diff; a `(no-scenario: …)` task that edits source files and a task reported
+`DONE_WITH_CONCERNS` are always reviewed. `per_task = false` with `final = false` is
+refused, so some review always runs. Keep `per_task = true` when the implementer runs on a
+cheaper model, since it catches drift early; run the reviewer on a mid-tier model to cut its
+cost instead. The gate, the ledger and `sj audit` are the same whatever the settings.
+
+#### Recommended models
+
+Put the strongest model where a mistake carries into every later step, and a cheaper one
+where failing tests or a fixed procedure already bound the work. For the current Claude
+models (`sj init` and `sj adopt` write this set into `specjutsu.toml` commented out; remove
+the `# ` to use it):
+
+```toml
+[models]
+explore   = { model = "claude-fable-5-2",  effort = "high" }   # the scenarios are the contract every later step works to
+tests     = { model = "claude-opus-5-5",   effort = "medium" } # the tests design the interface the implementer fills in
+review    = { model = "claude-opus-5-5",   effort = "high" }   # a different model from implement catches what it missed
+implement = { model = "claude-sonnet-5-5", effort = "medium" } # the most tokens, bounded by tests that already fail
+finish    = { model = "claude-sonnet-5-5", effort = "low" }    # mostly mechanical; CI fixes need some reasoning
+```
+
+| Stage | Quality | Balanced (above) | Budget |
+| --- | --- | --- | --- |
+| `explore` | Fable 5.2, high | Fable 5.2, high | Opus 5.5, high |
+| `tests` | Opus 5.5, high | Opus 5.5, medium | Sonnet 5.5, medium |
+| `review` | Fable 5.2, high | Opus 5.5, high | Opus 5.5, medium |
+| `implement` | Opus 5.5, medium | Sonnet 5.5, medium | Haiku 5.5, medium |
+| `finish` | Sonnet 5.5, low | Sonnet 5.5, low | Haiku 5.5, low |
+
+- Keep `review` on a different model from `implement`: the same model tends to repeat its
+  own blind spots.
+- On the budget set, keep `per_task = true`, so a reviewer catches a cheap implementer's
+  drift task by task.
+- When a task still fails review after `max_rounds`, raise `implement` one tier for that
+  change (Haiku → Sonnet → Opus) rather than raising it for every change.
+- Full model IDs pin a version; an alias such as `opus` follows the newest model of that
+  family.
+
+These are starting points chosen from what each stage demands, not benchmark results.
+Measure them on your own changes with the skill evals in
+[docs/skill-evals.md](docs/skill-evals.md). As above, only Claude Code applies them.
 
 ## The Claude Code adapter
 
@@ -1709,7 +2109,7 @@ The hint is not a problem and doesn't change the exit code. With no adapter inst
 there is no hint.
 
 `sj init --agents` takes `claude`, `codex`, `cursor`, `cline`, `copilot`,
-`gemini`, `windsurf`, `kiro`, `antigravity`, `agents-md` and `auto`. `auto` picks
+`gemini`, `windsurf`, `kiro`, `antigravity`, `git`, `agents-md` and `auto`. `auto` picks
 Copilot when the repo has `.github/copilot-instructions.md` or `.github/hooks/`,
 Gemini CLI for `.gemini/` or `GEMINI.md`, Windsurf for `.windsurf/`, Kiro for
 `.kiro/`, and Antigravity for `.agents/rules/` or `.agent/rules/`. Every agent
@@ -1783,6 +2183,51 @@ and instruction blocks stay per repository. `sj update --global` refreshes the
 global copies and `sj init --remove-agents <list> --global` removes them.
 `sj doctor` prints where the skills come from: `skills: project`,
 `skills: global` or `skills: project, global`.
+
+## The git pre-commit hook
+
+An agent loads its edit hook only when its session starts inside the repository. The `git`
+adapter is a backstop that holds whichever agent, folder or editor made the change:
+
+```bash
+sj init --agents git             # opt in; `auto` never installs it
+sj init --remove-agents git      # gives the hook file back byte for byte
+```
+
+It appends a block marked `# specjutsu:begin` / `# specjutsu:end` to `pre-commit` in the
+hooks folder of the common git directory, so linked worktrees share it. A missing file is
+created with `#!/bin/sh` and made executable; an existing one keeps its mode, and your own
+script stays first and unchanged. Init writes nothing for `git`, prints the line to add and
+exits 0 when the block could not run there:
+
+- `core.hooksPath` is set, as husky does: `git: core.hooksPath is <path>; add "sj hook git pre-commit" to its pre-commit hook`.
+- The existing hook is in another language, or runs `exec` or `exit` at its top level before
+  the block, as the pre-commit framework's hook and copies of `pre-commit.sample` do:
+  `git: .git/hooks/pre-commit would not run an appended block; add "sj hook git pre-commit" to it`.
+  Lefthook and the pre-commit framework write `.git/hooks/pre-commit` themselves, so add the
+  command to their config instead.
+
+Outside a git repository init prints `git: not a git repository; skipped` and installs the
+other agents named.
+
+The block runs `sj hook git pre-commit`, which makes the same decision as the agents'
+pre-edit hooks for every staged path (`git diff --cached`), deletions and renames included,
+each in the project whose `specjutsu.toml` is its nearest folder above it. In `guided` and
+`strict` modes a staged source file before its red run stops the commit:
+
+```text
+specjutsu: src/auth.rs: write a failing test for AUTH-005 first (sj test AUTH-005)
+specjutsu: to commit anyway, git commit --no-verify
+```
+
+`git commit --no-verify` is the way around it; the CI gate stays the hard line. The check
+uses the active task, so commit a task's code before `sj task done` closes it. In `advisory`
+mode it prints the same lines and lets the commit through. Unstaged files are not judged,
+merges, rebases and cherry-picks are skipped, and a broken setup (an invalid
+`specjutsu.toml`, an `sj` that fails or isn't on `PATH`) lets the commit through with a
+warning. `sj doctor` prints `git: hook` when the block is installed, and when an agent's
+edit hook is installed without it, `hint    back the agent hooks with a git pre-commit: sj init --agents git`
+(under `core.hooksPath`, the line to add there instead).
 
 ## Importing Spec Kit
 

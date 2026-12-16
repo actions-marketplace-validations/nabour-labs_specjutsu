@@ -348,3 +348,174 @@ it SHALL print only the deny object, as before. A patch with no warnings prints 
 #### Scenario: ADAPT-061 Copilot and clean allows are unchanged
 - **WHEN** `sj hook codex pre-edit` allows a patch with only `*** Add File: apps/api/src/auth.test.ts`, and `sj hook copilot pre-edit` allows a source edit with a warning
 - **THEN** Codex prints nothing on stdout, and Copilot prints nothing on stdout and the warning on stderr
+
+### Requirement: The pre-edit decision records the source files it judged
+Every pre-edit hook and `sj hook check-edit` SHALL append one line, the path relative to the work
+tree, to `<git-dir>/specjutsu/edits` for each implementation file it decides on, whether it
+allows, warns or blocks. `<git-dir>` is the git directory of the work tree that judged the file
+(ADAPT-040), so a linked worktree keeps its own trace. Test files, files under the spec root and
+non-source files SHALL NOT be recorded. A trace that cannot be written SHALL NOT change the
+decision, its output or its exit code.
+
+#### Scenario: ADAPT-062 The edit check records a source file and skips a test file
+- **WHEN** `sj hook check-edit src/auth.rs` blocks for AUTH-005 and `sj hook check-edit tests/auth.rs` allows
+- **THEN** `.git/specjutsu/edits` holds exactly one line, `src/auth.rs`
+
+#### Scenario: ADAPT-063 An edit in a linked worktree is recorded in that worktree
+- **WHEN** the Claude hook runs with `CLAUDE_PROJECT_DIR` set to the main checkout for an edit to `.claude/worktrees/fix/src/auth.rs`
+- **THEN** the worktree's git directory gains `specjutsu/edits` with the line `src/auth.rs`, and the main checkout's `.git/specjutsu/edits` is unchanged
+
+#### Scenario: ADAPT-064 An unwritable trace changes nothing
+- **WHEN** `.git/specjutsu` is a file, so the trace cannot be created, and `sj hook check-edit src/auth.rs` runs with AUTH-005 red in the ledger
+- **THEN** it exits 0 and prints nothing, as it does with a writable trace
+- **AND** once that file is removed, the same check exits 0 and `.git/specjutsu/edits` holds `src/auth.rs`
+
+### Requirement: sj init --agents git installs an opt-in git pre-commit hook
+`sj init --agents git` SHALL add a block marked `# specjutsu:begin` / `# specjutsu:end` that runs
+`sj hook git pre-commit` to the `pre-commit` file in the hooks folder of the repository's common
+git directory, so linked worktrees share it. A missing file SHALL be created with a `#!/bin/sh`
+line and made executable; an existing file SHALL keep every byte, with the block appended.
+`sj init --remove-agents git` SHALL remove the block byte for byte and delete a file left with
+only the shebang. When `core.hooksPath` is set, init SHALL write nothing for `git`, SHALL print
+`git: core.hooksPath is <path>; add "sj hook git pre-commit" to its pre-commit hook`, and SHALL
+still exit 0. When an existing `pre-commit` could not run an appended `sh` block (its first line
+names an interpreter other than `sh`, `bash`, `dash`, `ksh` or `zsh`, or a line before the block
+starts with the `exec` or `exit` command at its first column), init SHALL write nothing for `git`, SHALL print
+`git: <path> would not run an appended block; add "sj hook git pre-commit" to it`, and SHALL
+still exit 0. An existing file's mode SHALL be kept. Outside a git repository, init SHALL skip
+`git`, print `git: not a git repository; skipped`, install the other agents named and exit 0; `sj init --remove-agents git` there SHALL remove
+nothing and exit 0. A failure to run `git` at all SHALL still be an error.
+`--agents auto` SHALL NOT install `git`.
+
+#### Scenario: ADAPT-065 Init creates an executable pre-commit with the block
+- **WHEN** the repository has no `.git/hooks/pre-commit` and `sj init --agents git` runs
+- **THEN** `.git/hooks/pre-commit` starts with `#!/bin/sh`, holds the marked block running `sj hook git pre-commit`, and is executable on Unix
+
+#### Scenario: ADAPT-066 An existing pre-commit is kept and restored on removal
+- **WHEN** `.git/hooks/pre-commit` holds `#!/bin/sh` and `npm run lint`, then `sj init --agents git` and `sj init --remove-agents git` run
+- **THEN** after init the block follows `npm run lint`, and after removal the file is byte for byte what it was
+
+#### Scenario: ADAPT-067 A hooks path set by another tool is left alone
+- **WHEN** `git config core.hooksPath .husky` is set and `sj init --agents git` runs
+- **THEN** no file under `.husky` or `.git/hooks` changes, it prints `git: core.hooksPath is .husky; add "sj hook git pre-commit" to its pre-commit hook`, and it exits 0
+
+#### Scenario: ADAPT-068 Auto never installs the git hook
+- **WHEN** the repository has `.claude/` and `sj init --agents auto` runs
+- **THEN** `.git/hooks/pre-commit` is not created
+
+#### Scenario: ADAPT-075 A hook that would not run the block is left alone
+- **WHEN** `.git/hooks/pre-commit` starts with `#!/usr/bin/env python3`, or holds `#!/bin/sh` and `exec npx lint-staged`, and `sj init --agents git` runs
+- **THEN** the file is unchanged, it prints `git: .git/hooks/pre-commit would not run an appended block; add "sj hook git pre-commit" to it`, and it exits 0
+
+#### Scenario: ADAPT-076 An existing hook keeps its mode
+- **WHEN** `.git/hooks/pre-commit` holds `#!/bin/sh` and `npm run lint` with mode 0644, then `sj init --agents git` and `sj init --remove-agents git` run
+- **THEN** the file's mode is 0644 after each
+
+#### Scenario: ADAPT-077 Outside a git repository git is skipped
+- **WHEN** a folder that is not in a git repository has `.claude/` and `sj init --agents claude,git` runs
+- **THEN** the claude adapter is installed, it prints `git: not a git repository; skipped`, and it exits 0; a following `sj init --remove-agents git` prints `no adapter files to remove` and exits 0
+
+#### Scenario: ADAPT-079 A git that cannot run is an error
+- **WHEN** the repository has the block installed and `git` is not on `PATH`, and `sj init --agents git` and `sj init --remove-agents git` run
+- **THEN** each exits 2 with `cannot run git` on stderr, and `.git/hooks/pre-commit` is unchanged
+
+### Requirement: sj hook git pre-commit checks the staged files
+`sj hook git pre-commit` SHALL make the pre-edit decision (ADAPT-006) for every path in
+`git diff --cached --name-only --no-renames --diff-filter=ACMRTD`, each in the project whose
+`specjutsu.toml` is its nearest ancestor in the work tree; a path under no project is not judged. In `guided` and `strict` modes, when any
+file is blocked, it SHALL print `specjutsu: <path>: <reason>` on stderr for each blocked file, then
+`specjutsu: to commit anyway, git commit --no-verify`, and exit 1. In `advisory` mode it SHALL
+print the same lines for warned files and exit 0. Unstaged and untracked files SHALL NOT be
+judged. During a merge, rebase or cherry-pick (`MERGE_HEAD`, `CHERRY_PICK_HEAD`, `rebase-merge/`
+or `rebase-apply/` in the git directory) it SHALL exit 0 without judging. Any internal error SHALL
+exit 0 with a warning; the installed block SHALL let the commit through with a warning when `sj`
+is not on `PATH`.
+
+#### Scenario: ADAPT-069 A staged source file before red blocks the commit
+- **WHEN** mode is `guided`, the active task names AUTH-005 with no red record, and `src/auth.rs` is staged
+- **THEN** `sj hook git pre-commit` prints `specjutsu: src/auth.rs: write a failing test for AUTH-005 first (sj test AUTH-005)` and `specjutsu: to commit anyway, git commit --no-verify` on stderr and exits 1
+
+#### Scenario: ADAPT-070 Only staged files are judged
+- **WHEN** the same `src/auth.rs` is modified but not staged and only `tests/auth.rs` is staged
+- **THEN** `sj hook git pre-commit` exits 0
+
+#### Scenario: ADAPT-078 A project in a subfolder is judged
+- **WHEN** `specjutsu.toml` is in `pkg/` with mode `guided`, the active task names AUTH-005 with no red record, and `pkg/src/auth.rs` is staged
+- **THEN** `sj hook git pre-commit`, run from the top of the work tree, prints `specjutsu: pkg/src/auth.rs: write a failing test for AUTH-005 first (sj test AUTH-005)` and exits 1
+
+#### Scenario: ADAPT-071 Advisory mode warns and lets the commit through
+- **WHEN** mode is `advisory` and `src/auth.rs` is staged with AUTH-005 unproven
+- **THEN** it prints the same `specjutsu: src/auth.rs: …` line and exits 0
+
+#### Scenario: ADAPT-072 A merge in progress is not judged
+- **WHEN** `.git/MERGE_HEAD` exists and `src/auth.rs` is staged with AUTH-005 unproven
+- **THEN** `sj hook git pre-commit` exits 0 and prints nothing
+
+#### Scenario: ADAPT-073 A broken setup never blocks a commit
+- **WHEN** `specjutsu.toml` is not valid TOML and `src/auth.rs` is staged, and separately `git commit` runs the installed hook with no `sj` on `PATH`
+- **THEN** both let the commit through, each printing a warning
+
+### Requirement: sj doctor reports the git hook
+`sj doctor` SHALL print `git: hook` when the block is installed, among the agent lines. When at
+least one agent has a pre-edit hook installed and the git hook is not installed, it SHALL print
+`hint    back the agent hooks with a git pre-commit: sj init --agents git` once. The hint SHALL
+NOT be a problem and SHALL NOT change the exit code.
+
+#### Scenario: ADAPT-074 Doctor shows the git hook or suggests it
+- **WHEN** `claude` is installed without the git hook and `sj doctor` runs, then `sj init --agents git` runs and `sj doctor` runs again
+- **THEN** the first prints `claude: hook` and the `sj init --agents git` hint and exits 0; the second prints `git: hook` and no such hint
+
+### Requirement: The Claude Code adapter writes a subagent per dispatched stage
+The Claude Code adapter SHALL write `.claude/agents/sj-tests.md`, `sj-implement.md`,
+`sj-review.md` and `sj-finish.md`, each with `name` set to its file name, a `description`, and
+`model` set to its stage's model from `[models]`, or `inherit` when none is set, and an
+`effort` line only when the stage sets one. They SHALL carry the generated-file marker, be kept
+when edited by hand (unless `--force`), and be removed with the adapter when unedited.
+
+#### Scenario: ADAPT-080 Each stage gets an agent with its model
+- **WHEN** `specjutsu.toml` has `[models]` with `tests = { model = "opus", effort = "medium" }` and `implement = { model = "sonnet" }`, and `sj init --agents claude` runs
+- **THEN** `.claude/agents/sj-tests.md` has the frontmatter lines `name: sj-tests`, `model: opus` and `effort: medium`, `.claude/agents/sj-implement.md` has `model: sonnet` and no `effort:` line, and `.claude/agents/sj-review.md` and `.claude/agents/sj-finish.md` exist
+
+#### Scenario: ADAPT-081 A stage left out inherits
+- **WHEN** `specjutsu.toml` has no `[models]` table and `sj init --agents claude` runs
+- **THEN** each of the four agents has `model: inherit` and no `effort:` line, and no file under `.claude/skills/` has a `model:` or `effort:` line
+
+#### Scenario: ADAPT-082 Removing the adapter removes unedited agents
+- **WHEN** `sj init --agents claude` ran, `.claude/agents/sj-tests.md` was then edited by hand, and `sj init --remove-agents claude` runs
+- **THEN** `.claude/agents/sj-implement.md` is gone and `.claude/agents/sj-tests.md` is kept with its edit
+
+### Requirement: Claude Code skills carry their stage's model
+The Claude Code copy of a skill SHALL have `model:` and `effort:` frontmatter lines, after
+`description`, for each one its stage sets: explore for `sj-explore`, `sj-propose` and
+`sj-clarify`; review for `sj-review`; finish for `sj-verify` and `sj-finish`. The copy under
+`.agents/skills/` SHALL have neither. `sj update` SHALL rewrite unedited skills and agents when
+`[models]` changes, and an invalid `specjutsu.toml` SHALL stop it before anything is written.
+
+#### Scenario: ADAPT-083 The explore model goes on the planning skills
+- **WHEN** `specjutsu.toml` has `[models]` with `explore = { model = "opus", effort = "high" }`, and `sj init --agents claude,codex` runs
+- **THEN** `.claude/skills/sj-explore/SKILL.md`, `.claude/skills/sj-propose/SKILL.md` and `.claude/skills/sj-clarify/SKILL.md` have the lines `model: opus` and `effort: high`, `.claude/skills/sj-apply/SKILL.md` has neither, and `.agents/skills/sj-explore/SKILL.md` has neither
+
+#### Scenario: ADAPT-084 sj update follows a model change
+- **WHEN** after ADAPT-083 the `explore` model is changed to `sonnet` and `sj update` runs twice
+- **THEN** the first run prints `updated .claude/skills/sj-explore/SKILL.md` and the file has `model: sonnet`, and the second prints `adapters up to date`
+
+#### Scenario: ADAPT-085 An invalid config stops sj update
+- **WHEN** the Claude adapter is installed and `specjutsu.toml` gets `[review]` with `per_task = false` and `final = false`, and `sj update` runs
+- **THEN** it exits non-zero, prints `[review] per_task and final cannot both be false`, and no file under `.claude/` changes
+
+### Requirement: The instructions blocks state the skill chain's order
+The CLAUDE.md block SHALL have a line starting `Lifecycle:` that names `sj-explore`,
+`sj-propose`, `sj-clarify`, `sj-apply`, `sj-review` and `sj-finish` in that order, with the
+`sj-apply` stages `tests → implement → review` after it, and a line naming the side skills
+`sj-verify`, `sj-debug`, `sj-principles` and `sj-onboard`. The AGENTS.md block SHALL have a
+line starting `Lifecycle:` that names the stages `explore`, `propose`, `clarify`, `tests`,
+`implement`, `review`, `verify` and `finish` in that order and names no `sj-` skill. Both
+blocks SHALL stay at most 1,200 bytes.
+
+#### Scenario: ADAPT-086 The CLAUDE.md block gives the chain in order
+- **WHEN** `sj init --agents claude` runs in an empty repository
+- **THEN** the CLAUDE.md block has a line starting `Lifecycle:` in which `sj-explore`, `sj-propose`, `sj-clarify`, `sj-apply`, `tests → implement → review`, `sj-review` and `sj-finish` appear in that order, another line names `sj-verify`, `sj-debug`, `sj-principles` and `sj-onboard`, and the block is at most 1,200 bytes
+
+#### Scenario: ADAPT-087 The AGENTS.md block gives the chain as stages
+- **WHEN** `sj init --agents agents-md` runs in an empty repository
+- **THEN** the AGENTS.md block has a line starting `Lifecycle:` in which `explore`, `propose`, `clarify`, `tests`, `implement`, `review`, `verify` and `finish` appear in that order, the block contains no `sj-` followed by a letter, and it is at most 1,200 bytes

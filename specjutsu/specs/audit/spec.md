@@ -31,7 +31,7 @@ For a test present at base and at head, the audit SHALL report `skipped-test` wh
 - **THEN** `sj audit` reports exactly one `focused-test src/cart.test.ts › cart` finding
 
 ### Requirement: Tests that lose or lack assertions are reported
-The audit SHALL count assertions in each test body: Rust `assert*!`, `debug_assert*!`, `prop_assert*!` (proptest) and `panic!` macros, `#[should_panic]` and `.assert()` method calls (assert_cmd's entry point); JS/TS `expect(` and `assert` calls; Python `assert` statements, `pytest.raises` and `self.assert*` calls. A test present at base and head whose count dropped SHALL be reported as `weakened-test <file> › <name> (<before> → <after> assertions)`. A test added at head with a count of zero SHALL be reported as `assertion-free-test`. A helper named in the config's `[audit] assert_helpers` list SHALL count as an assertion.
+The audit SHALL count assertions in each test body: Rust `assert*!`, `debug_assert*!`, `prop_assert*!` (proptest) and `panic!` macros, `#[should_panic]` and `.assert()` method calls (assert_cmd's entry point); JS/TS `expect(` and `assert` calls; Python `assert` statements, `pytest.raises` and `self.assert*` calls; in any other language, `expect`, `assert*` and `should*` words and Go's `t.Error`, `t.Errorf`, `t.Fatal`, `t.Fatalf`, `t.Fail` and `t.FailNow` calls, leaving out the test's own name and comment lines (`//`, `#`, `--` and `;`, but not `#` in Swift, where it starts a macro such as `#expect`, nor `#[` in any language, where it starts an attribute). A test present at base and head whose count dropped SHALL be reported as `weakened-test <file> › <name> (<before> → <after> assertions)`. A test added at head with a count of zero SHALL be reported as `assertion-free-test`. A helper named in the config's `[audit] assert_helpers` list, and a call to a same-file assertion helper, SHALL each count as an assertion. In a file the generic reader reads, a same-file helper is any declaration as the trace requirement defines it, and a call is its name followed by `(`.
 
 #### Scenario: AUDIT-005 Removing assertions weakens a test
 - **WHEN** the change edits `test_total_with_discount` from five `assert` statements to two
@@ -52,6 +52,46 @@ The audit SHALL count assertions in each test body: Rust `assert*!`, `debug_asse
 #### Scenario: AUDIT-027 A proptest assertion counts as an assertion
 - **WHEN** the change adds a `proptest!` test to `tests/props.rs` whose body asserts only with `prop_assert!(x > 0)`, and another that uses only `prop_assert_eq!(a, b)` and `prop_assert_ne!(a, c)`, and a third test with no assertion
 - **THEN** `sj audit` reports `assertion-free-test` for the third test only
+
+#### Scenario: AUDIT-028 Go testing failures count as assertions
+- **WHEN** the change adds to `pay/refund_test.go` in a junit suite `// spec: PAY-001` above `func TestRefund(t *testing.T) {` whose body's only check is `if got := refund(5); got != 5 { t.Errorf("got %d", got) }`
+- **THEN** `sj audit` prints `audit: clean` and exits 0
+
+#### Scenario: AUDIT-029 Ruby and Kotlin assertions count
+- **WHEN** the change adds a Ruby test whose only check is `assert_equal 5, refund(5)` and a Kotlin test whose only check is `assertEquals(5, refund(5))`, each in a junit suite with a spec comment
+- **THEN** `sj audit` prints `audit: clean` and exits 0
+
+#### Scenario: AUDIT-038 A test's own name and comments are not assertions
+- **WHEN** the change adds, each in a junit suite with a spec comment, a Kotlin test `@Test fun shouldRefundFive() { refund(5) }` and a Go test `func TestRefund(t *testing.T) {` whose body is only `refund(5)` and `// TODO: assert the result`
+- **THEN** `sj audit` reports `assertion-free-test` for both tests
+
+#### Scenario: AUDIT-040 A test's own name is not a rewritten expectation
+- **WHEN** a one-line Kotlin test `@Test fun shouldRefund() { refund(5) }` in a junit suite with a spec comment changes to `refund(6)` in the same change as a source file
+- **THEN** `sj audit` reports no `rewritten-expectation` for `shouldRefund`
+
+#### Scenario: AUDIT-041 A same-file helper counts in a Go test
+- **WHEN** the change adds `pay/refund_test.go` to a junit suite with `// spec: PAY-001` above `func TestRefund(t *testing.T) { checkRefund(t, 5) }`, and, in the same file, `func checkRefund(t *testing.T, n int) {` whose body calls `t.Errorf`
+- **THEN** `sj audit` reports no `assertion-free-test` for `TestRefund`
+
+#### Scenario: AUDIT-042 A same-file helper on the line after a Ruby def counts
+- **WHEN** the change adds `spec/refund.rb` to a junit suite with `# spec: PAY-001` above `def test_refund`, whose next line is `check_refund(5)`, and, in the same file, `def check_refund(n)` whose body is `assert_equal n, refund(n)`
+- **THEN** `sj audit` reports no `assertion-free-test` for `test_refund`
+
+#### Scenario: AUDIT-043 A private Kotlin helper counts and its body is not the test above
+- **WHEN** the change adds `src/test/kotlin/RefundTest.kt` to a junit suite with `// spec: PAY-001` above `@Test fun refundsFive() { checkRefund(5) }`, then `// spec: PAY-002` above `@Test fun refundsQuietly() { refund(6) }`, then `private fun checkRefund(n: Int) { assertEquals(n, refund(n)) }`
+- **THEN** `sj audit` reports `assertion-free-test src/test/kotlin/RefundTest.kt › refundsQuietly` and no finding for `refundsFive`
+
+#### Scenario: AUDIT-044 A def helper counts under a custom test_pattern
+- **WHEN** a junit suite sets `test_pattern = '^\s*it\s+"([^"]+)"'` and the change adds `spec/refund_spec.rb` with `it "PAY-001 refunds five" do`, `check_refund(5)`, `end`, then `it "PAY-002 refunds six" do`, `refund(6)`, `end`, then `def check_refund(n)`, `assert_equal n, refund(n)`, `end`
+- **THEN** `sj audit` reports `assertion-free-test spec/refund_spec.rb › PAY-002 refunds six` and no finding for `PAY-001 refunds five`
+
+#### Scenario: AUDIT-045 A Lua local function helper counts and its body is not the test above
+- **WHEN** the change adds `test/refund.lua` to a junit suite with `-- spec: PAY-001` above `function test_refund()`, `check(5)`, `end`, then `-- spec: PAY-002` above `function test_quiet()`, `refund(6)`, `end`, then `local function check(n)`, `assert(refund(n) == n)`, `end`
+- **THEN** `sj audit` reports `assertion-free-test test/refund.lua › test_quiet` and no finding for `test_refund`
+
+#### Scenario: AUDIT-039 A Swift #expect counts as an assertion
+- **WHEN** the change adds to `Tests/RefundTests.swift` in a junit suite `// spec: PAY-001` above `func refundsFive() {` whose body's only check is `#expect(refund(5) == 5)`
+- **THEN** `sj audit` prints `audit: clean` and exits 0
 
 ### Requirement: Rewritten expectations are flagged when source also changed
 For a test present at base and head, when a literal argument of an assertion changed and the same change modifies at least one non-test source file, the audit SHALL report `rewritten-expectation <file> › <name>` as a warning, not a failure, showing the old and new literal.
@@ -163,3 +203,72 @@ without a reason: the finding stays a failure and the audit adds the failure
 #### Scenario: AUDIT-026 Pasting the suggested trailer unchanged does not allow the removal
 - **WHEN** the change deletes `test_legacy_export` and a commit carries `Specjutsu-Allow: removed-test tests/test_export.py › test_legacy_export — <reason>`
 - **THEN** `sj audit` reports `allow without reason` and `fail    removed-test tests/test_export.py › test_legacy_export`, and exits 1
+
+### Requirement: Calls to same-file assertion helpers count as assertions
+A same-file helper SHALL be a function defined in the same file as the test, that is not itself a test, and whose text after its own name holds an assertion the audit counts or a call to another same-file helper; helpers SHALL be found transitively, and a helper that calls itself or sits in a cycle SHALL be a helper only if some function in the cycle asserts. Rust helpers are `fn` items; Python helpers are `def`s at any depth, called by name or as `self.<name>(`; JS/TS helpers are `function <name>(` declarations, with or without type parameters, and `const`, `let` or `var` bindings to an arrow or `function` expression. Each call to a helper in a test or helper body SHALL count as one assertion; a call on a comment line, and the declaration of a function with that name, SHALL NOT. A Rust call written `<Type>::<name>(`, where the type's name starts with an uppercase letter, SHALL count only when the type is `Self` or the file has an `impl` block for it. Helpers in other files SHALL NOT be followed. The `assertion-free-test` fix line SHALL read `assert the behaviour the test exercises; for an assertion helper in another file, list it in `[audit] assert_helpers``.
+
+#### Scenario: AUDIT-030 A Rust test that asserts through a same-file helper is not assertion-free
+- **WHEN** the change adds to `tests/cart.rs` `fn check(got: u32, want: u32) { assert_eq!(got, want); }`, `fn setup() -> Cart { Cart::default() }`, `#[test] fn totals() { check(total(&setup()), 0); }` and `#[test] fn builds() { let _ = setup(); }`
+- **THEN** `sj audit` reports `assertion-free-test tests/cart.rs › builds` and no finding for `totals`
+
+#### Scenario: AUDIT-031 Helpers are followed through other helpers but not into other files
+- **WHEN** the change adds to `tests/cart.rs` `fn check(got: u32, want: u32) { assert_eq!(got, want); }`, `fn check_all(xs: &[u32]) { for x in xs { check(*x, 1); } }` and `#[test] fn ones() { check_all(&[1, 1]); }`, and adds `#[test] fn shared() { common::check_cart(&cart()); }` to `tests/orders.rs`, where `check_cart` is defined in `tests/common/mod.rs`
+- **THEN** `sj audit` reports `assertion-free-test tests/orders.rs › shared` with the line `        fix: assert the behaviour the test exercises; for an assertion helper in another file, list it in `[audit] assert_helpers`` under it, and no finding for `ones`
+
+#### Scenario: AUDIT-032 Python and JS/TS tests that assert through same-file helpers are not assertion-free
+- **WHEN** the change adds to `tests/test_cart.py` `def check(got, want):` with body `assert got == want` and `def test_total():` with body `check(total([]), 0)`, and adds to `src/cart.test.ts` `const check = (got: number, want: number) => { expect(got).toBe(want) }` and `it("totals", () => { check(total([]), 0) })`
+- **THEN** `sj audit` prints `audit: clean` and exits 0
+
+#### Scenario: AUDIT-037 A constructor that asserts does not make other types' constructors count
+- **WHEN** the change adds to `tests/cart.rs` `struct Fx;`, `impl Fx { fn new() -> Self { assert!(ready()); Fx } }`, `#[test] fn lists() { let v: Vec<u32> = Vec::new(); let _ = v; }` and `#[test] fn fixture() { let _ = Fx::new(); }`
+- **THEN** `sj audit` reports `assertion-free-test tests/cart.rs › lists` and no finding for `fixture`
+
+### Requirement: Helper calls and helpers themselves can be weakened
+A test present at base and head SHALL count each helper call as one assertion on both sides, so removing calls reports `weakened-test` for the test. A call SHALL count on a side when its function is a same-file helper at base or at head and the file defines a function of that name on that side, so a helper that stops asserting does not lower its callers' counts, while callers of a helper whose definition was removed lose those calls. A same-file helper present in the same file at base and head whose own count dropped SHALL be reported once as `weakened-test <file> › <helper> (<before> → <after> assertions)`, which a `Specjutsu-Allow:` trailer may allow like any `weakened-test`. A head test that matches base tests only by its body (moved or renamed) SHALL be compared with the matching base test in the same file, or else with the matching base test that has the most assertions, and SHALL be reported as `weakened-test` under its head file and name when its count is lower.
+
+#### Scenario: AUDIT-033 Dropping helper calls weakens the test
+- **WHEN** `tests/cart.rs` has `fn check(got: u32, want: u32) { assert_eq!(got, want); }` and the change edits `#[test] fn totals()`, which makes three `check(…)` calls, deleting one call and putting `// ` in front of another
+- **THEN** `sj audit` reports `weakened-test tests/cart.rs › totals (3 → 1 assertions)`
+
+#### Scenario: AUDIT-034 A helper that loses assertions is reported once
+- **WHEN** `tests/cart.rs` has `fn check(got: u32, want: u32) { assert_eq!(got, want); }` called once by each of four tests, and the change replaces the body of `check` with `let _ = (got, want);`
+- **THEN** `sj audit` reports exactly one finding, `weakened-test tests/cart.rs › check (1 → 0 assertions)`, and exits 1
+
+#### Scenario: AUDIT-035 Callers of a deleted helper are weakened
+- **WHEN** `tests/cart.rs` has `fn check(got: u32, want: u32) { assert_eq!(got, want); }` and `#[test] fn totals() { check(total(&Cart::default()), 0); }`, and the change deletes `check` and adds `use cart::check;`, leaving `totals` unchanged
+- **THEN** `sj audit` reports `weakened-test tests/cart.rs › totals (1 → 0 assertions)` and exits 1
+
+#### Scenario: AUDIT-036 Moving or renaming a test does not hide its helper's lost assertions
+- **WHEN** `tests/a.rs` has `fn check(got: u32, want: u32) { assert_eq!(got, want); }` and `#[test] fn totals() { check(1, 2); }`, and the change moves both to `tests/b.rs`, where the body of `check` is `let _ = (got, want);`
+- **THEN** `sj audit` reports exactly one finding, `weakened-test tests/b.rs › totals (1 → 0 assertions)`, and exits 1
+
+### Requirement: Assertions in comments do not count
+The audit SHALL leave out comments when it counts a test's or helper's assertions, its calls to configured assertion helpers and its calls to same-file helpers, on both sides of the change: Rust and JS/TS line and block comments, and Python `#` comments, on their own line or after code. A comment marker inside a string literal SHALL NOT start a comment. A commented-out `#[should_panic]` SHALL NOT count. A change to an assertion in a comment SHALL NOT be reported as `rewritten-expectation`.
+
+#### Scenario: AUDIT-046 Commenting out an assertion weakens a Rust or TypeScript test
+- **WHEN** the change turns the only assertion of `totals` in `tests/cart.rs` into `// assert_eq!(total(), 5);` and the only one of `adds` in `cart.test.ts` into `// expect(add(2, 3)).toBe(5);`
+- **THEN** `sj audit` reports `weakened-test tests/cart.rs › totals (1 → 0 assertions)` and `weakened-test cart.test.ts › adds (1 → 0 assertions)`, and exits 1
+
+#### Scenario: AUDIT-047 Trailing and block comments do not count
+- **WHEN** the change turns the only assertion of `trailing` in `tests/cart.rs` into `run(); // assert_eq!(total(), 5);`, that of `nested` into `/* a /* b */ assert_eq!(total(), 5); */`, and that of `block` in `cart.test.ts` into a `/* … */` comment over three lines with `expect(add(2, 3)).toBe(5);` on the second
+- **THEN** `sj audit` reports `weakened-test` with `(1 → 0 assertions)` for `trailing`, `nested` and `block`
+
+#### Scenario: AUDIT-048 Commented-out Python checks do not count
+- **WHEN** the change turns the only check of `test_rejects` in `tests/test_cart.py` into `# with pytest.raises(ValueError):` and that of `test_total` into `pass  # self.assertEqual(total(), 5)`
+- **THEN** `sj audit` reports `weakened-test` with `(1 → 0 assertions)` for both tests
+
+#### Scenario: AUDIT-049 A comment marker inside a string hides nothing
+- **WHEN** the change adds to `tests/urls.rs` the test `links` with `let u = "http://x"; assert_eq!(u, link());` on one line and the test `unchecked` with `let u = "http://x"; // assert_eq!(u, link());`, and the same pair with `"#1"` to `tests/test_tags.py` as `test_tag` (`tag = "#1"; self.assertEqual(tag, first())`) and `test_unchecked` (`tag = "#1"  # self.assertEqual(tag, first())`)
+- **THEN** `sj audit` reports `assertion-free-test` for `unchecked` and `test_unchecked`, and nothing for `links` or `test_tag`
+
+#### Scenario: AUDIT-050 A helper call or helper assertion in a comment does not count
+- **WHEN** `tests/cart.rs` defines `fn check(got: u32) { assert_eq!(got, 5); }` and the change turns the only `check(total());` of `totals` into `run(); // check(total());`, and, in a second repository with the same files, the change turns the body of `check` into `// assert_eq!(got, 5);`
+- **THEN** `sj audit` reports `weakened-test tests/cart.rs › totals (1 → 0 assertions)` in the first repository and `weakened-test tests/cart.rs › check (1 → 0 assertions)` in the second
+
+#### Scenario: AUDIT-051 A commented-out should_panic does not count
+- **WHEN** the change turns `#[should_panic]` above the test `rejects` in `tests/cart.rs`, its only check, into `// #[should_panic]`
+- **THEN** `sj audit` reports `weakened-test tests/cart.rs › rejects (1 → 0 assertions)`
+
+#### Scenario: AUDIT-052 Editing a commented-out assertion is not a rewritten expectation
+- **WHEN** the change edits `src/lib.rs` and, in the test `totals`, changes `// assert_eq!(total(), 4);` to `// assert_eq!(total(), 5);` and leaves its live assertion as it was
+- **THEN** `sj audit` prints `audit: clean` and exits 0

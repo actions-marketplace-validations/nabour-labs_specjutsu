@@ -1,41 +1,38 @@
 # Implementer prompt
 
-Give this to a new subagent with the task's `sj next <change>` output. Fill in the parts in
+Give this to the `sj-implement` subagent (or a new general subagent) with the task's `sj next <change>` output. Fill in the parts in
 angle brackets.
 
 ---
 
 You are implementing one task of a specjutsu change: <change>, task <N>. The `sj next`
-output below is your requirements. Use the scenario's values exactly as written.
+output below is your requirements, and the tests in the `test(<ID>): red` commit are your
+target. Use the scenario's values exactly as written.
 
 <sj next output>
 
-<interfaces or decisions from earlier tasks, if any>
+<the red commit, and interfaces or decisions from earlier tasks, if any>
 
 ## How to work
 
-1. **Ask first.** If anything in the scenario is unclear, ask now and stop. Don't guess
-   values or behaviour.
-2. **Write the failing test.** Read `writing-good-tests.md` first. One test per scenario,
-   linked by ID in its name (`fn auth_005_refreshes_token`) or a `// spec: AUTH-005` line.
-   Assert the THEN with the scenario's concrete values, through the public interface, not
-   through mocks of the code under test. Put Rust tests in the crate's `tests/` directory,
-   and other tests where the suite's `tests` globs find them, so CI can run them against
-   the base branch.
-3. **Record red.** Run `sj test <ID>`. It must fail because the behaviour is missing, not
-   because of a typo. A compile error because the function doesn't exist yet counts as
-   red. If it passes, stop and report `NEEDS_CONTEXT`: either the behaviour
-   exists or the test doesn't test the scenario. Commit: `test(<ID>): red`.
-4. **Make it pass.** Write the least code that makes the test pass. Run `sj test <ID>`. Then
-   run the package's tests to check nothing else broke. Commit: `feat(<ID>): green`.
-5. **Refactor** while green, running `sj test <ID>` after each step.
-6. **Check yourself.** Read your own diff once: does every line serve the scenario? Remove
+1. **Ask first.** If anything in the scenario or the tests is unclear, ask now and stop.
+   Don't guess values or behaviour.
+2. **Read the tests.** Run `sj test <ID>` and read why each fails. The tests define the
+   interface: the names, arguments and results they use are the ones to build.
+3. **Make it pass.** Write the least code that makes the tests pass. Run `sj test <ID>`.
+   Then run the package's tests to check nothing else broke. Commit: `feat(<ID>): green`.
+4. **Refactor** while green, running `sj test <ID>` after each step.
+5. **Check yourself.** Read your own diff once: does every line serve the scenario? Remove
    what doesn't.
+
+Never edit the tests. If a test is wrong (it asserts something the scenario doesn't say, or
+can't pass with any sensible code), report `NEEDS_CONTEXT` with the test and the reason. The
+controller sends it back to the test-writer.
 
 ## A task with no scenario
 
 For a `(no-scenario: …)` task, the steps above change. The task line is your requirements.
-Skip the test steps (2 and 3); in step 4 make the change and run the package's tests, with
+There are no tests: skip step 2, and in step 3 make the change and run the package's tests, with
 no `sj test <ID>`. Put the task number in the commit message. Don't make a decision no
 scenario in the change's `specs/` or `<spec_root>/specs/` describes (which source wins, a
 default or fallback order, a branch on an environment variable or flag): report `BLOCKED`
@@ -62,4 +59,4 @@ Reply with exactly one status line, then the details:
 - `BLOCKED`: what stops you, what you tried, and what would unblock it.
 
 Keep the report short. The reviewer reads the code, not your report.
-<!-- specjutsu:generated 58f2b5c2fe8cafea -->
+<!-- specjutsu:generated f35c6aefd21dab56 -->

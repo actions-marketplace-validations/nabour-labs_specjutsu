@@ -1,8 +1,12 @@
 //! Test discovery: per-language scanners that find test functions and the scenario IDs they name.
 
+mod generic;
 mod js;
 mod python;
 
+pub use generic::generic_functions;
+pub(crate) use generic::is_comment_line;
+use generic::{default_pattern, scan_generic};
 pub use js::scan_js;
 pub use python::scan_python;
 
@@ -50,6 +54,10 @@ pub struct TestFn {
     /// not split; empty for other languages.
     #[serde(skip)]
     pub titles: Vec<String>,
+    /// Byte range of the name in the test's first line, set by the generic reader only: `Some`
+    /// marks a test in a language without a dedicated reader.
+    #[serde(skip)]
+    pub generic_name: Option<std::ops::Range<usize>>,
 }
 
 /// Find test functions (`fn` items carrying a `#[...test...]` attribute) in one Rust file.
@@ -57,16 +65,12 @@ pub struct TestFn {
 /// carrying a `#[proptest]` attribute is a property test.
 pub fn scan_rust(file: &Path, content: &str) -> Vec<TestFn> {
     static ATTR: OnceLock<Regex> = OnceLock::new();
-    static FN: OnceLock<Regex> = OnceLock::new();
     static SPEC: OnceLock<Regex> = OnceLock::new();
     static PROPTEST_BLOCK: OnceLock<Regex> = OnceLock::new();
     static PROPTEST_ATTR: OnceLock<Regex> = OnceLock::new();
     let attr = ATTR.get_or_init(|| Regex::new(r"^\s*#\[").unwrap());
     let test_attr = |l: &str| attr.is_match(l) && l.contains("test") && !l.contains("cfg(test)");
-    let fn_re = FN.get_or_init(|| {
-        Regex::new(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+([A-Za-z_][A-Za-z0-9_]*)")
-            .unwrap()
-    });
+    let fn_re = rust_fn_re();
     let spec_re = SPEC.get_or_init(|| {
         Regex::new(r"^\s*//+\s*spec:\s*([A-Z][A-Z0-9]*-[0-9]+(?:\s*,\s*[A-Z][A-Z0-9]*-[0-9]+)*)")
             .unwrap()
@@ -138,10 +142,137 @@ pub fn scan_rust(file: &Path, content: &str) -> Vec<TestFn> {
     out
 }
 
+/// A Rust `fn` item header; group 1 is the name.
+fn rust_fn_re() -> &'static Regex {
+    static FN: OnceLock<Regex> = OnceLock::new();
+    FN.get_or_init(|| {
+        Regex::new(r#"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?(?:extern\s+(?:"[^"]*"\s+)?)?fn\s+([A-Za-z_][A-Za-z0-9_]*)"#)
+            .unwrap()
+    })
+}
+
+/// A function definition found in source, tests included.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FnDef {
+    pub name: String,
+    /// 1-based line of the declaration.
+    pub line: usize,
+    /// Byte offset in the declaration line just past the name, where the body's text starts.
+    pub name_end: usize,
+    /// 1-based last line of the body.
+    pub end_line: usize,
+    /// Byte offset in the last line just past the body; `None` when the body takes the whole
+    /// line.
+    pub body_end: Option<usize>,
+}
+
+/// Every function definition in one file with its extent, by the file's language (Rust,
+/// Python, JS/TS); other languages list none.
+pub fn functions(file: &Path, content: &str) -> Vec<FnDef> {
+    match file.extension().and_then(|e| e.to_str()) {
+        Some("rs") => rust_functions(content),
+        Some("py") => python::python_functions(content),
+        Some("ts" | "tsx" | "js" | "jsx" | "mts" | "cts" | "mjs" | "cjs") => {
+            js::js_functions(content)
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// `content` with every comment character replaced by a space and line breaks kept, so
+/// commented-out code is not read as code: Rust for `.rs`, Python for `.py`, and JS/TS for any
+/// other file. Only tests a built-in reader found reach here, and a file that is neither `.rs` nor
+/// `.py` is only read by [`scan_js`], which a Vitest, Jest or Playwright suite applies to any
+/// extension (`.vue`, say), so the JS/TS lexer is the right one for it.
+pub fn blank_comments(file: &str, content: &str) -> String {
+    if file.ends_with(".rs") {
+        blank_rust_comments(content)
+    } else if file.ends_with(".py") {
+        python::blank_python_comments(content)
+    } else {
+        js::blank_js_comments(content)
+    }
+}
+
+/// Spaces for every byte in `b[from..to]` but line breaks.
+fn blank(b: &mut [u8], from: usize, to: usize) {
+    for x in &mut b[from..to] {
+        if *x != b'\n' {
+            *x = b' ';
+        }
+    }
+}
+
+/// [`blank_comments`] for Rust: `//` and nested `/* */` comments, stepping over strings, raw
+/// strings and char literals as [`rust_item_end`] does.
+fn blank_rust_comments(content: &str) -> String {
+    let mut out = content.as_bytes().to_vec();
+    let b = content.as_bytes();
+    let ident = |c: u8| c == b'_' || c.is_ascii_alphanumeric() || c >= 0x80;
+    let mut j = 0;
+    while j < b.len() {
+        let c = b[j];
+        let next = match c {
+            b'/' if b.get(j + 1) == Some(&b'/') => {
+                let end = b[j..]
+                    .iter()
+                    .position(|&x| x == b'\n')
+                    .map_or(b.len(), |n| j + n);
+                blank(&mut out, j, end);
+                end
+            }
+            b'/' if b.get(j + 1) == Some(&b'*') => {
+                let end = skip_block_comment(b, j);
+                blank(&mut out, j, end);
+                end
+            }
+            b'"' => skip_string(b, j + 1),
+            b'\'' => skip_char_or_lifetime(b, j),
+            _ if ident(c) && (j == 0 || !ident(b[j - 1])) => skip_raw_string(b, j)
+                .unwrap_or_else(|| j + b[j..].iter().take_while(|&&x| ident(x)).count()),
+            _ => j + 1,
+        };
+        j = next;
+    }
+    // Only whole comments, which start and end at ASCII bytes, were replaced.
+    String::from_utf8(out).expect("blanking keeps UTF-8")
+}
+
+/// Every `fn` item in a Rust file, at any indent, and those on the line that opens their
+/// `impl`, `trait` or `mod` block (`impl Fx { fn new() {} }`).
+fn rust_functions(content: &str) -> Vec<FnDef> {
+    static BLOCK: OnceLock<Regex> = OnceLock::new();
+    static INNER: OnceLock<Regex> = OnceLock::new();
+    let block = BLOCK.get_or_init(|| {
+        Regex::new(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:unsafe\s+)?(?:impl|trait|mod)\b").unwrap()
+    });
+    let inner = INNER.get_or_init(|| Regex::new(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)").unwrap());
+    let mut out = Vec::new();
+    let mut from = 0;
+    for (i, raw) in content.split_inclusive('\n').enumerate() {
+        let re = if block.is_match(raw) {
+            inner
+        } else {
+            rust_fn_re()
+        };
+        for name in re.captures_iter(raw).filter_map(|c| c.get(1)) {
+            let end = rust_item_end(content, from + name.end());
+            let before = &content[..end.unwrap_or(from)];
+            let newlines = before.matches('\n').count();
+            out.push(FnDef {
+                name: name.as_str().to_string(),
+                line: i + 1,
+                name_end: name.end(),
+                end_line: newlines + 1,
+                body_end: end.map(|e| e - before.rfind('\n').map_or(0, |n| n + 1)),
+            });
+        }
+        from += raw.len();
+    }
+    out
+}
+
 /// The 1-based line of the `}` closing the item whose header is on 0-based line `start`.
-///
-/// Lexes from the header to the end of the file, keeping string, raw string, char literal and
-/// comment state across lines, so braces and quotes inside literals and comments are skipped.
 /// Falls back to `start + 1`.
 fn rust_body_end(content: &str, start: usize) -> usize {
     let from: usize = content
@@ -149,10 +280,22 @@ fn rust_body_end(content: &str, start: usize) -> usize {
         .take(start)
         .map(str::len)
         .sum();
+    rust_item_end(content, from).map_or(start + 1, |end| content[..end].matches('\n').count() + 1)
+}
+
+/// The byte offset just past the `}` closing the item whose header, or rest of it, starts at
+/// byte `from`.
+///
+/// Lexes from the header to the end of the file, keeping string, raw string, char literal and
+/// comment state across lines, so braces and quotes inside literals and comments are skipped.
+/// An item with no body (`fn f(&self);`) ends at its `;`.
+fn rust_item_end(content: &str, from: usize) -> Option<usize> {
     let b = &content.as_bytes()[from..];
     let ident = |c: u8| c == b'_' || c.is_ascii_alphanumeric() || c >= 0x80;
     let mut depth = 0usize;
     let mut opened = false;
+    // Unclosed `(` and `[` before the body opens, so `[u8; 4]` in a signature is not its end.
+    let mut nesting = 0usize;
     let mut j = 0;
     while j < b.len() {
         let c = b[j];
@@ -175,6 +318,11 @@ fn rust_body_end(content: &str, start: usize) -> usize {
                 j = skip_char_or_lifetime(b, j);
                 continue;
             }
+            b'(' | b'[' if !opened => nesting += 1,
+            b')' | b']' if !opened => nesting = nesting.saturating_sub(1),
+            b';' if !opened && nesting == 0 => {
+                return Some(from + j + 1);
+            }
             b'{' => {
                 depth += 1;
                 opened = true;
@@ -182,7 +330,7 @@ fn rust_body_end(content: &str, start: usize) -> usize {
             b'}' => {
                 depth = depth.saturating_sub(1);
                 if opened && depth == 0 {
-                    return start + 1 + b[..j].iter().filter(|&&x| x == b'\n').count();
+                    return Some(from + j + 1);
                 }
             }
             _ if ident(c) && (j == 0 || !ident(b[j - 1])) => {
@@ -199,7 +347,7 @@ fn rust_body_end(content: &str, start: usize) -> usize {
         }
         j += 1;
     }
-    start + 1
+    None
 }
 
 /// Index just past the `"` closing a normal string whose body starts at `j`.
@@ -323,11 +471,13 @@ const SKIP_DIRS: [&str; 6] = [
     ".git",
 ];
 
-/// One suite's compiled globs, with the literal prefix length of each for tie-breaking.
+/// One suite's compiled globs, with the literal prefix length of each for tie-breaking, and
+/// its compiled `test_pattern`.
 struct SuiteGlobs {
     runner: Runner,
     set: GlobSet,
     prefixes: Vec<usize>,
+    pattern: Option<Regex>,
 }
 
 /// Whether [`scan_project`] would scan the root-relative, `/`-separated `rel` for tests.
@@ -408,11 +558,34 @@ pub fn scan_listed(
     Ok(tests)
 }
 
-enum Place {
+/// The pattern the generic reader reads each listed file with, for the files a suite reads
+/// that way; other files are left out.
+pub fn generic_patterns(
+    root: &Path,
+    config: &Config,
+    paths: &[String],
+) -> Result<std::collections::BTreeMap<String, Regex>> {
+    let placer = Placer::new(root, config)?;
+    Ok(paths
+        .iter()
+        .filter_map(|rel| match placer.place(rel) {
+            Place::Test(_, _, Reader::Generic(pattern)) => Some((rel.clone(), pattern.clone())),
+            _ => None,
+        })
+        .collect())
+}
+
+enum Place<'a> {
     None,
     /// A file of package `idx` with no suite; counts towards `unsuited` when it is a source.
     Source(usize),
-    Test(usize, Runner, fn(&Path, &str) -> Vec<TestFn>),
+    Test(usize, Runner, Reader<'a>),
+}
+
+/// How a test file is read: a built-in language reader, or the generic reader with a pattern.
+enum Reader<'a> {
+    Builtin(fn(&Path, &str) -> Vec<TestFn>),
+    Generic(&'a Regex),
 }
 
 /// Compiled suite and source globs: which suite, if any, scans a file.
@@ -435,10 +608,13 @@ impl<'a> Placer<'a> {
                     s.tests.clone()
                 };
                 let (set, prefixes) = compile(&globs)?;
+                // Validated when the config loads.
+                let pattern = s.test_pattern.as_deref().map(Regex::new).transpose()?;
                 v.push(SuiteGlobs {
                     runner: s.runner,
                     set,
                     prefixes,
+                    pattern,
                 });
             }
             suites.push(v);
@@ -451,7 +627,7 @@ impl<'a> Placer<'a> {
         })
     }
 
-    fn place(&self, rel: &str) -> Place {
+    fn place(&self, rel: &str) -> Place<'_> {
         let Some(pkg) = self.config.package_for(rel) else {
             return Place::None;
         };
@@ -468,53 +644,62 @@ impl<'a> Placer<'a> {
                 Place::None
             };
         }
-        let Some(runner) = pick_suite(&self.suites[idx], rel) else {
+        let Some(suite) = pick_suite(&self.suites[idx], rel) else {
             return Place::None;
         };
-        let scanner: fn(&Path, &str) -> Vec<TestFn> = match runner {
+        let runner = suite.runner;
+        let builtin: fn(&Path, &str) -> Vec<TestFn> = match runner {
             Runner::Cargo if rel.ends_with(".rs") => scan_rust,
             Runner::Cargo => return Place::None,
             Runner::Vitest | Runner::Jest | Runner::Playwright => scan_js,
             Runner::Pytest if rel.ends_with(".py") => scan_python,
             Runner::Pytest => return Place::None,
-            // A generic JUnit suite can hold any language: pick by extension.
+            // A generic JUnit suite can hold any language: pick by extension, else the generic
+            // pattern reader with the suite's `test_pattern` or the default.
             Runner::Junit => match rel.rsplit('.').next() {
                 Some("rs") => scan_rust,
                 Some("py") => scan_python,
                 Some("ts" | "tsx" | "js" | "jsx" | "mts" | "cts" | "mjs" | "cjs") => scan_js,
-                _ => return Place::None,
+                _ => {
+                    let pattern = suite.pattern.as_ref().unwrap_or_else(|| default_pattern());
+                    return Place::Test(idx, runner, Reader::Generic(pattern));
+                }
             },
         };
-        Place::Test(idx, runner, scanner)
+        Place::Test(idx, runner, Reader::Builtin(builtin))
     }
 
     fn scan(&self, rel: &str, content: &str) -> Vec<TestFn> {
-        let Place::Test(idx, runner, scanner) = self.place(rel) else {
+        let Place::Test(idx, runner, reader) = self.place(rel) else {
             return Vec::new();
         };
         let pkg = &self.config.packages[idx];
-        scanner(Path::new(rel), content)
-            .into_iter()
-            .map(|mut t| {
-                t.package = Some(pkg.path.clone());
-                t.suite = Some(runner);
-                t
-            })
-            .collect()
+        let file = Path::new(rel);
+        match reader {
+            Reader::Builtin(scan) => scan(file, content),
+            Reader::Generic(pattern) => scan_generic(file, content, pattern),
+        }
+        .into_iter()
+        .map(|mut t| {
+            t.package = Some(pkg.path.clone());
+            t.suite = Some(runner);
+            t
+        })
+        .collect()
     }
 }
 
-fn pick_suite(suites: &[SuiteGlobs], rel: &str) -> Option<Runner> {
-    let mut best: Option<(usize, Runner)> = None;
+fn pick_suite<'s>(suites: &'s [SuiteGlobs], rel: &str) -> Option<&'s SuiteGlobs> {
+    let mut best: Option<(usize, &SuiteGlobs)> = None;
     for s in suites {
         let longest = s.set.matches(rel).into_iter().map(|i| s.prefixes[i]).max();
         if let Some(len) = longest {
             if best.map_or(true, |(b, _)| len > b) {
-                best = Some((len, s.runner));
+                best = Some((len, s));
             }
         }
     }
-    best.map(|(_, r)| r)
+    best.map(|(_, s)| s)
 }
 
 /// A runner's default test globs under a package, relative to the repository root.
@@ -565,4 +750,30 @@ pub fn ids_in_name(name: &str) -> Vec<String> {
         })
         .map(|w| format!("{}-{}", w[0].to_ascii_uppercase(), w[1]))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn breaks(s: &str) -> Vec<usize> {
+        s.match_indices('\n').map(|(i, _)| i).collect()
+    }
+
+    #[test]
+    fn blanking_comments_keeps_byte_length_and_line_breaks_with_non_ascii_text() {
+        for (file, src) in [
+            (
+                "a.test.ts",
+                "/* ✓ é */ it('a', () => {}) // ✓ done\n/* ✓\n✓ */ x()\n",
+            ),
+            ("a.rs", "/* ✓ é */ fn a() {} // ✓ done\n/* ✓\n✓ */ x()\n"),
+            ("a.py", "def a(): pass  # ✓ é done\n# ✓\nx()\n"),
+        ] {
+            let out = blank_comments(file, src);
+            assert_eq!(out.len(), src.len(), "{file}: {out:?}");
+            assert_eq!(breaks(&out), breaks(src), "{file}: {out:?}");
+            assert!(!out.contains('✓'), "{file}: {out:?}");
+        }
+    }
 }

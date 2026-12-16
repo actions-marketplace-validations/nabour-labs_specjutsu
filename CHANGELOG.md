@@ -9,6 +9,65 @@ All notable changes are recorded here. The format follows
 ### Added
 - `sj spec check` warns `overlap: <other> also edits <capability>: <name>` when another open
   change edits a requirement this change edits, before `sj spec archive` would refuse the pair.
+- `sj trace`, `sj test` and the gate find tests in Go, Ruby, Kotlin, Java, C#, Swift, Lua and
+  other languages in a `junit` suite. A generic reader takes each line a pattern matches as a
+  test (by default `func`, `fun`, `def`, `fn` and `function` declarations, also after
+  same-line annotations) and links it through a `spec: ID` comment with any line-comment
+  marker (`//`, `#`, `--`, `;`) or an ID in its name (`TestPAY_005_partial`,
+  `it "PAY-004 refunds"`). The comment links across blank, comment and annotation-only lines;
+  a match with no ID is not listed. A test's body runs to the next declaration, a `private fun` or `def` helper included. Before, such files
+  contributed no tests at all.
+- A `junit` suite takes `test_pattern`, a regex whose one capture group is the test's name,
+  for test syntax the default misses (C# `public void X()`, RSpec `it "…"`). The config fails
+  to load when it doesn't compile, has another number of capture groups, or is set on another
+  runner.
+- `sj adopt` writes a `junit` suite for a package found through `go.mod`, `Gemfile`,
+  `pom.xml`, `build.gradle` or `build.gradle.kts`, with its language's test globs and
+  placeholder `command` and `report`, and prints
+  `placeholder: set command and report for <path>:junit`; a `pom.xml` or Gradle package also
+  gets `java: set test_pattern for <path>:junit to find Java tests`, since the default
+  pattern finds no Java method. Such packages used to be left out,
+  so every change to them failed the gate as unspecified. `sj doctor` reports
+  `placeholder junit suite: <path> (set command and report)` and exits 1 until both are set.
+- `sj audit` and the gate count assertions in those tests: `expect`, `assert*` and `should*`,
+  and Go's `t.Error*`, `t.Fatal*` and `t.Fail*` calls, leaving out the test's name and comment
+  lines (Swift's `#expect` counts). A call to a same-file assertion helper counts too (Go
+  `checkRefund(t, 5)` where `checkRefund` calls `t.Errorf`), found as `name(`, so a Ruby
+  helper called without parentheses doesn't. List helpers in other files, and testify's
+  `require.Equal`, in `[audit] assert_helpers`. A named function nested in a test ends its
+  body, the last test in a file runs to the end of the file, and Go's `panic(...)` is not
+  counted unless listed in `assert_helpers`.
+- `[models]` in `specjutsu.toml` sets the model and effort per stage of the skill chain
+  (`explore`, `tests`, `review`, `implement`, `finish`). The Claude Code adapter writes four
+  subagents, `.claude/agents/sj-tests.md`, `sj-implement.md`, `sj-review.md` and
+  `sj-finish.md`, with their stage's `model` (or `inherit`) and `effort`, and adds `model:`
+  and `effort:` to the Claude Code copy of the planning, review and finishing skills. A stage
+  left out inherits the session's model; the `.agents/skills/` copy has no model fields.
+- `[review]` in `specjutsu.toml` (`plan`, `per_task`, `final`, `max_rounds`) sets when
+  `sj-apply` reviews; `sj next` prints it as a `review:` line (`review` in `--json`).
+  `per_task = false` with `final = false` is a config error.
+- `sj-apply` splits its implementer in two: a test-writer (`test-writer-prompt.md`) writes
+  the failing tests and commits `test(<ID>): red`, and the implementer makes them pass
+  without editing them. It dispatches the stage subagents by name and can run a plan review.
+- `sj-review` has a plan mode that checks scenarios, coverage and task order before any code.
+- `sj audit` and the gate count a call to an assertion helper defined in the test's own
+  file as an assertion (Rust, Python, JS/TS, and the other languages the generic reader
+  reads; followed through other helpers), so a test
+  that asserts through `check(got, want)` is no longer `assertion-free-test`. Dropping a
+  call is `weakened-test`; a helper that loses assertions is reported once as
+  `weakened-test <file> › <helper>`; callers of a deleted helper lose those calls. The
+  `assertion-free-test` fix names `[audit] assert_helpers` for helpers in other files.
+- `sj init --agents git` installs an opt-in git pre-commit hook that runs
+  `sj hook git pre-commit`: the pre-edit decision for every staged file, blocking the commit
+  in `guided` and `strict` modes with `git commit --no-verify` named as the way around it.
+  Advisory mode only warns; merges, rebases and cherry-picks are skipped; a broken setup lets
+  the commit through. Each staged file is judged in its nearest project. `auto` never installs
+  it; under `core.hooksPath`, or over a hook in another language or one that `exec`s first,
+  init prints the line to add instead; outside a repository it skips `git`. `sj doctor` prints
+  `git: hook` or a hint to install it.
+- `sj adopt` writes `non_source` globs for SST, Terraform, AWS CDK and Docker when it
+  finds their files (`sst.config.ts`, `*.tf`, `cdk.json`, `Dockerfile`, compose files), and
+  prints a note naming each tool's globs. A CDK app's own code stays source.
 - The `unspecified change` fix also says that files with no behaviour to test
   (infrastructure, generated or build files) can be listed in `non_source` in
   `specjutsu.toml`.
@@ -38,6 +97,31 @@ All notable changes are recorded here. The format follows
   work tree; `sj status` and `sj next` print one `notice:` line. Notices never fail anything.
 
 ### Fixed
+- `sj audit`, the gate and `sj verify` no longer count assertions in comments in Rust, JS/TS
+  and Python tests: `//` and `/* */` (nested in Rust) and Python `#`, on their own line or
+  after code. Commenting out a test's assertions, a same-file helper's assertions, a call to
+  such a helper or `#[should_panic]` now reports `weakened-test`; before, the change passed as
+  `audit: clean`. Editing an assertion that is commented out is no longer a
+  `rewritten-expectation`. A `//` or `#` inside a string doesn't start a comment.
+- `sj coverage map` reports `coverage map up to date` instead of rebuilding every time when
+  `.gitignore` covers only `.specjutsu/ledger/`, as `sj adopt` writes it. The map's own file
+  no longer counts as a change to the working tree.
+- `sj verify` and `sj gate` no longer fail with
+  `unspecified change: .specjutsu/coverage-map.json` after a map is built, or restored in CI.
+- `sj verify` runs the gate's test audit and spec drift check, so it no longer prints
+  `verify: ok` while CI fails on a skipped, focused, removed, weakened or assertion-free
+  test, or on drift under `[drift] fail = true`. Failures print with the gate's line, `fix:`
+  hint and `Specjutsu-Allow:` trailer; warnings print as `warn    …` lines before the
+  result, and `--json` lists them under `gate_warnings`. Registry lookups stay off.
+- A test that fails and then passes with no code change is no longer reported as proven in a
+  repository that doesn't gitignore `.specjutsu/ledger/`. The tree hash on each ledger record
+  included the ledger itself, so every `sj test` run looked like different code. The hash now
+  leaves the ledger out; it is unchanged where the ledger is ignored.
+- `sj verify` and `sj gate` no longer report specjutsu's own ledger as
+  `unspecified change: .specjutsu/ledger/gain.jsonl`. In a repository whose `.gitignore`
+  doesn't cover `.specjutsu/` (one that never ran `sj adopt`), the second `sj verify` failed on
+  the gain record the first one wrote. Files under the root `.specjutsu/ledger/` are now
+  non-source.
 - `sj adopt` gives a JS package a vitest or jest suite when its `test` script names the
   runner, or when the workspace root's dependencies list it and the package holds a test
   file. It used to look only at the package's own dependencies and config file, so most
@@ -57,6 +141,17 @@ All notable changes are recorded here. The format follows
   asserts only with `prop_assert!`, `prop_assert_eq!` or `prop_assert_ne!`.
 
 ### Changed
+- **Breaking:** `sj verify` and `sj task done` count an `sj test` red run only if every
+  source file the branch changes still matched the merge-base at that run (`sj task done`
+  refuses in strict mode and warns in guided and advisory modes). A red run made
+  after the code changed is reported `unproven <ID> (red only after source changed: <files>)`
+  (or `(red run's tree is gone)`) with the `fix: run sj gate --base …` line, and an existing
+  scenario with only such red runs no longer covers a source change: `unspecified change` gets
+  a `fix:` line naming it. `verify: ok` no longer hides an `unspecified change` or
+  `green-on-base` the gate finds for this reason. In a change with several tasks, red runs after
+  the first task's source edits no longer count, nor does a stub written before the test: run
+  `sj gate --base <default branch>` once before `sj verify`; it proves every scenario of the
+  branch on the base code.
 - `sj spec infer` names a JS/TS test by its own title, keeping its `describe` titles only
   when two tests in a file would otherwise share a heading, and turns `it.each`
   placeholders (`%s`, `%#`, `$name`) into words. The drafted `proposal.md` no longer

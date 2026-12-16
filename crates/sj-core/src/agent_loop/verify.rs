@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use super::{
     classification, default_base, fix_hint, not_property, targets, why_unproven_against_base,
-    Ledger,
+    BaseSource, Ledger,
 };
 use crate::authoring::{self, archive, check};
 use crate::gate;
@@ -20,15 +20,19 @@ use crate::run::{self, Outcome, Scope};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Problem {
     /// `untested`, `not-property`, `failing`, `build-failed`, `unproven`, `orphan`, `baseline-added`,
-    /// `uncovered`, `unknown`, `clarify`, `archive` or `gate`.
+    /// `uncovered`, `unknown`, `clarify`, `archive`, `gate`, `audit` or `drift`.
     pub kind: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     pub message: String,
-    /// How to fix it, for an unproven scenario the gate can prove (LOOP-061) or an
-    /// unspecified change (LOOP-090).
+    /// How to fix it, for an unproven scenario the gate can prove (LOOP-061), or an
+    /// unspecified change (LOOP-082, LOOP-090).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hint: Option<String>,
+    /// The `Specjutsu-Allow:` trailer that would allow an audit finding, printed under the
+    /// fix as the gate does (LOOP-101).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub allow: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -39,6 +43,10 @@ pub struct VerifyReport {
     /// reported, never failing.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
+    /// Warnings the gate would print for the same tree, e.g. the audit's (LOOP-105); shown
+    /// on stdout with the result, never failing.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub gate_warnings: Vec<String>,
     /// What verify couldn't check and why, e.g. with no default branch (LOOP-067); never failing.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<String>,
@@ -88,6 +96,7 @@ fn problem(kind: &'static str, id: Option<&str>, message: String) -> Problem {
         id: id.map(str::to_string),
         message,
         hint: None,
+        allow: None,
     }
 }
 
@@ -206,8 +215,12 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
     let ledger = Ledger::load(root)?;
     let scenarios = crate::spec::load_scenarios(&spec_root)?;
     let keep = crate::spec::marked_ids(&scenarios, |s| s.keep);
+    // Without a classification there is no merge-base to compare red runs with (LOOP-080).
+    let source = classified.map(|_| BaseSource::of(root, &prep));
     for id in &passing {
-        if let Some(why) = why_unproven_against_base(&ledger, &keep, classified, id) {
+        if let Some(why) =
+            why_unproven_against_base(&ledger, &keep, classified, source.as_ref(), id)?
+        {
             r.problems.push(Problem {
                 hint: fix_hint(&ledger, classified, &base, id),
                 ..problem("unproven", Some(id), format!("unproven {id} ({why})"))
@@ -279,27 +292,89 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
     for f in gate::exemption_failures(&prep.exemptions, &base) {
         r.problems.push(problem("gate", None, f));
     }
-    // Verify doesn't run base, so it can't see `green:linked`. An implemented scenario never
-    // proven red may be one, and a linked scenario covers no source change (GATE-060).
-    let linked: std::collections::BTreeSet<String> = prep
+    // Verify doesn't run base, so it can't see `green:linked`. An implemented scenario not
+    // proven red on base source may be one, and a linked scenario covers no source change
+    // (GATE-060, LOOP-082). Like the gate, a `[keep]` scenario is never linked, by the gate's
+    // reading of `[keep]`, which counts markers archived since the merge-base (LOOP-087).
+    // Without a merge-base, the ledger alone decides.
+    let unspecified = |linked: &std::collections::BTreeSet<String>| {
+        gate::unspecified(
+            &prep.changes,
+            linked,
+            &prep.changed_files,
+            &prep.exemptions,
+            &prep.classifier,
+            &prep.spec_root,
+        )
+    };
+    let candidates: std::collections::BTreeSet<String> = prep
         .changes
         .iter()
-        .filter(|(id, c)| {
-            **c == gate::Change::Implemented && !ledger.status(id).is_some_and(|s| s.proven)
-        })
+        .filter(|(id, c)| **c == gate::Change::Implemented && !prep.keep.contains(*id))
         .map(|(id, _)| id.clone())
         .collect();
-    if let Some(f) = gate::unspecified(
-        &prep.changes,
-        &linked,
-        &prep.changed_files,
-        &prep.exemptions,
-        &prep.classifier,
-        &prep.spec_root,
-    ) {
-        let mut p = problem("gate", None, f);
-        p.hint = Some(gate::unspecified_hint());
-        r.problems.push(p);
+    // Read the ledger only if the change would be unspecified with every candidate linked.
+    let mut linked = std::collections::BTreeSet::new();
+    if unspecified(&candidates).is_some() {
+        for id in candidates {
+            let proven = ledger.status(&id).is_some_and(|s| s.proven)
+                && match &source {
+                    Some(src) => ledger.why_unproven_on_base(&id, src)?.is_none(),
+                    None => true,
+                };
+            if !proven {
+                linked.insert(id);
+            }
+        }
+    }
+    if let Some(f) = unspecified(&linked) {
+        // The gate can check the scenarios not counted, given a merge-base to run them on.
+        // Then the gate's own hint (LOOP-090).
+        let hint = if source.is_some() && !linked.is_empty() {
+            let ids: Vec<&str> = linked.iter().map(String::as_str).collect();
+            format!(
+                "run sj gate --base {base} to check {} on the base code; if they pass there, {}",
+                ids.join(", "),
+                gate::unspecified_hint()
+            )
+        } else {
+            gate::unspecified_hint()
+        };
+        r.problems.push(Problem {
+            hint: Some(hint),
+            ..problem("gate", None, f)
+        });
+    }
+    // LOOP-100: the gate's audit checks (AUDIT-013), never the registry ones, on the same range.
+    let audit = crate::audit::run(&crate::audit::Options {
+        root: root.to_path_buf(),
+        base: base.clone(),
+        registry: false,
+    })?;
+    for f in &audit.findings {
+        match f.severity {
+            crate::audit::Severity::Fail => r.problems.push(Problem {
+                hint: Some(f.hint.clone()).filter(|h| !h.is_empty()),
+                allow: Some(f.allow.clone()).filter(|a| !a.is_empty()),
+                ..problem("audit", None, f.line())
+            }),
+            // LOOP-105: a warning in the gate is a warning here.
+            crate::audit::Severity::Warn => r.gate_warnings.push(f.line()),
+            crate::audit::Severity::Allowed => {}
+        }
+    }
+    // LOOP-104: drift as the gate reports it (DRIFT-010/011); its info lines never fail.
+    let drift = crate::drift::run(&crate::drift::Options {
+        root: root.to_path_buf(),
+        spec_root: opts.spec_root.clone(),
+        base: base.clone(),
+    })?;
+    for f in &drift.findings {
+        match f.severity {
+            crate::drift::Severity::Fail => r.problems.push(problem("drift", None, f.reason())),
+            crate::drift::Severity::Warn => r.gate_warnings.push(f.text()),
+            crate::drift::Severity::Info => {}
+        }
     }
     r.excluded = gate::excluded_files(&prep.changed_files, &prep.classifier, &prep.spec_root);
 

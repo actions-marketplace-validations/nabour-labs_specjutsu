@@ -1,0 +1,184 @@
+//! The opt-in git pre-commit hook: a marked block in `hooks/pre-commit` of the repository's
+//! common git directory, so linked worktrees share it. The user's script stays first and
+//! unchanged; removal restores it byte for byte.
+
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result};
+
+use crate::claude::{put, read_opt, rel, Change};
+
+const BEGIN: &str = "# specjutsu:begin";
+const END: &str = "# specjutsu:end";
+const SHEBANG: &str = "#!/bin/sh\n";
+
+/// The block as written. Only exit 1 from `sj` blocks; any other failure (a panic, a usage
+/// error, a signal) or no `sj` on `PATH` lets the commit through with a warning. The `||`
+/// keeps a user script's `set -e` from exiting on sj's status before it is read.
+const BLOCK: &str = "# specjutsu:begin
+if command -v sj >/dev/null 2>&1; then
+  specjutsu_status=0
+  sj hook git pre-commit || specjutsu_status=$?
+  if [ \"$specjutsu_status\" -eq 1 ]; then
+    exit 1
+  elif [ \"$specjutsu_status\" -ne 0 ]; then
+    echo \"specjutsu: sj hook failed ($specjutsu_status); commit not checked\" >&2
+  fi
+else
+  echo \"specjutsu: sj not on PATH; commit not checked\" >&2
+fi
+# specjutsu:end
+";
+
+/// `pre-commit` in the hooks folder of the common git directory of `root`, or `None` when
+/// `root` is not in a git repository. Failing to run git at all is an error.
+fn path(root: &Path) -> Result<Option<PathBuf>> {
+    let out = std::process::Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["rev-parse", "--git-common-dir"])
+        .output()
+        .context("cannot run git")?;
+    if !out.status.success() {
+        return Ok(None);
+    }
+    let dir = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    Ok(Some(root.join(dir).join("hooks").join("pre-commit")))
+}
+
+/// `core.hooksPath` as git reports it, when another tool has set it.
+fn hooks_path(root: &Path) -> Option<String> {
+    let out = std::process::Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["config", "core.hooksPath"])
+        .output()
+        .ok()?;
+    let value = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    (out.status.success() && !value.is_empty()).then_some(value)
+}
+
+/// What `sj init --agents git` prints instead of writing: outside a git repository, when
+/// `core.hooksPath` is set, or when the existing hook would not run an appended block.
+pub fn notice(root: &Path) -> Option<String> {
+    // First: a global or system `core.hooksPath` is visible outside a repository too.
+    let Some(p) = path(root).ok()? else {
+        return Some("git: not a git repository; skipped".to_string());
+    };
+    if let Some(h) = hooks_path(root) {
+        return Some(format!(
+            "git: core.hooksPath is {h}; add \"sj hook git pre-commit\" to its pre-commit hook"
+        ));
+    }
+    let text = std::fs::read_to_string(&p).ok()?;
+    (!runs_appended(&text)).then(|| {
+        format!(
+            "git: {} would not run an appended block; add \"sj hook git pre-commit\" to it",
+            rel(&p, root)
+        )
+    })
+}
+
+/// Whether a `sh` block appended to `text` would run: its shebang, if any, names a
+/// Bourne-style shell, and no line before our block (or in the whole file, without one) is
+/// an `exec` or `exit` command at its first column. Lines after the block run after it.
+fn runs_appended(text: &str) -> bool {
+    let before = match block_range(text) {
+        Some((b, _)) => &text[..b],
+        None => text,
+    };
+    if let Some(line) = text.lines().next().and_then(|l| l.strip_prefix("#!")) {
+        let mut words = line.split_whitespace();
+        let mut prog = words.next().unwrap_or("");
+        if prog.rsplit('/').next() == Some("env") {
+            prog = words.find(|w| !w.starts_with('-')).unwrap_or("");
+        }
+        let name = prog.rsplit('/').next().unwrap_or("");
+        if !["sh", "bash", "dash", "ksh", "zsh"].contains(&name) {
+            return false;
+        }
+    }
+    !before.lines().any(|l| {
+        l.starts_with("exec ")
+            || l.strip_prefix("exit")
+                .is_some_and(|r| r.is_empty() || r.starts_with([' ', '\t', ';']))
+    })
+}
+
+/// The byte range of the block, its trailing newline included.
+fn block_range(text: &str) -> Option<(usize, usize)> {
+    let b = text.find(BEGIN)?;
+    let e = text[b..].find(END)? + b + END.len();
+    let e = if text[e..].starts_with('\n') {
+        e + 1
+    } else {
+        e
+    };
+    Some((b, e))
+}
+
+/// Whether `root` is inside a git repository.
+pub fn is_repo(root: &Path) -> bool {
+    matches!(path(root), Ok(Some(_)))
+}
+
+/// Whether the pre-commit hook holds the specjutsu block.
+pub fn is_installed(root: &Path) -> bool {
+    path(root)
+        .ok()
+        .flatten()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .is_some_and(|t| t.contains(BEGIN))
+}
+
+/// Append the block to the hook, or refresh it in place; a missing hook is created with a
+/// `#!/bin/sh` line and made executable; an existing hook keeps its mode. Nothing is written
+/// when `core.hooksPath` is set: those hooks belong to another tool. Nor when the existing
+/// hook would not run the block, nor outside a git repository.
+pub fn plan(root: &Path) -> Result<Vec<crate::plan::Step>> {
+    let Some(p) = path(root)? else {
+        return Ok(Vec::new());
+    };
+    if hooks_path(root).is_some() {
+        return Ok(Vec::new());
+    }
+    let old = read_opt(&p)?;
+    if old.as_deref().is_some_and(|t| !runs_appended(t)) {
+        return Ok(Vec::new());
+    }
+    let new = match old.as_deref() {
+        None => format!("{SHEBANG}\n{BLOCK}"),
+        Some(t) => match block_range(t) {
+            Some((b, e)) => format!("{}{BLOCK}{}", &t[..b], &t[e..]),
+            None => format!("{t}\n{BLOCK}"),
+        },
+    };
+    Ok(crate::plan::put(p, root, old.as_deref(), new)
+        .map(crate::plan::Step::executable)
+        .into_iter()
+        .collect())
+}
+
+/// Remove the block and the line break before it; a hook left with only the shebang is
+/// deleted. Outside a git repository there is nothing to remove.
+pub fn remove(root: &Path) -> Result<Vec<Change>> {
+    let mut out = Vec::new();
+    let Some(p) = path(root)? else {
+        return Ok(out);
+    };
+    let Some(old) = read_opt(&p)? else {
+        return Ok(out);
+    };
+    let new = match block_range(&old) {
+        None => return Ok(out),
+        Some((b, e)) if old[..b].ends_with('\n') => format!("{}{}", &old[..b - 1], &old[e..]),
+        Some((b, e)) => format!("{}{}", &old[..b], &old[e..]),
+    };
+    if new.is_empty() || new == SHEBANG {
+        std::fs::remove_file(&p)?;
+        out.push(Change::Removed(rel(&p, root)));
+    } else {
+        put(&p, root, Some(&old), &new, &mut out)?;
+    }
+    Ok(out)
+}
