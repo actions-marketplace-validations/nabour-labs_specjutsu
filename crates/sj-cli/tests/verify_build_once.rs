@@ -135,8 +135,12 @@ fn loop_110_a_failed_build_with_no_file_location_is_still_a_problem() {
 
     let out = sj(&repo, &["verify"]);
     let stdout = String::from_utf8_lossy(&out.stdout);
+    // `build-failed . <error>`: no file location, cargo's first `error` line, single spaces.
     assert!(
-        stdout.lines().any(|l| l.trim().starts_with("build-failed")),
+        stdout
+            .lines()
+            .map(str::trim)
+            .any(|l| l.starts_with("build-failed . error") && !l.contains("  ")),
         "{stdout}"
     );
     assert!(!stdout.contains("verify: ok"), "{stdout}");
