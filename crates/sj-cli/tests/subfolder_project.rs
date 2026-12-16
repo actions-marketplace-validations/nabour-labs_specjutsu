@@ -77,34 +77,33 @@ fn stdout(c: &mut Command) -> (Option<i32>, String) {
     (out.status.code(), text)
 }
 
-fn gate_passes_with_two_added(dir: &str) {
+/// `sj gate --base main` on a project in `dir` whose branch adds MATH-002.
+fn gate_with_two_added(dir: &str) -> (Option<i32>, String) {
     let (repo, root) = project(dir);
     add_two(&repo, dir);
-    sj(&root, &["gate", "--base", "main"])
-        .assert()
-        .success()
-        .stdout("gate: pass — 1 scenario proven (1 red:compile)\n");
+    stdout(&mut sj(&root, &["gate", "--base", "main"]))
 }
 
-fn gate_names_unspecified_sources(dir: &str) {
+/// `sj gate --base main` on a project in `dir` whose branch only changes sources.
+fn gate_with_unspecified_sources(dir: &str) -> (Option<i32>, String) {
     let (repo, root) = project(dir);
     unspecified_sources(&repo, dir);
-    let (code, out) = stdout(&mut sj(&root, &["gate", "--base", "main"]));
-    assert_eq!(code, Some(1), "{out}");
-    assert!(
-        out.contains("unspecified change: src/extra.rs, src/scratch.rs\n"),
-        "{out}"
-    );
+    stdout(&mut sj(&root, &["gate", "--base", "main"]))
 }
+
+const PASS: &str = "gate: pass — 1 scenario proven (1 red:compile)\n";
+const UNSPECIFIED: &str = "unspecified change: src/extra.rs, src/scratch.rs\n";
 
 #[test]
 fn gate_120_the_gate_reads_the_base_spec_files_in_a_subfolder_project() {
-    gate_passes_with_two_added("pkg/");
+    assert_eq!(gate_with_two_added("pkg/"), (Some(0), PASS.to_string()));
 }
 
 #[test]
 fn gate_121_an_unspecified_source_change_is_named_relative_to_the_project_root() {
-    gate_names_unspecified_sources("pkg/");
+    let (code, out) = gate_with_unspecified_sources("pkg/");
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.contains(UNSPECIFIED), "{out}");
 }
 
 #[test]
@@ -119,8 +118,10 @@ fn gate_122_files_outside_the_project_folder_are_not_the_projects_changes() {
 
 #[test]
 fn gate_123_keep_a_project_at_the_top_of_its_repository_is_gated_as_before() {
-    gate_passes_with_two_added("");
-    gate_names_unspecified_sources("");
+    assert_eq!(gate_with_two_added(""), (Some(0), PASS.to_string()));
+    let (code, out) = gate_with_unspecified_sources("");
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.contains(UNSPECIFIED), "{out}");
 }
 
 #[test]
