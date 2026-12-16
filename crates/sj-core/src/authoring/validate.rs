@@ -48,6 +48,23 @@ impl Report {
 /// Where an ID was first defined: (file, line).
 type Seen = BTreeMap<String, (PathBuf, usize)>;
 
+/// An ID defined twice, as `sj spec validate` counts it: across `specs/` and every open change's
+/// ADDED blocks, and once per change for MODIFIED blocks. Both places are (file, 1-based line).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Duplicate {
+    pub id: String,
+    pub first: (PathBuf, usize),
+    pub second: (PathBuf, usize),
+}
+
+/// Every duplicate ID under the spec root's `specs/` and open changes, by the same rule as
+/// [`validate`]'s `duplicate ID` errors (GATE-101).
+pub fn duplicate_ids(spec_root: &Path) -> Result<Vec<Duplicate>> {
+    let mut dups = Vec::new();
+    check_format(spec_root, None, &mut dups)?;
+    Ok(dups)
+}
+
 /// Validate every `specs/` file and open change, or only `change`, and report the deltas archive
 /// would refuse (SPEC-081).
 pub fn validate(spec_root: &Path, change: Option<&str>) -> Result<Report> {
@@ -70,6 +87,15 @@ pub fn validate(spec_root: &Path, change: Option<&str>) -> Result<Report> {
 /// [`validate`] without archive's merge, which archive runs itself: in a batch, a change may
 /// build on an earlier one that is not in `specs/` yet.
 pub(super) fn validate_format(spec_root: &Path, change: Option<&str>) -> Result<Report> {
+    check_format(spec_root, change, &mut Vec::new())
+}
+
+/// [`validate_format`], also collecting every duplicate it reports into `dups`.
+fn check_format(
+    spec_root: &Path,
+    change: Option<&str>,
+    dups: &mut Vec<Duplicate>,
+) -> Result<Report> {
     let scoped = change.map(|c| find_change(spec_root, c)).transpose()?;
     let mut r = Report::default();
     let specs_dir = spec_root.join("specs");
@@ -85,7 +111,11 @@ pub(super) fn validate_format(spec_root: &Path, change: Option<&str>) -> Result<
             let Some(id) = &s.id else { continue };
             if let Some(first) = seen.get(id) {
                 if scoped.is_none() {
-                    r.err(dup(id, first, spec_root), &file, s.line);
+                    r.err(
+                        dup(dups, id, first, (&file, s.line), spec_root),
+                        &file,
+                        s.line,
+                    );
                 }
             } else {
                 seen.insert(id.clone(), (file.clone(), s.line));
@@ -105,12 +135,25 @@ pub(super) fn validate_format(spec_root: &Path, change: Option<&str>) -> Result<
     let changes = open_changes(spec_root)?;
     for c in &changes {
         let in_scope = scoped.as_ref().map_or(true, |s| s.name == c.name);
-        validate_change(&mut r, spec_root, c, &mut seen, in_scope)?;
+        validate_change(&mut r, spec_root, c, &mut seen, in_scope, dups)?;
     }
     Ok(r)
 }
 
-fn dup(id: &str, first: &(PathBuf, usize), spec_root: &Path) -> String {
+/// The `duplicate ID` message for `id`, defined first at `first` and again at `second`, which is
+/// recorded in `dups`.
+fn dup(
+    dups: &mut Vec<Duplicate>,
+    id: &str,
+    first: &(PathBuf, usize),
+    second: (&Path, usize),
+    spec_root: &Path,
+) -> String {
+    dups.push(Duplicate {
+        id: id.to_string(),
+        first: first.clone(),
+        second: (second.0.to_path_buf(), second.1),
+    });
     let rel = first.0.strip_prefix(spec_root).unwrap_or(&first.0);
     format!(
         "duplicate ID {id} (first at {}:{})",
@@ -377,6 +420,7 @@ fn validate_change(
     c: &Change,
     seen: &mut Seen,
     in_scope: bool,
+    dups: &mut Vec<Duplicate>,
 ) -> Result<()> {
     let mut sink = Report::default();
     let out = if in_scope { &mut *r } else { &mut sink };
@@ -415,7 +459,11 @@ fn validate_change(
             for s in blocks::scenarios_in(&lines, &mask, b.lines.clone()) {
                 let Some(id) = s.id else { continue };
                 match seen.get(&id) {
-                    Some(first) => out.err(dup(&id, first, spec_root), &file, s.line),
+                    Some(first) => out.err(
+                        dup(dups, &id, first, (&file, s.line), spec_root),
+                        &file,
+                        s.line,
+                    ),
                     None => {
                         seen.insert(id, (file.clone(), s.line));
                     }
@@ -435,7 +483,11 @@ fn validate_change(
             for s in blocks::scenarios_in(&lines, &mask, b.lines.clone()) {
                 let Some(id) = s.id else { continue };
                 match modified_ids.get(&id) {
-                    Some(first) => out.err(dup(&id, first, spec_root), &file, s.line),
+                    Some(first) => out.err(
+                        dup(dups, &id, first, (&file, s.line), spec_root),
+                        &file,
+                        s.line,
+                    ),
                     None => {
                         modified_ids.insert(id, (file.clone(), s.line));
                     }

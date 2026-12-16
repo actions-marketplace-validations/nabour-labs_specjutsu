@@ -184,8 +184,8 @@ pub struct Input {
     /// Tests of modified scenarios that base already has, linked to the same scenario with the
     /// same text, keyed like `base` (GATE-081/082).
     pub untouched: BTreeSet<(String, String)>,
-    /// IDs the branch adds that the base branch already uses for another scenario: each
-    /// failure line with its fix (GATE-099/100).
+    /// IDs the branch adds that the base branch already uses for another scenario, and IDs
+    /// defined twice at head: each failure line with its fix (GATE-099/100/101).
     pub id_clashes: Vec<(String, Fix)>,
 }
 
@@ -1142,8 +1142,8 @@ pub struct Prepared {
     pub property: BTreeSet<String>,
     /// (ID, test) of modified scenarios' tests that are untouched since base (GATE-081/082).
     pub untouched: BTreeSet<(String, String)>,
-    /// IDs the branch adds that the base tip uses for another scenario, with their fixes
-    /// (GATE-099/100).
+    /// IDs the branch adds that the base tip uses for another scenario, and IDs defined twice
+    /// at head, with their fixes (GATE-099/100/101).
     pub id_clashes: Vec<(String, Fix)>,
 }
 
@@ -1248,18 +1248,18 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
     // Added by the branch: at head, not at the merge-base (GATE-099/100).
     let mb_ids: BTreeSet<&str> = base_fps.iter().map(|f| f.id.as_str()).collect();
     head_ids.retain(|id, _| !mb_ids.contains(id.as_str()));
-    let id_clashes = if base_sha != mb {
-        id_clashes(
-            &git,
-            base,
-            &base_sha,
-            &spec_root,
-            &head_spec_root,
-            &head_ids,
-        )?
+    // The highest number per prefix across head and the base tip, archives included, for the
+    // next free ID (GATE-103). With the tip at the merge-base, its IDs are `base_fps`'.
+    let mut highest = crate::ids::highest_numbers(&head_spec_root)?;
+    let mut id_clashes = if base_sha != mb {
+        id_clashes(&git, base, &base_sha, &spec_root, &mut highest, &head_ids)?
     } else {
+        for f in &base_fps {
+            crate::ids::note_highest(&mut highest, &f.id);
+        }
         Vec::new()
     };
+    id_clashes.extend(head_duplicates(root, &head_spec_root, &highest)?);
     let mut changes = classify(&base_fps, &head_fps);
     // GATE-036: an added ID whose text (last occurrence, as `classify`) existed without an ID.
     let head_text: BTreeMap<&str, &str> = head_fps
@@ -1348,25 +1348,35 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
     })
 }
 
+/// A scenario with an ID on the base tip.
+struct TipScenario {
+    file: String,
+    line: usize,
+    name: String,
+    /// Fingerprint text: name and steps.
+    text: String,
+}
+
 /// `id-taken <ID> (<base>: <file>:<line> <name>)` for each ID in `added` (an ID the branch adds,
 /// with its texts at head) that the base tip uses for a scenario with other text, with the fix
-/// naming the next free ID: the highest number for the prefix across head and the base tip,
-/// archives included, plus one (GATE-099/100/102/103).
+/// naming the next free ID. Raises `highest` by the base tip's IDs, archives included
+/// (GATE-099/100/102/103).
 fn id_clashes(
     git: &Git,
     base: &str,
     base_sha: &str,
     spec_root: &str,
-    head_spec_root: &Path,
+    highest: &mut BTreeMap<String, u64>,
     added: &BTreeMap<String, BTreeSet<String>>,
 ) -> Result<Vec<(String, Fix)>> {
-    let paths = git.ls_tree(base_sha)?;
+    let mut paths = git.ls_tree(base_sha)?;
     let tip_root = base_spec_root(git, base_sha, spec_root, &paths);
     let specs_dir = under_root(&tip_root, "specs/");
     let changes_dir = under_root(&tip_root, "changes/");
-    // The base tip's scenarios with an ID (specs/ and open changes): (file, scenario, text).
-    let mut tip: BTreeMap<String, Vec<(String, usize, String, String)>> = BTreeMap::new();
-    let mut highest = crate::ids::highest_numbers(head_spec_root)?;
+    // `specs/` first, as `prepare` orders the merge-base's, so its copy is the one named.
+    paths.sort_by_key(|p| (!p.starts_with(&specs_dir), p.clone()));
+    // The base tip's scenarios with an ID, in specs/ and open changes.
+    let mut tip: BTreeMap<String, Vec<TipScenario>> = BTreeMap::new();
     for path in &paths {
         let under = path.starts_with(&specs_dir) || path.starts_with(&changes_dir);
         if !under || !path.ends_with("/spec.md") {
@@ -1375,45 +1385,77 @@ fn id_clashes(
         let content = git.show(base_sha, path)?;
         let live = spec::is_spec_path(path, &tip_root);
         for (s, text) in spec::scenario_texts(Path::new(path), &content) {
-            let Some(id) = s.id.clone() else { continue };
-            if let Some((prefix, n)) = id.rsplit_once('-') {
-                if let Ok(n) = n.parse::<u64>() {
-                    let e = highest.entry(prefix.to_string()).or_insert(0);
-                    *e = (*e).max(n);
-                }
-            }
+            let Some(id) = s.id else { continue };
+            crate::ids::note_highest(highest, &id);
             if live {
-                tip.entry(id)
-                    .or_default()
-                    .push((path.clone(), s.line, s.name, text));
+                tip.entry(id).or_default().push(TipScenario {
+                    file: path.clone(),
+                    line: s.line,
+                    name: s.name,
+                    text,
+                });
             }
         }
     }
     let mut out = Vec::new();
     for (id, texts) in added {
         let Some(theirs) = tip.get(id) else { continue };
-        if theirs.iter().any(|(_, _, _, t)| texts.contains(t)) {
+        if theirs.iter().any(|t| texts.contains(&t.text)) {
             continue;
         }
-        let (file, line, name, _) = &theirs[0];
+        let TipScenario {
+            file, line, name, ..
+        } = &theirs[0];
         let failure = format!("id-taken {id} ({base}: {file}:{line} {name})");
-        let hint = match id.rsplit_once('-') {
-            Some((prefix, digits)) => {
-                let next = highest.get(prefix).copied().unwrap_or(0) + 1;
-                let next = format!("{prefix}-{next:0width$}", width = digits.len());
-                format!("renumber {id} to {next} in the change and in its tests' spec tags")
-            }
-            None => format!("renumber {id} in the change and in its tests' spec tags"),
-        };
-        out.push((
-            failure,
-            Fix {
-                hint,
-                allow: String::new(),
-            },
-        ));
+        out.push((failure, renumber_fix(id, highest)));
     }
     Ok(out)
+}
+
+/// `duplicate-id <ID> (<file>:<line> and <file>:<line>)` for each ID defined twice at head, by
+/// `sj spec validate`'s duplicate rule, with the fix naming the next free ID (GATE-101).
+fn head_duplicates(
+    root: &Path,
+    head_spec_root: &Path,
+    highest: &BTreeMap<String, u64>,
+) -> Result<Vec<(String, Fix)>> {
+    let rel = |p: &Path| {
+        p.strip_prefix(root)
+            .unwrap_or(p)
+            .to_string_lossy()
+            .replace('\\', "/")
+    };
+    Ok(crate::authoring::validate::duplicate_ids(head_spec_root)?
+        .into_iter()
+        .map(|d| {
+            let failure = format!(
+                "duplicate-id {} ({}:{} and {}:{})",
+                d.id,
+                rel(&d.first.0),
+                d.first.1,
+                rel(&d.second.0),
+                d.second.1
+            );
+            (failure, renumber_fix(&d.id, highest))
+        })
+        .collect())
+}
+
+/// Renumber `id` to the next free ID: its prefix's highest number plus one, zero-padded like
+/// `id` (GATE-103).
+fn renumber_fix(id: &str, highest: &BTreeMap<String, u64>) -> Fix {
+    let hint = match id.rsplit_once('-') {
+        Some((prefix, digits)) => {
+            let next = highest.get(prefix).copied().unwrap_or(0) + 1;
+            let next = format!("{prefix}-{next:0width$}", width = digits.len());
+            format!("renumber {id} to {next} in the change and in its tests' spec tags")
+        }
+        None => format!("renumber {id} in the change and in its tests' spec tags"),
+    };
+    Fix {
+        hint,
+        allow: String::new(),
+    }
 }
 
 pub struct Options {
