@@ -827,3 +827,40 @@ fn spec_046_a_missing_id_in_a_modified_copy_names_the_same_fix() {
             "fail    Role change is recorded has no ID; run sj ids --write staff first (openspec/changes/audit-roles/specs/staff/spec.md:6)\n",
         ));
 }
+
+#[test]
+fn spec_100_a_new_capabilitys_prefix_is_shown() {
+    let dir = project();
+    sj(dir.path(), &["new", "add-crm", "--capability", "crm-auth"])
+        .assert()
+        .success()
+        .stdout("created openspec/changes/add-crm\nnext AUTH-005\nnext CRMAUTH-001\n");
+}
+
+#[test]
+fn spec_101_a_configured_prefix_wins() {
+    let dir = project();
+    put(
+        dir.path(),
+        "specjutsu.toml",
+        "schema = 1\n\n[ids.prefixes]\ncrm-auth = \"CRM\"\n",
+    );
+    sj(dir.path(), &["new", "add-crm", "--capability", "crm-auth"])
+        .assert()
+        .success()
+        .stdout("created openspec/changes/add-crm\nnext AUTH-005\nnext CRM-001\n");
+}
+
+#[test]
+fn spec_102_a_prefix_another_capability_uses_is_refused() {
+    let dir = project();
+    sj(dir.path(), &["new", "add-x", "--capability", "au-th"])
+        .assert()
+        .code(2)
+        .stderr(
+            predicate::str::contains("au-th")
+                .and(predicate::str::contains("auth"))
+                .and(predicate::str::contains("both use prefix AUTH")),
+        );
+    assert!(!dir.path().join("openspec/changes/add-x").exists());
+}
