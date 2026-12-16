@@ -452,6 +452,33 @@ fn spec_096_no_overlap_no_warning() {
     );
 }
 
+#[test]
+fn spec_097_another_changes_unreadable_delta_does_not_fail_the_check() {
+    let dir = overlap_project();
+    let root = dir.path();
+    for change in ["add-login", "add-sso"] {
+        delta_on(root, change, "auth", "MODIFIED", "Login flow", "AUTH-001");
+    }
+    std::fs::write(
+        root.join("openspec/changes/add-sso/specs/auth/spec.md"),
+        b"## MODIFIED Requirements\n\n\xff\xfe\n",
+    )
+    .unwrap();
+    let out = sj(root, &["check", "add-login"]).assert().code(0);
+    let output = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.get_output().stdout),
+        String::from_utf8_lossy(&out.get_output().stderr)
+    );
+    assert!(
+        output
+            .lines()
+            .any(|l| l.starts_with("warn")
+                && l.contains("cannot check add-sso for overlapping edits")),
+        "{output}"
+    );
+}
+
 // ---------- archive ----------
 
 #[test]
