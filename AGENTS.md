@@ -4,6 +4,7 @@
 This project uses specjutsu: every behaviour is a scenario with an ID in the spec folder,
 every scenario has a test, and each test must fail before its code is written.
 
+- Lifecycle: explore → propose → clarify → tests → implement → review → verify → finish.
 - Start with `sj status`, then `sj next` for the task's scenarios, files and test commands.
   Don't read whole spec folders or raw test logs.
 - Write the failing test first and run `sj test <ID>`. Don't edit source files until the

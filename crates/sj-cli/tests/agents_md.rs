@@ -94,3 +94,59 @@ fn adapt_015_agents_md_block_is_small_and_stable() {
         .stdout("adapters up to date\n");
     assert_eq!(snapshot(root), after_first);
 }
+
+/// A line with any leading `- ` or `* ` bullet removed.
+fn unbulleted(line: &str) -> &str {
+    let t = line.trim_start();
+    t.strip_prefix("- ")
+        .or_else(|| t.strip_prefix("* "))
+        .unwrap_or(t)
+}
+
+#[test]
+fn adapt_087_the_agents_md_block_gives_the_chain_as_stages() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+
+    sj(root)
+        .args(["init", "--agents", "agents-md"])
+        .assert()
+        .success();
+
+    let text = std::fs::read_to_string(root.join("AGENTS.md")).unwrap();
+    let b = text.find(BEGIN).expect("begin marker");
+    let e = text.find(END).expect("end marker") + END.len();
+    let block = &text[b..e];
+    assert!(
+        block.len() <= 1200,
+        "block is {} bytes: {block}",
+        block.len()
+    );
+
+    let bytes = block.as_bytes();
+    let skill_name = block
+        .match_indices("sj-")
+        .find(|(i, _)| bytes.get(i + 3).is_some_and(|c| c.is_ascii_alphabetic()));
+    assert!(skill_name.is_none(), "names a skill: {block}");
+
+    let lifecycle = block
+        .lines()
+        .find(|l| unbulleted(l).starts_with("Lifecycle:"))
+        .unwrap_or_else(|| panic!("no line starting `Lifecycle:`: {block}"));
+    let mut pos = 0;
+    for stage in [
+        "explore",
+        "propose",
+        "clarify",
+        "tests",
+        "implement",
+        "review",
+        "verify",
+        "finish",
+    ] {
+        let at = lifecycle[pos..]
+            .find(stage)
+            .unwrap_or_else(|| panic!("`{stage}` missing or out of order in: {lifecycle}"));
+        pos += at + stage.len();
+    }
+}

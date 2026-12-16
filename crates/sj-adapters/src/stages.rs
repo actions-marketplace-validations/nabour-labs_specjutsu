@@ -48,6 +48,18 @@ impl Stage {
         }
     }
 
+    /// The recommended `(model, effort)` for this stage, which `sj init` and `sj adopt`
+    /// suggest commented out.
+    pub fn recommended(self) -> (&'static str, &'static str) {
+        match self {
+            Stage::Explore => ("claude-fable-5-2", "high"),
+            Stage::Tests => ("claude-opus-5-5", "medium"),
+            Stage::Review => ("claude-opus-5-5", "high"),
+            Stage::Implement => ("claude-sonnet-5-5", "medium"),
+            Stage::Finish => ("claude-sonnet-5-5", "low"),
+        }
+    }
+
     /// The stage whose model a skill carries, if any.
     pub fn of_skill(skill: &str) -> Option<Stage> {
         Stage::ALL.into_iter().find(|s| s.skills().contains(&skill))
