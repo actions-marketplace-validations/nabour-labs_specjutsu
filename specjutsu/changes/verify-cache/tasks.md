@@ -9,7 +9,7 @@ Files: crates/sj-core/src/agent_loop/**, crates/sj-cli/tests/**
 - [x] 2.1 A fix line under every problem line (LOOP-127..129)
 
 ## 3. Shorter sj-verify
-Files: crates/sj-adapters/assets/**, crates/sj-adapters/tests/**, .claude/**, .agents/**, adapters/**
+Files: skills/**, crates/sj-adapters/assets/**, crates/sj-adapters/tests/**, .claude/**, .agents/**, adapters/**
 - [ ] 3.1 Rewrite sj-verify without the table and regenerate copies (SKILL-037)
 
 ## 4. Docs
