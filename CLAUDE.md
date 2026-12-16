@@ -10,6 +10,8 @@ every scenario has a test, and each test must fail before its code is written.
   until the task's scenarios have a red run.
 - Close tasks with `sj task done <change> <task>`, never by editing the checkbox.
 - Before saying anything is done, run `sj verify`. Only `verify: ok` means done.
+- Implement with `sj-apply`: it dispatches the `sj-tests`, `sj-implement` and `sj-review`
+  subagents and follows the `review:` line of `sj next`. Set their models in `[models]`.
 - Skills: sj-explore, sj-propose, sj-clarify, sj-principles, sj-apply, sj-debug, sj-review,
   sj-verify, sj-finish, sj-onboard.
 

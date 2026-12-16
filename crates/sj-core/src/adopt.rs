@@ -14,13 +14,32 @@ use crate::config::{default_spec_root, is_helper_dir, Config, Package, Runner, S
 const JS_TESTS: &str = "**/*.{test,spec}.{ts,tsx,js,jsx,mts,cts}";
 
 /// Suite order inside a package: unit runners first, end-to-end last.
-const SUITE_ORDER: [Runner; 5] = [
+const SUITE_ORDER: [Runner; 6] = [
     Runner::Cargo,
     Runner::Vitest,
     Runner::Jest,
     Runner::Pytest,
+    Runner::Junit,
     Runner::Playwright,
 ];
+
+/// The `command` adopt writes for a junit suite: the real one depends on the project.
+pub(crate) const PLACEHOLDER_COMMAND: &str = "TODO: a command that writes a JUnit report";
+
+/// The `report` adopt writes for a junit suite.
+pub(crate) const PLACEHOLDER_REPORT: &str = "TODO-junit.xml";
+
+/// Manifests of languages with no built-in runner, with the test globs of their junit suite.
+const JUNIT_MANIFESTS: [(&str, &[&str]); 5] = [
+    ("go.mod", &["**/*_test.go"]),
+    ("Gemfile", &["spec/**/*_spec.rb", "test/**/*_test.rb"]),
+    ("pom.xml", JVM_TESTS),
+    ("build.gradle", JVM_TESTS),
+    ("build.gradle.kts", JVM_TESTS),
+];
+
+/// Maven's and Gradle's default test files.
+const JVM_TESTS: &[&str] = &["src/test/**/*.java", "src/test/**/*.kt"];
 
 /// Directories never searched for packages.
 const SKIP_DIRS: [&str; 5] = ["node_modules", ".venv", "venv", "target", ".git"];
@@ -109,6 +128,15 @@ pub fn detect(root: &Path) -> Result<Detected> {
             ));
         }
     }
+    for (dir, globs) in &manifests.junit {
+        let mut suite = Suite::new(
+            Runner::Junit,
+            globs.iter().map(|g| prefix(dir, g)).collect(),
+        );
+        suite.command = Some(PLACEHOLDER_COMMAND.into());
+        suite.report = Some(PLACEHOLDER_REPORT.into());
+        found.entry(dir.clone()).or_default().push(suite);
+    }
     if root.join("Cargo.toml").is_file() {
         found
             .entry(".".into())
@@ -137,6 +165,19 @@ pub fn detect(root: &Path) -> Result<Detected> {
                     notes.push(format!(
                         "support: {g} (not source; overlaid on base; remove it if this folder holds product code)"
                     ));
+                }
+                if s.runner == Runner::Junit {
+                    // Adopt knows no lockfile for these; the user fills in the whole suite.
+                    notes.push(format!(
+                        "placeholder: set command and report for {path}:junit"
+                    ));
+                    // CONF-070: the default test pattern finds no Java method.
+                    if JVM_TESTS.iter().any(|g| s.tests.contains(&prefix(&path, g))) {
+                        notes.push(format!(
+                            "java: set test_pattern for {path}:junit to find Java tests"
+                        ));
+                    }
+                    continue;
                 }
                 s.setup = setup_for(root, &path, s.runner);
                 if s.setup.is_none() {
@@ -204,6 +245,7 @@ pub fn detect(root: &Path) -> Result<Detected> {
             language: None,
             watch_stuck_after: crate::config::WATCH_STUCK_AFTER,
             test_slow_after: crate::config::TEST_SLOW_AFTER,
+            stages: Default::default(),
         },
         notes,
     })
@@ -312,6 +354,8 @@ fn detected_tools(files: &[&str]) -> Vec<&'static Tool> {
 struct Manifests {
     package_json: Vec<String>,
     pyproject: Vec<String>,
+    /// Directories holding a [`JUNIT_MANIFESTS`] file, with the test globs of all they hold.
+    junit: BTreeMap<String, Vec<&'static str>>,
     files: Vec<String>,
 }
 
@@ -329,6 +373,7 @@ fn scan(root: &Path) -> Result<Manifests> {
     let mut m = Manifests {
         package_json: Vec::new(),
         pyproject: Vec::new(),
+        junit: BTreeMap::new(),
         files: Vec::new(),
     };
     for entry in walker {
@@ -337,13 +382,24 @@ fn scan(root: &Path) -> Result<Manifests> {
             continue;
         }
         m.files.push(rel(root, entry.path()));
-        let list = match entry.file_name().to_str() {
-            Some("package.json") => &mut m.package_json,
-            Some("pyproject.toml") => &mut m.pyproject,
-            _ => continue,
+        let Some(name) = entry.file_name().to_str() else {
+            continue;
         };
-        let parent = entry.path().parent().unwrap_or(root);
-        list.push(rel(root, parent));
+        let dir = rel(root, entry.path().parent().unwrap_or(root));
+        match name {
+            "package.json" => m.package_json.push(dir),
+            "pyproject.toml" => m.pyproject.push(dir),
+            _ => {
+                if let Some((_, globs)) = JUNIT_MANIFESTS.iter().find(|(f, _)| *f == name) {
+                    let seen = m.junit.entry(dir).or_default();
+                    for g in *globs {
+                        if !seen.contains(g) {
+                            seen.push(g);
+                        }
+                    }
+                }
+            }
+        }
     }
     Ok(m)
 }

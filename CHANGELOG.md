@@ -7,8 +7,50 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `sj trace`, `sj test` and the gate find tests in Go, Ruby, Kotlin, Java, C#, Swift, Lua and
+  other languages in a `junit` suite. A generic reader takes each line a pattern matches as a
+  test (by default `func`, `fun`, `def`, `fn` and `function` declarations, also after
+  same-line annotations) and links it through a `spec: ID` comment with any line-comment
+  marker (`//`, `#`, `--`, `;`) or an ID in its name (`TestPAY_005_partial`,
+  `it "PAY-004 refunds"`). The comment links across blank, comment and annotation-only lines;
+  a match with no ID is not listed. A test's body runs to the next declaration, a `private fun` or `def` helper included. Before, such files
+  contributed no tests at all.
+- A `junit` suite takes `test_pattern`, a regex whose one capture group is the test's name,
+  for test syntax the default misses (C# `public void X()`, RSpec `it "…"`). The config fails
+  to load when it doesn't compile, has another number of capture groups, or is set on another
+  runner.
+- `sj adopt` writes a `junit` suite for a package found through `go.mod`, `Gemfile`,
+  `pom.xml`, `build.gradle` or `build.gradle.kts`, with its language's test globs and
+  placeholder `command` and `report`, and prints
+  `placeholder: set command and report for <path>:junit`; a `pom.xml` or Gradle package also
+  gets `java: set test_pattern for <path>:junit to find Java tests`, since the default
+  pattern finds no Java method. Such packages used to be left out,
+  so every change to them failed the gate as unspecified. `sj doctor` reports
+  `placeholder junit suite: <path> (set command and report)` and exits 1 until both are set.
+- `sj audit` and the gate count assertions in those tests: `expect`, `assert*` and `should*`,
+  and Go's `t.Error*`, `t.Fatal*` and `t.Fail*` calls, leaving out the test's name and comment
+  lines (Swift's `#expect` counts). A call to a same-file assertion helper counts too (Go
+  `checkRefund(t, 5)` where `checkRefund` calls `t.Errorf`), found as `name(`, so a Ruby
+  helper called without parentheses doesn't. List helpers in other files, and testify's
+  `require.Equal`, in `[audit] assert_helpers`. A named function nested in a test ends its
+  body, the last test in a file runs to the end of the file, and Go's `panic(...)` is not
+  counted unless listed in `assert_helpers`.
+- `[models]` in `specjutsu.toml` sets the model and effort per stage of the skill chain
+  (`explore`, `tests`, `review`, `implement`, `finish`). The Claude Code adapter writes four
+  subagents, `.claude/agents/sj-tests.md`, `sj-implement.md`, `sj-review.md` and
+  `sj-finish.md`, with their stage's `model` (or `inherit`) and `effort`, and adds `model:`
+  and `effort:` to the Claude Code copy of the planning, review and finishing skills. A stage
+  left out inherits the session's model; the `.agents/skills/` copy has no model fields.
+- `[review]` in `specjutsu.toml` (`plan`, `per_task`, `final`, `max_rounds`) sets when
+  `sj-apply` reviews; `sj next` prints it as a `review:` line (`review` in `--json`).
+  `per_task = false` with `final = false` is a config error.
+- `sj-apply` splits its implementer in two: a test-writer (`test-writer-prompt.md`) writes
+  the failing tests and commits `test(<ID>): red`, and the implementer makes them pass
+  without editing them. It dispatches the stage subagents by name and can run a plan review.
+- `sj-review` has a plan mode that checks scenarios, coverage and task order before any code.
 - `sj audit` and the gate count a call to an assertion helper defined in the test's own
-  file as an assertion (Rust, Python, JS/TS; followed through other helpers), so a test
+  file as an assertion (Rust, Python, JS/TS, and the other languages the generic reader
+  reads; followed through other helpers), so a test
   that asserts through `check(got, want)` is no longer `assertion-free-test`. Dropping a
   call is `weakened-test`; a helper that loses assertions is reported once as
   `weakened-test <file> › <helper>`; callers of a deleted helper lose those calls. The

@@ -210,6 +210,8 @@ pub struct Suite {
     pub command: Option<String>,
     /// `junit` only: the report the command writes, relative to the package directory.
     pub report: Option<String>,
+    /// `junit` only: a regex with one capture group that finds test names in the test files.
+    pub test_pattern: Option<String>,
     /// Extra environment for the run.
     pub env: BTreeMap<String, String>,
     /// Run in the base package directory before the gate's first base run of this suite.
@@ -230,6 +232,7 @@ impl Suite {
             tests,
             command: None,
             report: None,
+            test_pattern: None,
             env: BTreeMap::new(),
             setup: None,
             support: Vec::new(),
@@ -275,6 +278,9 @@ pub struct Config {
     /// `[test] slow_after` (default 5, at least 1): seconds at which a test counts as slow
     /// (CONF-043).
     pub test_slow_after: u32,
+    /// `[models]` and `[review]`: the model per stage and when changes are reviewed.
+    #[serde(skip)]
+    pub stages: sj_adapters::stages::Stages,
 }
 
 /// The default `[drift] shared_threshold`, in thousandths.
@@ -300,6 +306,9 @@ struct RawConfig {
     drift: Option<RawDrift>,
     watch: Option<RawWatch>,
     test: Option<RawTest>,
+    /// Checked by [`sj_adapters::stages::Stages::parse`].
+    models: Option<toml::Value>,
+    review: Option<toml::Value>,
     #[serde(default, rename = "package")]
     packages: Vec<RawPackage>,
 }
@@ -358,6 +367,7 @@ struct RawSuite {
     tests: Vec<String>,
     command: Option<String>,
     report: Option<String>,
+    test_pattern: Option<String>,
     #[serde(default)]
     env: BTreeMap<String, String>,
     setup: Option<String>,
@@ -432,6 +442,7 @@ impl Config {
             language: None,
             watch_stuck_after: WATCH_STUCK_AFTER,
             test_slow_after: TEST_SLOW_AFTER,
+            stages: Default::default(),
             id_prefixes: BTreeMap::new(),
             packages,
         }
@@ -471,6 +482,9 @@ impl Config {
                 bail!("{FILE}: language `{tag}` is not a BCP-47 tag (for example `fr` or `pt-BR`)");
             }
         }
+
+        let stages = sj_adapters::stages::Stages::parse(raw.models.as_ref(), raw.review.as_ref())
+            .map_err(|e| anyhow::anyhow!("{FILE}: {e}"))?;
 
         let id_prefixes = raw.ids.map(|i| i.prefixes).unwrap_or_default();
         for (cap, prefix) in &id_prefixes {
@@ -516,6 +530,16 @@ impl Config {
                     (Runner::Junit, _, _) | (_, _, None) => {}
                     (_, _, Some(_)) => bail!("{what}: `report` is only for the junit runner"),
                 }
+                if let Some(t) = &s.test_pattern {
+                    if runner != Runner::Junit {
+                        bail!("{what}: `test_pattern` is only for the junit runner");
+                    }
+                    let re = regex::Regex::new(t)
+                        .map_err(|e| anyhow::anyhow!("{what}: `test_pattern` is invalid: {e}"))?;
+                    if re.captures_len() != 2 {
+                        bail!("{what}: `test_pattern` needs exactly one capture group");
+                    }
+                }
                 if let Some(r) = &s.report {
                     check_path(r, false).map_err(|why| anyhow::anyhow!("{what}: report {why}"))?;
                 }
@@ -545,6 +569,7 @@ impl Config {
                     tests: s.tests,
                     command: s.command,
                     report: s.report,
+                    test_pattern: s.test_pattern,
                     env: s.env,
                     setup: s.setup,
                     support: s.support,
@@ -607,6 +632,7 @@ impl Config {
             language: raw.language,
             watch_stuck_after,
             test_slow_after,
+            stages,
         })
     }
 
@@ -647,6 +673,9 @@ impl Config {
                 }
                 if let Some(r) = &s.report {
                     out.push_str(&format!("report = {}\n", quote(r)));
+                }
+                if let Some(t) = &s.test_pattern {
+                    out.push_str(&format!("test_pattern = {}\n", quote(t)));
                 }
                 if !s.env.is_empty() {
                     let pairs: Vec<String> = s
