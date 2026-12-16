@@ -274,4 +274,19 @@ fn loop_135_the_projects_edited_prompt_wins() {
         "Tests for autorun-window, task 1.1.",
         "brief:\n{brief}"
     );
+
+    // An installed copy ends with the generated marker; the brief leaves it out.
+    repo.write(
+        ".claude/skills/sj-apply/test-writer-prompt.md",
+        "# Mine\n\n---\n\nTests for <change>, task <N>.\n\
+         <!-- specjutsu:generated 0123456789abcdef -->\n",
+    );
+
+    let brief = ok_stdout(&sj(&repo, &["next", "autorun-window", "--brief", "tests"]));
+
+    assert_eq!(
+        brief.trim(),
+        "Tests for autorun-window, task 1.1.",
+        "brief with the marker:\n{brief}"
+    );
 }
