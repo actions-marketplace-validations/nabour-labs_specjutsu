@@ -857,3 +857,21 @@ fn audit_049_a_comment_marker_inside_a_string_hides_nothing() {
     assert!(!out.lines().any(|l| l.ends_with("test_tag")), "{out}");
     assert_eq!(code, Some(1), "{out}");
 }
+
+#[test]
+fn audit_050_a_helper_call_in_a_comment_after_code_does_not_count() {
+    let before = "use demo::{run, total};\n\nfn check(got: u32) { assert_eq!(got, 5); }\n\n#[test]\nfn totals() {\n    check(total());\n}\n";
+    let f = Fixture::new(&[("tests/cart.rs", before)]);
+    let after = before.replace("    check(total());", "    run(); // check(total());");
+    assert_ne!(after, before);
+    f.write("tests/cart.rs", &after);
+    f.commit("comment out");
+
+    let (code, out) = f.audit(&[]);
+    assert!(
+        out.lines()
+            .any(|l| l.ends_with("weakened-test tests/cart.rs › totals (1 → 0 assertions)")),
+        "{out}"
+    );
+    assert_eq!(code, Some(1), "{out}");
+}
