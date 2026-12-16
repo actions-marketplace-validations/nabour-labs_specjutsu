@@ -287,6 +287,9 @@ enum Command {
         /// Base ref (default: origin/HEAD, origin/main, origin/master, main, master).
         #[arg(long)]
         base: Option<String>,
+        /// Run every scenario's tests, even those whose last run passed on the same tree.
+        #[arg(long)]
+        fresh: bool,
         #[arg(long)]
         json: bool,
     },
@@ -802,8 +805,9 @@ fn run() -> Result<ExitCode> {
             change,
             args,
             base,
+            fresh,
             json,
-        } => verify_cmd(change, &args, base, json),
+        } => verify_cmd(change, &args, base, fresh, json),
         Command::Instructions {
             change,
             artifact,
@@ -2504,6 +2508,7 @@ fn verify_cmd(
     change: Option<String>,
     args: &SpecArgs,
     base: Option<String>,
+    fresh: bool,
     json: bool,
 ) -> Result<ExitCode> {
     use sj_core::agent_loop::verify;
@@ -2514,6 +2519,7 @@ fn verify_cmd(
         spec_root,
         change,
         base,
+        fresh,
     })?;
     for w in &r.warnings {
         eprintln!("warn    {w}");
@@ -2552,6 +2558,13 @@ fn verify_cmd(
         }
         if let Some(line) = sj_core::gate::excluded_line(&r.excluded) {
             writeln!(out, "info    {line}")?;
+        }
+        if !r.cached.is_empty() {
+            writeln!(
+                out,
+                "info    cached {} (same tree as their last passing run; --fresh re-runs them)",
+                r.cached.join(", ")
+            )?;
         }
         if r.ok {
             writeln!(out, "verify: ok")?;

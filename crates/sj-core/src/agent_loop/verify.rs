@@ -66,6 +66,10 @@ pub struct VerifyReport {
     /// finding; never a problem (LOOP-073, LOOP-074).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub notices: Vec<String>,
+    /// Scenarios whose latest passing run on the same work tree was reused instead of run
+    /// again, in the order verify checked them (LOOP-122).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cached: Vec<String>,
     /// `[test] slow_after`, in seconds.
     #[serde(skip)]
     pub slow_after: u32,
@@ -88,6 +92,40 @@ pub struct Options {
     pub spec_root: PathBuf,
     pub change: Option<String>,
     pub base: Option<String>,
+    /// Run every scenario's tests, reusing no earlier run (LOOP-126).
+    pub fresh: bool,
+}
+
+/// The records of `id`'s latest ledger run when that run can stand in for running its tests
+/// again: it ran on `tree`, and every test now linked to `id` has a passed record in it
+/// (LOOP-122..LOOP-125).
+fn reusable_run<'a>(
+    records: &'a [ledger::Record],
+    id: &str,
+    tree: &str,
+    linked: &[crate::trace::TestRef],
+) -> Option<Vec<&'a ledger::Record>> {
+    let latest = records
+        .iter()
+        .rev()
+        .find(|r| r.ids.iter().any(|i| i == id))?;
+    if latest.tree != tree || linked.is_empty() {
+        return None;
+    }
+    let names =
+        |r: &ledger::Record, name: &str| r.test == name || r.test.ends_with(&format!("::{name}"));
+    let mut used = Vec::new();
+    for t in linked {
+        let rec = records
+            .iter()
+            .rev()
+            .find(|r| r.run == latest.run && names(r, &t.name))?;
+        if rec.result != ledger::LedgerResult::Passed {
+            return None;
+        }
+        used.push(rec);
+    }
+    Some(used)
 }
 
 fn problem(kind: &'static str, id: Option<&str>, message: String) -> Problem {
@@ -158,20 +196,47 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
         ));
     }
 
+    // LOOP-122: a passing run of the same work tree is reused, hashed once for every scenario.
+    let (earlier, tree) = if opts.fresh {
+        (Vec::new(), None)
+    } else {
+        (
+            ledger::load(root)?.records,
+            Git::new(root).worktree_tree_hash().ok(),
+        )
+    };
+
     // Run each linked target and record the run.
     let mut passing = Vec::new();
     for id in &ids {
-        if !prep.report.mapped.iter().any(|m| &m.id == id) {
+        let Some(mapped) = prep.report.mapped.iter().find(|m| &m.id == id) else {
             r.problems
                 .push(problem("untested", Some(id), format!("untested {id}")));
             continue;
-        }
+        };
         // LOOP-038: example tests can't prove a FOR ALL scenario.
         let np = not_property(&prep.report, classified, id);
         if !np.is_empty() {
             for f in np {
                 r.problems.push(problem("not-property", Some(id), f));
             }
+            continue;
+        }
+        if let Some(recs) = tree
+            .as_deref()
+            .and_then(|tree| reusable_run(&earlier, id, tree, &mapped.tests))
+        {
+            for rec in recs {
+                if let Some(ms) = rec.ms.filter(|&ms| config.is_slow(ms)) {
+                    r.slow.push(Slow {
+                        id: id.clone(),
+                        test: rec.test.clone(),
+                        ms,
+                    });
+                }
+            }
+            r.cached.push(id.clone());
+            passing.push(id.clone());
             continue;
         }
         let run = run::run_tests(root, &opts.spec_root, &Scope::Scenario(id.clone()))?;
