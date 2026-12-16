@@ -519,6 +519,26 @@ against `specs/` without writing, and report a refusal as an error with the delt
 - **WHEN** `specs/auth/spec.md` has AUTH-001 and AUTH-002 under `Login`, a change's MODIFIED `Login` has only AUTH-001, and `sj spec validate` runs
 - **THEN** it prints an error with the delta's path containing `current spec contains scenario(s) not present in the modified block: "AUTH-002 Wrong password"`, exits 1, and changes no file
 
+### Requirement: sj spec new shows a new capability's prefix
+`sj spec new <change> --capability <name>` SHALL accept a capability name, more than once,
+and print `next <PREFIX>-<NNN>` for each one after the lines for prefixes in use, unless a
+line for that prefix is already printed. The prefix SHALL be the one `sj ids` would give
+that capability: its `[ids.prefixes]` entry, else its ASCII letters uppercased. When
+another capability already uses that prefix, it SHALL create nothing and exit 2 naming
+both capabilities and the prefix.
+
+#### Scenario: SPEC-100 A new capability's prefix is shown
+- **WHEN** `sj spec new add-crm --capability crm-auth` runs and no capability `crm-auth` exists
+- **THEN** the output ends with `next CRMAUTH-001`
+
+#### Scenario: SPEC-101 A configured prefix wins
+- **WHEN** specjutsu.toml maps `crm-auth = "CRM"` under `[ids.prefixes]` and `sj spec new add-crm --capability crm-auth` runs
+- **THEN** the output ends with `next CRM-001`
+
+#### Scenario: SPEC-102 A prefix another capability uses is refused
+- **WHEN** capability `auth` has AUTH-001 and `sj spec new add-x --capability au-th` runs
+- **THEN** no change folder is created and it exits 2 with a message naming `au-th`, `auth` and prefix AUTH
+
 ### Requirement: sj spec check warns when another open change edits the same requirement
 `sj spec check <change>` SHALL print one warning for each requirement the change edits in place
 (under `## MODIFIED Requirements`, `## REMOVED Requirements`, or as the `FROM:` name of a
