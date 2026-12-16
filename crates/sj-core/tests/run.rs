@@ -185,3 +185,57 @@ fn run_019_unmapped_failure_the_filter_matches_does_not_fail_a_scenario_run() {
     assert!(run.pass);
     assert_eq!(names(&run), ["foo_001_adds"]);
 }
+
+const APP_TOML: &str =
+    "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[workspace]\n";
+const BROKEN: &str = "#[test]\nfn b_broken() { nope(); }\n";
+
+/// Package `app` with FOO-001 specified and `tests/b.rs`, which does not compile.
+fn app_with_broken_b() -> Repo {
+    let repo = Repo::with_lib("");
+    repo.write("Cargo.toml", APP_TOML);
+    repo.write(
+        "openspec/specs/math/spec.md",
+        &spec_md(&[("FOO-001", "Add")]),
+    );
+    repo.write("tests/b.rs", BROKEN);
+    repo
+}
+
+#[test]
+fn run_027_a_broken_unrelated_test_file_does_not_stop_a_scenario_run() {
+    let repo = app_with_broken_b();
+    repo.write("tests/a.rs", "#[test]\nfn foo_001_adds() {}\n");
+    let run = run_tests(repo.path(), spec_root(), &Scope::Scenario("FOO-001".into())).unwrap();
+    assert!(!run.build_failed, "build errors: {:?}", run.build_errors);
+    assert!(run.pass);
+    assert_eq!(names(&run), ["foo_001_adds"]);
+    assert_eq!(run.tests[0].result, Outcome::Passed);
+}
+
+#[test]
+fn run_028_tests_in_two_targets_of_one_package_both_run() {
+    let repo = app_with_broken_b();
+    repo.write("tests/a.rs", "#[test]\nfn foo_001_adds() {}\n");
+    repo.write("tests/c/main.rs", "#[test]\nfn foo_001_subtracts() {}\n");
+    let run = run_tests(repo.path(), spec_root(), &Scope::Scenario("FOO-001".into())).unwrap();
+    assert!(!run.build_failed, "build errors: {:?}", run.build_errors);
+    assert!(run.pass);
+    assert_eq!(names(&run), ["foo_001_adds", "foo_001_subtracts"]);
+    assert!(run.tests.iter().all(|t| t.result == Outcome::Passed));
+}
+
+#[test]
+fn run_031_a_declared_test_target_is_built_by_its_declared_name() {
+    let repo = app_with_broken_b();
+    repo.write(
+        "Cargo.toml",
+        &format!("{APP_TOML}\n[[test]]\nname = \"integration\"\npath = \"checks/all.rs\"\n"),
+    );
+    repo.write("checks/all.rs", "#[test]\nfn foo_001_adds() {}\n");
+    let run = run_tests(repo.path(), spec_root(), &Scope::Scenario("FOO-001".into())).unwrap();
+    assert!(!run.build_failed, "build errors: {:?}", run.build_errors);
+    assert!(run.pass);
+    assert_eq!(names(&run), ["foo_001_adds"]);
+    assert_eq!(run.tests[0].result, Outcome::Passed);
+}
