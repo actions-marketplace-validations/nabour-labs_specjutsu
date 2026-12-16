@@ -199,7 +199,15 @@ pub fn resolve(root: &Path, spec_root: &Path, scope: &Scope) -> Result<Selection
                 bail!("scenario {id} has no mapped test");
             };
             let names: BTreeSet<&str> = m.tests.iter().map(|t| t.name.as_str()).collect();
-            sel.cargo_args.push("--workspace".into());
+            match test_targets(root, m.tests.iter().map(|t| t.file.as_path())) {
+                Some((pkg, targets)) => {
+                    sel.cargo_args.extend(["-p".to_string(), pkg]);
+                    for t in targets {
+                        sel.cargo_args.extend(["--test".to_string(), t]);
+                    }
+                }
+                None => sel.cargo_args.push("--workspace".into()),
+            }
             sel.filters = names.iter().map(|n| n.to_string()).collect();
             sel.only = Some(
                 names
@@ -210,6 +218,80 @@ pub fn resolve(root: &Path, spec_root: &Path, scope: &Scope) -> Result<Selection
         }
     }
     Ok(sel)
+}
+
+/// The one package and its integration-test targets holding every file, or `None` when
+/// any file is in another kind of target or the files span packages (RUN-027).
+fn test_targets<'a>(
+    root: &Path,
+    files: impl Iterator<Item = &'a Path>,
+) -> Option<(String, BTreeSet<String>)> {
+    let mut pkg: Option<String> = None;
+    let mut targets = BTreeSet::new();
+    for file in files {
+        let file = if file.is_absolute() {
+            file.to_path_buf()
+        } else {
+            root.join(file)
+        };
+        let (name, target) = file_target(&file)?;
+        if pkg.as_ref().is_some_and(|p| p != &name) {
+            return None;
+        }
+        pkg = Some(name);
+        targets.insert(target);
+    }
+    Some((pkg?, targets))
+}
+
+/// The package name and test target of one test file.
+fn file_target(file: &Path) -> Option<(String, String)> {
+    let mut dir = file.parent()?;
+    loop {
+        let manifest = dir.join("Cargo.toml");
+        if let Ok(text) = std::fs::read_to_string(&manifest) {
+            let doc: toml::Value = toml::from_str(&text).ok()?;
+            let name = doc.get("package")?.get("name")?.as_str()?.to_string();
+            let rel = file.strip_prefix(dir).ok()?;
+            for t in doc
+                .get("test")
+                .and_then(|t| t.as_array())
+                .into_iter()
+                .flatten()
+            {
+                // A `[[test]]` with no `path` uses Cargo's default `tests/<name>.rs` (or
+                // `tests/<name>/main.rs`), which the inference below covers.
+                let n = t.get("name").and_then(|v| v.as_str());
+                let p = t.get("path").and_then(|v| v.as_str());
+                if let (Some(n), Some(p)) = (n, p) {
+                    let declared = Path::new(&p.replace('\\', "/"))
+                        .components()
+                        .filter(|c| !matches!(c, std::path::Component::CurDir))
+                        .collect::<PathBuf>();
+                    if declared == rel {
+                        return Some((name, n.to_string()));
+                    }
+                }
+            }
+            // RUN-032: with `autotests = false`, only declared `[[test]]`s are targets.
+            if doc
+                .get("package")
+                .and_then(|p| p.get("autotests"))
+                .and_then(|v| v.as_bool())
+                == Some(false)
+            {
+                return None;
+            }
+            let parts: Vec<&str> = rel.iter().filter_map(|c| c.to_str()).collect();
+            let target = match parts.as_slice() {
+                ["tests", f] => f.strip_suffix(".rs")?,
+                ["tests", d, "main.rs"] => d,
+                _ => return None,
+            };
+            return Some((name, target.to_string()));
+        }
+        dir = dir.parent()?;
+    }
 }
 
 /// Run every suite in `scope` and join the results to scenario IDs.
