@@ -99,3 +99,179 @@ fn loop_131_sj_next_task_picks_the_task() {
         "stderr:\n{stderr}"
     );
 }
+
+/// The shipped test-writer prompt, the built-in copy a project without its own skill gets.
+const SHIPPED_TEST_WRITER: &str = include_str!("../../../skills/sj-apply/test-writer-prompt.md");
+
+/// A prompt that shows the review fields, as a project's own edited prompt.
+const FIELDS_PROMPT: &str = "# Mine\n\n---\n\ncommits=<commits> base=<BASE> head=<HEAD>\n";
+
+/// The text after the prompt's first line that is exactly `---`.
+fn body(prompt: &str) -> &str {
+    let at = prompt.find("\n---\n").expect("prompt has a `---` line");
+    &prompt[at + "\n---\n".len()..]
+}
+
+fn short(repo: &Repo, rev: &str) -> String {
+    repo.git(&["rev-parse", "--short", rev]).trim().to_string()
+}
+
+/// Write `file` and commit it with `msg`, so each commit has its own change.
+fn commit_file(repo: &Repo, file: &str, msg: &str) -> String {
+    repo.write(file, msg);
+    repo.commit(msg);
+    short(repo, "HEAD")
+}
+
+fn ok_stdout(out: &std::process::Output) -> String {
+    let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "stdout:\n{stdout}\nstderr:\n{stderr}");
+    stdout
+}
+
+// spec: LOOP-132
+#[test]
+fn loop_132_tests_brief_is_the_filled_in_shipped_prompt() {
+    let repo = repo();
+    let task = ok_stdout(&sj(&repo, &["next", "autorun-window", "--task", "1.1"]));
+
+    let brief = ok_stdout(&sj(&repo, &["next", "autorun-window", "--brief", "tests"]));
+
+    let first = brief.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
+    assert!(
+        first.contains("autorun-window, task 1.1"),
+        "first line {first:?}:\n{brief}"
+    );
+    assert!(
+        brief.contains(task.trim_end()),
+        "the `sj next autorun-window --task 1.1` output is not in the brief:\n{task}\n---\n{brief}"
+    );
+    for placeholder in ["<change>", "<N>", "<sj next output>", "<spec_root>"] {
+        assert!(
+            !brief.contains(placeholder),
+            "{placeholder} left in the brief:\n{brief}"
+        );
+    }
+    // It is the shipped prompt from after its `---` line: nothing before it, and every
+    // line with no field in it, in order.
+    assert!(
+        !brief.contains("# Test-writer prompt"),
+        "text before `---` in the brief:\n{brief}"
+    );
+    let mut rest = brief.as_str();
+    for line in body(SHIPPED_TEST_WRITER)
+        .lines()
+        .filter(|l| !l.trim().is_empty() && !l.contains('<'))
+    {
+        let at = rest
+            .find(line)
+            .unwrap_or_else(|| panic!("shipped line {line:?} missing or out of order:\n{brief}"));
+        rest = &rest[at + line.len()..];
+    }
+}
+
+// spec: LOOP-133
+#[test]
+fn loop_133_review_brief_names_only_the_tasks_commits() {
+    let repo = repo();
+    repo.write(
+        ".claude/skills/sj-apply/task-reviewer-prompt.md",
+        FIELDS_PROMPT,
+    );
+    repo.commit("project review prompt");
+    let b = short(&repo, "HEAD");
+    let red = commit_file(&repo, "a/red-007.txt", "test(AUTO-007): red");
+    let other = commit_file(&repo, "a/red-008.txt", "test(AUTO-008): red");
+    let green = commit_file(&repo, "a/green-007.txt", "feat(AUTO-007): green");
+
+    let brief = ok_stdout(&sj(
+        &repo,
+        &[
+            "next",
+            "autorun-window",
+            "--task",
+            "1.1",
+            "--brief",
+            "review",
+        ],
+    ));
+
+    let want = format!("commits={red} {green} base={b} head={green}");
+    assert!(
+        brief.lines().any(|l| l == want),
+        "no line {want:?}:\n{brief}"
+    );
+    assert!(
+        !brief.contains(&other),
+        "the AUTO-008 commit {other} is in the brief:\n{brief}"
+    );
+}
+
+// spec: LOOP-134
+#[test]
+fn loop_134_re_review_needs_the_commit_it_starts_after() {
+    let repo = repo();
+    repo.write(".claude/skills/sj-apply/re-review-prompt.md", FIELDS_PROMPT);
+    repo.commit("project re-review prompt");
+    commit_file(&repo, "a/red-007.txt", "test(AUTO-007): red");
+    let r = commit_file(&repo, "a/green-007.txt", "feat(AUTO-007): green");
+    let fix = commit_file(&repo, "a/fix-007.txt", "fix(AUTO-007): review finding");
+
+    let out = sj(
+        &repo,
+        &[
+            "next",
+            "autorun-window",
+            "--task",
+            "1.1",
+            "--brief",
+            "re-review",
+        ],
+    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(2), "stderr:\n{stderr}");
+    assert!(
+        stderr
+            .lines()
+            .any(|l| l == "sj: --brief re-review for task 1.1 needs --since <commit>"),
+        "stderr:\n{stderr}"
+    );
+
+    let brief = ok_stdout(&sj(
+        &repo,
+        &[
+            "next",
+            "autorun-window",
+            "--task",
+            "1.1",
+            "--brief",
+            "re-review",
+            "--since",
+            &r,
+        ],
+    ));
+    let want = format!("commits={fix} base={r} head={fix}");
+    assert!(
+        brief.lines().any(|l| l == want),
+        "no line {want:?}:\n{brief}"
+    );
+}
+
+// spec: LOOP-135
+#[test]
+fn loop_135_the_projects_edited_prompt_wins() {
+    let repo = repo();
+    repo.write(
+        ".claude/skills/sj-apply/test-writer-prompt.md",
+        "# Mine\n\n---\n\nTests for <change>, task <N>.\n",
+    );
+
+    let brief = ok_stdout(&sj(&repo, &["next", "autorun-window", "--brief", "tests"]));
+
+    assert_eq!(
+        brief.trim(),
+        "Tests for autorun-window, task 1.1.",
+        "brief:\n{brief}"
+    );
+}
