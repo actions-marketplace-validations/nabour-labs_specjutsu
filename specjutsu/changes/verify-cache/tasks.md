@@ -2,7 +2,7 @@
 
 ## 1. Reuse a passing run
 Files: crates/sj-core/src/agent_loop/**, crates/sj-core/src/run/**, crates/sj-core/src/ledger.rs, crates/sj-cli/src/main.rs, crates/sj-cli/tests/**
-- [ ] 1.1 Reuse a passing run of the same tree, and --fresh (LOOP-122..126, RUN-052)
+- [x] 1.1 Reuse a passing run of the same tree, and --fresh (LOOP-122..126, RUN-052)
 
 ## 2. Fix lines
 Files: crates/sj-core/src/agent_loop/**, crates/sj-cli/tests/**
