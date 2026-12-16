@@ -292,8 +292,9 @@ fn blank_rust_strings(content: &str) -> String {
     blank_rust_spans(content, |s| matches!(s, RustSpan::StringBody(..)))
 }
 
-/// [`blank_rust_strings`] that also blanks `/* */` comments, so a `#[test]`, `#[ignore]` or `fn`
-/// line inside one is not read as code. `//` comments stay: `// spec:` links are read from them.
+/// `content` with every byte inside a Rust string literal or a `/* */` comment replaced by a
+/// space, keeping line breaks, so a `#[test]`, `#[ignore]` or `fn` line inside one is not read as
+/// code. `//` comments stay: `// spec:` links are read from them.
 pub fn blank_rust_strings_and_block_comments(content: &str) -> String {
     let b = content.as_bytes();
     blank_rust_spans(content, |s| match *s {
