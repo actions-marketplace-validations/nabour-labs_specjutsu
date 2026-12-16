@@ -7,6 +7,8 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `sj spec check` warns `overlap: <other> also edits <capability>: <name>` when another open
+  change edits a requirement this change edits, before `sj spec archive` would refuse the pair.
 - The `unspecified change` fix also says that files with no behaviour to test
   (infrastructure, generated or build files) can be listed in `non_source` in
   `specjutsu.toml`.
