@@ -9,4 +9,4 @@ Files: crates/sj-core/src/audit.rs, crates/sj-core/src/testscan/**, crates/sj-co
 
 ## 2. Docs
 Files: README.md, CHANGELOG.md, site/manual.html
-- [ ] 2.1 CHANGELOG entry, and say where the audit is described that comments don't count (no-scenario: docs)
+- [x] 2.1 CHANGELOG entry, and say where the audit is described that comments don't count (no-scenario: docs)

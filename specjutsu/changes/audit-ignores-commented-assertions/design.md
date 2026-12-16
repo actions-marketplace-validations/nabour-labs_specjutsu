@@ -45,3 +45,8 @@ comment lines, but only for same-file helper calls and only where the comment st
 - [Uncommenting a base assertion that never ran] → its count rises, which is never reported.
 - [A lexer mistake hides a live assertion] → a false failure, shown with the test's name.
   AUDIT-049 covers the likely cases.
+- [A block comment that opens above a test's first line and closes inside it] → only the
+  test's own lines are blanked, so its tail is read as code. Rare; the cost is an assertion
+  that still counts, as before this change.
+- [Python 3.12 f-strings that reuse their own quote inside `{}`, `f"{d["#"]}"`] → text after
+  such a `#` on that line is blanked. Rare; assertions before it on the line still count.
