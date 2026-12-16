@@ -10,7 +10,7 @@ Files: crates/sj-core/src/agent_loop/**, crates/sj-cli/tests/**
 
 ## 3. Shorter sj-verify
 Files: skills/**, crates/sj-adapters/assets/**, crates/sj-adapters/tests/**, .claude/**, .agents/**, adapters/**
-- [ ] 3.1 Rewrite sj-verify without the table and regenerate copies (SKILL-037)
+- [x] 3.1 Rewrite sj-verify without the table and regenerate copies (SKILL-037)
 
 ## 4. Docs
 Files: site/**, README.md, CHANGELOG.md
