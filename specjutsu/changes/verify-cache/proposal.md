@@ -34,6 +34,7 @@ None.
 ### Modified Capabilities
 
 - `loop`: verify reuses runs of an unchanged tree, and every problem line has a fix.
+- `run`: a target-scoped Cargo run records only the scenarios whose tests it built.
 - `skills`: a shorter `sj-verify`.
 
 ## Impact
