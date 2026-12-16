@@ -7,7 +7,7 @@ the first open task. When the change has no open task `<N>`, it SHALL print
 
 #### Scenario: LOOP-131 sj next --task picks the task
 - **WHEN** change `autorun-window` has open tasks 1.1 (AUTO-007) and 1.2 (AUTO-008), and `sj next autorun-window --task 1.2` and `sj next autorun-window --task 9.9` run
-- **THEN** the first prints the line `task - [ ] 1.2` with the text of AUTO-008 and nothing of AUTO-007, and the second prints `sj: autorun-window has no open task 9.9` and exits 2
+- **THEN** the first prints a line starting `task 1.2 ` with the text of AUTO-008 and nothing of AUTO-007, and the second prints `sj: autorun-window has no open task 9.9` and exits 2
 
 ### Requirement: sj next prints a subagent's brief
 `sj next [<change>] [--task <N>] --brief <stage>`, where `<stage>` is `tests`, `implement`,
