@@ -24,8 +24,8 @@ sj verify            # every open change; or: sj verify <change>
 - **`verify: ok`** is the only result that means done. It covers what CI's gate checks
   except red-on-base: the gate also runs the tests on the base code.
 - **Any problem line means not done.** Most print a `fix:` line under it: follow it. For
-  `drift`, make the spec and the test agree; for `not-property`, write a property test; for
-  any other line without a fix, read it and ask the user.
+  `stale-test`, update the test; for `code-drift`, update the scenario and its test; for
+  `not-property`, write a property test; for any other line without a fix, ask the user.
 - **An exemption, a `non_source` entry or a `Specjutsu-Allow:` trailer needs the user's OK**,
   even when a `fix:` line offers it.
 - **`unproven <ID> (red only after source changed …)`** or `(red run's tree is gone)` is
@@ -55,5 +55,5 @@ A subagent's report is not evidence. "DONE, all tests pass" is a claim. Look at 
 ## Red flags
 
 Stop and run `sj verify` before writing "done" with no output from this turn, committing
-with no verify since the last edit, or reporting only the lines that passed.
-<!-- specjutsu:generated c3ee537131201ef0 -->
+or opening a PR with no verify since the last edit, or reporting only the lines that passed.
+<!-- specjutsu:generated 07ac743fe0da0c9d -->

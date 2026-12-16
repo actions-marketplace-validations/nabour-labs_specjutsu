@@ -8,7 +8,8 @@ All notable changes are recorded here. The format follows
 
 ### Added
 - `sj verify` reuses a scenario's latest run when it passed, ran every linked test, and was
-  recorded on the same work tree, and prints `info    cached <IDs> (same tree as their last
+  recorded on the same work tree or one that differs only in spec Markdown (a ticked task,
+  an edited scenario), and prints `info    cached <IDs> (same tree as their last
   passing run; --fresh re-runs them)`. A repeat verify on an unchanged tree runs no scenario
   test. `--fresh` runs everything; `--json` lists `cached`. `sj gate` is unchanged.
 - Every `sj verify` problem line now has a `fix:` line: `untested`, `failing`,

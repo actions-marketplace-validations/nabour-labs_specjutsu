@@ -1742,8 +1742,8 @@ takes `--json`, except `sj task done`.
   warning at once). Warnings don't change the result: `--json`
   lists them under `assumed` and `slow` (each slow entry with its `id`, `test` and `ms`;
   `slow` is left out when empty).
-  On an unchanged work tree it reuses a scenario's latest run when that run passed and
-  ran every test linked to the scenario, prints `info    cached <IDs> (same tree as their
+  On an unchanged work tree (spec Markdown edits, such as a ticked task, don't count) it
+  reuses a scenario's latest run when that run passed and ran every test linked to the scenario, prints `info    cached <IDs> (same tree as their
   last passing run; --fresh re-runs them)`, and records nothing new; `--fresh` runs
   everything, and `--json` lists them under `cached`. Every `untested`, `failing`,
   `build-failed`, `orphan`, `uncovered`, `unknown`, `clarify` and `archive` line is
