@@ -19,9 +19,9 @@ The audit SHALL leave out comments when it counts a test's or helper's assertion
 - **WHEN** the change adds to `tests/urls.rs` the test `links` with `let u = "http://x"; assert_eq!(u, link());` on one line and the test `unchecked` with `let u = "http://x"; // assert_eq!(u, link());`, and the same pair with `"#1"` to `tests/test_tags.py` as `test_tag` (`tag = "#1"; self.assertEqual(tag, first())`) and `test_unchecked` (`tag = "#1"  # self.assertEqual(tag, first())`)
 - **THEN** `sj audit` reports `assertion-free-test` for `unchecked` and `test_unchecked`, and nothing for `links` or `test_tag`
 
-#### Scenario: AUDIT-050 A helper call in a comment after code does not count
-- **WHEN** `tests/cart.rs` defines `fn check(got: u32) { assert_eq!(got, 5); }` and the change turns the only `check(total());` of `totals` into `run(); // check(total());`
-- **THEN** `sj audit` reports `weakened-test tests/cart.rs › totals (1 → 0 assertions)`
+#### Scenario: AUDIT-050 A helper call or helper assertion in a comment does not count
+- **WHEN** `tests/cart.rs` defines `fn check(got: u32) { assert_eq!(got, 5); }` and the change turns the only `check(total());` of `totals` into `run(); // check(total());`, and, in a second repository with the same files, the change turns the body of `check` into `// assert_eq!(got, 5);`
+- **THEN** `sj audit` reports `weakened-test tests/cart.rs › totals (1 → 0 assertions)` in the first repository and `weakened-test tests/cart.rs › check (1 → 0 assertions)` in the second
 
 #### Scenario: AUDIT-051 A commented-out should_panic does not count
 - **WHEN** the change turns `#[should_panic]` above the test `rejects` in `tests/cart.rs`, its only check, into `// #[should_panic]`
