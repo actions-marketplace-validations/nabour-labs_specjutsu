@@ -24,6 +24,12 @@ repeat verify on the same tree is running the tests again.
   and its output is what the agent needs; a run of another scenario that shared one test
   says nothing about the rest. Rejected: reusing the latest record per test, which would mix
   runs.
+- **Spec Markdown doesn't invalidate a run.** `sj task done`, `sj spec archive` and spec edits
+  change only Markdown under the spec root, which no test reads, so a run whose tree differs
+  from the current one only there is still reused (`git diff-tree` between the two trees).
+  Linked tests are matched again each time, so a scenario that gains a test is re-run.
+  Rejected: leaving the spec root out of the ledger's tree hash, which would change what the
+  red-before-green proof compares.
 - **Hash the tree once per verify.** One `git write-tree` against a temporary index, shared by
   every scenario check.
 - **Fix texts live next to the problem constructors in `verify.rs`.** Rejected: a lookup table
@@ -41,3 +47,5 @@ repeat verify on the same tree is running the tests again.
   gate in CI runs every property test again, and `--fresh` re-runs locally.
 - [A linked test that is skipped or ignored never has a passing record] -> its scenario is
   never cached; that costs a run, not correctness.
+- [A test that reads the spec root's Markdown could change result while a cached run is
+  reused] -> rare outside specjutsu itself; `--fresh`, and CI's gate runs every test.

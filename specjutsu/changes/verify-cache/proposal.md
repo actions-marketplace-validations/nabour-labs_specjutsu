@@ -14,7 +14,8 @@ shrink to the rules that are not in the output.
 ## What Changes
 
 - `sj verify` reuses a scenario's latest run when it passed, ran every test now linked to the
-  scenario, and was recorded on the same work tree (the ledger's tree hash). It prints
+  scenario, and was recorded on the same work tree (the ledger's tree hash), or one that differs only in Markdown
+  under the spec root, so ticking a task or editing a spec keeps it. It prints
   `info    cached <IDs> (same tree as their last passing run; --fresh re-runs them)` and
   records nothing new for them. A changed file, a failing run or a run that missed a linked
   test runs the scenario again.
@@ -39,7 +40,8 @@ None.
 
 ## Impact
 
-- `crates/sj-core/src/agent_loop/verify.rs`, `crates/sj-core/src/ledger.rs`.
+- `crates/sj-core/src/agent_loop/verify.rs`, `crates/sj-core/src/run/mod.rs` (RUN-052),
+  `crates/sj-core/src/ledger.rs` (the tree is hashed when a run starts).
 - `crates/sj-cli/src/main.rs` (`--fresh`, the `cached` line).
 - `crates/sj-adapters/assets/skills/sj-verify/SKILL.md` and its generated copies.
 - `site/manual.html`, `README.md`, `CHANGELOG.md`.

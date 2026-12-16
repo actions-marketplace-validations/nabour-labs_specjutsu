@@ -3,8 +3,10 @@
 ### Requirement: sj verify reuses a passing run of an unchanged tree
 Before it runs a scenario's tests, `sj verify` SHALL look up the scenario's latest ledger run: the
 run of the scenario's most recent record. It SHALL reuse that run, and not run the tests again,
-when all of these hold: the run's tree hash equals the work tree's hash now, every test now
-linked to the scenario has a record in that run, and every such record passed. A reused scenario
+when all of these hold: the run's tree hash equals the work tree's hash now, or the two trees
+differ only in Markdown files under the spec root; every test now linked to the scenario has a
+record in that run; and every record of the scenario in that run passed, so a failed, skipped or
+build-failed one blocks reuse. A reused scenario
 SHALL count as passing, and `sj verify` SHALL record no new run for it. `sj verify` SHALL print
 one line `info    cached <IDs> (same tree as their last passing run; --fresh re-runs them)`
 before the `verify:` line, with the reused IDs comma-separated in the order verify checked them,
@@ -27,11 +29,15 @@ every scenario's tests and reuse none.
 - **WHEN** AUTO-007 is linked to two tests, and its latest record comes from a run of AUTO-008 on the current work tree that ran only the one test the two scenarios share
 - **THEN** `sj verify autorun-window` runs AUTO-007's tests and prints no `cached` line
 
+#### Scenario: LOOP-130 Spec and task edits keep a cached run
+- **WHEN** AUTO-007's last run passed, and since then only `openspec/changes/autorun-window/tasks.md` changed (a task's checkbox was ticked)
+- **THEN** `sj verify autorun-window` prints `info    cached AUTO-007 (same tree as their last passing run; --fresh re-runs them)` and the ledger has no new record
+
 #### Scenario: LOOP-126 --fresh runs every scenario
 - **WHEN** AUTO-007's last run passed on the current work tree
 - **THEN** `sj verify autorun-window --fresh` runs AUTO-007's test, appends a record for it, and prints no `cached` line, and `sj verify autorun-window --json` lists `"cached": ["AUTO-007"]` before that
 
-### Requirement: Every sj verify problem line says how to fix it
+### Requirement: sj verify says how to fix each problem line of the common kinds
 `sj verify` SHALL print a `fix:` line under every problem line of kind `untested`, `failing`,
 `build-failed`, `orphan`, `uncovered`, `unknown`, `clarify` and `archive`, in addition to the
 kinds that print one today. The fixes SHALL be:
