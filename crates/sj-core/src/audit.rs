@@ -377,18 +377,15 @@ impl AuditTest {
             || above.iter().any(|l| l.trim().starts_with("#[ignore"))
             || text.contains("pytest.skip(");
         let file = t.file.to_string_lossy().replace('\\', "/");
-        let direct = match &t.generic_name {
-            Some(name) => count_generic(&file, name.clone(), &text, helpers),
-            None => count_assertions(
-                &file,
-                &testscan::blank_comments(&file, &text),
-                &above,
-                helpers,
+        let (direct, calls) = match &t.generic_name {
+            Some(name) => (
+                count_generic(&file, name.clone(), &text, helpers),
+                generic_calls(&file, &without(&text, name.clone())),
             ),
-        };
-        let calls = match &t.generic_name {
-            Some(name) => generic_code(&file, &without(&text, name.clone())),
-            None => text.clone(),
+            None => {
+                let code = testscan::blank_comments(&file, &text);
+                (count_assertions(&file, &code, &above, helpers), code)
+            }
         };
         let assertions = direct + helper_calls(&call_text(&file, &calls, impls), local);
         AuditTest {
@@ -580,7 +577,13 @@ fn local_fns(
     helpers: &[String],
     generic: Option<&Regex>,
 ) -> Vec<LocalFn> {
-    let lines: Vec<&str> = content.lines().collect();
+    // The functions are found in `content`; their bodies are read from `code`, the same text
+    // with comments blanked byte for byte, so the offsets match (design decision 3).
+    let code = match generic {
+        Some(_) => content.to_string(),
+        None => testscan::blank_comments(rel, content),
+    };
+    let lines: Vec<&str> = code.lines().collect();
     let impls = impl_types(rel, content);
     let fns = match generic {
         Some(pattern) => testscan::generic_functions(content, pattern),
@@ -603,7 +606,7 @@ fn local_fns(
         }
         let direct = if generic.is_some() {
             let direct = count_generic(rel, 0..0, &body, helpers);
-            body = generic_code(rel, &body);
+            body = generic_calls(rel, &body);
             direct
         } else {
             count_assertions(rel, &body, &[], helpers)
@@ -693,25 +696,25 @@ fn call_re(rel: &str, name: &str) -> Option<Regex> {
     Regex::new(&format!(r"{before}{}{type_args}\(", regex::escape(name))).ok()
 }
 
-/// `text` with what is not a call to a same-file helper masked: comment lines, the names of
-/// declared functions and, in Rust, the function name of a `<Type>::<name>` path to a type with
-/// no `impl` block in the file (design decision 8).
+/// The generic reader's text for helper calls: [`generic_code`] without the block comments
+/// that start a line.
+fn generic_calls(file: &str, text: &str) -> String {
+    use std::sync::OnceLock;
+    static BLOCK: OnceLock<Regex> = OnceLock::new();
+    let block = BLOCK.get_or_init(|| Regex::new(r"(?m)^[ \t]*/\*(?s:.*?)\*/").unwrap());
+    block.replace_all(&generic_code(file, text), "").into_owned()
+}
+
+/// `text`, already without comments, with what is not a call to a same-file helper masked: the
+/// names of declared functions and, in Rust, the function name of a `<Type>::<name>` path to a
+/// type with no `impl` block in the file (design decision 8).
 fn call_text(rel: &str, text: &str, impls: &BTreeSet<String>) -> String {
     use std::sync::OnceLock;
-    static PY_COMMENT: OnceLock<Regex> = OnceLock::new();
-    static COMMENT: OnceLock<Regex> = OnceLock::new();
     static DECLARED: OnceLock<Regex> = OnceLock::new();
     static PATH: OnceLock<Regex> = OnceLock::new();
-    let comment = if rel.ends_with(".py") {
-        PY_COMMENT.get_or_init(|| Regex::new(r"(?m)^[ \t]*#.*$").unwrap())
-    } else {
-        // Line comments, and block comments that start a line.
-        COMMENT.get_or_init(|| Regex::new(r"(?m)^[ \t]*(?://.*$|/\*(?s:.*?)\*/)").unwrap())
-    };
     let declared = DECLARED
         .get_or_init(|| Regex::new(r"\b(?:(?:fn|def)\s+|function\b\s*\*?\s*)[\w$]+").unwrap());
-    let text = comment.replace_all(text, "");
-    let text = declared.replace_all(&text, "_");
+    let text = declared.replace_all(text, "_");
     if !rel.ends_with(".rs") {
         return text.into_owned();
     }
