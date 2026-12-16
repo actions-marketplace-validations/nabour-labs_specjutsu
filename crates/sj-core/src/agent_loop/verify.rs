@@ -102,8 +102,9 @@ pub struct Options {
 ///
 /// A JUnit-runner record names its test `<file>::<name>` and must match the linked test's
 /// file and name; a Cargo record carries only the libtest path, so it matches by name, and a
-/// scenario run of Cargo test binaries gives it only the IDs of the tests of that name in
-/// the binaries that ran, so a same-named test in another binary can't stand in. A
+/// scenario run of Cargo test binaries gives it only the IDs of the scenarios with a test of
+/// that name in the scenario's own test files (RUN-052), so a same-named test in another
+/// file can't stand in. A
 /// skipped or ignored linked test never has a passed record, so its scenario is never
 /// reused.
 fn reusable_run<'a>(
@@ -162,6 +163,34 @@ fn problem(kind: &'static str, id: Option<&str>, message: String) -> Problem {
     }
 }
 
+/// A problem with the fix printed under it as `fix: <hint>` (LOOP-127..LOOP-129).
+fn fixable(kind: &'static str, id: Option<&str>, message: String, hint: String) -> Problem {
+    Problem {
+        hint: Some(hint),
+        ..problem(kind, id, message)
+    }
+}
+
+fn untested(id: &str) -> Problem {
+    fixable(
+        "untested",
+        Some(id),
+        format!("untested {id}"),
+        format!(
+            "write a test that names {id} (in its name or a spec: {id} comment), then run sj test {id}"
+        ),
+    )
+}
+
+fn build_failed(id: &str) -> Problem {
+    fixable(
+        "build-failed",
+        Some(id),
+        format!("build-failed {id}"),
+        format!("run sj test {id} to see the compile error"),
+    )
+}
+
 fn rel(path: &Path, root: &Path) -> String {
     path.strip_prefix(root)
         .unwrap_or(path)
@@ -213,10 +242,11 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
     // LOOP-109: build every Cargo test target once, and name each test file that fails to
     // compile, whether or not a scenario of the change uses it.
     for file in build_failed_files(root, &config)? {
-        r.problems.push(problem(
+        r.problems.push(fixable(
             "build-failed",
             None,
             format!("build-failed {file}"),
+            format!("fix the compile error in {file}"),
         ));
     }
 
@@ -234,8 +264,7 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
     let mut passing = Vec::new();
     for id in &ids {
         let Some(mapped) = prep.report.mapped.iter().find(|m| &m.id == id) else {
-            r.problems
-                .push(problem("untested", Some(id), format!("untested {id}")));
+            r.problems.push(untested(id));
             continue;
         };
         // LOOP-038: example tests can't prove a FOR ALL scenario.
@@ -280,11 +309,7 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
             }
         }
         if run.build_failed {
-            r.problems.push(problem(
-                "build-failed",
-                Some(id),
-                format!("build-failed {id}"),
-            ));
+            r.problems.push(build_failed(id));
             continue;
         }
         let failing: Vec<&run::TestCase> = run
@@ -293,20 +318,20 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
             .filter(|t| t.result == Outcome::Failed)
             .collect();
         for t in &failing {
-            r.problems.push(problem(
+            r.problems.push(fixable(
                 "failing",
                 Some(id),
                 format!("failing {}  {id}", t.path),
+                format!(
+                    "run sj test {id} to see the failure; fix the code, not the test \
+                     (sj-debug if it is unexpected)"
+                ),
             ));
         }
         if failing.is_empty() && run.partial_build_failed.is_empty() {
             passing.push(id.clone());
         } else if !run.partial_build_failed.is_empty() {
-            r.problems.push(problem(
-                "build-failed",
-                Some(id),
-                format!("build-failed {id}"),
-            ));
+            r.problems.push(build_failed(id));
         }
     }
 
@@ -339,21 +364,29 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
     }
     r.warnings.extend(rules.warnings);
     for o in &rules.orphans {
-        r.problems.push(problem(
+        r.problems.push(fixable(
             "orphan",
             Some(&o.id),
             format!("orphan {} {}", o.id, o.test.name),
+            format!(
+                "correct the ID in the test, or add scenario {} to a spec",
+                o.id
+            ),
         ));
     }
 
     for c in &changes {
         let ck = check::check(&spec_root, &c.name)?;
         for id in &ck.uncovered {
-            r.problems
-                .push(problem("uncovered", Some(id), format!("uncovered {id}")));
+            r.problems.push(fixable(
+                "uncovered",
+                Some(id),
+                format!("uncovered {id}"),
+                format!("name {id} in a task of the change's tasks.md"),
+            ));
         }
         for u in &ck.unknown {
-            r.problems.push(problem(
+            r.problems.push(fixable(
                 "unknown",
                 Some(&u.id),
                 format!(
@@ -362,10 +395,15 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
                     rel(&c.dir.join(&u.file), root),
                     u.line
                 ),
+                format!(
+                    "a task names {}, which no scenario defines: correct the ID or add the \
+                     scenario",
+                    u.id
+                ),
             ));
         }
         for q in &ck.clarify {
-            r.problems.push(problem(
+            r.problems.push(fixable(
                 "clarify",
                 None,
                 format!(
@@ -374,15 +412,21 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
                     rel(&c.dir.join(&q.file), root),
                     q.line
                 ),
+                "answer it with the user (sj-clarify), then replace the marker".to_string(),
             ));
         }
         // LOOP-059: a merge archive would refuse. Unlike `sj spec validate`, a delta file with
         // another error is tried too, as verify doesn't report format errors.
         for p in archive::dry_run(&spec_root, c)? {
-            r.problems.push(problem(
+            r.problems.push(fixable(
                 "archive",
                 None,
                 format!("archive {}: {} ({})", c.name, p.message, rel(&p.file, root)),
+                format!(
+                    "correct the delta spec so sj spec archive can merge it (sj spec validate \
+                     {} shows the same)",
+                    c.name
+                ),
             ));
         }
     }
