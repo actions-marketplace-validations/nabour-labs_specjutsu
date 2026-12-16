@@ -125,6 +125,13 @@ All notable changes are recorded here. The format follows
   work tree; `sj status` and `sj next` print one `notice:` line. Notices never fail anything.
 
 ### Fixed
+- A project whose `specjutsu.toml` is in a subfolder of its git repository is judged like one
+  at the top. The gate and `sj verify` stopped with `git show <base>:<path> failed` once the
+  base held a spec file; `sj audit` printed `audit: clean` for a test that lost its
+  assertions; `sj next` listed changed files from the repository's top (`pkg/src/lib.rs`)
+  next to untracked ones from the project's (`src/scratch.rs`), with other folders' files
+  among them. Every git path is now relative to the project root, files outside it are left
+  out, and red-on-base runs in the project's folder of the base checkout.
 - `sj audit`, the gate and `sj verify` no longer report `skipped-test` for a `pytest.skip(`
   in a comment, such as `# pytest.skip("flaky")` or `x = 1  # pytest.skip("later")`. A
   live `pytest.skip(` call is still reported.
