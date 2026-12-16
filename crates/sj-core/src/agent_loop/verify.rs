@@ -102,8 +102,9 @@ pub struct Options {
 struct SameTree<'a> {
     git: Git,
     current: &'a str,
-    /// The spec root's folder in the repository, `/`-separated with a trailing `/`.
-    spec_prefix: String,
+    /// The spec root's folder in the repository, `/`-separated with a trailing `/`; `None`
+    /// when the spec root is not a plain path inside the root, so only equal trees match.
+    spec_prefix: Option<String>,
     seen: std::collections::HashMap<String, bool>,
 }
 
@@ -112,6 +113,9 @@ impl SameTree<'_> {
         if recorded == self.current {
             return true;
         }
+        let Some(spec_prefix) = &self.spec_prefix else {
+            return false;
+        };
         if let Some(&same) = self.seen.get(recorded) {
             return same;
         }
@@ -121,7 +125,7 @@ impl SameTree<'_> {
             .is_ok_and(|paths| {
                 paths
                     .iter()
-                    .all(|p| p.starts_with(&self.spec_prefix) && p.ends_with(".md"))
+                    .all(|p| p.starts_with(spec_prefix.as_str()) && p.ends_with(".md"))
             });
         self.seen.insert(recorded.to_string(), same);
         same
@@ -292,15 +296,26 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
         )
     };
     // LOOP-130: a run on a tree that differs only in spec Markdown is reused too.
+    // Only a spec root inside the root (no `..`, no absolute path) relaxes reuse; any other
+    // spec root keeps exact-tree reuse, so Markdown outside the real spec root still runs.
+    let in_root = opts.spec_root.components().all(|c| {
+        matches!(
+            c,
+            std::path::Component::Normal(_) | std::path::Component::CurDir
+        )
+    });
     let mut same = match (&tree, Git::new(root).prefix()) {
         (Some(current), Ok(prefix)) => {
-            let mut spec_prefix = prefix;
-            for c in opts.spec_root.components() {
-                if let std::path::Component::Normal(c) = c {
-                    spec_prefix.push_str(&c.to_string_lossy());
-                    spec_prefix.push('/');
+            let spec_prefix = in_root.then(|| {
+                let mut spec_prefix = prefix;
+                for c in opts.spec_root.components() {
+                    if let std::path::Component::Normal(c) = c {
+                        spec_prefix.push_str(&c.to_string_lossy());
+                        spec_prefix.push('/');
+                    }
                 }
-            }
+                spec_prefix
+            });
             Some(SameTree {
                 git: Git::new(root),
                 current: current.as_str(),
