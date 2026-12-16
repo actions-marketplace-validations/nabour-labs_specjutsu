@@ -537,7 +537,7 @@ pub fn dry_run(spec_root: &Path, c: &super::Change) -> Result<Vec<Problem>> {
 
 /// The requirements a delta edits in place: MODIFIED, REMOVED and RENAMED (by its old name),
 /// each with its 1-based line.
-fn edited(delta: &str) -> Vec<(String, usize)> {
+pub(super) fn edited(delta: &str) -> Vec<(String, usize)> {
     let d = blocks::parse_delta(&blocks::normalize(delta));
     let mut out: Vec<(String, usize)> = d
         .modified
@@ -703,4 +703,34 @@ pub fn archive(spec_root: &Path, change: &str, opts: &Options) -> Result<Outcome
             })
         }
     }
+}
+
+/// One warning for each requirement `change` edits that another open change also edits.
+pub(super) fn overlaps(spec_root: &Path, change: &super::Change) -> Result<Vec<String>> {
+    let keys = |c: &super::Change| -> Result<BTreeMap<(String, String), String>> {
+        let dir = c.dir.join("specs");
+        let mut out = BTreeMap::new();
+        for file in spec_files(&dir)? {
+            let (capability, _) = capability(&dir, &file)?;
+            for (name, _) in edited(&read(&file)?) {
+                out.insert((capability.clone(), fold(&name)), name);
+            }
+        }
+        Ok(out)
+    };
+    let own = keys(change)?;
+    let mut out = Vec::new();
+    for other in super::open_changes(spec_root)? {
+        if other.name == change.name {
+            continue;
+        }
+        let theirs = keys(&other)?;
+        for (key, name) in own.iter().filter(|(k, _)| theirs.contains_key(*k)) {
+            out.push(format!(
+                "overlap: {} also edits {}: {name}; archive one first, then rebase the other's delta",
+                other.name, key.0
+            ));
+        }
+    }
+    Ok(out)
 }
