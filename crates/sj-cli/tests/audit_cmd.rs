@@ -793,3 +793,67 @@ fn audit_047_trailing_and_block_comments_do_not_count() {
     assert!(!out.contains("› adds"), "{out}");
     assert_eq!(code, Some(1), "{out}");
 }
+
+const CART_PY_BEFORE: &str = "import unittest\n\nimport pytest\n\nfrom cart import add, total\n\n\nclass TestCart(unittest.TestCase):\n    def test_rejects(self):\n        with pytest.raises(ValueError):\n            add(-1)\n\n    def test_total(self):\n        self.assertEqual(total(), 5)\n";
+
+#[test]
+fn audit_048_commented_out_python_checks_do_not_count() {
+    let f = Fixture::new(&[("tests/test_cart.py", CART_PY_BEFORE)]);
+    let after = CART_PY_BEFORE
+        .replace(
+            "        with pytest.raises(ValueError):",
+            "        # with pytest.raises(ValueError):",
+        )
+        .replace(
+            "        self.assertEqual(total(), 5)",
+            "        pass  # self.assertEqual(total(), 5)",
+        );
+    assert_ne!(after, CART_PY_BEFORE);
+    f.write("tests/test_cart.py", &after);
+    f.commit("comment out");
+
+    let (code, out) = f.audit(&[]);
+    for name in ["test_rejects", "test_total"] {
+        assert!(
+            out.lines().any(|l| l.contains("weakened-test tests/test_cart.py ›")
+                && l.ends_with(&format!("{name} (1 → 0 assertions)"))),
+            "{name}: {out}"
+        );
+    }
+    assert_eq!(code, Some(1), "{out}");
+}
+
+#[test]
+fn audit_049_a_comment_marker_inside_a_string_hides_nothing() {
+    let rs_seed = "use demo::link;\n";
+    let py_seed = "import unittest\n\nfrom tags import first\n";
+    let f = Fixture::new(&[("tests/urls.rs", rs_seed), ("tests/test_tags.py", py_seed)]);
+    f.write(
+        "tests/urls.rs",
+        &format!(
+            "{rs_seed}\n#[test]\nfn links() {{\n    let u = \"http://x\"; assert_eq!(u, link());\n}}\n\n#[test]\nfn unchecked() {{\n    let u = \"http://x\"; // assert_eq!(u, link());\n}}\n"
+        ),
+    );
+    f.write(
+        "tests/test_tags.py",
+        &format!(
+            "{py_seed}\n\nclass TestTags(unittest.TestCase):\n    def test_tag(self):\n        tag = \"#1\"; self.assertEqual(tag, first())\n\n    def test_unchecked(self):\n        tag = \"#1\"  # self.assertEqual(tag, first())\n"
+        ),
+    );
+    f.commit("add tests");
+
+    let (code, out) = f.audit(&[]);
+    assert!(
+        out.lines()
+            .any(|l| l.ends_with("assertion-free-test tests/urls.rs › unchecked")),
+        "{out}"
+    );
+    assert!(
+        out.lines().any(|l| l.contains("assertion-free-test tests/test_tags.py ›")
+            && l.ends_with("test_unchecked")),
+        "{out}"
+    );
+    assert!(!out.contains("links"), "{out}");
+    assert!(!out.contains("test_tag\n") && !out.contains("test_tag "), "{out}");
+    assert_eq!(code, Some(1), "{out}");
+}
