@@ -89,8 +89,9 @@ pub fn scan_rust(file: &Path, content: &str) -> Vec<TestFn> {
     let mut pending_ids: Vec<String> = Vec::new();
     let mut pending_skip = false;
     let mut pending_property = false;
-    // Matched against with string bodies blanked, so lines inside a literal are not code.
-    let blanked = blank_rust_strings(content);
+    // Matched against with string bodies and block comments blanked, so lines inside them are
+    // not code.
+    let blanked = blank_rust_strings_and_block_comments(content);
     for (i, line) in blanked.lines().enumerate() {
         if proptest_block.is_match(line) {
             block_end = rust_body_end(content, i);
@@ -263,31 +264,42 @@ fn rust_spans(b: &[u8]) -> Vec<RustSpan> {
     spans
 }
 
-/// [`blank_comments`] for Rust: `//` and nested `/* */` comments, stepping over strings, raw
-/// strings and char literals.
-fn blank_rust_comments(content: &str) -> String {
+/// `content` with the bytes of every span of [`rust_spans`] that `pick` selects replaced by
+/// spaces, keeping line breaks, so offsets and line numbers don't change.
+fn blank_rust_spans(content: &str, pick: impl Fn(&RustSpan) -> bool) -> String {
     let mut out = content.as_bytes().to_vec();
     for span in rust_spans(content.as_bytes()) {
-        if let RustSpan::Comment(from, to) = span {
+        if pick(&span) {
+            let (RustSpan::Comment(from, to) | RustSpan::StringBody(from, to)) = span;
             blank(&mut out, from, to);
         }
     }
-    // Only whole comments, which start and end at ASCII bytes, were replaced.
+    // Only whole comments and string bodies, which start and end at ASCII bytes, were replaced.
     String::from_utf8(out).expect("blanking keeps UTF-8")
+}
+
+/// [`blank_comments`] for Rust: `//` and nested `/* */` comments, stepping over strings, raw
+/// strings and char literals.
+fn blank_rust_comments(content: &str) -> String {
+    blank_rust_spans(content, |s| matches!(s, RustSpan::Comment(..)))
 }
 
 /// `content` with every byte inside a Rust string literal (normal, raw and byte forms) replaced
 /// by a space, keeping line breaks, the quotes and comments, so a `#[test]` or `fn` line inside a
 /// string is not read as code and offsets and line numbers don't change.
+#[cfg(test)]
 fn blank_rust_strings(content: &str) -> String {
-    let mut out = content.as_bytes().to_vec();
-    for span in rust_spans(content.as_bytes()) {
-        if let RustSpan::StringBody(from, to) = span {
-            blank(&mut out, from, to);
-        }
-    }
-    // Only whole string bodies, which sit between ASCII quotes, were replaced.
-    String::from_utf8(out).expect("blanking keeps UTF-8")
+    blank_rust_spans(content, |s| matches!(s, RustSpan::StringBody(..)))
+}
+
+/// [`blank_rust_strings`] that also blanks `/* */` comments, so a `#[test]`, `#[ignore]` or `fn`
+/// line inside one is not read as code. `//` comments stay: `// spec:` links are read from them.
+pub fn blank_rust_strings_and_block_comments(content: &str) -> String {
+    let b = content.as_bytes();
+    blank_rust_spans(content, |s| match *s {
+        RustSpan::StringBody(..) => true,
+        RustSpan::Comment(from, _) => b[from..].starts_with(b"/*"),
+    })
 }
 
 /// Every `fn` item in a Rust file, at any indent, and those on the line that opens their
