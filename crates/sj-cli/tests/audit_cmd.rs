@@ -854,6 +854,6 @@ fn audit_049_a_comment_marker_inside_a_string_hides_nothing() {
         "{out}"
     );
     assert!(!out.contains("links"), "{out}");
-    assert!(!out.contains("test_tag\n") && !out.contains("test_tag "), "{out}");
+    assert!(!out.lines().any(|l| l.ends_with("test_tag")), "{out}");
     assert_eq!(code, Some(1), "{out}");
 }
