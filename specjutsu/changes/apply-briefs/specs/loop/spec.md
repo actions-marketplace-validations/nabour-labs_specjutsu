@@ -15,7 +15,8 @@ the first open task. When the change has no open task `<N>`, it SHALL print
 `implementer-prompt.md`, `task-reviewer-prompt.md` or `re-review-prompt.md`) from the
 project's `sj-apply` skill, read from `.claude/skills/sj-apply/`, then
 `.agents/skills/sj-apply/`, else the copy built into `sj`. It SHALL print the text after the
-prompt's first line that is exactly `---`, with these fields filled in: `<change>`, `<N>` (the
+prompt's first line that is exactly `---`, less a last line that is the generated-file
+marker `sj update` adds to an installed copy, with these fields filled in: `<change>`, `<N>` (the
 task number), `<sj next output>` (what `sj next <change> --task <N>` prints, less any `notice:` line,
 which is for the controller), and
 `<spec_root>`; for `review` and `re-review` also `<BASE>`, `<HEAD>` (the commit `HEAD`
@@ -41,4 +42,4 @@ brief with no task commits SHALL print `sj: task <N> has no commits since <base>
 
 #### Scenario: LOOP-135 The project's edited prompt wins
 - **WHEN** `.claude/skills/sj-apply/test-writer-prompt.md` is `# Mine\n\n---\n\nTests for <change>, task <N>.\n` and `sj next autorun-window --brief tests` runs
-- **THEN** it prints `Tests for autorun-window, task 1.1.` and nothing from the shipped prompt
+- **THEN** it prints `Tests for autorun-window, task 1.1.` and nothing from the shipped prompt; with the line `<!-- specjutsu:generated 0123456789abcdef -->` added at the end of that file, it prints the same
