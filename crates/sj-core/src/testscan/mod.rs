@@ -751,3 +751,29 @@ pub fn ids_in_name(name: &str) -> Vec<String> {
         .map(|w| format!("{}-{}", w[0].to_ascii_uppercase(), w[1]))
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn breaks(s: &str) -> Vec<usize> {
+        s.match_indices('\n').map(|(i, _)| i).collect()
+    }
+
+    #[test]
+    fn blanking_comments_keeps_byte_length_and_line_breaks_with_non_ascii_text() {
+        for (file, src) in [
+            (
+                "a.test.ts",
+                "/* ✓ é */ it('a', () => {}) // ✓ done\n/* ✓\n✓ */ x()\n",
+            ),
+            ("a.rs", "/* ✓ é */ fn a() {} // ✓ done\n/* ✓\n✓ */ x()\n"),
+            ("a.py", "def a(): pass  # ✓ é done\n# ✓\nx()\n"),
+        ] {
+            let out = blank_comments(file, src);
+            assert_eq!(out.len(), src.len(), "{file}: {out:?}");
+            assert_eq!(breaks(&out), breaks(src), "{file}: {out:?}");
+            assert!(!out.contains('✓'), "{file}: {out:?}");
+        }
+    }
+}

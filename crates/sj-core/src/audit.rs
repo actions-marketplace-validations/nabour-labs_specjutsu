@@ -706,7 +706,9 @@ fn generic_calls(file: &str, text: &str) -> String {
     use std::sync::OnceLock;
     static BLOCK: OnceLock<Regex> = OnceLock::new();
     let block = BLOCK.get_or_init(|| Regex::new(r"(?m)^[ \t]*/\*(?s:.*?)\*/").unwrap());
-    block.replace_all(&generic_code(file, text), "").into_owned()
+    block
+        .replace_all(&generic_code(file, text), "")
+        .into_owned()
 }
 
 /// `text`, already without comments, with what is not a call to a same-file helper masked: the
