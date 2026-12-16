@@ -1464,3 +1464,37 @@ fn skill_036_sj_review_reviews_a_plan() {
         assert!(section.contains(want), "plan mode lacks {want}: {section}");
     }
 }
+
+// spec: SKILL-038
+#[test]
+fn skill_038_sj_apply_sends_the_printed_brief() {
+    let apply = stage_skill("sj-apply");
+    for want in [
+        "sj next --brief tests",
+        "sj next --brief implement",
+        "sj next --brief review",
+        "sj next --brief re-review",
+        "--task",
+        "--since",
+    ] {
+        assert!(apply.contains(want), "sj-apply lacks {want}");
+    }
+    let lower = apply.to_lowercase();
+    assert!(
+        lower.contains("unchanged"),
+        "sj-apply does not say to send the brief unchanged"
+    );
+    assert!(
+        lower.contains("crosses tasks"),
+        "sj-apply does not say the final review looks for what crosses tasks"
+    );
+    let (_, _, rereview) = sj_adapters::claude::REFERENCES
+        .iter()
+        .find(|(s, f, _)| *s == "sj-apply" && *f == "re-review-prompt.md")
+        .expect("sj-apply ships no re-review-prompt.md");
+    assert_eq!(
+        rereview.trim_end().lines().last(),
+        Some("Earlier findings, as the reviewer wrote them:"),
+        "re-review-prompt.md ends otherwise"
+    );
+}
