@@ -26,7 +26,10 @@ merge-base doesn't have, so the base tip has to be read too.
   merge ref, so the merge-base is the tip anyway; locally `sj verify` uses `origin/main`,
   which is as fresh as the last fetch. Rejected: fetching in verify (network in a local check).
 - **Same text is not a clash.** A scenario's fingerprint text (name and steps) equal on both
-  sides is the same scenario arriving by two paths (stacked branches, cherry-picks).
+  sides is the same scenario arriving by two paths (stacked branches, cherry-picks). Once
+  such a branch merges the base, its own change still ADDs an ID that `specs/` now has; that
+  is a `duplicate-id`, as `sj spec validate` and archive already say, and the fix is to drop
+  the change's copy.
 - **The head duplicate check reuses `sj spec validate`'s duplicate rule**, so the two can't
   disagree. Only its `duplicate ID` errors count; its other format errors stay with
   `sj spec validate`.
