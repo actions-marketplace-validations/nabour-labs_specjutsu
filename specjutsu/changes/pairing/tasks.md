@@ -1,6 +1,6 @@
 ## 1. The setting
 Files: crates/sj-core/src/**, crates/sj-core/tests/**, crates/sj-adapters/src/stages.rs, crates/sj-cli/src/main.rs, crates/sj-cli/tests/**
-- [ ] 1.1 Parse `[apply] pairing` and refuse a bad value or key (CONF-074)
+- [x] 1.1 Parse `[apply] pairing` and refuse a bad value or key (CONF-074)
 - [ ] 1.2 `sj next` prints the resolved `pairing:` line (LOOP-149..152)
 
 ## 2. The single subagent
