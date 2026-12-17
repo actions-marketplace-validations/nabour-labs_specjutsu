@@ -1873,3 +1873,22 @@ fn skill_047_sj_clarify_keeps_the_hidden_decision_check_on_a_small_change() {
          for hidden decisions: {small}"
     );
 }
+
+// spec: SKILL-048
+#[test]
+fn skill_048_both_blocks_point_at_the_small_path() {
+    for block in ["claude/CLAUDE.block.md", "agents-md/AGENTS.block.md"] {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("assets")
+            .join(block);
+        let text = std::fs::read_to_string(&path).unwrap();
+        // A list item may wrap, so join each item's continuation lines.
+        let joined = text.replace("\n  ", " ");
+        assert!(
+            joined
+                .lines()
+                .any(|l| l.contains("`sj spec new --small") && l.contains("one-scenario fix")),
+            "{block} has no line naming `sj spec new --small` and a one-scenario fix:\n{text}"
+        );
+    }
+}
