@@ -1,4 +1,4 @@
-//! The opt-in git pre-commit hook: a marked block in `hooks/pre-commit` of the repository's
+//! The opt-in git hook: a marked block in `hooks/commit-msg` of the repository's
 //! common git directory, so linked worktrees share it. The user's script stays first and
 //! unchanged; removal restores it byte for byte.
 
@@ -18,7 +18,7 @@ const SHEBANG: &str = "#!/bin/sh\n";
 const BLOCK: &str = "# specjutsu:begin
 if command -v sj >/dev/null 2>&1; then
   specjutsu_status=0
-  sj hook git pre-commit || specjutsu_status=$?
+  sj hook git commit-msg \"$1\" || specjutsu_status=$?
   if [ \"$specjutsu_status\" -eq 1 ]; then
     exit 1
   elif [ \"$specjutsu_status\" -ne 0 ]; then
@@ -30,7 +30,7 @@ fi
 # specjutsu:end
 ";
 
-/// `pre-commit` in the hooks folder of the common git directory of `root`, or `None` when
+/// `commit-msg` in the hooks folder of the common git directory of `root`, or `None` when
 /// `root` is not in a git repository. Failing to run git at all is an error.
 fn path(root: &Path) -> Result<Option<PathBuf>> {
     let out = std::process::Command::new("git")
@@ -43,7 +43,7 @@ fn path(root: &Path) -> Result<Option<PathBuf>> {
         return Ok(None);
     }
     let dir = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    Ok(Some(root.join(dir).join("hooks").join("pre-commit")))
+    Ok(Some(root.join(dir).join("hooks").join("commit-msg")))
 }
 
 /// `core.hooksPath` as git reports it, when another tool has set it.
@@ -67,13 +67,13 @@ pub fn notice(root: &Path) -> Option<String> {
     };
     if let Some(h) = hooks_path(root) {
         return Some(format!(
-            "git: core.hooksPath is {h}; add \"sj hook git pre-commit\" to its pre-commit hook"
+            "git: core.hooksPath is {h}; add 'sj hook git commit-msg \"$1\"' to its commit-msg hook"
         ));
     }
     let text = std::fs::read_to_string(&p).ok()?;
     (!runs_appended(&text)).then(|| {
         format!(
-            "git: {} would not run an appended block; add \"sj hook git pre-commit\" to it",
+            "git: {} would not run an appended block; add 'sj hook git commit-msg \"$1\"' to it",
             rel(&p, root)
         )
     })
@@ -122,7 +122,7 @@ pub fn is_repo(root: &Path) -> bool {
     matches!(path(root), Ok(Some(_)))
 }
 
-/// Whether the pre-commit hook holds the specjutsu block.
+/// Whether the commit-msg hook holds the specjutsu block.
 pub fn is_installed(root: &Path) -> bool {
     path(root)
         .ok()
