@@ -2692,11 +2692,13 @@ fn verify_cmd(
                 r.cached.join(", ")
             )?;
         }
-        if r.ok {
+        if r.ok && r.awaiting_gate.is_empty() {
             writeln!(out, "verify: ok")?;
         } else {
-            writeln!(out, "verify: {}", plural(r.problems.len(), "problem"))?;
-            for p in &r.problems {
+            if !r.ok {
+                writeln!(out, "verify: {}", plural(r.problems.len(), "problem"))?;
+            }
+            for p in r.problems.iter().chain(&r.awaiting_gate) {
                 writeln!(out, "{}", p.message)?;
                 if let Some(h) = &p.hint {
                     writeln!(out, "        fix: {h}")?;
@@ -2704,6 +2706,14 @@ fn verify_cmd(
                 if let Some(a) = &p.allow {
                     writeln!(out, "        {a}")?;
                 }
+            }
+            // Not `verify: ok`: the change isn't done until the gate has run (LOOP-137).
+            if r.ok {
+                writeln!(
+                    out,
+                    "verify: awaiting gate ({})",
+                    plural(r.awaiting_gate.len(), "scenario")
+                )?;
             }
         }
     }

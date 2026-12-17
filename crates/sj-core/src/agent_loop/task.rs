@@ -160,7 +160,7 @@ pub fn done(
         {
             unproven.push(Unproven {
                 id: id.clone(),
-                why,
+                why: why.to_string(),
                 hint: base
                     .as_deref()
                     .and_then(|b| super::fix_hint(&ledger, changes.as_ref(), b, id)),
