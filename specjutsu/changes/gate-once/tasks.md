@@ -4,7 +4,7 @@ Files: crates/sj-core/src/agent_loop/**, crates/sj-cli/src/main.rs, crates/sj-cl
 - [x] 1.2 Strict task done checks the box while awaiting the gate (LOOP-142, LOOP-004, LOOP-005, LOOP-086)
 
 ## 2. Skills
-Files: crates/sj-adapters/assets/skills/**, crates/sj-adapters/tests/skills.rs, .claude/skills/**, .agents/skills/**
+Files: skills/**, crates/sj-adapters/assets/skills/**, crates/sj-adapters/tests/skills.rs, .claude/skills/**, .agents/skills/**
 - [ ] 2.1 sj-apply gates once before the final review (SKILL-041)
 - [ ] 2.2 sj-verify and the reviewer prompts read awaiting-gate as expected (SKILL-042)
 
