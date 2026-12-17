@@ -21,7 +21,6 @@ pub(super) fn check(
         return Ok(());
     }
     let scenarios = spec::load_scenarios(&root.join(spec_root))?;
-    list_edits(gate, &git, root, config, mb, &scenarios, targets)?;
     let mut support = Vec::new();
     for p in &config.packages {
         for s in &p.suites {
@@ -29,12 +28,42 @@ pub(super) fn check(
         }
     }
     let support = globset(&support)?;
+    let is_support = |f: &str| is_test_support(f) || support.is_match(f);
+    list_edits(
+        gate,
+        &git,
+        root,
+        config,
+        mb,
+        &scenarios,
+        targets,
+        &is_support,
+    )?;
+    let off_base: BTreeSet<String> = git.changed_files(mb)?.into_iter().collect();
 
     let before = gate.failures.len();
     for (commit, ids) in &commits {
         let paths = git.ls_tree(commit)?;
         let tests = testscan::scan_listed(root, config, &paths, |p| git.show(commit, p))?;
-        let changed: BTreeSet<String> = git.changed_files(commit)?.into_iter().collect();
+        // A file that is as the base has it, and that none of the branch's own commits touched
+        // since the test commit, was changed by the base (GATE-137).
+        let touched = git.run(&[
+            "log",
+            "--no-merges",
+            "--format=",
+            "--name-only",
+            "--no-renames",
+            "--relative",
+            "-z",
+            &format!("{commit}..HEAD"),
+            &format!("^{mb}"),
+        ])?;
+        let touched: BTreeSet<&str> = touched.split('\0').map(|p| p.trim_matches('\n')).collect();
+        let changed: BTreeSet<String> = git
+            .changed_files(commit)?
+            .into_iter()
+            .filter(|f| off_base.contains(f) || touched.contains(f.as_str()))
+            .collect();
         let holds_tests: BTreeSet<String> = tests
             .iter()
             .map(|t| t.file.to_string_lossy().replace('\\', "/"))
@@ -42,7 +71,7 @@ pub(super) fn check(
         let changed_support: Vec<&String> = paths
             .iter()
             .filter(|f| changed.contains(*f) && !holds_tests.contains(*f))
-            .filter(|f| is_test_support(f) || support.is_match(f.as_str()))
+            .filter(|f| is_support(f))
             .collect();
 
         let mut overlay: BTreeSet<String> = BTreeSet::new();
@@ -54,8 +83,26 @@ pub(super) fn check(
                 continue;
             }
             let files: BTreeSet<String> = m.tests.iter().map(|t| test_key(t).0).collect();
-            if changed_support.is_empty() && files.is_disjoint(&changed) {
-                continue;
+            if changed_support.is_empty() {
+                // Another scenario's test added beside these is no reason to run them (GATE-139).
+                let mut same = true;
+                for f in files.intersection(&changed) {
+                    let now = std::fs::read_to_string(root.join(f)).ok();
+                    same = match now {
+                        Some(now) => {
+                            let then = git.show(commit, f)?;
+                            file_for(root, config, &scenarios, &m.id, f, then)?
+                                == file_for(root, config, &scenarios, &m.id, f, now)?
+                        }
+                        None => false,
+                    };
+                    if !same {
+                        break;
+                    }
+                }
+                if same {
+                    continue;
+                }
             }
             for t in &m.tests {
                 let file = test_key(t).0;
@@ -145,7 +192,10 @@ pub(super) fn check(
                 Red::Compile => (
                     "test-changed",
                     "doesn't compile or load on",
-                    format!("commit the updated test as `test({id}): …`"),
+                    format!(
+                        "commit the updated test as `test({id}): …`; if it is already committed, \
+                         `git commit --allow-empty` with that subject works"
+                    ),
                 ),
                 _ => continue,
             };
@@ -214,8 +264,50 @@ fn last_test_commits(
     Ok(out)
 }
 
+/// What `content`, as the file `path`, holds for scenario `id`: the keys of its tests, and the
+/// lines outside every test, where helpers live.
+fn file_for(
+    root: &Path,
+    config: &Config,
+    scenarios: &[spec::Scenario],
+    id: &str,
+    path: &str,
+    content: String,
+) -> Result<(BTreeSet<String>, Vec<String>)> {
+    let tests = testscan::scan_listed(root, config, &[path.to_string()], |_| Ok(content.clone()))?;
+    let lines: Vec<&str> = content.lines().collect();
+    let mut outside = vec![true; lines.len()];
+    for t in &tests {
+        let start = t.line.saturating_sub(1).min(lines.len());
+        let end = t.end_line.max(t.line).min(lines.len());
+        let above = crate::audit::attributes_above(&lines, start).len();
+        outside[start.saturating_sub(above)..end].fill(false);
+    }
+    let rest = lines
+        .iter()
+        .zip(outside)
+        .filter(|(l, out)| *out && !l.trim().is_empty())
+        .map(|(l, _)| l.to_string())
+        .collect();
+    let mut keys = BTreeSet::new();
+    for m in trace::build_report(scenarios, &tests).mapped {
+        if m.id != id {
+            continue;
+        }
+        for t in &m.tests {
+            if let Some(full) = scanned(&tests, t) {
+                keys.insert(crate::audit::untouched_key(full, &content));
+            }
+        }
+    }
+    Ok((keys, rest))
+}
+
 /// Warn for each `test(<ID>)` commit in `mb..HEAD` that comes after a `feat(<ID>)` commit and
-/// changes a test the scenario already had (GATE-132). Adding a test is no edit (GATE-133).
+/// finds a test the scenario already had, or a support file, changed since the previous
+/// `test(<ID>)` commit, naming the commit that changed it (GATE-132/136/138). Adding a test is
+/// no edit (GATE-133).
+#[allow(clippy::too_many_arguments)]
 fn list_edits(
     gate: &mut GateReport,
     git: &Git,
@@ -224,6 +316,7 @@ fn list_edits(
     mb: &str,
     scenarios: &[spec::Scenario],
     targets: &[String],
+    is_support: &dyn Fn(&str) -> bool,
 ) -> Result<()> {
     let log = git.run(&[
         "log",
@@ -240,61 +333,97 @@ fn list_edits(
             .map(|(ids, _)| expand_ids(ids))
             .unwrap_or_default()
     };
-    let mut coded: BTreeSet<String> = BTreeSet::new();
-    for line in log.lines() {
-        let Some((sha, subject)) = line.split_once(' ') else {
-            continue;
-        };
-        coded.extend(ids_of(subject, "feat"));
-        let ids: Vec<String> = ids_of(subject, "test")
-            .into_iter()
-            .filter(|id| targets.contains(id) && coded.contains(id))
-            .collect();
-        if ids.is_empty() {
-            continue;
-        }
-        let parent = format!("{sha}^");
+    // Whether `to` no longer has a test of `id`, or a support file, as `from` has it.
+    let edits = |id: &str, from: &str, to: &str| -> Result<bool> {
         let diff = git.run(&[
             "diff",
             "--name-only",
             "--no-renames",
             "--relative",
             "-z",
-            &parent,
-            sha,
+            from,
+            to,
         ])?;
-        let keys_at = |rev: &str| -> Result<BTreeMap<String, BTreeSet<String>>> {
+        let diff: BTreeSet<&str> = diff.split('\0').filter(|p| !p.is_empty()).collect();
+        let keys_at = |rev: &str| -> Result<(BTreeSet<String>, BTreeSet<String>)> {
             let mut paths = git.ls_tree(rev)?;
-            paths.retain(|p| diff.split('\0').any(|d| d == p));
+            paths.retain(|p| diff.contains(p.as_str()));
             let mut contents: BTreeMap<String, String> = BTreeMap::new();
             let tests = testscan::scan_listed(root, config, &paths, |p| {
                 let text = git.show(rev, p)?;
                 contents.insert(p.to_string(), text.clone());
                 Ok(text)
             })?;
-            let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+            let mut keys = BTreeSet::new();
             for m in trace::build_report(scenarios, &tests).mapped {
+                if m.id != id {
+                    continue;
+                }
                 for t in &m.tests {
                     if let (Some(full), Some(text)) =
                         (scanned(&tests, t), contents.get(&test_key(t).0))
                     {
-                        out.entry(m.id.clone())
-                            .or_default()
-                            .insert(crate::audit::untouched_key(full, text));
+                        keys.insert(crate::audit::untouched_key(full, text));
                     }
                 }
             }
-            Ok(out)
+            let holds: BTreeSet<String> = tests
+                .iter()
+                .map(|t| t.file.to_string_lossy().replace('\\', "/"))
+                .collect();
+            let support = paths
+                .into_iter()
+                .filter(|p| is_support(p) && !holds.contains(p))
+                .collect();
+            Ok((keys, support))
         };
-        let (before, after) = (keys_at(&parent)?, keys_at(sha)?);
-        let none = BTreeSet::new();
-        for id in ids {
-            let had = before.get(&id).unwrap_or(&none);
-            if !had.is_subset(after.get(&id).unwrap_or(&none)) {
-                let short = sha.get(..7).unwrap_or(sha);
-                gate.warnings.push(format!(
-                    "test-edited {id} after its code, in {short} {subject}"
-                ));
+        let ((had, support), (has, _)) = (keys_at(from)?, keys_at(to)?);
+        // A support file in the diff that `from` has was changed or deleted.
+        Ok(!had.is_subset(&has) || !support.is_empty())
+    };
+    let subjects: BTreeMap<&str, &str> = log.lines().filter_map(|l| l.split_once(' ')).collect();
+    let mut coded: BTreeSet<String> = BTreeSet::new();
+    let mut previous: BTreeMap<String, &str> = BTreeMap::new();
+    for line in log.lines() {
+        let Some((sha, subject)) = line.split_once(' ') else {
+            continue;
+        };
+        coded.extend(ids_of(subject, "feat"));
+        for id in ids_of(subject, "test") {
+            if !targets.contains(&id) {
+                continue;
+            }
+            let before = previous.insert(id.clone(), sha);
+            if !coded.contains(&id) {
+                continue;
+            }
+            let commits = match before {
+                Some(before) => {
+                    if !edits(&id, before, sha)? {
+                        continue;
+                    }
+                    git.run(&[
+                        "rev-list",
+                        "--reverse",
+                        "--topo-order",
+                        "--no-merges",
+                        sha,
+                        &format!("^{before}"),
+                        &format!("^{mb}"),
+                    ])?
+                }
+                None => sha.to_string(),
+            };
+            for c in commits.lines() {
+                if edits(&id, &format!("{c}^"), c)? {
+                    let short = c.get(..7).unwrap_or(c);
+                    let subject = subjects.get(c).copied().unwrap_or_default();
+                    let warning = format!("test-edited {id} after its code, in {short} {subject}");
+                    if !gate.warnings.contains(&warning) {
+                        gate.warnings.push(warning);
+                    }
+                    break;
+                }
             }
         }
     }
