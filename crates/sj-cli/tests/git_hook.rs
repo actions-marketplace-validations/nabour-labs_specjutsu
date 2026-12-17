@@ -1085,3 +1085,67 @@ fn adapt_100_an_unreadable_message_file_never_blocks() {
         "{stderr}"
     );
 }
+
+#[test]
+fn adapt_092_every_scenario_in_a_range_or_list_is_needed() {
+    let repo = two_tasks("guided", &["AUTH-005", "AUTH-007"], false);
+    let spec = "specjutsu/changes/add-oauth-login/specs/auth/spec.md";
+    let text = std::fs::read_to_string(repo.path().join(spec)).unwrap();
+    repo.write(
+        spec,
+        &format!(
+            "{text}\n#### Scenario: AUTH-007 Expire\n- **WHEN** a token is old\n- **THEN** it expires\n"
+        ),
+    );
+    git(&repo, &["add", "src/auth.rs"]);
+    let run = commit_msg(&repo, "feat(AUTH-005..007): green").code(1);
+    let stderr = String::from_utf8(run.get_output().stderr.clone()).unwrap();
+    assert_eq!(
+        stderr.lines().collect::<Vec<_>>(),
+        [BLOCKED_006, BYPASS],
+        "{stderr}"
+    );
+    commit_msg(&repo, "feat(AUTH-005, AUTH-007): green").code(0);
+}
+
+#[test]
+fn adapt_093_a_scope_that_is_not_scenario_ids_gets_the_active_task_check() {
+    let repo = two_tasks("guided", &[], false);
+    git(&repo, &["add", "src/auth.rs"]);
+    for message in ["feat(cli): flag", "fix(UTF-8): decode", "chore: tidy"] {
+        let run = commit_msg(&repo, message).code(1);
+        let stderr = String::from_utf8(run.get_output().stderr.clone()).unwrap();
+        assert_eq!(
+            stderr.lines().collect::<Vec<_>>(),
+            [
+                "specjutsu: src/auth.rs: write a failing test for AUTH-005 first (sj test AUTH-005)",
+                BYPASS,
+            ],
+            "{message}: {stderr}"
+        );
+    }
+}
+
+#[test]
+fn adapt_094_an_id_no_scenario_has_is_refused() {
+    let repo = two_tasks("guided", &["AUTH-005"], false);
+    git(&repo, &["add", "src/auth.rs"]);
+    let run = commit_msg(&repo, "feat(AUTH-999): green").code(1);
+    let stderr = String::from_utf8(run.get_output().stderr.clone()).unwrap();
+    assert!(
+        stderr
+            .lines()
+            .any(|l| l == "specjutsu: src/auth.rs: no scenario AUTH-999"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn adapt_098_the_subject_is_read_past_comments_and_autosquash_prefixes() {
+    let repo = two_tasks("guided", &["AUTH-006"], false);
+    git(&repo, &["add", "src/auth.rs"]);
+    assert_silent_pass(commit_msg(
+        &repo,
+        "# comment\n\nfixup! feat(AUTH-006): green",
+    ));
+}
