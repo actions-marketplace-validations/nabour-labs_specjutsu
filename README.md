@@ -1697,7 +1697,13 @@ takes `--json`, except `sj task done`.
   `review: per-task, final, 3 rounds` (`review` in `--json`); see
   [Models per stage](#models-per-stage).
   `--parallel` lists the open tasks marked `[P]` in batches whose tests share no
-  file.
+  file. `--task <N>` reports open task `<N>` instead of the first one.
+  `--brief tests|implement|review|re-review` prints the ready-to-send brief for
+  that `sj-apply` subagent: the stage's prompt from the project's `sj-apply` skill
+  with the change, task, `sj next` output, spec root and (for reviewers) the task's
+  commits filled in. The commits are those whose subject names the task's
+  scenario IDs; `--since <commit>` takes the commits after it instead, and a
+  re-review or a no-scenario task's review needs it.
 - **`sj task done <change> <task>...`** checks each named task's box and changes
   no other byte. It takes several numbers (`1.1 2.3`), ranges in file order
   (`1.1-1.7`) and `all` (every open task), and checks each one in file order as if
@@ -1897,7 +1903,8 @@ and one an agent tool created, such as `.claude/worktrees/<name>`, and to check
 leftovers: a forgotten worktree shows up in a plain `grep -r` as a second copy of the
 project (`sj` itself skips hidden folders, so its own commands don't see it).
 
-`sj-apply` runs every task as a loop. The `sj-tests` subagent gets the task's `sj next`
+`sj-apply` runs every task as a loop, dispatching each subagent with the brief
+`sj next --brief <stage>` prints. The `sj-tests` subagent gets the task's `sj next`
 output, writes the failing tests, records red and commits `test(<ID>): red`. The
 `sj-implement` subagent makes them pass without editing them and commits
 `feat(<ID>): green`, so the stronger model can design the interface through the tests and
