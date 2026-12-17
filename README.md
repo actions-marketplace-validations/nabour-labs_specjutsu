@@ -444,7 +444,8 @@ implemented scenario has no test, a test fails, or a test points at a missing
 scenario that the base branch's [baseline](#adopting-a-baseline) doesn't list.
 Its core check is **red-on-base**: it checks out the base commit,
 overlays only the change's test files, and requires each new test to fail
-there. It does this for every suite in `specjutsu.toml`: Cargo `tests/` files, and
+there. It does this for every suite in `specjutsu.toml`: Cargo `tests/` files, including
+modules of a test target (`tests/it/auth.rs` under `tests/it/main.rs`), and
 for other runners every changed file matching the suite's `tests` or `support`
 globs, so a co-located `auth.test.ts` runs against the base `auth.ts`. A test that passes on the old code didn't drive the change. Refactors and
 chores declare an exemption with a reason (`Exempt: refactor — <why>` in the
@@ -453,6 +454,12 @@ changes without a change folder). The kinds are `refactor`, `docs`, `config`, `c
 and `spike`; `sj gate --help` lists them, and an unknown kind fails as
 ``unknown exemption `<kind>` (kinds: …)``. An exempted change that edits source still has to pass
 the full test suite.
+
+A test in a module of a Cargo test target runs on base with that target (`--test it`).
+If a module doesn't compile there, its own tests are `red:compile` and the other modules
+still run. A test is `unverifiable` instead when nothing shows it fails on the old code:
+its build breaks only because of another module or a shared helper, `main.rs` doesn't
+compile, or the test target doesn't exist on base.
 
 The gate fails closed. Any changed file counts as source, so it needs a scenario
 or an exemption, unless it is a test, a spec, documentation or media (`*.md`,
@@ -1847,7 +1854,8 @@ weren't checked for scenarios; pass --base <ref>` on stderr: the scenario tests,
 proof (every scenario needs a red run) and spec checks still apply.
 
 In a Cargo project, `sj test <ID>` builds only the test targets that hold the scenario's
-tests (`cargo test -p <package> --test <name>`), so a test file elsewhere that doesn't
+tests (`cargo test -p <package> --test <name>`; for a module such as `tests/it/auth.rs`
+the name is its target, `it`), so a test file in another target that doesn't
 compile doesn't stop it. It builds the whole workspace when a test is a unit test under
 `src/`, the tests span more than one package, or the package sets `autotests = false` and
 doesn't declare the file as a `[[test]]`. `sj verify` first builds every Cargo workspace's

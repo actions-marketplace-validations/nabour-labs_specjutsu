@@ -12,6 +12,11 @@ All notable changes are recorded here. The format follows
   committed tests against head's code and fails as `test-weakened` if they don't pass, or as
   `test-changed` if they no longer compile or load. A `test(<ID>)` commit that edits a test
   after its code is listed as `test-edited`.
+- Rust tests can live in modules of one test binary: a test in `tests/it/auth.rs` under
+  `tests/it/main.rs` runs with `--test it`, in `sj test <ID>` and on base in `sj gate`, which
+  used to report it as an inline test. A module that doesn't compile on base is `red:compile`
+  only for its own tests; a test that stops compiling because of another module or a shared
+  helper is `unverifiable`.
 - `sj spec new --small` scaffolds a change without `design.md`, with a `Size: small` line in
   `proposal.md`; `sj instructions` skips the design while the line is there. It combines with
   `--bug`. `sj-explore`, `sj-propose` and `sj-clarify` describe when to use it, and the
@@ -170,6 +175,9 @@ All notable changes are recorded here. The format follows
   work tree; `sj status` and `sj next` print one `notice:` line. Notices never fail anything.
 
 ### Fixed
+- `sj gate` no longer proves a scenario `red:compile` when the test's Cargo target doesn't
+  exist on base, for example a file included as a module of a declared `[[test]]`. A test
+  that already passed could get through. It is now `unverifiable (no test target … on base)`.
 - `sj instructions <change>` asks for the proposal of a change created with `sj spec new --bug`
   until the scaffold is edited. It used to count the untouched scaffold as written and ask for
   the specs.

@@ -114,7 +114,7 @@ pub(super) fn check(
                 }
                 if is_cargo(t) {
                     // An inline test can't be restored without the code around it.
-                    if !is_test_file(&file) {
+                    if cargo_target(root, &file).is_none() {
                         continue;
                     }
                     cargo_jobs.push((m.id.clone(), t.name.clone(), file.clone()));
@@ -154,7 +154,7 @@ pub(super) fn check(
                     .flat_map(|s| s.jobs.iter().map(|j| j.0.as_str())),
             )
             .collect();
-        let (results, _) = run_in_checkout(
+        let (results, _, _) = run_in_checkout(
             &git,
             root,
             config,
