@@ -290,3 +290,42 @@ fn loop_135_the_projects_edited_prompt_wins() {
         "brief with the marker:\n{brief}"
     );
 }
+
+// spec: LOOP-136
+#[test]
+fn loop_136_brief_leaves_out_the_controllers_lines() {
+    let repo = repo();
+    repo.write("app/src/window.ts", "export const held = true;\n");
+    repo.commit("window");
+
+    let brief = ok_stdout(&sj(&repo, &["next", "autorun-window", "--brief", "tests"]));
+
+    assert!(
+        brief
+            .lines()
+            .any(|l| l == "task 1.1 Hold the window (AUTO-007)"),
+        "no task line:\n{brief}"
+    );
+    for line in AUTO_007.lines() {
+        assert!(
+            brief.contains(line),
+            "missing AUTO-007 text {line:?}:\n{brief}"
+        );
+    }
+    assert!(
+        brief.contains("sj test AUTO-007"),
+        "no `sj test AUTO-007`:\n{brief}"
+    );
+    assert!(
+        !brief.lines().any(|l| l == "files"),
+        "a `files` line in the brief:\n{brief}"
+    );
+    assert!(
+        !brief.lines().any(|l| l == "  app/src/window.ts"),
+        "the changed file is listed in the brief:\n{brief}"
+    );
+    assert!(
+        !brief.lines().any(|l| l.starts_with("review:")),
+        "a `review:` line in the brief:\n{brief}"
+    );
+}
