@@ -38,7 +38,7 @@ head's code, and SHALL fail the scenario unless they pass.
 - **WHEN** no commit between the merge base and head has a `test(…)` subject naming TXT-002, and its test is red on base and green at head
 - **THEN** `sj gate --base main` passes
 
-#### Scenario: GATE-134 The replay writes nothing outside its checkout
+#### Scenario: GATE-134 [keep] The replay writes nothing outside its checkout
 - **WHEN** head tracks `data.txt` as a symlink to a file outside the repository containing `precious`, `data.txt` is a regular file containing `local` in the working tree, and a test of TXT-002 changed since its red commit
 - **THEN** after `sj gate --base main` the file outside the repository still contains `precious`
 
