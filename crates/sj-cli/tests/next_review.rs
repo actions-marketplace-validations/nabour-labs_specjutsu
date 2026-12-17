@@ -111,4 +111,17 @@ fn loop_144_a_one_task_change_needs_no_final_review() {
     .unwrap();
     let out = stdout(root, &["next", "fix-typo"]);
     assert!(out.lines().any(|l| l == "review: final, 3 rounds"), "{out}");
+
+    std::fs::write(&config, "schema = 1\nmode = \"guided\"\n").unwrap();
+    std::fs::write(
+        &tasks,
+        "# Tasks\n\n## 1. Docs\n- [ ] 1.1 Document UTF-8 output (no-scenario: docs)\n",
+    )
+    .unwrap();
+    let out = stdout(root, &["next", "fix-typo"]);
+    assert!(
+        out.lines()
+            .any(|l| l == "review: per-task, final, 3 rounds"),
+        "{out}"
+    );
 }
