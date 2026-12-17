@@ -653,3 +653,28 @@ fn loop_141_json_lists_what_is_awaiting_the_gate() {
     );
     assert_eq!(code, Some(0), "{out}");
 }
+
+#[test]
+fn loop_142_strict_task_done_closes_a_task_that_is_awaiting_the_gate() {
+    let repo = branch_with_auth_006_red_only_after_source_changed(MID_CHANGE);
+
+    let out = sj(&repo, &["task", "done", "auth", "2.1"])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(out.status.code(), Some(0), "{stdout}");
+    assert!(stdout.lines().any(|l| l == AWAITING_006), "{stdout}");
+    let tasks =
+        std::fs::read_to_string(repo.path().join("openspec/changes/auth/tasks.md")).unwrap();
+    assert!(
+        tasks
+            .lines()
+            .any(|l| l == "- [x] 2.1 Reject expired tokens (AUTH-006)"),
+        "2.1 is not checked in:\n{tasks}"
+    );
+
+    // With the last task closed, nothing is left to defer to.
+    let (code, out) = verify(&repo, &[]);
+    assert!(out.lines().any(|l| l == UNPROVEN_006), "{out}");
+    assert_eq!(code, Some(1), "{out}");
+}
