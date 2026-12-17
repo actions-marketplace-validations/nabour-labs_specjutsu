@@ -9,4 +9,4 @@ Files: crates/sj-core/src/**, crates/sj-core/tests/**, crates/sj-cli/tests/**
 
 ## 3. Docs
 Files: README.md, CHANGELOG.md, site/manual.html
-- [ ] 3.1 README, CHANGELOG and manual (no-scenario: docs)
+- [x] 3.1 README, CHANGELOG and manual (no-scenario: docs)
