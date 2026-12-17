@@ -1613,3 +1613,55 @@ fn skill_041_sj_apply_gates_once_before_the_final_review() {
          scenario: {step}"
     );
 }
+
+// spec: SKILL-042
+#[test]
+fn skill_042_reviewers_do_not_flag_a_scenario_awaiting_the_gate() {
+    let (_, verify) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-verify")
+        .unwrap();
+    let reference = |name: &str| {
+        let (_, _, text) = sj_adapters::claude::REFERENCES
+            .iter()
+            .find(|(skill, file, _)| *skill == "sj-apply" && *file == name)
+            .unwrap();
+        sj_adapters::claude::generated(text)
+    };
+    let sentences = |text: &str| {
+        let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        flat.replace(".** ", ". ")
+            .split(". ")
+            .map(str::to_lowercase)
+            .collect::<Vec<_>>()
+    };
+    let mut missing = Vec::new();
+
+    let words = verify.split_whitespace().count();
+    if words > 500 {
+        missing.push(format!("sj-verify has {words} words, over 500"));
+    }
+    let verify = sj_adapters::claude::generated(verify);
+    if !verify.contains("awaiting-gate") {
+        missing.push("sj-verify/SKILL.md does not name awaiting-gate".to_string());
+    }
+    if !sentences(&verify)
+        .iter()
+        .any(|s| s.contains("verify: awaiting gate") && s.contains("not done"))
+    {
+        missing.push(
+            "sj-verify/SKILL.md does not say `verify: awaiting gate` is not done".to_string(),
+        );
+    }
+    for name in ["task-reviewer-prompt.md", "re-review-prompt.md"] {
+        if !sentences(&reference(name))
+            .iter()
+            .any(|s| s.contains("awaiting-gate") && s.contains("not a finding"))
+        {
+            missing.push(format!(
+                "{name} does not say `awaiting-gate` is not a finding"
+            ));
+        }
+    }
+    assert!(missing.is_empty(), "{}", missing.join("\n"));
+}
