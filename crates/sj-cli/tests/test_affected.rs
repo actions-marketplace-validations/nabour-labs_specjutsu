@@ -208,7 +208,9 @@ fn run_056_nothing_changed_runs_nothing() {
     );
     assert_eq!(out.status.code(), Some(0), "{ctx}");
     assert!(
-        stdout.lines().any(|l| l == "test: nothing affected since main"),
+        stdout
+            .lines()
+            .any(|l| l == "test: nothing affected since main"),
         "{ctx}"
     );
     assert!(!stdout.contains("_runs"), "no test may run:\n{ctx}");
@@ -234,9 +236,5 @@ fn run_057_json_output_lists_what_is_affected() {
     );
     let doc: serde_json::Value =
         serde_json::from_str(&stdout).unwrap_or_else(|e| panic!("one JSON document ({e}):\n{ctx}"));
-    assert_eq!(
-        doc["affected"],
-        serde_json::json!(["cli", "core"]),
-        "{ctx}"
-    );
+    assert_eq!(doc["affected"], serde_json::json!(["cli", "core"]), "{ctx}");
 }
