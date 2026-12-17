@@ -7,6 +7,11 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `sj gate` catches a test that was weakened after its red commit. When a scenario's test or
+  support files changed since the branch's last `test(<ID>)` commit, the gate runs the
+  committed tests against head's code and fails as `test-weakened` if they don't pass, or as
+  `test-changed` if they no longer compile or load. A `test(<ID>)` commit that edits a test
+  after its code is listed as `test-edited`.
 - `sj spec new --small` scaffolds a change without `design.md`, with a `Size: small` line in
   `proposal.md`; `sj instructions` skips the design while the line is there. It combines with
   `--bug`. `sj-explore`, `sj-propose` and `sj-clarify` describe when to use it, and the

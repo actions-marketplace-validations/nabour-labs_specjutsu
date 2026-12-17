@@ -578,6 +578,23 @@ change, even when a test then fails at head, so a change that also edits source 
 needs a scenario that is red on base, or an exemption, or it fails as
 `unspecified change`.
 
+A test must also **keep proving what it proved when it was committed**. For each added
+or modified scenario, the gate finds the last commit on the branch whose subject is
+`test(<IDs>)` naming it. If the scenario's test or support files have changed since, it
+runs that commit's version of the tests against head's code:
+
+- they pass: nothing to report, so renames, formatting and added assertions are fine
+- they fail, or crash: `fail    test-weakened TXT-002`, naming the test and the commit
+- they no longer compile or load: `fail    test-changed TXT-002`. If the change to the test
+  is meant, such as a renamed function, commit it as `test(TXT-002): …`
+- they can't be run at all (no report, a failing `setup`): the gate exits 2
+
+A `test(<ID>)` commit may change a test on purpose, for example after a review finding. When
+it edits an existing test after the scenario's `feat` commit, the gate passes and prints
+`warn    test-edited TXT-002 after its code, in 1a2b3c4 test(TXT-002): accept underscores`,
+so the reviewer can read that commit. A branch without `test(<ID>)` commits isn't checked
+this way, and neither is a weakening folded into the red commit by rewriting history.
+
 A **modified** scenario can keep tests that still pass on base, as long as the change
 left them alone. When a reworded scenario's behaviour only partly changes, its new or
 edited test fails on base and its old tests may still pass there. The gate accepts such
