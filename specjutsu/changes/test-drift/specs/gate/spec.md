@@ -1,0 +1,52 @@
+## ADDED Requirements
+
+### Requirement: A test keeps proving what it proved at its red commit
+For each added or modified scenario that a commit between the merge base and head names in a
+`test(<IDs>)` subject, the gate SHALL compare the scenario's tests at head with those at the
+last such commit. When they differ, it SHALL run that commit's version of the tests against
+head's code, and SHALL fail the scenario unless they pass.
+
+#### Scenario: GATE-124 A test weakened in the green commit fails
+- **WHEN** `test(TXT-002): red` asserts `slugify("  Hello,  World! ") == "hello-world"`, and `feat(TXT-002): green` changes the input to `"Hello World"` and adds `s.to_lowercase().replace(' ', "-")`
+- **THEN** `sj gate --base main` exits 1 with `fail    test-weakened TXT-002` naming the test, and a `fix:` line naming the red commit
+
+#### Scenario: GATE-125 A test weakened in any other commit fails
+- **WHEN** the same edit to the test is made in a later commit with the subject `chore: tidy`
+- **THEN** `sj gate --base main` exits 1 with `fail    test-weakened TXT-002`
+
+#### Scenario: GATE-126 A renamed or reformatted test passes
+- **WHEN** the `feat(TXT-002)` commit renames the test function and reformats its body, and the red commit's version passes on head's code
+- **THEN** `sj gate --base main` passes and prints no `test-weakened` or `test-changed` line
+
+#### Scenario: GATE-127 A strengthened test passes
+- **WHEN** the `feat(TXT-002)` commit adds a second assertion to the test, and the red commit's version passes on head's code
+- **THEN** `sj gate --base main` passes
+
+#### Scenario: GATE-128 A test that no longer compiles needs a test commit
+- **WHEN** the `feat(TXT-002)` commit renames `slugify` to `slug` in the code and in the test, so the red commit's version doesn't compile on head's code
+- **THEN** `sj gate --base main` exits 1 with `fail    test-changed TXT-002` and a `fix:` line that says to commit the updated test as `test(TXT-002): …`
+
+#### Scenario: GATE-129 A helper weakened after red fails
+- **WHEN** the red commit adds a test and the support file it asserts through, and a later `feat(TXT-002)` commit edits only the support file so its assertion always holds
+- **THEN** `sj gate --base main` exits 1 with `fail    test-weakened TXT-002`
+
+#### Scenario: GATE-130 An unchanged test is not run again
+- **WHEN** no test or support file of TXT-002 changed since `test(TXT-002): red`
+- **THEN** the gate makes no extra test run for TXT-002
+
+#### Scenario: GATE-131 A branch without test commits is gated as before
+- **WHEN** no commit between the merge base and head has a `test(…)` subject naming TXT-002, and its test is red on base and green at head
+- **THEN** `sj gate --base main` passes
+
+### Requirement: Tests changed by a later test commit are shown
+The gate SHALL compare against the last `test(<IDs>)` commit naming the scenario, so a test
+can be corrected deliberately, and SHALL warn when that commit changed an existing test of the
+scenario after a `feat` commit naming it.
+
+#### Scenario: GATE-132 A correction in a test commit is allowed and listed
+- **WHEN** after `feat(TXT-002): green`, a commit `test(TXT-002): accept underscores` changes the test's expected value, and the code is changed to match
+- **THEN** `sj gate --base main` passes with `warn    test-edited TXT-002 after its code, in <short sha> test(TXT-002): accept underscores`
+
+#### Scenario: GATE-133 A new test added by a later test commit is not listed
+- **WHEN** after `feat(TXT-002): green`, a commit `test(TXT-002): red` adds a second test and leaves the first as it was
+- **THEN** the gate prints no `test-edited TXT-002` line
