@@ -79,7 +79,7 @@ pub struct Failures {
     pub no_test_target: bool,
     /// Compiler `error` lines and their `-->` locations, when the tests did not compile.
     pub build_errors: Vec<String>,
-    /// Cargo failed without libtest printing its summary, e.g. a test aborted the binary.
+    /// The run ended without libtest printing its summary, e.g. a test aborted the binary.
     pub unfinished: bool,
 }
 
@@ -123,7 +123,7 @@ pub fn cargo_test_failures(
         } else {
             Vec::new()
         },
-        unfinished: !run.success && !stdout.lines().any(|l| l.starts_with("test result:")),
+        unfinished: !stdout.lines().any(|l| l.starts_with("test result:")),
         failures: parse_failures(&stdout),
         run,
     })

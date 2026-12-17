@@ -2214,6 +2214,11 @@ fn run_on_base(
                 out.insert(job, Red::Unverifiable);
                 continue;
             }
+            if !root.join(&crate_dir).join("Cargo.toml").is_file() {
+                reasons.insert(job.clone(), format!("no test target `{stem}` on base"));
+                out.insert(job, Red::Unverifiable);
+                continue;
+            }
             let found = target.result(run, name);
             // GATE-131: only a compile failure, handled above, makes a module target's test
             // red:compile. A binary that ended early says nothing about the tests it didn't
@@ -2230,6 +2235,8 @@ fn run_on_base(
                 Some(Outcome::Passed) => Red::Green,
                 Some(Outcome::Failed) => Red::Assert,
                 Some(Outcome::Ignored) => Red::NotRun,
+                // A crate that is new in the change is not on base to compile.
+                None if !wt.join(&crate_dir).join("Cargo.toml").is_file() => Red::Compile,
                 None if target.module.is_none() && !run.success => Red::Compile,
                 None => Red::NotRun,
             };
@@ -2492,21 +2499,24 @@ fn cargo_target(root: &Path, file: &str) -> Option<CargoTarget> {
         Some(found) => found,
         // No target builds the file as the manifest stands: it keeps the target its path
         // suggests, which the base run then reports missing (GATE-128).
-        None if n >= 2 && parts[n - 2] == "tests" => (
-            parts[..n - 2].join("/"),
-            parts[n - 1].to_string(),
-            PathBuf::from(file),
-        ),
         None => {
-            let i = (0..n.saturating_sub(2)).rev().find(|&i| {
+            let main = (0..n.saturating_sub(2)).rev().find(|&i| {
                 let main = root.join(parts[..i + 2].join("/")).join("main.rs");
                 parts[i] == "tests" && main.is_file()
-            })?;
-            (
-                parts[..i].join("/"),
-                parts[i + 1].to_string(),
-                Path::new(&parts[..i + 2].join("/")).join("main.rs"),
-            )
+            });
+            match main {
+                Some(i) => (
+                    parts[..i].join("/"),
+                    parts[i + 1].to_string(),
+                    Path::new(&parts[..i + 2].join("/")).join("main.rs"),
+                ),
+                None if n >= 2 && parts[n - 2] == "tests" => (
+                    parts[..n - 2].join("/"),
+                    parts[n - 1].to_string(),
+                    PathBuf::from(file),
+                ),
+                None => return None,
+            }
         }
     };
     let main_dir = root_file.parent()?;

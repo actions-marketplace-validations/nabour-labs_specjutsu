@@ -304,10 +304,18 @@ pub(crate) fn file_target(file: &Path) -> Option<FileTarget> {
                 .into_iter()
                 .flatten()
             {
-                // A `[[test]]` with no `path` uses Cargo's default `tests/<name>.rs` (or
-                // `tests/<name>/main.rs`), which the inference below covers.
                 let n = t.get("name").and_then(|v| v.as_str());
-                let p = t.get("path").and_then(|v| v.as_str());
+                // A `[[test]]` with no `path` uses Cargo's default: `tests/<name>.rs`, or
+                // else `tests/<name>/main.rs`.
+                let p = t
+                    .get("path")
+                    .and_then(|v| v.as_str())
+                    .map(String::from)
+                    .or_else(|| {
+                        [format!("tests/{}.rs", n?), format!("tests/{}/main.rs", n?)]
+                            .into_iter()
+                            .find(|p| dir.join(p).is_file())
+                    });
                 if let (Some(n), Some(p)) = (n, p) {
                     let declared = Path::new(&p.replace('\\', "/"))
                         .components()
