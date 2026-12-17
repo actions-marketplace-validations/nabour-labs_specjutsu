@@ -12,7 +12,7 @@ Files: crates/sj-core/src/agent_loop/next.rs, crates/sj-cli/src/main.rs, crates/
 
 Files: skills/sj-apply/*, adapters/claude/agents/*, crates/sj-adapters/assets/**, .claude/**, .agents/**, crates/sj-adapters/tests/*.rs, crates/sj-cli/tests/*.rs
 
-- [ ] 2.1 The agents work from the brief and never sleep-poll (ADAPT-088)
+- [x] 2.1 The agents work from the brief and never sleep-poll (ADAPT-088)
 - [ ] 2.2 `sj-apply` dispatches with briefs; the prompts drop the fields `sj` fills (SKILL-038)
 - [ ] 2.3 `writing-good-tests.md` at most 6,000 bytes (SKILL-039)
 
