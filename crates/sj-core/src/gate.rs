@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 use anyhow::{Context, Result};
 use regex::Regex;
 use serde::Serialize;
-use sj_runners::cargo::{cargo_test, cargo_test_failures, Outcome, Run};
+use sj_runners::cargo::{cargo_test, cargo_test_failures, Outcome, Run, TestResult};
 
 use crate::config::{Config, RedOnBase, Runner};
 use crate::git::Git;
@@ -926,12 +926,6 @@ fn pass_summary(proven: &[Proven]) -> String {
     )
 }
 
-/// A test file the cargo runner can overlay: a top-level `*.rs` file in a crate's `tests/` dir.
-pub fn is_test_file(rel: &str) -> bool {
-    let parts: Vec<&str> = rel.split('/').collect();
-    parts.len() >= 2 && parts[parts.len() - 2] == "tests" && rel.ends_with(".rs")
-}
-
 /// Any file under a `tests/` directory (test targets plus their helpers and data); these are
 /// what gets overlaid on base.
 fn is_test_support(rel: &str) -> bool {
@@ -1625,7 +1619,7 @@ pub fn run(opts: &Options) -> Result<GateReport> {
     let mut reasons = BTreeMap::new();
     if red_runs {
         for (id, name, file) in &cargo_jobs {
-            if !is_test_file(file) {
+            if cargo_target(root, file).is_none() {
                 base.insert((id.clone(), name.clone()), Red::Unverifiable);
             }
         }
@@ -1680,7 +1674,7 @@ pub fn run(opts: &Options) -> Result<GateReport> {
             .collect();
         let verifiable: Vec<&(String, String, String)> = cargo_jobs
             .iter()
-            .filter(|(_, _, f)| is_test_file(f))
+            .filter(|(_, _, f)| cargo_target(root, f).is_some())
             .collect();
         if !verifiable.is_empty() || !suite_jobs.is_empty() {
             let (results, messages) =
@@ -2107,36 +2101,48 @@ fn run_on_base(
         let mut out = BTreeMap::new();
         let mut messages = BTreeMap::new();
         for (id, name, file) in jobs {
-            let (crate_dir, stem) = split_test_target(file);
+            let Some(target) = cargo_target(root, file) else {
+                continue;
+            };
+            let (crate_dir, stem) = (target.crate_dir.clone(), target.name.clone());
             let key = (crate_dir.clone(), stem.clone());
             if !runs.contains_key(&key) {
                 let dir = wt.join(&crate_dir);
+                let mut args = vec!["--no-fail-fast", "--test", stem.as_str()];
+                // GATE-127: a module target can hold a whole suite, so only its tests under
+                // check run.
+                if target.module.is_some() {
+                    args.push("--");
+                    args.extend(
+                        jobs.iter()
+                            .filter(|(_, _, f)| {
+                                cargo_target(root, f)
+                                    .is_some_and(|t| t.crate_dir == crate_dir && t.name == stem)
+                            })
+                            .map(|(_, n, _)| n.as_str()),
+                    );
+                }
                 let run = if dir.join("Cargo.toml").is_file() {
-                    cargo_test_failures(
-                        &dir,
-                        &["--no-fail-fast", "--test", &stem],
-                        Some(&target_dir),
-                    )?
+                    cargo_test_failures(&dir, &args, Some(&target_dir))?
                 } else {
                     Default::default()
                 };
                 runs.insert(key.clone(), run);
             }
             let (run, failures) = &runs[&key];
-            let red = match run.outcome(name) {
+            let found = target.result(run, name);
+            let red = match found.map(|r| r.outcome) {
                 Some(Outcome::Passed) => Red::Green,
                 Some(Outcome::Failed) => Red::Assert,
                 Some(Outcome::Ignored) => Red::NotRun,
+                // A module target that reported other tests did compile.
+                None if target.module.is_some() && !run.results.is_empty() => Red::NotRun,
                 None if !run.success => Red::Compile,
                 None => Red::NotRun,
             };
             // GATE-068: keep an assertion failure's text, e.g. for its counterexample.
             if red == Red::Assert {
-                let suffix = format!("::{name}");
-                if let Some((_, text)) = failures
-                    .iter()
-                    .find(|(path, _)| *path == name || path.ends_with(&suffix))
-                {
+                if let Some(text) = found.and_then(|r| failures.get(&r.path)) {
                     messages.insert((id.clone(), name.clone()), text.clone());
                 }
             }
@@ -2282,17 +2288,70 @@ fn run_setup(
     )
 }
 
-/// `crates/sj-core/tests/gate.rs` → (`crates/sj-core`, `gate`); `tests/math.rs` → (``, `math`).
-fn split_test_target(file: &str) -> (String, String) {
-    let (dir, name) = file.rsplit_once('/').unwrap_or(("", file));
-    let crate_dir = dir
-        .strip_suffix("tests")
-        .unwrap_or(dir)
-        .trim_end_matches('/');
-    (
-        crate_dir.to_string(),
-        name.trim_end_matches(".rs").to_string(),
-    )
+/// The Cargo test target a test file is compiled into.
+struct CargoTarget {
+    crate_dir: String,
+    name: String,
+    /// The file's module path in the target (`""` for its `main.rs`); `None` when the file is
+    /// the target itself.
+    module: Option<String>,
+}
+
+impl CargoTarget {
+    /// The result of the file's test `name`. In a module target it is `<module>::…::<name>`,
+    /// so a same-named test of another module never stands in for it (GATE-126).
+    fn result<'a>(&self, run: &'a Run, name: &str) -> Option<&'a TestResult> {
+        let suffix = format!("::{name}");
+        let Some(module) = &self.module else {
+            return run
+                .results
+                .iter()
+                .find(|r| r.path == name || r.path.ends_with(&suffix));
+        };
+        let (prefix, exact) = match module.as_str() {
+            "" => (String::new(), name.to_string()),
+            m => (format!("{m}::"), format!("{m}::{name}")),
+        };
+        if let Some(r) = run.results.iter().find(|r| r.path == exact) {
+            return Some(r);
+        }
+        // A test in an inline module of the file, if only one can be it.
+        let mut inline = run
+            .results
+            .iter()
+            .filter(|r| r.path.starts_with(&prefix) && r.path.ends_with(&suffix));
+        inline.next().filter(|_| inline.next().is_none())
+    }
+}
+
+/// The target of the project-relative test file `file`: a top-level `*.rs` file of a crate's
+/// `tests/` dir is its own target (`crates/sj-core/tests/gate.rs` is `gate`), and a file under
+/// `tests/<t>/` is a module of target `<t>` when `tests/<t>/main.rs` exists. `None` for any
+/// other file, which can't run on base.
+fn cargo_target(root: &Path, file: &str) -> Option<CargoTarget> {
+    let stem = file.strip_suffix(".rs")?;
+    let parts: Vec<&str> = stem.split('/').collect();
+    let n = parts.len();
+    if n >= 2 && parts[n - 2] == "tests" {
+        return Some(CargoTarget {
+            crate_dir: parts[..n - 2].join("/"),
+            name: parts[n - 1].to_string(),
+            module: None,
+        });
+    }
+    let i = (0..n.saturating_sub(2)).rev().find(|&i| {
+        let main = root.join(parts[..i + 2].join("/")).join("main.rs");
+        parts[i] == "tests" && main.is_file()
+    })?;
+    let mut module = parts[i + 2..].to_vec();
+    if module == ["main"] || module.last() == Some(&"mod") {
+        module.pop();
+    }
+    Some(CargoTarget {
+        crate_dir: parts[..i].join("/"),
+        name: parts[i + 1].to_string(),
+        module: Some(module.join("::")),
+    })
 }
 
 /// Expand `TRACE-001..006`, `TRACE-001..TRACE-006` and comma-separated lists into IDs.
