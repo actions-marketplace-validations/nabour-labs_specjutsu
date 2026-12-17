@@ -11,6 +11,10 @@ change as fully written without a design.md.
 - **AND** once `tasks.md` is written, it prints `all artifacts written; run sj next fix-typo` and exits 0
 - **AND** once the `Size: small` line is deleted, it prints instructions for `design`
 
+#### Scenario: LOOP-146 A fresh small scaffold is asked for its proposal
+- **WHEN** `sj spec new fix-typo --small` and `sj spec new fix-refund --small --bug` have just run and no file has been edited
+- **THEN** `sj instructions fix-typo` and `sj instructions fix-refund` each print instructions for `proposal`
+
 ## MODIFIED Requirements
 
 ### Requirement: sj instructions tells an agent what to write next

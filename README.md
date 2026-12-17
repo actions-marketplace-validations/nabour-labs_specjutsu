@@ -1997,7 +1997,7 @@ next, and each runs on the model of its stage in [`[models]`](#models-per-stage)
 | 4. Plan | `sj-propose` | `tasks.md`, checked by `sj spec validate` and `sj spec check`; with `[review] plan = true`, a plan review before any test | `explore`, plan review on `review` |
 | 5. Red | `sj-apply` → `sj-tests` | the task's failing tests, a red run, a `test(<ID>): red` commit | `tests` |
 | 6. Green | `sj-apply` → `sj-implement` | the code that makes them pass without editing them, a `feat(<ID>): green` commit | `implement` |
-| 7. Review | `sj-apply` → `sj-review`, then `sj-review` over the change | `APPROVED` per task (as `[review]` sets) and for the whole diff | `review` |
+| 7. Review | `sj-apply` → `sj-review`, then `sj-review` over the change | `APPROVED` per task and for the whole diff, as `[review]` sets | `review` |
 | 8. Ship | `sj-verify`, `sj-finish` | `verify: ok`, the PR, CI fixes, the archived change, worktrees removed | `finish` |
 
 Steps 5 to 7 repeat for every task. Four skills sit beside the chain rather than in it:
@@ -2085,7 +2085,7 @@ refused, so some review always runs. A change whose only task names a scenario g
 final review while `per_task` is on, since it would read the same diff twice; a fix made
 after that task's review gets a fresh reviewer instead. When both run, the final review
 is narrower: it looks for what crosses tasks (shared names, docs against behaviour, the
-delta against the tasks). Keep `per_task = true` when the implementer runs on a
+spec deltas against each other and against `specs/`). Keep `per_task = true` when the implementer runs on a
 cheaper model, since it catches drift early; run the reviewer on a mid-tier model to cut its
 cost instead. The gate, the ledger and `sj audit` are the same whatever the settings.
 

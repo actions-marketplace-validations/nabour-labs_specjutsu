@@ -508,7 +508,7 @@ sj init --remove-agents claude   <span class="c-m"># remove everything it added<
           <tr><td>4. Plan</td><td><code>sj-propose</code></td><td><code>tasks.md</code>, checked by <code>sj spec validate</code> and <code>sj spec check</code>; with <code>[review] plan = true</code>, a plan review before any test.</td><td><code>explore</code>, plan review on <code>review</code></td></tr>
           <tr><td>5. Red</td><td><code>sj-apply</code> → <code>sj-tests</code></td><td>The task's failing tests, a red run, a <code>test(&lt;ID&gt;): red</code> commit.</td><td><code>tests</code></td></tr>
           <tr><td>6. Green</td><td><code>sj-apply</code> → <code>sj-implement</code></td><td>The code that makes them pass without editing them, a <code>feat(&lt;ID&gt;): green</code> commit.</td><td><code>implement</code></td></tr>
-          <tr><td>7. Review</td><td><code>sj-apply</code> → <code>sj-review</code>, then <code>sj-review</code> over the change</td><td><code>APPROVED</code> per task (as <code>[review]</code> sets) and for the whole diff.</td><td><code>review</code></td></tr>
+          <tr><td>7. Review</td><td><code>sj-apply</code> → <code>sj-review</code>, then <code>sj-review</code> over the change</td><td><code>APPROVED</code> per task and for the whole diff, as <code>[review]</code> sets.</td><td><code>review</code></td></tr>
           <tr><td>8. Ship</td><td><code>sj-verify</code>, <code>sj-finish</code></td><td><code>verify: ok</code>, the PR, CI fixes, the archived change, worktrees removed.</td><td><code>finish</code></td></tr>
         </tbody>
       </table></div>

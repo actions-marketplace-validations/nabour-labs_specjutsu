@@ -65,3 +65,16 @@ one-scenario fix starts with `sj spec new --small`.
 #### Scenario: SKILL-013 The implementer reports a status and never closes the task
 - **WHEN** the skill check reads an `implementer-prompt.md` that tells the implementer to run `sj task done`
 - **THEN** the check reports `sj-apply: implementer-prompt.md runs sj task done`; the shipped prompt names `sj test` and the statuses `DONE`, `DONE_WITH_CONCERNS`, `BLOCKED` and `NEEDS_CONTEXT`
+
+### Requirement: sj-apply dispatches with briefs
+The installed `sj-apply` skill SHALL have the controller dispatch each subagent with the
+output of `sj next --brief <stage>` for that task, sent unchanged apart from what the
+controller appends (earlier tasks' interfaces or decisions; a re-review's findings), and name
+`--task` and `--since`. It SHALL give the final reviewer the `review:` line and, when that line
+lists `per-task`, tell it that each task was reviewed on its own, so it looks for what crosses
+tasks. The re-review prompt SHALL end with the line after which the controller appends the
+findings.
+
+#### Scenario: SKILL-038 sj-apply sends the printed brief
+- **WHEN** the installed `sj-apply` skill is read
+- **THEN** it names `sj next --brief tests`, `sj next --brief implement`, `sj next --brief review`, `sj next --brief re-review`, `--task` and `--since`, says to send the brief unchanged, and says the final review looks for what crosses tasks; and the installed `re-review-prompt.md` ends with the line `Earlier findings, as the reviewer wrote them:`
