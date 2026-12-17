@@ -1,5 +1,6 @@
 //! `sj test`: choose the tests in scope, run them, and join results to scenario IDs.
 
+pub mod affected;
 pub mod suite;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -31,6 +32,8 @@ pub enum Scope {
         package: String,
         runner: String,
     },
+    /// What the branch's changes could break (`sj test --affected`).
+    Affected(affected::Affected),
 }
 
 impl Scope {
@@ -194,6 +197,15 @@ pub fn resolve(root: &Path, spec_root: &Path, scope: &Scope) -> Result<Selection
     match scope {
         Scope::All | Scope::Suite { .. } => sel.cargo_args.push("--workspace".into()),
         Scope::Package(p) => sel.cargo_args.extend(["-p".to_string(), p.clone()]),
+        Scope::Affected(a) => match &a.cargo {
+            affected::CargoPick::Workspace => sel.cargo_args.push("--workspace".into()),
+            affected::CargoPick::Members(m) => {
+                for p in m {
+                    sel.cargo_args.extend(["-p".to_string(), p.clone()]);
+                }
+            }
+            affected::CargoPick::None => bail!("no Cargo member is affected"),
+        },
         Scope::Scenario(id) => {
             let Some(m) = report.mapped.iter().find(|m| &m.id == id) else {
                 bail!("scenario {id} has no mapped test");
@@ -405,6 +417,16 @@ pub fn run_tests_limited(
                 bail!("package `{package}` has no `{runner}` suite");
             };
             plans.push((pi, si, suite::Pick::All, Some(Scope::All)));
+        }
+        Scope::Affected(a) => {
+            for pi in 0..config.packages.len() {
+                for (pi, si) in suites_of(pi) {
+                    let s = &config.packages[pi].suites[si];
+                    if s.runner == Runner::Cargo && a.cargo != affected::CargoPick::None {
+                        plans.push((pi, si, suite::Pick::All, Some(scope.clone())));
+                    }
+                }
+            }
         }
         Scope::Scenario(id) => {
             let Some(m) = report.mapped.iter().find(|m| &m.id == id) else {

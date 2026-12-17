@@ -119,6 +119,12 @@ enum Command {
         /// Print the whole failure output of each failing test, not an excerpt.
         #[arg(long)]
         verbose: bool,
+        /// Run only what the files changed since the merge-base with the base branch could break.
+        #[arg(long, conflicts_with = "scope")]
+        affected: bool,
+        /// The base branch for `--affected` (default: the one `sj next` uses).
+        #[arg(long, requires = "affected")]
+        base: Option<String>,
     },
     /// Start a project: write specjutsu.toml and create the spec folders.
     Init {
@@ -632,8 +638,23 @@ fn run() -> Result<ExitCode> {
             json,
             no_ledger,
             verbose,
+            affected,
+            base,
         } => {
             let (config, spec_root) = config_and_spec_root(&root, spec_root)?;
+            let scope = if affected {
+                let a = sj_core::run::affected::affected(&root, base.as_deref())?;
+                // Kept off stdout under --json, so the output stays one JSON document.
+                let line = format!("affected: {}", a.names().join(", "));
+                if json {
+                    eprintln!("{line}");
+                } else {
+                    println!("{line}");
+                }
+                sj_core::run::Scope::Affected(a)
+            } else {
+                sj_core::run::Scope::parse(scope.as_deref())
+            };
             test_cmd(scope, root, spec_root, &config, json, no_ledger, verbose)
         }
         Command::Init {
@@ -1674,7 +1695,7 @@ fn config_and_spec_root(
 }
 
 fn test_cmd(
-    scope: Option<String>,
+    scope: sj_core::run::Scope,
     root: PathBuf,
     spec_root: PathBuf,
     config: &sj_core::config::Config,
@@ -1683,7 +1704,7 @@ fn test_cmd(
     verbose: bool,
 ) -> Result<ExitCode> {
     use sj_core::ledger::{self, Recorded};
-    use sj_core::run::{run_tests_limited, Scope};
+    use sj_core::run::run_tests_limited;
     use std::fmt::Write as _;
 
     let limit = if verbose {
@@ -1695,7 +1716,7 @@ fn test_cmd(
     // passing. `None`: not in a git repository.
     let git = sj_core::git::Git::new(&root);
     let started = (!no_ledger && git.is_repo()).then(|| git.worktree_tree_hash());
-    let run = run_tests_limited(&root, &spec_root, &Scope::parse(scope.as_deref()), limit)?;
+    let run = run_tests_limited(&root, &spec_root, &scope, limit)?;
     // The ledger's answer settles "in a git repository" for the gain record too.
     let record_gain = !no_ledger
         && match started.map_or(Ok(Recorded::NotGit), |tree| {
