@@ -44,7 +44,13 @@ fn has_key(lines: &[String], key: &str) -> bool {
     lines.iter().any(|l| l.starts_with(&format!("{key}:")))
 }
 
-const AGENTS: [&str; 4] = ["sj-tests", "sj-implement", "sj-review", "sj-finish"];
+const AGENTS: [&str; 5] = [
+    "sj-tests",
+    "sj-implement",
+    "sj-single",
+    "sj-review",
+    "sj-finish",
+];
 
 // spec: ADAPT-080
 #[test]
@@ -63,6 +69,22 @@ fn adapt_080_each_stage_gets_an_agent_with_its_model() {
     assert!(!has_key(&implement, "effort"), "{implement:?}");
     assert!(root.join(".claude/agents/sj-review.md").is_file());
     assert!(root.join(".claude/agents/sj-finish.md").is_file());
+}
+
+// spec: ADAPT-106
+#[test]
+fn adapt_106_the_single_agent_runs_on_the_tests_model() {
+    let dir = project(
+        "\n[models]\ntests = { model = \"opus\", effort = \"medium\" }\nimplement = { model = \"sonnet\" }\n",
+    );
+    let root = dir.path();
+    sj(root, &["init", "--agents", "claude"]).assert().success();
+    let rel = ".claude/agents/sj-single.md";
+    assert!(root.join(rel).is_file(), "{rel} was not generated");
+    let single = front(root, rel);
+    for want in ["name: sj-single", "model: opus", "effort: medium"] {
+        assert!(has_line(&single, want), "{want}: {single:?}");
+    }
 }
 
 // spec: ADAPT-088
@@ -92,7 +114,9 @@ fn adapt_081_a_stage_left_out_inherits() {
     let root = dir.path();
     sj(root, &["init", "--agents", "claude"]).assert().success();
     for a in AGENTS {
-        let f = front(root, &format!(".claude/agents/{a}.md"));
+        let rel = format!(".claude/agents/{a}.md");
+        assert!(root.join(&rel).is_file(), "{rel} was not generated");
+        let f = front(root, &rel);
         assert!(has_line(&f, &format!("name: {a}")), "{a}: {f:?}");
         assert!(has_line(&f, "model: inherit"), "{a}: {f:?}");
         assert!(!has_key(&f, "effort"), "{a}: {f:?}");
