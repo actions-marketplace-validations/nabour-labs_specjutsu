@@ -224,7 +224,7 @@ fn untested(id: &str) -> Problem {
 
 /// Whether `id` may wait for the gate: some checked change targets it, and every one that does
 /// is between its first scenario task and its last task (LOOP-137, LOOP-140).
-fn mid_change(changes: &[authoring::Change], id: &str) -> Result<bool> {
+pub(super) fn mid_change(changes: &[authoring::Change], id: &str) -> Result<bool> {
     let mut targeted = false;
     for c in changes {
         if !targets(c)?.iter().any(|t| t == id) {

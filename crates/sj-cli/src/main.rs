@@ -2756,6 +2756,7 @@ fn print_task_outcome(outcome: sj_core::agent_loop::task::Outcome) -> bool {
         Outcome::Done {
             text,
             warnings,
+            awaiting_gate,
             not_property,
             notes,
         } => {
@@ -2765,6 +2766,12 @@ fn print_task_outcome(outcome: sj_core::agent_loop::task::Outcome) -> bool {
             }
             for u in &warnings {
                 println!("warn    unproven {} ({})", u.id, u.why);
+                if let Some(h) = &u.hint {
+                    println!("        fix: {h}");
+                }
+            }
+            for u in &awaiting_gate {
+                println!("awaiting-gate {} ({})", u.id, u.why);
                 if let Some(h) = &u.hint {
                     println!("        fix: {h}");
                 }
