@@ -53,7 +53,11 @@ fn resolve_pairing(setting: Pairing, scenarios: &[ScenarioText]) -> Option<&'sta
         return None;
     }
     let resolved = match (setting, scenarios) {
-        (Pairing::Auto, [ScenarioText { text: Some(t), .. }]) if !t.contains("**FOR ALL**") => {
+        (Pairing::Auto, [ScenarioText { text: Some(t), .. }])
+            if !t
+                .lines()
+                .any(|l| crate::spec::step_keyword(l) == Some(crate::spec::Step::ForAll)) =>
+        {
             Pairing::Single
         }
         (Pairing::Auto, _) => Pairing::Split,
@@ -268,8 +272,8 @@ pub fn render(n: &Next) -> String {
     render_with(n, true)
 }
 
-/// [`render`] for a subagent's brief: without the changed-files list and the `review:` and `pairing:` lines,
-/// which are for the controller.
+/// [`render`] for a subagent's brief: without the changed-files list and the `review:` and
+/// `pairing:` lines, which are for the controller.
 pub fn render_brief(n: &Next) -> String {
     render_with(n, false)
 }
