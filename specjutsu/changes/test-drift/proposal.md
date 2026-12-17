@@ -34,8 +34,8 @@ reviewer stood in the way, and the gate's promise is that it doesn't need one.
 ## Impact
 
 - `crates/sj-core/src/gate.rs` and a new module beside it, README, the manual, CHANGELOG.
-- One extra test run per scenario whose tests changed after their `test` commit. No extra
-  run otherwise.
+- One extra test run for scenarios whose own test functions or support files changed after
+  their `test` commit. No extra run otherwise.
 - **BREAKING** for a pull request that weakens a test after its red commit, which is the
   point, and for one that changes a test's API calls in a `feat` commit, which needs a
   `test(<ID>)` commit instead.

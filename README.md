@@ -592,8 +592,10 @@ runs that commit's version of the tests against head's code:
 A `test(<ID>)` commit may change a test on purpose, for example after a review finding. When
 it edits an existing test after the scenario's `feat` commit, the gate passes and prints
 `warn    test-edited TXT-002 after its code, in 1a2b3c4 test(TXT-002): accept underscores`,
-so the reviewer can read that commit. A branch without `test(<ID>)` commits isn't checked
-this way, and neither is a weakening folded into the red commit by rewriting history.
+so the reviewer can read that commit. Files that changed because you merged the base branch
+in don't count. Not checked this way: a branch without `test(<ID>)` commits, a change with a
+`refactor` or `spike` exemption, `red_on_base = "skip"` suites, Rust tests inside source
+files, and a weakening folded into the red commit by rewriting history.
 
 A **modified** scenario can keep tests that still pass on base, as long as the change
 left them alone. When a reworded scenario's behaviour only partly changes, its new or

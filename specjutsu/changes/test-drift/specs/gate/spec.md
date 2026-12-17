@@ -4,7 +4,10 @@
 For each added or modified scenario that a commit between the merge base and head names in a
 `test(<IDs>)` subject, the gate SHALL compare the scenario's tests at head with those at the
 last such commit. When they differ, it SHALL run that commit's version of the tests against
-head's code, and SHALL fail the scenario unless they pass.
+head's code, and SHALL fail the scenario unless they pass. Files that changed only because
+the base branch was merged in are not the branch's changes. Tests of a `red_on_base = "skip"`
+suite, Rust tests inside source files, and changes with a `refactor` or `spike` exemption are
+not checked.
 
 #### Scenario: GATE-124 A test weakened in the green commit fails
 - **WHEN** `test(TXT-002): red` asserts `slugify("  Hello,  World! ") == "hello-world"`, and `feat(TXT-002): green` changes the input to `"Hello World"` and adds `s.to_lowercase().replace(' ', "-")`
@@ -59,3 +62,19 @@ scenario after a `feat` commit naming it.
 #### Scenario: GATE-133 [keep] A new test added by a later test commit is not listed
 - **WHEN** after `feat(TXT-002): green`, a commit `test(TXT-002): red` adds a second test and leaves the first as it was
 - **THEN** the gate prints no `test-edited TXT-002` line
+
+#### Scenario: GATE-136 An empty test commit does not hide an earlier edit
+- **WHEN** `feat(TXT-002): green` weakened the test of `test(TXT-002): red`, and a later commit `test(TXT-002): red` changes no files
+- **THEN** `sj gate --base main` prints `warn    test-edited TXT-002 after its code, in <short sha>`, naming the `feat` commit that changed the test
+
+#### Scenario: GATE-137 [keep] A fixture changed on the base branch is not a weakening
+- **WHEN** a test of TXT-002 reads a fixture, and after `feat(TXT-002): green` main changes that fixture together with the code that uses it and is merged into the branch
+- **THEN** `sj gate --base main` passes with no `test-weakened` or `test-changed` line
+
+#### Scenario: GATE-138 A fixture rewritten by a test commit is listed
+- **WHEN** after `feat(TXT-002): green`, a commit `test(TXT-002): refresh fixture` changes the expected output in a support file the test asserts against, and no test function
+- **THEN** `sj gate --base main` prints `warn    test-edited TXT-002 after its code, in <short sha> test(TXT-002): refresh fixture`
+
+#### Scenario: GATE-139 [keep] Another scenario's test in the same file does not cause a run
+- **WHEN** after `test(TXT-002): red`, a later commit adds a test for TXT-003 to the same file and leaves TXT-002's test and support files as they were
+- **THEN** the gate makes no extra test run for TXT-002
