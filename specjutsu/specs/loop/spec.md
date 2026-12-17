@@ -46,7 +46,7 @@ Answer the agent's working-loop questions (where am I, what next, am I done) fro
 - **THEN** `sj verify` prints `verify: ok` and exits 0
 
 ### Requirement: sj instructions tells an agent what to write next
-`sj instructions <change> [<artifact>]` SHALL print, for one artifact of the change (`proposal`, `specs`, `design` or `tasks`): the resolved template path, the project context, the rules for that artifact, the next free ID for every prefix in use, the project language when one is set, and the command that checks the artifact. With no `<artifact>` it SHALL pick the first of `proposal`, `specs`, `design`, `tasks` that is missing or still identical to its template. `--json` SHALL print the same data with the keys `change`, `artifact`, `template`, `context`, `rules`, `next_ids`, `language` and `check`. It SHALL exit 2 for an unknown change or artifact.
+`sj instructions <change> [<artifact>]` SHALL print, for one artifact of the change (`proposal`, `specs`, `design` or `tasks`): the resolved template path, the project context, the rules for that artifact, the next free ID for every prefix in use, the project language when one is set, and the command that checks the artifact. With no `<artifact>` it SHALL pick the first of `proposal`, `specs`, `design`, `tasks` that is missing or still identical to its template, skipping `design` for a small change (LOOP-145). `--json` SHALL print the same data with the keys `change`, `artifact`, `template`, `context`, `rules`, `next_ids`, `language` and `check`. It SHALL exit 2 for an unknown change or artifact.
 
 #### Scenario: LOOP-012 Instructions pick the first unwritten artifact
 - **WHEN** change `add-oauth-login` has a written `proposal.md`, an empty `specs/` and template-only `design.md` and `tasks.md`
@@ -552,7 +552,8 @@ as a problem: with no problems `sj verify` still prints `verify: ok` and exits 0
 ### Requirement: sj next prints the review settings
 `sj next` SHALL print, after the scenarios and before the `principles` line, one line
 `review: <parts>` joining with `, ` the parts that apply, in this order: `plan` when
-`[review] plan` is true, `per-task` when `per_task` is true, `final` when `final` is true, and
+`[review] plan` is true, `per-task` when `per_task` is true, `final` when `final` is true unless `per_task` is true and the change's
+`tasks.md` has exactly one task, checked or not, which names a scenario (LOOP-144), and
 `<max_rounds> rounds`. `sj next --json` SHALL have a `review` object with `plan`, `per_task`,
 `final` and `max_rounds`.
 
@@ -563,6 +564,13 @@ as a problem: with no problems `sj verify` still prints `verify: ok` and exits 0
 #### Scenario: LOOP-107 Configured review settings
 - **WHEN** `specjutsu.toml` has `[review]` with `plan = true`, `per_task = false` and `max_rounds = 2`, and `sj next --json` and `sj next` run
 - **THEN** the text output has the line `review: plan, final, 2 rounds`, and the JSON has `"review": {"plan": true, "per_task": false, "final": true, "max_rounds": 2}`
+
+#### Scenario: LOOP-144 A one-task change needs no final review
+- **WHEN** `specjutsu.toml` has no `[review]` table and change `fix-typo` has one task, `- [ ] 1.1 Fix the message (AUTH-005)`, and `sj next fix-typo` and `sj next fix-typo --json` run
+- **THEN** the text output has the line `review: per-task, 3 rounds` and the JSON has `"final": false` under `review`
+- **AND** with a second task added, `sj next fix-typo` prints `review: per-task, final, 3 rounds`
+- **AND** with one task again and `[review]` `per_task = false`, it prints `review: final, 3 rounds`
+- **AND** with no `[review]` table and the one task `- [ ] 1.1 Document UTF-8 output (no-scenario: docs)`, it prints `review: per-task, final, 3 rounds`
 
 ### Requirement: The loop lists a subfolder project's files from its root
 `sj verify` and `sj next` SHALL read changed files relative to the project root and leave out files outside it, so a project in a subfolder of its repository gets the same results as one at the top.
@@ -764,3 +772,18 @@ and exit codes are as those requirements say.
 #### Scenario: LOOP-143 Guided task done names the gate instead of warning
 - **WHEN** mode is `guided`, task 1.1 naming AUTH-007 is checked, and `sj task done auth 2.1` runs for a task naming AUTH-006, red only after `src/auth.rs` changed
 - **THEN** the box of 2.1 is checked, the output has `awaiting-gate AUTH-006 (red only after source changed: src/auth.rs)` followed by a line starting `        fix: run sj gate --base main`, has no line containing `unproven AUTH-006`, and it exits 0
+
+### Requirement: A small change is not asked for a design
+While a change's `proposal.md` has a line that is exactly `Size: small`, `sj instructions` with
+no artifact SHALL skip `design` when picking the first unwritten artifact, and SHALL count the
+change as fully written without a design.md.
+
+#### Scenario: LOOP-145 Instructions skip design for a small change
+- **WHEN** change `fix-typo` has a written `proposal.md` containing the line `Size: small`, a written delta spec, a template-only `tasks.md` and no `design.md`
+- **THEN** `sj instructions fix-typo` prints instructions for `tasks`
+- **AND** once `tasks.md` is written, it prints `all artifacts written; run sj next fix-typo` and exits 0
+- **AND** once the `Size: small` line is deleted, it prints instructions for `design`
+
+#### Scenario: LOOP-146 A fresh small scaffold is asked for its proposal
+- **WHEN** `sj spec new fix-typo --small` and `sj spec new fix-refund --small --bug` have just run and no file has been edited
+- **THEN** `sj instructions fix-typo` and `sj instructions fix-refund` each print instructions for `proposal`

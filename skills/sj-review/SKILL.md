@@ -59,6 +59,20 @@ specs and tasks.md, and `sj spec check <change>`. Check:
 Answer `APPROVED` or `CHANGES_REQUESTED` with one line per finding naming the file and
 scenario ID. Fixes go through `sj-propose`.
 
+## Final mode
+
+After the last task (`sj-apply` runs this when `sj next` prints `final` in its `review:`
+line). If `review:` does not list `per-task`, tasks were not reviewed one by one: do a full review,
+steps 1 to 3. Otherwise each task was reviewed on its own, so look for what crosses tasks:
+
+- **Shared names:** types, functions, flags, config keys and messages that one task adds and
+  another uses, or that two tasks define differently.
+- **Docs against behaviour:** what the docs, help text and skills say matches what the whole
+  diff does.
+- **Spec deltas:** the change's deltas agree with each other and with `specs/`.
+
+Report as in step 3.
+
 ## Receiving a review
 
 For each comment:

@@ -11,6 +11,7 @@ every scenario has a test, and each test must fail before its code is written.
 - Before saying anything is done, run `sj verify`. Only `verify: ok` means done.
 - Implement with `sj-apply`: it dispatches the `sj-tests`, `sj-implement` and `sj-review`
   subagents and follows the `review:` line of `sj next`. Set their models in `[models]`.
+- A one-scenario fix takes the small path: start it with `sj spec new --small`.
 - Lifecycle: sj-explore → sj-propose → sj-clarify → sj-apply (tests → implement → review) → sj-review → sj-finish.
 - Also: sj-verify before "done", sj-debug for bugs, sj-principles for rules, sj-onboard for a tour.
 

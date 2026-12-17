@@ -5,16 +5,18 @@ description: Use when a direction is agreed and needs to become a change — a p
 
 # Turn a direction into a change
 
-Everything lands in one change folder.
-
 ## 1. Scaffold
 
 ```bash
 sj spec new <change-name>      # kebab-case, e.g. add-oauth-login
 ```
 
-It prints `next <PREFIX>-<NNN>` for every prefix in use. Use those for new scenarios
-and never reuse an ID. To revise an open change, skip this step and edit its files.
+It prints `next <PREFIX>-<NNN>` per prefix: use those for new scenarios, never reuse an ID.
+To revise an open change, skip this step.
+
+A small change (one scenario, one task, no new flag, config key or public API, no principle
+deviation) uses `sj spec new --small <name>` and skips design.md. Once any of that is false,
+delete `Size: small` from proposal.md and write design.md.
 
 ## 2. proposal.md
 
@@ -48,11 +50,10 @@ least one scenario:
 - **THEN** the response is 200 with a new token valid for 24 hours
 ```
 
-A good scenario is one observable behaviour that one test can prove, with concrete values,
+A scenario is one observable behaviour one test can prove, with concrete values,
 not "works correctly". Write questions you can't answer as `[NEEDS CLARIFICATION: …]`.
 
-When a behaviour must hold for every input, not just one example, put a FOR ALL step before
-WHEN. Its tests must include a property test:
+When a behaviour must hold for every input, put a FOR ALL step before WHEN. Its tests must include a property test:
 
 ```markdown
 #### Scenario: PAY-020 Refund never exceeds the charge
@@ -76,7 +77,7 @@ make it `[keep]` until then.
 ## 4. design.md
 
 Context, Goals / Non-Goals, Decisions (each with the rejected alternative), and
-Risks / Trade-offs. Keep it to what a reviewer needs to judge the approach.
+Risks / Trade-offs.
 
 **Principles:** if `<spec_root>/principles.md` exists, check the design against each
 principle. Record every deviation under `## Principles` in design.md: which principle, what
@@ -100,14 +101,14 @@ Files: src/auth/**, tests/auth/**
   fallback order, a branch on an environment variable or flag. Give it a scenario, e.g. `the
   dev server prefers the export when both are set`. Plain docs, manifests and pure moves need none.
 - Every added or modified scenario is named by some task.
-- Give each group a `Files:` line of comma-separated globs its tasks may touch. The change
-  folder and linked tests are always in scope. `sj watch` prints
-  `⚠ out of scope` for other edits, and `sj next` shows the line to the agent.
+- Give each group a `Files:` line of comma-separated globs its tasks may touch; the change
+  folder and linked tests are always in scope. `sj next` shows it, and `sj watch` prints
+  `⚠ out of scope` for other edits.
 - Mark `[P]` on tasks that can run in parallel with neighbours.
   `sj next --parallel` confirms their tests don't share files.
 - Order tasks so each builds on finished work.
 
-Delegate: once the scenarios are written, a cheaper model or subagent can draft tasks.md.
+Once the scenarios are written, a cheaper model or subagent can draft tasks.md.
 
 ## 6. Check it
 
@@ -121,8 +122,6 @@ Fix everything they report. Both must be clean before you hand the change back, 
 scenario list (`sj status <change>`), not the whole folder.
 
 ## From existing tests
-
-When a project has tests without scenarios, draft the scenarios from them.
 
 ```bash
 sj spec infer <paths> [--capability <name>]  # dry run: drafts and counts
