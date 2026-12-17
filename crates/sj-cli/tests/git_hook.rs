@@ -60,7 +60,7 @@ fn block(text: &str) -> Option<&str> {
 }
 
 #[test]
-fn adapt_065_init_creates_an_executable_commit_msg_with_the_block() {
+fn adapt_065_init_creates_an_executable_pre_commit_with_the_block() {
     let repo = repo();
     assert!(!repo.path().join(HOOK).exists());
     init(&repo, &["--agents", "git"]);
@@ -80,7 +80,7 @@ fn adapt_065_init_creates_an_executable_commit_msg_with_the_block() {
 }
 
 #[test]
-fn adapt_066_an_existing_commit_msg_is_kept_and_restored_on_removal() {
+fn adapt_066_an_existing_pre_commit_is_kept_and_restored_on_removal() {
     let repo = repo();
     let original = "#!/bin/sh\nnpm run commitlint\n";
     repo.write(HOOK, original);
@@ -312,6 +312,16 @@ fn adapt_068_auto_never_installs_the_git_hook() {
     );
     assert!(!repo.path().join(".git/hooks/commit-msg").exists());
     assert!(!repo.path().join(".git/hooks/pre-commit").exists());
+    // Contrast: the hook can be installed here, so auto chose not to. Either hook name, as
+    // the scenario is [keep] and must pass on base too.
+    init(&repo, &["--agents", "git"]);
+    let text = std::fs::read_to_string(repo.path().join(".git/hooks/commit-msg"))
+        .or_else(|_| std::fs::read_to_string(repo.path().join(".git/hooks/pre-commit")))
+        .unwrap();
+    assert!(
+        block(&text).is_some_and(|b| b.contains("sj hook git")),
+        "{text}"
+    );
 }
 
 const BLOCKED: &str =
