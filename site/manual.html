@@ -770,6 +770,8 @@ slow_after = 10</pre>
           <dt>scope</dt><dd>A scenario ID (<code>AUTH-003</code>), a package (<code>apps/api</code>) or one suite (<code>apps/app:playwright</code>). Omit to run everything.</dd>
           <dt>--json</dt><dd>The same data for tools; each test has its time as <code>ms</code>, left out when the runner reports none.</dd>
           <dt>--no-ledger</dt><dd>Don't record this run.</dd>
+          <dt>--affected</dt><dd>Run what the branch's changes could break, instead of a scope: the files changed since the merge-base (committed, uncommitted or untracked) pick, in a Cargo suite, the workspace members that hold one and the members that depend on them (<code>cargo test -p …</code>), or the whole workspace when the root <code>Cargo.toml</code>, <code>Cargo.lock</code>, a <code>rust-toolchain</code> file or <code>.cargo/</code> changed; in any other suite, the whole suite when its package holds a changed file. Only configured suites count. It prints <code>affected: &lt;names&gt;</code> first (members by name, or <code>workspace</code>, then <code>&lt;package&gt;:&lt;runner&gt;</code>); with <code>--json</code> the names are the <code>affected</code> array instead. When nothing is affected it prints <code>test: nothing affected since &lt;base&gt;</code>, records nothing and exits 0. A crate that reads a file outside its own folder isn't picked for that file's change, so CI's full run still matters. The implementer prompt uses it to check that a task broke nothing else.</dd>
+          <dt>--base &lt;ref&gt;</dt><dd>With <code>--affected</code>: the base branch (default as for <code>sj next</code>).</dd>
         </dl>
       </div>
       <div class="cmd">

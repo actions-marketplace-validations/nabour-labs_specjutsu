@@ -1525,3 +1525,25 @@ fn skill_039_writing_good_tests_fits_6000_bytes() {
         );
     }
 }
+
+// spec: SKILL-040
+#[test]
+fn skill_040_the_implementer_checks_with_sj_test_affected() {
+    for file in ["implementer-prompt.md", "writing-good-tests.md"] {
+        let text = stage_reference("sj-apply", file);
+        assert!(!text.is_empty(), "sj-apply ships no {file}");
+        assert!(
+            text.contains("sj test --affected"),
+            "{file} does not name `sj test --affected`: {text}"
+        );
+        let lower = text.to_lowercase().replace('\u{2019}', "'");
+        assert!(
+            !lower.contains("package's tests"),
+            "{file} still says to run the package's tests: {text}"
+        );
+        assert!(
+            !text.contains("sj test <package>"),
+            "{file} still says `sj test <package>`: {text}"
+        );
+    }
+}

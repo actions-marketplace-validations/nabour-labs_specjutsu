@@ -86,8 +86,7 @@ record green. A connection error is not a red.
   for.
 - Hard-coding the expected value is not done: if a second value from the scenario would
   break it, the code isn't finished.
-- Run the package's tests (`sj test <package>`), not just the one, before you call it
-  green.
+- Run `sj test --affected`, not just the one, before you call it green.
 
 ## Refactor only while green
 
@@ -111,4 +110,4 @@ record green. A connection error is not a red.
 - You wrote implementation code before you saw `sj test <ID>` fail.
 - The test would still pass if you deleted the code you just wrote.
 - You changed an assertion to match what the code does instead of what the scenario says.
-<!-- specjutsu:generated 5f87a0b244c7021f -->
+<!-- specjutsu:generated 98b25ea12acff426 -->

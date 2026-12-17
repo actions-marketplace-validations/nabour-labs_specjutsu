@@ -201,6 +201,7 @@ sj trace --write-baseline  # record today's gaps and orphans; later runs list on
 sj gate --base origin/main   # CI: changed scenarios tested, red on base, green on head
 sj test             # run the tests; print failures and slow tests only; record the run
 sj test GATE-004    # run only the tests mapped to one scenario (or pass a package name)
+sj test --affected  # only what the branch's changes could break
 sj ledger           # per scenario: latest result, red-before-green proven or not
 sj gain             # bytes sj printed vs the raw output it replaced, per command
 sj init             # new project: write specjutsu.toml, create specjutsu/specs and changes
@@ -1618,7 +1619,17 @@ sj test                    # every suite
 sj test AUTH-003           # only the tests linked to AUTH-003, in every suite that has one
 sj test apps/api           # every suite in a package
 sj test apps/app:playwright  # one suite
+sj test --affected         # what the branch's changes could break
 ```
+
+`sj test --affected` takes the files changed since the merge-base (committed or not)
+and runs, in a Cargo suite, the workspace members that hold one plus the members that
+depend on them (the whole workspace when the root `Cargo.toml`, `Cargo.lock`, a
+`rust-toolchain` file or `.cargo/` changed), and any other suite whose package holds one.
+It prints `affected: <names>` first (`affected` in `--json`), or
+`test: nothing affected since <base>` and exits 0 when nothing is. `--base <ref>` sets the
+base. A crate that reads a file outside its folder isn't picked for it, so CI's full run
+still matters.
 
 Each suite runs in its package directory, with a JUnit report written to a
 temporary file:
