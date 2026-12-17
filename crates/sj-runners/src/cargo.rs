@@ -77,6 +77,8 @@ pub struct Failures {
     pub failures: BTreeMap<String, String>,
     /// Cargo refused the run: the package has no test target of the `--test` name.
     pub no_test_target: bool,
+    /// Compiler `error` lines and their `-->` locations, when the tests did not compile.
+    pub build_errors: Vec<String>,
 }
 
 /// [`cargo_test`], also returning each failing test's captured output ([`parse_failures`]).
@@ -109,6 +111,16 @@ pub fn cargo_test_failures(
             && stderr
                 .lines()
                 .any(|l| l.starts_with("error: no test target named")),
+        build_errors: if !run.success
+            && run.results.is_empty()
+            && stderr
+                .lines()
+                .any(|l| l.starts_with("error: could not compile"))
+        {
+            parse_build_errors(&stderr, usize::MAX)
+        } else {
+            Vec::new()
+        },
         failures: parse_failures(&stdout),
         run,
     })

@@ -7,7 +7,9 @@ use std::sync::OnceLock;
 use anyhow::{Context, Result};
 use regex::Regex;
 use serde::Serialize;
-use sj_runners::cargo::{cargo_test, cargo_test_failures, Failures, Outcome, Run, TestResult};
+use sj_runners::cargo::{
+    cargo_test, cargo_test_failures, cargo_workspace_root, Failures, Outcome, Run, TestResult,
+};
 
 use crate::config::{Config, RedOnBase, Runner};
 use crate::git::Git;
@@ -2100,6 +2102,9 @@ fn run_on_base(
         let target_dir = root.join("target").join("sj-base");
         // One cargo invocation per test target: (crate dir, target name).
         let mut runs: BTreeMap<(String, String), Failures> = BTreeMap::new();
+        // Module files emptied to get their target to build, and why a target never did.
+        let mut emptied: BTreeSet<PathBuf> = BTreeSet::new();
+        let mut unbuildable: BTreeMap<(String, String), String> = BTreeMap::new();
         let mut reasons = BTreeMap::new();
         let mut out = BTreeMap::new();
         let mut messages = BTreeMap::new();
@@ -2126,21 +2131,52 @@ fn run_on_base(
                             .map(|(_, n, _)| n.as_str()),
                     );
                 }
-                let run = if dir.join("Cargo.toml").is_file() {
-                    cargo_test_failures(&dir, &args, Some(&target_dir))?
-                } else {
-                    Default::default()
-                };
+                let mut run = Failures::default();
+                if dir.join("Cargo.toml").is_file() {
+                    run = cargo_test_failures(&dir, &args, Some(&target_dir))?;
+                    // GATE-129: a module that doesn't compile takes its whole target with it,
+                    // so it is emptied and the target built again without it.
+                    while target.module.is_some() && !run.build_errors.is_empty() {
+                        match failing_modules(&wt, &dir, &stem, &run.build_errors)? {
+                            Ok(files) => {
+                                for f in files {
+                                    std::fs::write(&f, "")?;
+                                    emptied.insert(f);
+                                }
+                                run = cargo_test_failures(&dir, &args, Some(&target_dir))?;
+                            }
+                            // GATE-130
+                            Err(reason) => {
+                                unbuildable.insert(key.clone(), reason);
+                                break;
+                            }
+                        }
+                    }
+                }
                 runs.insert(key.clone(), run);
             }
             let Failures {
                 run,
                 failures,
                 no_test_target,
+                ..
             } = &runs[&key];
+            let job = (id.clone(), name.clone());
+            if wt
+                .join(file)
+                .canonicalize()
+                .is_ok_and(|f| emptied.contains(&f))
+            {
+                out.insert(job, Red::Compile);
+                continue;
+            }
+            if let Some(reason) = unbuildable.get(&key) {
+                reasons.insert(job.clone(), reason.clone());
+                out.insert(job, Red::Unverifiable);
+                continue;
+            }
             // GATE-128: no target ran, so nothing shows the test fails on the old code.
             if *no_test_target {
-                let job = (id.clone(), name.clone());
                 reasons.insert(job.clone(), format!("no test target `{stem}` on base"));
                 out.insert(job, Red::Unverifiable);
                 continue;
@@ -2220,6 +2256,47 @@ fn run_on_base(
     let out = result?;
     cleanup?;
     Ok(out)
+}
+
+/// The module files of test target `stem` that the compiler errors of a failed base build are
+/// located in, or why the target can't be checked when they name none: its `main.rs` is not a
+/// module, and a file already emptied can't fail again.
+fn failing_modules(
+    wt: &Path,
+    dir: &Path,
+    stem: &str,
+    errors: &[String],
+) -> Result<std::result::Result<BTreeSet<PathBuf>, String>> {
+    let target_dir = dir.join("tests").join(stem).canonicalize()?;
+    let main = target_dir.join("main.rs");
+    // rustc prints locations relative to the workspace root.
+    let workspace = cargo_workspace_root(dir)?;
+    let located: Vec<PathBuf> = errors
+        .iter()
+        .filter_map(|l| l.trim_start().strip_prefix("-->"))
+        .filter_map(|l| l.trim().rsplitn(3, ':').nth(2))
+        .filter_map(|p| workspace.join(p).canonicalize().ok())
+        .collect();
+    let modules: BTreeSet<PathBuf> = located
+        .iter()
+        .filter(|p| p.starts_with(&target_dir) && **p != main)
+        .filter(|p| std::fs::metadata(p).is_ok_and(|m| m.len() > 0))
+        .cloned()
+        .collect();
+    if !modules.is_empty() {
+        return Ok(Ok(modules));
+    }
+    let project = wt.canonicalize()?;
+    Ok(Err(match located.first() {
+        Some(f) => format!(
+            "{} does not compile on base",
+            f.strip_prefix(&project)
+                .unwrap_or(f)
+                .to_string_lossy()
+                .replace('\\', "/")
+        ),
+        None => format!("test target `{stem}` does not compile on base"),
+    }))
 }
 
 /// Where a suite's `setup` runs in the base worktree: for a lockfile install (the commands
