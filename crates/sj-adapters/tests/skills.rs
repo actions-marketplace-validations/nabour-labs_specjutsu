@@ -1665,3 +1665,98 @@ fn skill_042_reviewers_do_not_flag_a_scenario_awaiting_the_gate() {
     }
     assert!(missing.is_empty(), "{}", missing.join("\n"));
 }
+
+// spec: SKILL-043
+#[test]
+fn skill_043_sj_review_reviews_across_tasks() {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-review")
+        .unwrap();
+    let text = sj_adapters::claude::generated(text);
+    let start = text
+        .find("\n## Final mode")
+        .expect("sj-review has no `## Final mode` section");
+    let rest = &text[start + 1..];
+    let section = match rest[3..].find("\n## ") {
+        Some(end) => &rest[..end + 3],
+        None => rest,
+    };
+    let flat = section
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+        .replace('\u{2019}', "'");
+    for want in [
+        "`per-task`",
+        "shared name",
+        "docs",
+        "behaviour",
+        "delta",
+        "each other",
+        "`specs/`",
+    ] {
+        assert!(flat.contains(want), "final mode lacks {want}: {section}");
+    }
+    assert!(
+        flat.split(". ").any(|s| {
+            s.contains("full review")
+                && s.contains("`review:`")
+                && s.contains("`per-task`")
+                && ["not", "n't", "without", "no `per-task`"]
+                    .iter()
+                    .any(|n| s.contains(n))
+        }),
+        "final mode does not say to do a full review when `review:` does not list \
+         `per-task`: {section}"
+    );
+}
+
+// spec: SKILL-044
+#[test]
+fn skill_044_sj_apply_reviews_a_late_fix_without_a_final_review() {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-apply")
+        .unwrap();
+    let text = sj_adapters::claude::generated(text);
+    let start = text
+        .find("\n## Final review")
+        .expect("sj-apply has no final-review section");
+    let rest = &text[start + 1..];
+    let section = match rest[3..].find("\n## ") {
+        Some(end) => &rest[..end + 3],
+        None => rest,
+    };
+    assert!(
+        section.to_lowercase().contains("final mode"),
+        "sj-apply's final-review section does not name final mode: {section}"
+    );
+    let paragraphs: Vec<String> = text
+        .split("\n\n")
+        .map(|p| {
+            p.split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .to_lowercase()
+                .replace('\u{2019}', "'")
+        })
+        .collect();
+    assert!(
+        paragraphs.iter().any(|p| {
+            [
+                "without `final`",
+                "fix",
+                "after",
+                "review",
+                "fresh",
+                "sj-review",
+            ]
+            .iter()
+            .all(|want| p.contains(want))
+        }),
+        "sj-apply does not say that without `final` a fix made after the task's review goes \
+         to a fresh `sj-review`"
+    );
+}
