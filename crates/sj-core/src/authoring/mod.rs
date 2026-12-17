@@ -407,9 +407,14 @@ pub fn new_change(spec_root: &Path, name: &str, bug: bool, small: bool) -> Resul
     Ok(dir)
 }
 
+/// Whether a proposal marks its change as small, with the line `Size: small`.
+pub(crate) fn is_small(text: &str) -> bool {
+    text.lines().any(|l| l == "Size: small")
+}
+
 /// Add the line `Size: small` at the end of the proposal's first section, unless it is there.
 fn mark_small(text: &str) -> String {
-    if text.lines().any(|l| l == "Size: small") {
+    if is_small(text) {
         return text.to_string();
     }
     match text.find("\n## ") {

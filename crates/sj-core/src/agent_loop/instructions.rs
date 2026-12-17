@@ -97,7 +97,13 @@ pub fn instructions(
         Some(a) => a,
         None => {
             let mut first = None;
+            // A small change needs no design (LOOP-145).
+            let small = std::fs::read_to_string(c.dir.join("proposal.md"))
+                .is_ok_and(|t| authoring::is_small(&t));
             for a in ARTIFACTS {
+                if small && a == "design" {
+                    continue;
+                }
                 if unwritten(spec_root, &c, a)? {
                     first = Some(a);
                     break;
