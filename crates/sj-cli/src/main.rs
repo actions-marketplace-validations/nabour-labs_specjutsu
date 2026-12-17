@@ -151,7 +151,8 @@ enum Command {
         /// The agent tool (claude, codex, cursor, copilot, gemini, windsurf, kiro, antigravity),
         /// or check-edit.
         agent: String,
-        /// The hook event (session-start or pre-edit), or the path for check-edit.
+        /// The hook event (session-start or pre-edit; pre-commit or commit-msg for git), or the
+        /// path for check-edit.
         event: String,
         /// The commit message file, for `git commit-msg`.
         file: Option<PathBuf>,
@@ -1352,8 +1353,11 @@ fn check_edit(root: &Path, path: &str) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// `sj hook git pre-commit`: the pre-edit decision for every staged path; exit 1 when any is
-/// blocked. Like the agent hooks, an internal error warns and allows.
+/// The pre-edit decision for every staged path; exit 1 when any is blocked. Called by
+/// `sj hook git pre-commit` with no `named`, judging the active task's scenarios, and by
+/// `sj hook git commit-msg` with `named` the scenario IDs the commit subject's scope names,
+/// when it names any, judged in their place. Like the agent hooks, an internal error warns
+/// and allows.
 fn git_pre_commit(root: &Path, named: Option<&[String]>) -> ExitCode {
     use sj_core::hook::{self, Decision};
     let (top, staged) = match staged_paths(root) {

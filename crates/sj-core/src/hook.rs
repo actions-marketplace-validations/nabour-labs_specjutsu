@@ -327,15 +327,26 @@ pub fn decide_untraced(root: &Path, target: &str) -> Result<Decision> {
 }
 
 /// [`decide_untraced`] for a commit that names its scenarios: `ids` need the red run, in
-/// place of the active task's (ADAPT-089, ADAPT-090).
+/// place of the active task's (ADAPT-089, ADAPT-090), and each must be a scenario (ADAPT-094).
+/// IDs with a prefix no scenario uses, such as `UTF-8`, name no scenarios: the active task's
+/// are judged (ADAPT-093).
 pub fn decide_named(root: &Path, target: &str, ids: &[String]) -> Result<Decision> {
     decide_with(root, target, false, Some(ids))
 }
 
 /// The scenario IDs a `feat(…):` or `fix(…):` commit message names, when its whole scope is a
-/// comma-separated list of IDs or ranges; `None` for any other message.
+/// comma-separated list of IDs or ranges; `None` for any other message. The subject is the
+/// first line that is neither blank nor a comment, without its autosquash prefixes.
 pub fn message_ids(message: &str) -> Option<Vec<String>> {
-    let rest = message.lines().next()?;
+    let mut rest = message
+        .lines()
+        .find(|l| !l.trim().is_empty() && !l.starts_with('#'))?;
+    while let Some(stripped) = ["fixup! ", "squash! ", "amend! "]
+        .iter()
+        .find_map(|p| rest.strip_prefix(p))
+    {
+        rest = stripped;
+    }
     let rest = rest
         .strip_prefix("feat(")
         .or_else(|| rest.strip_prefix("fix("))?;
@@ -391,8 +402,29 @@ fn decide_with(
     }
 
     let spec_root = root.join(&config.spec_root);
+    let mut unknown: Vec<String> = Vec::new();
+    let mut named = named;
+    if let Some(ids) = named {
+        let scenarios = crate::spec::load_scenarios(&spec_root)?;
+        let known: BTreeSet<&str> = scenarios.iter().filter_map(|s| s.id.as_deref()).collect();
+        let prefix = |id: &str| id.rsplit_once('-').map(|(p, _)| p.to_string());
+        let prefixes: BTreeSet<_> = known.iter().map(|id| prefix(id)).collect();
+        if ids.iter().all(|id| prefixes.contains(&prefix(id))) {
+            unknown = ids
+                .iter()
+                .filter(|id| !known.contains(id.as_str()))
+                .cloned()
+                .collect();
+        } else {
+            named = None;
+        }
+    }
     let named = match named {
-        Some(ids) => ids.to_vec(),
+        Some(ids) => ids
+            .iter()
+            .filter(|id| !unknown.contains(id))
+            .cloned()
+            .collect(),
         None => {
             let Some((_, task)) = next::pick(&spec_root, None)? else {
                 return Ok(Decision::Warn(vec![
@@ -408,7 +440,7 @@ fn decide_with(
             ids.push(id);
         }
     }
-    if ids.is_empty() {
+    if ids.is_empty() && unknown.is_empty() {
         return Ok(Decision::Allow);
     }
     let red: BTreeSet<String> = ledger::load(root)?
@@ -436,9 +468,14 @@ fn decide_with(
             });
         }
     }
-    let reasons: Vec<String> = missing
+    let reasons: Vec<String> = unknown
         .iter()
-        .map(|id| format!("write a failing test for {id} first (sj test {id})"))
+        .map(|id| format!("no scenario {id}"))
+        .chain(
+            missing
+                .iter()
+                .map(|id| format!("write a failing test for {id} first (sj test {id})")),
+        )
         .collect();
     Ok(match (reasons.is_empty(), config.mode) {
         (true, _) => Decision::Allow,
