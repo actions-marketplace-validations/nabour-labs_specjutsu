@@ -1373,3 +1373,106 @@ fn adapt_102_a_block_that_cannot_move_stays() {
         python
     );
 }
+
+/// A `pre-commit` of the user's that still holds the block an earlier version installed.
+fn old_hook() -> String {
+    format!("#!/bin/sh\nnpm run lint\n\n{OLD_BLOCK}")
+}
+
+#[cfg(unix)]
+fn chmod(path: &std::path::Path, mode: u32) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+}
+
+#[cfg(unix)]
+fn mode_of(path: &std::path::Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).unwrap().permissions().mode() & 0o7777
+}
+
+// spec: ADAPT-103
+#[cfg(unix)]
+#[test]
+fn adapt_103_a_block_does_not_move_into_a_hook_git_would_not_run() {
+    let repo = repo();
+    let (pre, msg) = (repo.path().join(OLD_HOOK), repo.path().join(HOOK));
+    repo.write(OLD_HOOK, &old_hook());
+    chmod(&pre, 0o755);
+    repo.write(HOOK, "#!/bin/sh\n");
+    chmod(&msg, 0o644);
+    let out = sj(&repo).arg("update").output().unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(
+        std::fs::read_to_string(&pre).ok(),
+        Some(old_hook()),
+        "{stdout}"
+    );
+    assert_eq!(mode_of(&pre), 0o755);
+    assert_eq!(std::fs::read_to_string(&msg).unwrap(), "#!/bin/sh\n");
+    assert_eq!(mode_of(&msg), 0o644);
+    let notice =
+        "git: .git/hooks/commit-msg is not executable; make it executable and run sj update";
+    assert!(stdout.lines().any(|l| l == notice), "{stdout}");
+    assert_eq!(out.status.code(), Some(0));
+}
+
+// spec: ADAPT-104
+#[cfg(unix)]
+#[test]
+fn adapt_104_a_block_does_not_move_into_its_own_file() {
+    let repo = repo();
+    let (pre, msg) = (repo.path().join(OLD_HOOK), repo.path().join(HOOK));
+    repo.write(OLD_HOOK, &old_hook());
+    chmod(&pre, 0o755);
+    std::os::unix::fs::symlink("pre-commit", &msg).unwrap();
+    let out = sj(&repo).arg("update").output().unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(
+        std::fs::read_link(&msg).ok(),
+        Some(std::path::PathBuf::from("pre-commit")),
+        "{stdout}"
+    );
+    assert!(std::fs::symlink_metadata(&pre).unwrap().is_file());
+    assert_eq!(
+        std::fs::read_to_string(&pre).unwrap(),
+        old_hook(),
+        "{stdout}"
+    );
+    assert_eq!(mode_of(&pre), 0o755);
+    let notice = "git: .git/hooks/commit-msg and .git/hooks/pre-commit are the same file; give commit-msg its own file and run sj update";
+    assert!(stdout.lines().any(|l| l == notice), "{stdout}");
+    assert_eq!(out.status.code(), Some(0));
+}
+
+// spec: ADAPT-105
+#[test]
+fn adapt_105_a_commit_msg_that_is_not_text_is_left_alone() {
+    let repo = repo();
+    let (pre, msg) = (repo.path().join(OLD_HOOK), repo.path().join(HOOK));
+    repo.write(OLD_HOOK, &old_hook());
+    std::fs::write(&msg, LATIN1_HOOK).unwrap();
+    // Executable, so that being non-text is the only reason to leave it.
+    #[cfg(unix)]
+    chmod(&msg, 0o755);
+    let out = sj(&repo).arg("update").output().unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(0), "update: {stdout}{stderr}");
+    let notice = "git: .git/hooks/commit-msg would not run an appended block; add 'sj hook git commit-msg \"$1\"' to it";
+    assert!(stdout.lines().any(|l| l == notice), "{stdout}");
+    assert_eq!(std::fs::read_to_string(&pre).unwrap(), old_hook());
+    assert_eq!(std::fs::read(&msg).unwrap(), LATIN1_HOOK);
+
+    let out = sj(&repo)
+        .args(["init", "--remove-agents", "git"])
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(0), "remove: {stderr}");
+    assert_eq!(
+        std::fs::read_to_string(&pre).unwrap(),
+        "#!/bin/sh\nnpm run lint\n"
+    );
+    assert_eq!(std::fs::read(&msg).unwrap(), LATIN1_HOOK);
+}
