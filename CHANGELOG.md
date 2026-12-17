@@ -7,6 +7,11 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `[apply] pairing = "split" | "single" | "auto"` in `specjutsu.toml` chooses whether a task's
+  tests and code are written by two subagents (the default) or one. `sj next` prints a
+  `pairing:` line, `sj next --brief single` prints the one subagent's prompt, and the Claude
+  Code adapter writes a `sj-single` agent on the `tests` model. A `single` task is always
+  reviewed, and the task reviewer blocks a `feat` commit that edits the task's tests.
 - `sj spec new --small` scaffolds a change without `design.md`, with a `Size: small` line in
   `proposal.md`; `sj instructions` skips the design while the line is there. It combines with
   `--bug`. `sj-explore`, `sj-propose` and `sj-clarify` describe when to use it, and the
