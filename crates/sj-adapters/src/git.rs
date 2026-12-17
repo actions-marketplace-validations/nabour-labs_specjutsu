@@ -122,13 +122,35 @@ pub fn is_repo(root: &Path) -> bool {
     matches!(path(root), Ok(Some(_)))
 }
 
-/// Whether the commit-msg hook holds the specjutsu block.
+/// The hook earlier versions installed the block in, beside `commit-msg`.
+fn old_path(p: &Path) -> PathBuf {
+    p.with_file_name("pre-commit")
+}
+
+fn holds_block(p: &Path) -> bool {
+    std::fs::read_to_string(p).is_ok_and(|t| t.contains(BEGIN))
+}
+
+/// Whether the commit-msg hook holds the specjutsu block, or the pre-commit hook still holds
+/// the one an earlier version installed there.
 pub fn is_installed(root: &Path) -> bool {
     path(root)
         .ok()
         .flatten()
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .is_some_and(|t| t.contains(BEGIN))
+        .is_some_and(|p| holds_block(&p) || holds_block(&old_path(&p)))
+}
+
+/// Whether the commit-msg hook holds the specjutsu block, so commits are checked.
+pub fn checks_commits(root: &Path) -> bool {
+    path(root).ok().flatten().is_some_and(|p| holds_block(&p))
+}
+
+/// `text` without its block and the line break before it, or `None` when it has no block.
+fn without_block(text: &str) -> Option<String> {
+    let (b, e) = block_range(text)?;
+    let before = &text[..b];
+    let before = before.strip_suffix('\n').unwrap_or(before);
+    Some(format!("{before}{}", &text[e..]))
 }
 
 /// Append the block to the hook, or refresh it in place; a missing hook is created with a
@@ -153,32 +175,45 @@ pub fn plan(root: &Path) -> Result<Vec<crate::plan::Step>> {
             None => format!("{t}\n{BLOCK}"),
         },
     };
-    Ok(crate::plan::put(p, root, old.as_deref(), new)
+    let pre = old_path(&p);
+    let mut steps: Vec<_> = crate::plan::put(p, root, old.as_deref(), new)
         .map(crate::plan::Step::executable)
         .into_iter()
-        .collect())
+        .collect();
+    // After the block is in `commit-msg`, take the old one out of `pre-commit`.
+    if let Some(t) = read_opt(&pre)? {
+        match without_block(&t) {
+            Some(rest) if rest.is_empty() || rest == SHEBANG => {
+                steps.push(crate::plan::Step::delete(pre, root));
+            }
+            Some(rest) => steps.extend(crate::plan::put(pre, root, Some(&t), rest)),
+            None => {}
+        }
+    }
+    Ok(steps)
 }
 
-/// Remove the block and the line break before it; a hook left with only the shebang is
-/// deleted. Outside a git repository there is nothing to remove.
+/// Remove the block and the line break before it, from `commit-msg` and from a `pre-commit`
+/// an earlier version installed it in; a hook left with only the shebang is deleted. Outside
+/// a git repository there is nothing to remove.
 pub fn remove(root: &Path) -> Result<Vec<Change>> {
     let mut out = Vec::new();
     let Some(p) = path(root)? else {
         return Ok(out);
     };
-    let Some(old) = read_opt(&p)? else {
-        return Ok(out);
-    };
-    let new = match block_range(&old) {
-        None => return Ok(out),
-        Some((b, e)) if old[..b].ends_with('\n') => format!("{}{}", &old[..b - 1], &old[e..]),
-        Some((b, e)) => format!("{}{}", &old[..b], &old[e..]),
-    };
-    if new.is_empty() || new == SHEBANG {
-        std::fs::remove_file(&p)?;
-        out.push(Change::Removed(rel(&p, root)));
-    } else {
-        put(&p, root, Some(&old), &new, &mut out)?;
+    for p in [old_path(&p), p] {
+        let Some(old) = read_opt(&p)? else {
+            continue;
+        };
+        let Some(new) = without_block(&old) else {
+            continue;
+        };
+        if new.is_empty() || new == SHEBANG {
+            std::fs::remove_file(&p)?;
+            out.push(Change::Removed(rel(&p, root)));
+        } else {
+            put(&p, root, Some(&old), &new, &mut out)?;
+        }
     }
     Ok(out)
 }
