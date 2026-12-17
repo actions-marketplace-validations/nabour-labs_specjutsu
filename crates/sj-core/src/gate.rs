@@ -2141,7 +2141,7 @@ fn run_on_base(
                     // A file that first fails once others are empty may only miss them.
                     let mut after_emptying: Option<String> = None;
                     while target.module.is_some() && !run.build_errors.is_empty() {
-                        match failing_modules(&wt, &dir, &stem, &run.build_errors)? {
+                        match failing_modules(&wt, &target, &run.build_errors)? {
                             Ok(files) => {
                                 let reason = after_emptying.clone();
                                 if let (None, Some(first)) = (&after_emptying, files.first()) {
@@ -2167,6 +2167,7 @@ fn run_on_base(
                 run,
                 failures,
                 no_test_target,
+                unfinished,
                 ..
             } = &runs[&key];
             let job = (id.clone(), name.clone());
@@ -2214,13 +2215,22 @@ fn run_on_base(
                 continue;
             }
             let found = target.result(run, name);
+            // GATE-131: only a compile failure, handled above, makes a module target's test
+            // red:compile. A binary that ended early says nothing about the tests it didn't
+            // report.
+            if found.is_none() && target.module.is_some() && *unfinished {
+                reasons.insert(
+                    job.clone(),
+                    format!("test target `{stem}` ended on base before reporting a result"),
+                );
+                out.insert(job, Red::Unverifiable);
+                continue;
+            }
             let red = match found.map(|r| r.outcome) {
                 Some(Outcome::Passed) => Red::Green,
                 Some(Outcome::Failed) => Red::Assert,
                 Some(Outcome::Ignored) => Red::NotRun,
-                // A module target that reported other tests did compile.
-                None if target.module.is_some() && !run.results.is_empty() => Red::NotRun,
-                None if !run.success => Red::Compile,
+                None if target.module.is_none() && !run.success => Red::Compile,
                 None => Red::NotRun,
             };
             // GATE-068: keep an assertion failure's text, e.g. for its counterexample.
@@ -2295,14 +2305,15 @@ fn run_on_base(
 /// module, and a file already emptied can't fail again.
 fn failing_modules(
     wt: &Path,
-    dir: &Path,
-    stem: &str,
+    target: &CargoTarget,
     errors: &[String],
 ) -> Result<std::result::Result<BTreeSet<PathBuf>, String>> {
-    let target_dir = dir.join("tests").join(stem).canonicalize()?;
+    let dir = wt.join(&target.crate_dir);
+    let stem = &target.name;
+    let target_dir = wt.join(&target.main_dir).canonicalize()?;
     let main = target_dir.join("main.rs");
     // rustc prints locations relative to the workspace root.
-    let workspace = cargo_workspace_root(dir)?;
+    let workspace = cargo_workspace_root(&dir)?;
     let located: Vec<PathBuf> = errors
         .iter()
         .filter_map(|l| l.trim_start().strip_prefix("-->"))
@@ -2422,6 +2433,9 @@ struct CargoTarget {
     /// The file's module path in the target (`""` for its `main.rs`); `None` when the file is
     /// the target itself.
     module: Option<String>,
+    /// The project-relative folder of the target's `main.rs`; unused when the file is the
+    /// target itself.
+    main_dir: String,
     /// Where the file's child modules are as files; unused when the file is the target itself.
     module_dir: PathBuf,
 }
@@ -2469,28 +2483,62 @@ fn cargo_target(root: &Path, file: &str) -> Option<CargoTarget> {
     let stem = file.strip_suffix(".rs")?;
     let parts: Vec<&str> = stem.split('/').collect();
     let n = parts.len();
-    if n >= 2 && parts[n - 2] == "tests" {
+    let slashed = |p: &Path| p.to_string_lossy().replace('\\', "/");
+    let resolved = crate::run::file_target(&root.join(file)).and_then(|t| {
+        let crate_dir = t.dir.strip_prefix(root).ok()?.to_path_buf();
+        Some((slashed(&crate_dir), t.name, crate_dir.join(t.root_file)))
+    });
+    let (crate_dir, name, root_file) = match resolved {
+        Some(found) => found,
+        // No target builds the file as the manifest stands: it keeps the target its path
+        // suggests, which the base run then reports missing (GATE-128).
+        None if n >= 2 && parts[n - 2] == "tests" => (
+            parts[..n - 2].join("/"),
+            parts[n - 1].to_string(),
+            PathBuf::from(file),
+        ),
+        None => {
+            let i = (0..n.saturating_sub(2)).rev().find(|&i| {
+                let main = root.join(parts[..i + 2].join("/")).join("main.rs");
+                parts[i] == "tests" && main.is_file()
+            })?;
+            (
+                parts[..i].join("/"),
+                parts[i + 1].to_string(),
+                Path::new(&parts[..i + 2].join("/")).join("main.rs"),
+            )
+        }
+    };
+    let main_dir = root_file.parent()?;
+    let is_module_target = root_file.file_name().is_some_and(|f| f == "main.rs")
+        && main_dir
+            .parent()
+            .and_then(Path::file_name)
+            .is_some_and(|d| d == "tests");
+    if !is_module_target {
         return Some(CargoTarget {
-            crate_dir: parts[..n - 2].join("/"),
-            name: parts[n - 1].to_string(),
+            crate_dir,
+            name,
             module: None,
+            main_dir: String::new(),
             module_dir: PathBuf::new(),
         });
     }
-    let i = (0..n.saturating_sub(2)).rev().find(|&i| {
-        let main = root.join(parts[..i + 2].join("/")).join("main.rs");
-        parts[i] == "tests" && main.is_file()
-    })?;
-    let mut module = parts[i + 2..].to_vec();
-    if module == ["main"] || module.last() == Some(&"mod") {
+    let rel = Path::new(stem).strip_prefix(main_dir).ok()?;
+    let mut module: Vec<String> = rel
+        .iter()
+        .map(|c| c.to_string_lossy().into_owned())
+        .collect();
+    if module == ["main"] || module.last().is_some_and(|m| m == "mod") {
         module.pop();
     }
     Some(CargoTarget {
-        crate_dir: parts[..i].join("/"),
-        name: parts[i + 1].to_string(),
+        crate_dir,
+        name,
+        main_dir: slashed(main_dir),
         module_dir: module
             .iter()
-            .fold(root.join(parts[..i + 2].join("/")), |dir, m| dir.join(m)),
+            .fold(root.join(main_dir), |dir, m| dir.join(m)),
         module: Some(module.join("::")),
     })
 }

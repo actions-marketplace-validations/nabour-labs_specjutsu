@@ -259,18 +259,29 @@ fn test_targets<'a>(
         } else {
             root.join(file)
         };
-        let (name, target) = file_target(&file)?;
-        if pkg.as_ref().is_some_and(|p| p != &name) {
+        let found = file_target(&file)?;
+        if pkg.as_ref().is_some_and(|p| p != &found.package) {
             return None;
         }
-        pkg = Some(name);
-        targets.insert(target);
+        pkg = Some(found.package);
+        targets.insert(found.name);
     }
     Some((pkg?, targets))
 }
 
-/// The package name and test target of one test file.
-fn file_target(file: &Path) -> Option<(String, String)> {
+/// The test target that builds one test file.
+pub(crate) struct FileTarget {
+    pub package: String,
+    pub name: String,
+    /// The package's folder.
+    pub dir: PathBuf,
+    /// The target's root file, relative to `dir`: the file itself, or the `main.rs` it is a
+    /// module of.
+    pub root_file: PathBuf,
+}
+
+/// The package and test target of one test file, for `sj test` and `sj gate` alike.
+pub(crate) fn file_target(file: &Path) -> Option<FileTarget> {
     let mut dir = file.parent()?;
     loop {
         let manifest = dir.join("Cargo.toml");
@@ -303,15 +314,25 @@ fn file_target(file: &Path) -> Option<(String, String)> {
                         .filter(|c| !matches!(c, std::path::Component::CurDir))
                         .collect::<PathBuf>();
                     if declared == rel {
-                        return Some((name, n.to_string()));
+                        return Some(FileTarget {
+                            package: name,
+                            name: n.to_string(),
+                            dir: dir.to_path_buf(),
+                            root_file: declared,
+                        });
                     }
                     if Some(&declared) == main.as_ref() {
-                        module_of = Some(n.to_string());
+                        module_of = Some((n.to_string(), declared));
                     }
                 }
             }
-            if let Some(n) = module_of {
-                return Some((name, n));
+            if let Some((n, root_file)) = module_of {
+                return Some(FileTarget {
+                    package: name,
+                    name: n,
+                    dir: dir.to_path_buf(),
+                    root_file,
+                });
             }
             // RUN-032: with `autotests = false`, only declared `[[test]]`s are targets.
             if doc
@@ -322,12 +343,17 @@ fn file_target(file: &Path) -> Option<(String, String)> {
             {
                 return None;
             }
-            let target = match parts.as_slice() {
-                ["tests", f] => f.strip_suffix(".rs")?,
-                ["tests", d, ..] if main.is_some() => d,
+            let (target, root_file) = match (parts.as_slice(), main) {
+                (["tests", f], _) => (f.strip_suffix(".rs")?, rel.to_path_buf()),
+                (["tests", d, ..], Some(main)) => (*d, main),
                 _ => return None,
             };
-            return Some((name, target.to_string()));
+            return Some(FileTarget {
+                package: name,
+                name: target.to_string(),
+                dir: dir.to_path_buf(),
+                root_file,
+            });
         }
         dir = dir.parent()?;
     }
