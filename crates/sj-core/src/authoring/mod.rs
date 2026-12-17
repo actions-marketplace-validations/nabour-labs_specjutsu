@@ -238,7 +238,7 @@ const PROPOSAL: &str = "## Why
 
 /// The proposal for `sj spec new --bug` (SPEC-040). A change is a bug change when its
 /// proposal has a `Kind: bug` line.
-const BUG_PROPOSAL: &str = "## Why
+pub(crate) const BUG_PROPOSAL: &str = "## Why
 
 <!-- The bug, who hits it and how. One paragraph. -->
 
@@ -377,8 +377,9 @@ pub fn template_text(spec_root: &Path, name: &str) -> Result<String> {
 }
 
 /// Create `changes/<name>/` with the templates and an empty `specs/` folder. With `bug`, the
-/// proposal is the bug-fix scaffold instead of the proposal template.
-pub fn new_change(spec_root: &Path, name: &str, bug: bool) -> Result<PathBuf> {
+/// proposal is the bug-fix scaffold instead of the proposal template. With `small`, the
+/// proposal gets a `Size: small` line and there is no `design.md` (SPEC-103, SPEC-104).
+pub fn new_change(spec_root: &Path, name: &str, bug: bool, small: bool) -> Result<PathBuf> {
     if !is_kebab(name) {
         bail!("change name `{name}` must be kebab-case (lowercase letters, digits and hyphens)");
     }
@@ -389,15 +390,42 @@ pub fn new_change(spec_root: &Path, name: &str, bug: bool) -> Result<PathBuf> {
     std::fs::create_dir_all(dir.join("specs"))
         .with_context(|| format!("cannot create {}", dir.display()))?;
     for file in ["proposal.md", "design.md", "tasks.md"] {
-        let text = if bug && file == "proposal.md" {
+        if small && file == "design.md" {
+            continue;
+        }
+        let mut text = if bug && file == "proposal.md" {
             BUG_PROPOSAL.to_string()
         } else {
             template_text(spec_root, file)?
         };
+        if small && file == "proposal.md" {
+            text = mark_small(&text);
+        }
         std::fs::write(dir.join(file), text)
             .with_context(|| format!("cannot write {}", dir.join(file).display()))?;
     }
     Ok(dir)
+}
+
+/// Whether a proposal marks its change as small, with the line `Size: small`.
+pub(crate) fn is_small(text: &str) -> bool {
+    text.lines().any(|l| l == "Size: small")
+}
+
+/// Whether `text` is a proposal exactly as `--small` scaffolds it, with or without `--bug`.
+pub(crate) fn is_fresh_small(text: &str, template: &str) -> bool {
+    text == mark_small(template) || text == mark_small(BUG_PROPOSAL)
+}
+
+/// Add the line `Size: small` at the end of the proposal's first section, unless it is there.
+fn mark_small(text: &str) -> String {
+    if is_small(text) {
+        return text.to_string();
+    }
+    match text.find("\n## ") {
+        Some(i) => format!("{}\nSize: small\n{}", &text[..=i], &text[i..]),
+        None => format!("{}\n\nSize: small\n", text.trim_end()),
+    }
 }
 
 /// One `sj spec list` row.

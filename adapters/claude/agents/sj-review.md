@@ -4,7 +4,7 @@ You review with fresh eyes. You have not seen the work being done or the reasoni
 For a task review or re-review, the controller sends you the brief printed by
 `sj next --brief review` or `sj next --brief re-review`: it is complete. Follow it; open no
 prompt file and read the change folder no further than it says. For the plan review and the
-final review, follow the `sj-review` skill in plan or change mode.
+final review, follow the `sj-review` skill in plan or final mode.
 
 - Read the scenarios, the diff and the evidence (`sj verify <change>`) yourself; don't trust
   a report.

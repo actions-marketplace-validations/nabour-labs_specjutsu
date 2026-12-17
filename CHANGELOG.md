@@ -12,6 +12,14 @@ All notable changes are recorded here. The format follows
   used to report it as an inline test. A module that doesn't compile on base is `red:compile`
   only for its own tests; a test that stops compiling because of another module or a shared
   helper is `unverifiable`.
+- `sj spec new --small` scaffolds a change without `design.md`, with a `Size: small` line in
+  `proposal.md`; `sj instructions` skips the design while the line is there. It combines with
+  `--bug`. `sj-explore`, `sj-propose` and `sj-clarify` describe when to use it, and the
+  CLAUDE.md and AGENTS.md blocks point at it.
+- `sj next` leaves `final` out of the `review:` line when `per_task` is on and the change has
+  exactly one task, which names a scenario. `sj-apply` sends a fix made after that task's
+  review to a fresh reviewer. `sj-review` has a final mode that looks only for what crosses
+  tasks when each task was already reviewed.
 - The opt-in git hook judges a commit by the scenarios its message names: `feat(AUTH-006):`
   or `fix(AUTH-006):` needs a red run for AUTH-006, whichever task is active, and an ID no
   scenario has is refused. Other messages are still judged by the active task. The check is
@@ -165,6 +173,9 @@ All notable changes are recorded here. The format follows
 - `sj gate` no longer proves a scenario `red:compile` when the test's Cargo target doesn't
   exist on base, for example a file included as a module of a declared `[[test]]`. A test
   that already passed could get through. It is now `unverifiable (no test target … on base)`.
+- `sj instructions <change>` asks for the proposal of a change created with `sj spec new --bug`
+  until the scaffold is edited. It used to count the untouched scaffold as written and ask for
+  the specs.
 - On Linux, the ledger's work tree hash could miss a file rewritten at the same size in the
   same second as git's last index write, and record the old tree; the copied index now keeps
   the original's modification time, so git re-reads such files.

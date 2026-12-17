@@ -105,6 +105,67 @@ fn spec_002_bad_or_duplicate_names_are_refused() {
 }
 
 #[test]
+fn spec_103_a_small_change_is_scaffolded_without_a_design() {
+    let dir = project();
+    sj(dir.path(), &["new", "fix-typo", "--small"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("next AUTH-005\n"));
+    let change = dir.path().join("openspec/changes/fix-typo");
+    let mut names: Vec<String> = std::fs::read_dir(&change)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["proposal.md", "specs", "tasks.md"]);
+    assert!(change.join("specs").is_dir());
+    assert!(!change.join("design.md").exists());
+    let proposal = std::fs::read_to_string(change.join("proposal.md")).unwrap();
+    assert_eq!(
+        proposal.lines().filter(|l| *l == "Size: small").count(),
+        1,
+        "{proposal}"
+    );
+}
+
+#[test]
+fn spec_104_a_small_bug_fix_keeps_the_bug_scaffold() {
+    let headings = |text: &str| -> Vec<String> {
+        text.lines()
+            .filter(|l| l.starts_with('#'))
+            .map(str::to_string)
+            .collect()
+    };
+    let read = |dir: &tempfile::TempDir| {
+        std::fs::read_to_string(
+            dir.path()
+                .join("openspec/changes/fix-refund-rounding/proposal.md"),
+        )
+        .unwrap()
+    };
+    let bug = project();
+    sj(bug.path(), &["new", "fix-refund-rounding", "--bug"])
+        .assert()
+        .success();
+    let dir = project();
+    sj(
+        dir.path(),
+        &["new", "fix-refund-rounding", "--small", "--bug"],
+    )
+    .assert()
+    .success();
+    let proposal = read(&dir);
+    assert_eq!(headings(&proposal), headings(&read(&bug)), "{proposal}");
+    for line in ["Kind: bug", "Size: small"] {
+        assert!(proposal.lines().any(|l| l == line), "{line}:\n{proposal}");
+    }
+    assert!(!dir
+        .path()
+        .join("openspec/changes/fix-refund-rounding/design.md")
+        .exists());
+}
+
+#[test]
 fn spec_003_list_shows_progress() {
     let dir = project();
     let mut tasks = String::from("# Tasks\n\n");

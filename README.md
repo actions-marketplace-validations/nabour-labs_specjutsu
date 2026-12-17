@@ -1241,11 +1241,17 @@ and *clarify* passes. Existing `openspec/` folders work unchanged.
   `[ids.prefixes]` entry when there is one. A prefix another capability already uses is
   refused, naming both, and nothing is created. `--bug` scaffolds a bug fix
   instead (see [Bug fixes and kept behaviour](#bug-fixes-and-kept-behaviour)).
+  `--small` scaffolds a small change: no `design.md`, and a `Size: small` line in
+  `proposal.md`. It combines with `--bug`. Use it for one scenario and one task with no
+  new flag, config key or public API and no principle deviation; if the change grows,
+  delete the line and write `design.md`.
 - **`sj instructions <change> [<artifact>]`** tells an agent what to write
   next: the file and its template, the project context, the rules for that
   artifact, the next free ID per prefix, the language and the command that checks
   it. With no artifact it picks the first of `proposal`, `specs`, `design` and
-  `tasks` that is missing or still the template. `--json` prints the same data.
+  `tasks` that is missing or still the template (for the proposal, or still the
+  `sj spec new --bug` scaffold), skipping `design` while `proposal.md` says
+  `Size: small`. `--json` prints the same data.
 - **`sj templates`** lists the four templates (`proposal.md`, `spec.md`,
   `design.md`, `tasks.md`) and where each comes from. A file in
   `<spec_root>/templates/` overrides the built-in, for `sj spec new` and
@@ -1712,7 +1718,8 @@ takes `--json`, except `sj task done`.
   `files: <globs>` after the task line (the group's scope, not the changed
   files); `--json` has it as `task_files`. A `review:` line before
   `principles` gives the project's review settings, such as
-  `review: per-task, final, 3 rounds` (`review` in `--json`); see
+  `review: per-task, final, 3 rounds` (`review` in `--json`). `final` is left out
+  when `per_task` is on and the change has exactly one task that names a scenario; see
   [Models per stage](#models-per-stage).
   `--parallel` lists the open tasks marked `[P]` in batches whose tests share no
   file. `--task <N>` reports open task `<N>` instead of the first one.
@@ -1999,7 +2006,7 @@ next, and each runs on the model of its stage in [`[models]`](#models-per-stage)
 | 4. Plan | `sj-propose` | `tasks.md`, checked by `sj spec validate` and `sj spec check`; with `[review] plan = true`, a plan review before any test | `explore`, plan review on `review` |
 | 5. Red | `sj-apply` → `sj-tests` | the task's failing tests, a red run, a `test(<ID>): red` commit | `tests` |
 | 6. Green | `sj-apply` → `sj-implement` | the code that makes them pass without editing them, a `feat(<ID>): green` commit | `implement` |
-| 7. Review | `sj-apply` → `sj-review`, then `sj-review` over the change | `APPROVED` per task (as `[review]` sets) and for the whole diff | `review` |
+| 7. Review | `sj-apply` → `sj-review`, then `sj-review` over the change | `APPROVED` per task and for the whole diff, as `[review]` sets | `review` |
 | 8. Ship | `sj-verify`, `sj-finish` | `verify: ok`, the PR, CI fixes, the archived change, worktrees removed | `finish` |
 
 Steps 5 to 7 repeat for every task. Four skills sit beside the chain rather than in it:
@@ -2083,7 +2090,11 @@ skill on its own, the session keeps its model.
 `per_task = false` a task closes on `sj verify` evidence alone and the final review covers
 the whole diff; a `(no-scenario: …)` task that edits source files and a task reported
 `DONE_WITH_CONCERNS` are always reviewed. `per_task = false` with `final = false` is
-refused, so some review always runs. Keep `per_task = true` when the implementer runs on a
+refused, so some review always runs. A change whose only task names a scenario gets no
+final review while `per_task` is on, since it would read the same diff twice; a fix made
+after that task's review gets a fresh reviewer instead. When both run, the final review
+is narrower: it looks for what crosses tasks (shared names, docs against behaviour, the
+spec deltas against each other and against `specs/`). Keep `per_task = true` when the implementer runs on a
 cheaper model, since it catches drift early; run the reviewer on a mid-tier model to cut its
 cost instead. The gate, the ledger and `sj audit` are the same whatever the settings.
 

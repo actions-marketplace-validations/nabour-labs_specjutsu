@@ -381,6 +381,9 @@ enum SpecCommand {
         /// Scaffold a bug fix: current, expected and unchanged behaviour, and `Kind: bug`.
         #[arg(long)]
         bug: bool,
+        /// Scaffold a small change: no design.md, and `Size: small` in the proposal.
+        #[arg(long)]
+        small: bool,
         /// Also print the first ID of this new capability; repeatable.
         #[arg(long = "capability", value_name = "NAME")]
         capability: Vec<String>,
@@ -2030,6 +2033,7 @@ fn spec_cmd(command: SpecCommand) -> Result<ExitCode> {
         SpecCommand::New {
             change,
             bug,
+            small,
             capability,
             args,
         } => {
@@ -2055,7 +2059,7 @@ fn spec_cmd(command: SpecCommand) -> Result<ExitCode> {
                     new_prefixes.push(prefix);
                 }
             }
-            let dir = authoring::new_change(&spec_root, &change, bug)?;
+            let dir = authoring::new_change(&spec_root, &change, bug, small)?;
             println!("created {}", rel(&dir, &root));
             let highest = sj_core::ids::highest_numbers(&spec_root)?;
             for (prefix, n) in &highest {

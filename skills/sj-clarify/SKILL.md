@@ -29,6 +29,10 @@ Name the scenario in the task and remove the task's `(no-scenario: …)`. If the
 made the decision, put a `[NEEDS CLARIFICATION: …]` marker in its scenario and add a question
 for it.
 
+A small change (`Size: small` in proposal.md) needs no design.md, but its `(no-scenario: …)`
+tasks are still read for hidden decisions. If an answer makes it no longer small, delete
+`Size: small` and write design.md, as `sj-propose` describes.
+
 ## 2. Ask, one at a time
 
 For each question:
@@ -46,7 +50,7 @@ scenarios first.
 - Update every scenario the answer affects, so its WHEN and THEN use concrete values.
 - If an answer adds behaviour, add a scenario and name it in a task. Write it without an ID
   and run `sj ids --write`, which gives it the next free one.
-- If an answer changes the approach, update design.md's Decisions.
+- If an answer changes the approach, update design.md's Decisions, if the change has one.
 - Keep a `## Clarifications` list in proposal.md: `- <question> → <answer>`.
 
 ## 4. Confirm

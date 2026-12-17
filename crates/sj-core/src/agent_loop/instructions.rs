@@ -61,7 +61,8 @@ fn rel(path: &Path, root: &Path) -> String {
         .replace('\\', "/")
 }
 
-/// Whether `artifact` is missing or still identical to its resolved template (decision 3).
+/// Whether `artifact` is missing or still identical to its resolved template (decision 3) or,
+/// for the proposal, to the `--bug` scaffold.
 fn unwritten(spec_root: &Path, change: &Change, artifact: &str) -> Result<bool> {
     let template = authoring::template_text(spec_root, template_name(artifact))?;
     if artifact == "specs" {
@@ -74,7 +75,12 @@ fn unwritten(spec_root: &Path, change: &Change, artifact: &str) -> Result<bool> 
     }
     let file = change.dir.join(format!("{artifact}.md"));
     Ok(match std::fs::read_to_string(&file) {
-        Ok(text) => text == template,
+        Ok(text) => {
+            text == template
+                || (artifact == "proposal"
+                    && (text == authoring::BUG_PROPOSAL
+                        || authoring::is_fresh_small(&text, &template)))
+        }
         Err(_) => true,
     })
 }
@@ -97,7 +103,13 @@ pub fn instructions(
         Some(a) => a,
         None => {
             let mut first = None;
+            // A small change needs no design (LOOP-145).
+            let small = std::fs::read_to_string(c.dir.join("proposal.md"))
+                .is_ok_and(|t| authoring::is_small(&t));
             for a in ARTIFACTS {
+                if small && a == "design" {
+                    continue;
+                }
                 if unwritten(spec_root, &c, a)? {
                     first = Some(a);
                     break;
