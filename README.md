@@ -1242,8 +1242,9 @@ and *clarify* passes. Existing `openspec/` folders work unchanged.
   next: the file and its template, the project context, the rules for that
   artifact, the next free ID per prefix, the language and the command that checks
   it. With no artifact it picks the first of `proposal`, `specs`, `design` and
-  `tasks` that is missing or still the template, skipping `design` while
-  `proposal.md` says `Size: small`. `--json` prints the same data.
+  `tasks` that is missing or still the template (for the proposal, or still the
+  `sj spec new --bug` scaffold), skipping `design` while `proposal.md` says
+  `Size: small`. `--json` prints the same data.
 - **`sj templates`** lists the four templates (`proposal.md`, `spec.md`,
   `design.md`, `tasks.md`) and where each comes from. A file in
   `<spec_root>/templates/` overrides the built-in, for `sj spec new` and

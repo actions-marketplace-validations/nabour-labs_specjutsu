@@ -165,6 +165,9 @@ All notable changes are recorded here. The format follows
   work tree; `sj status` and `sj next` print one `notice:` line. Notices never fail anything.
 
 ### Fixed
+- `sj instructions <change>` asks for the proposal of a change created with `sj spec new --bug`
+  until the scaffold is edited. It used to count the untouched scaffold as written and ask for
+  the specs.
 - On Linux, the ledger's work tree hash could miss a file rewritten at the same size in the
   same second as git's last index write, and record the old tree; the copied index now keeps
   the original's modification time, so git re-reads such files.
