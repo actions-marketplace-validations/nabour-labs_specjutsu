@@ -10,8 +10,8 @@
 
 ## Decisions
 
-`authoring` exposes a predicate for "is the untouched bug scaffold", and `unwritten` calls it for
-`proposal` only. Rejected: treating any proposal with a `Kind: bug` line as unwritten, which would
+`authoring::BUG_PROPOSAL` becomes `pub(crate)`, and `unwritten` compares `proposal.md` with it as
+well as with the template, for `proposal` only. Rejected: treating any proposal with a `Kind: bug` line as unwritten, which would
 also flag a finished bug proposal.
 
 ## Risks / Trade-offs
