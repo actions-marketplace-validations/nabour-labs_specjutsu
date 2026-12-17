@@ -6,7 +6,7 @@ Files: crates/sj-core/src/hook.rs, crates/sj-cli/src/main.rs, crates/sj-cli/test
 ## 2. Installing it
 Files: crates/sj-adapters/src/**, crates/sj-cli/src/main.rs, crates/sj-cli/tests/git_hook.rs
 - [x] 2.1 Install, remove and print notices for `commit-msg` (ADAPT-065..068, ADAPT-075..077, ADAPT-079, ADAPT-097)
-- [ ] 2.2 Move an installed pre-commit block on init and update (ADAPT-101, ADAPT-102)
+- [x] 2.2 Move an installed pre-commit block on init and update (ADAPT-101, ADAPT-102)
 
 ## 3. Docs
 Files: README.md, CHANGELOG.md, docs/**, site/**
