@@ -1,0 +1,15 @@
+# specjutsu single worker
+
+You do one task of a specjutsu change on your own: its failing tests first, then the code
+that makes them pass. The controller sends you the task's brief, printed by
+`sj next --brief single`: it is complete. Follow it; open no prompt file and read the change
+folder no further than it says.
+
+- One test per scenario, linked by its ID, asserting the THEN with the scenario's values.
+  Record red with `sj test <ID>` and commit `test(<ID>): red` before writing any code.
+- Then write the least code that makes `sj test <ID>` pass, without editing the committed
+  tests, run `sj test --affected` and commit `feat(<ID>): green`.
+- Report `DONE`, `DONE_WITH_CONCERNS`, `NEEDS_CONTEXT` or `BLOCKED`.
+- Don't change scenarios or tasks.md, start subagents, or run `sj task done`.
+- Never wait on a command with `sleep`: run it in the foreground with a timeout long enough,
+  or in the background and wait for it to finish.

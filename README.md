@@ -1742,7 +1742,9 @@ takes `--json`, except `sj task done`.
   [Models per stage](#models-per-stage).
   `--parallel` lists the open tasks marked `[P]` in batches whose tests share no
   file. `--task <N>` reports open task `<N>` instead of the first one.
-  `--brief tests|implement|review|re-review` prints the ready-to-send brief for
+  A task that names a scenario also gets a `pairing:` line (`pairing` in `--json`):
+  `split` or `single`, from [`[apply] pairing`](#one-subagent-or-two-per-task).
+  `--brief tests|implement|single|review|re-review` prints the ready-to-send brief for
   that `sj-apply` subagent: the stage's prompt from the project's `sj-apply` skill
   with the change, task, `sj next` output, spec root and (for reviewers) the task's
   commits filled in. The commits are those whose subject names the task's
@@ -1979,7 +1981,8 @@ others' reports, checks the scenario, the diff and `sj verify`, and answers `APP
 before the user decides. Only the main agent runs `sj task done`, and the change ends with
 a whole-change `sj-review` in a fresh subagent. The `review:` line of `sj next` says which
 reviews run; see [Models per stage](#models-per-stage). Tools without named subagents run
-the same prompts in general ones.
+the same prompts in general ones. With [`[apply] pairing`](#one-subagent-or-two-per-task)
+set, one subagent can write both the tests and the code.
 
 The gate doesn't run between tasks. `sj-apply` runs `sj gate --base <default branch>` once,
 after the last task and before the final review, and again only if a later fix changes a
@@ -1995,7 +1998,7 @@ only at the step that needs it:
 
 | Skill | Reference files |
 | --- | --- |
-| `sj-apply` | `test-writer-prompt.md`, `implementer-prompt.md`, `task-reviewer-prompt.md`, `re-review-prompt.md`, `writing-good-tests.md` |
+| `sj-apply` | `test-writer-prompt.md`, `implementer-prompt.md`, `single-prompt.md`, `task-reviewer-prompt.md`, `re-review-prompt.md`, `writing-good-tests.md` |
 | `sj-debug` | `root-cause-tracing.md`, `defense-in-depth.md`, `condition-based-waiting.md` |
 | `sj-explore` | `brainstorming.md` |
 
@@ -2056,7 +2059,7 @@ The `specjutsu` setup skill runs the same commands (see
 - **The skills** in `.claude/skills/` and `.agents/skills/` each say in their description when
   to use them, so "let's brainstorm" reaches `sj-explore` and "open the PR" reaches
   `sj-finish` without the user naming a skill.
-- **The subagents** in `.claude/agents/` (`sj-tests`, `sj-implement`, `sj-review`,
+- **The subagents** in `.claude/agents/` (`sj-tests`, `sj-single`, `sj-implement`, `sj-review`,
   `sj-finish`) are dispatched by name from `sj-apply`, each on its stage's model.
 - **`sj status` and `sj next`** tell the agent where the change is and what to do next: the
   task, its scenarios, its test command and the `review:` line. The agent doesn't have to
@@ -2092,9 +2095,9 @@ final      = true   # one sj-review over the whole diff at the end
 max_rounds = 3      # fix rounds before the user decides, 1 to 10
 ```
 
-The Claude Code adapter writes four subagents, `.claude/agents/sj-tests.md`,
-`sj-implement.md`, `sj-review.md` and `sj-finish.md`, each with its stage's `model` (or
-`inherit`) and `effort`, and adds `model:` and `effort:` to the Claude Code copy of
+The Claude Code adapter writes five subagents, `.claude/agents/sj-tests.md`,
+`sj-single.md`, `sj-implement.md`, `sj-review.md` and `sj-finish.md`, each with its stage's
+`model` (or `inherit`) and `effort` (`sj-single` uses the `tests` stage), and adds `model:` and `effort:` to the Claude Code copy of
 `sj-explore`, `sj-propose` and `sj-clarify` (explore), `sj-review` (review), and
 `sj-verify` and `sj-finish` (finish). A stage left out inherits the session's model, so a
 project without `[models]` behaves as before. `model` is an alias (`opus`, `sonnet`,
@@ -2104,11 +2107,34 @@ Antigravity carries no model fields: those tools have no per-skill model. Claude
 applies a skill's model when you run it yourself (`/sj-explore`); when the agent loads the
 skill on its own, the session keeps its model.
 
+#### One subagent or two per task
+
+By default a test-writer writes a task's failing tests and an implementer makes them pass.
+`[apply] pairing` in `specjutsu.toml` changes that:
+
+```toml
+[apply]
+pairing = "auto"   # split (default), single or auto
+```
+
+- `split`: `sj-tests`, then `sj-implement`.
+- `single`: one `sj-single` subagent writes the failing test, commits `test(<ID>): red`,
+  then writes the code and commits `feat(<ID>): green`. It saves a handover, but the agent
+  writing the code also wrote its test, so a `single` task is always reviewed, even with
+  `per_task = false`. Review findings still go to `sj-tests` or `sj-implement`.
+- `auto`: `single` for a task naming exactly one scenario with no `FOR ALL` step, otherwise
+  `split`.
+
+`sj next` prints the result for each task as `pairing: split` or `pairing: single`, and
+`sj-apply` follows it. In both, the reviewer blocks a `feat` commit that edits the task's
+tests. An older `sj` refuses a `specjutsu.toml` that has `[apply]`, so upgrade everyone
+before committing the setting.
+
 `[review]` reaches the `sj-apply` controller through `sj next`, which prints
 `review: per-task, final, 3 rounds` (or `plan`, and fewer parts, as configured). With
 `per_task = false` a task closes on `sj verify` evidence alone and the final review covers
-the whole diff; a `(no-scenario: …)` task that edits source files and a task reported
-`DONE_WITH_CONCERNS` are always reviewed. `per_task = false` with `final = false` is
+the whole diff; a `(no-scenario: …)` task that edits source files, a task with
+`pairing: single` and a task reported `DONE_WITH_CONCERNS` are always reviewed. `per_task = false` with `final = false` is
 refused, so some review always runs. A change whose only task names a scenario gets no
 final review while `per_task` is on, since it would read the same diff twice; a fix made
 after that task's review gets a fresh reviewer instead. When both run, the final review
@@ -2303,7 +2329,7 @@ Antigravity gets less than Claude Code, and its hook speaks a different protocol
 | --- | --- | --- |
 | Instructions | `CLAUDE.md` block | `AGENTS.md` block |
 | Skills | `.claude/skills/`, with model lines when `[models]` sets them | `.agents/skills/`, no model fields |
-| Subagents | `sj-tests`, `sj-implement`, `sj-review`, `sj-finish` in `.claude/agents/` | none: `sj-apply` falls back to a general subagent or does the steps itself |
+| Subagents | `sj-tests`, `sj-single`, `sj-implement`, `sj-review`, `sj-finish` in `.claude/agents/` | none: `sj-apply` falls back to a general subagent or does the steps itself |
 | Hooks | `PreToolUse` and `SessionStart` in `.claude/settings.json` | `PreToolUse` only, as a `specjutsu` hook in `.agents/hooks.json` |
 | Tools the hook sees | `Edit`, `Write`, `MultiEdit`, `NotebookEdit` | `write_to_file`, `replace_file_content`, `multi_replace_file_content` |
 | Path of the edit | `tool_input.file_path` (or `notebook_path`) | `toolCall.args`: `TargetFile`, else `file_path`, else `path` |

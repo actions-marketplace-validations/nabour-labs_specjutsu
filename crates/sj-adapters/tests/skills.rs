@@ -1892,3 +1892,135 @@ fn skill_048_both_blocks_point_at_the_small_path() {
         );
     }
 }
+
+// spec: SKILL-050
+#[test]
+fn skill_050_the_single_prompt_orders_test_red_commit_code() {
+    let text = stage_reference("sj-apply", "single-prompt.md");
+    assert!(!text.is_empty(), "sj-apply ships no single-prompt.md");
+
+    let red = text
+        .find("test(<ID>): red")
+        .expect("single-prompt.md does not name `test(<ID>): red`");
+    let green = text
+        .find("feat(<ID>): green")
+        .expect("single-prompt.md does not name `feat(<ID>): green`");
+    assert!(
+        red < green,
+        "`test(<ID>): red` does not come before `feat(<ID>): green`: {text}"
+    );
+    for want in [
+        "`sj test <ID>`",
+        "`DONE`",
+        "`DONE_WITH_CONCERNS`",
+        "`NEEDS_CONTEXT`",
+        "`BLOCKED`",
+    ] {
+        assert!(text.contains(want), "single-prompt.md lacks {want}: {text}");
+    }
+
+    let flat = text
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+        .replace('\u{2019}', "'");
+    let sentences: Vec<&str> = flat.split(". ").flat_map(|s| s.split(".** ")).collect();
+    let forbids = |s: &str| {
+        ["never", "don't", "do not", "not ", "without"]
+            .iter()
+            .any(|n| s.contains(n))
+    };
+    assert!(
+        sentences.iter().any(|s| {
+            forbids(s)
+                && ["edit", "change", "touch"].iter().any(|v| s.contains(v))
+                && s.contains("test")
+                && s.contains("red")
+        }),
+        "single-prompt.md does not say not to edit the tests after the red commit: {text}"
+    );
+    assert!(
+        sentences
+            .iter()
+            .any(|s| forbids(s) && s.contains("`sj task done`")),
+        "single-prompt.md does not say never to run `sj task done`: {text}"
+    );
+}
+
+// spec: SKILL-049
+#[test]
+fn skill_049_sj_apply_dispatches_by_pairing() {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-apply")
+        .unwrap();
+    let text = sj_adapters::claude::generated(text);
+    let flat = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let all = flat(&text);
+
+    let missing: Vec<&str> = [
+        "`pairing:",
+        "`split`",
+        "`single`",
+        "`sj-single`",
+        "sj next --brief single",
+    ]
+    .into_iter()
+    .filter(|want| !all.contains(want))
+    .collect();
+    assert!(missing.is_empty(), "sj-apply does not name {missing:?}");
+
+    let exceptions = text
+        .split("\n\n")
+        .map(flat)
+        .find(|p| p.starts_with("Without `per-task`"))
+        .expect("sj-apply has no paragraph saying what is reviewed without `per-task`");
+    assert!(
+        exceptions
+            .split(". ")
+            .any(|s| s.contains("unless") && s.contains("`single`")),
+        "sj-apply does not list a `single` task among the tasks reviewed without \
+         `per-task`: {exceptions}"
+    );
+}
+
+// spec: SKILL-051
+#[test]
+fn skill_051_an_edited_test_in_the_green_commit_is_blocking() {
+    let (_, _, text) = sj_adapters::claude::REFERENCES
+        .iter()
+        .find(|(skill, file, _)| *skill == "sj-apply" && *file == "task-reviewer-prompt.md")
+        .expect("sj-apply ships no task-reviewer-prompt.md");
+
+    // One entry per paragraph or list item, with its wrapped lines joined.
+    let mut items: Vec<String> = vec![String::new()];
+    for line in text.lines().map(str::trim) {
+        let starts_item = line.starts_with("- ")
+            || line
+                .split_once(". ")
+                .is_some_and(|(n, _)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+        if line.is_empty() || starts_item {
+            items.push(String::new());
+        }
+        let item = items.last_mut().unwrap();
+        item.push_str(&line.to_lowercase());
+        item.push(' ');
+    }
+
+    assert!(
+        items.iter().any(|item| {
+            (item.contains("`feat`") || item.contains("`feat("))
+                && (item.contains("`red`") || item.contains("): red`"))
+                && item.contains("commit")
+                && item.contains("test")
+                && ["edit", "chang", "modif", "touch"]
+                    .iter()
+                    .any(|verb| item.contains(verb))
+                && item.contains("blocking finding")
+                && !item.contains("not a blocking finding")
+        }),
+        "task-reviewer-prompt.md has no paragraph or list item calling a change in the `feat` \
+         commit to the `red` commit's tests a blocking finding:\n{text}"
+    );
+}
