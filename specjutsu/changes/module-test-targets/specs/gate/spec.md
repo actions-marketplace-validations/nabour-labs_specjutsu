@@ -44,3 +44,23 @@ SHALL report the target's tests as `unverifiable <ID> <test name> (<file> does n
 #### Scenario: GATE-130 A shared helper that does not compile on base proves nothing
 - **WHEN** a change adds AUTH-004 with a test in `tests/it/a.rs` that passes on base, and edits `tests/it/main.rs` to hold a helper that calls a function that does not exist on base
 - **THEN** the gate fails with `unverifiable AUTH-004 <test name> (tests/it/main.rs does not compile on base)`
+
+### Requirement: A module target is resolved and judged as Cargo builds it
+The gate SHALL resolve a test file's target the way `sj test <ID>` does: from the nearest
+package, preferring a module target `tests/<target>/main.rs` over a top-level one, and using the
+`name` of a `[[test]]` declared at that `main.rs`. When a module target builds on base but its
+binary ends without reporting a result for a test, the gate SHALL report the test as
+`unverifiable <ID> <test name> (test target \`<target>\` ended on base before reporting a result)`
+and SHALL NOT record it as `red:compile`.
+
+#### Scenario: GATE-131 A sibling test that crashes the binary on base proves nothing
+- **WHEN** a change adds AUTH-004 with a test in `tests/it/a.rs` that aborts the process on base, and AUTH-005 with a test in `tests/it/b.rs` that passes on base after sleeping 3 seconds
+- **THEN** the gate fails with `unverifiable AUTH-005 <test name> (test target \`it\` ended on base before reporting a result)` and does not record AUTH-005 as `red:compile`
+
+#### Scenario: GATE-132 A module in a folder named tests belongs to its target
+- **WHEN** a change adds AUTH-004 with a test that passes on base in `tests/it/tests/math.rs`, declared by `mod tests { mod math; }` in `tests/it/main.rs`
+- **THEN** the gate fails with reason `green-on-base AUTH-004 <test name>`
+
+#### Scenario: GATE-133 A declared name for a module target is the one run on base
+- **WHEN** the package sets `autotests = false`, declares `[[test]]` `integration` at `tests/it/main.rs`, and a change adds AUTH-004 with a test in `tests/it/auth.rs` that fails its assertion on base
+- **THEN** `sj gate --base main` prints `gate: pass — 1 scenario proven (1 red:assert)`
