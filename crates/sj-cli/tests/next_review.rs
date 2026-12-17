@@ -13,7 +13,8 @@ fn sj(root: &Path, args: &[&str]) -> Command {
     c
 }
 
-/// A project with one change, `demo`, and one open task.
+/// A project with one change, `demo`, and two open tasks: a one-task change gets no final
+/// review (LOOP-144).
 fn project(extra: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
@@ -25,7 +26,8 @@ fn project(extra: &str) -> tempfile::TempDir {
     sj(root, &["spec", "new", "demo"]).assert().success();
     std::fs::write(
         root.join("specjutsu/changes/demo/tasks.md"),
-        "# Tasks\n\n## 1. Docs\n- [ ] 1.1 Write the readme (no-scenario: docs)\n",
+        "# Tasks\n\n## 1. Docs\n- [ ] 1.1 Write the readme (no-scenario: docs)\n\
+         - [ ] 1.2 Write the changelog (no-scenario: docs)\n",
     )
     .unwrap();
     dir
@@ -68,4 +70,47 @@ fn loop_107_configured_review_settings() {
         json["review"],
         serde_json::json!({"plan": true, "per_task": false, "final": true, "max_rounds": 2})
     );
+}
+
+// spec: LOOP-144
+#[test]
+fn loop_144_a_one_task_change_needs_no_final_review() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let config = root.join("specjutsu.toml");
+    std::fs::write(&config, "schema = 1\nmode = \"guided\"\n").unwrap();
+    sj(root, &["spec", "new", "fix-typo"]).assert().success();
+    let tasks = root.join("specjutsu/changes/fix-typo/tasks.md");
+    let one = "# Tasks\n\n## 1. Fix\n- [ ] 1.1 Fix the message (AUTH-005)\n";
+
+    std::fs::write(&tasks, one).unwrap();
+    let out = stdout(root, &["next", "fix-typo"]);
+    assert!(
+        out.lines().any(|l| l == "review: per-task, 3 rounds"),
+        "{out}"
+    );
+    let json: serde_json::Value =
+        serde_json::from_str(&stdout(root, &["next", "fix-typo", "--json"])).unwrap();
+    assert_eq!(json["review"]["final"], serde_json::json!(false), "{json}");
+
+    std::fs::write(
+        &tasks,
+        format!("{one}- [ ] 1.2 Document the message (AUTH-005)\n"),
+    )
+    .unwrap();
+    let out = stdout(root, &["next", "fix-typo"]);
+    assert!(
+        out.lines()
+            .any(|l| l == "review: per-task, final, 3 rounds"),
+        "{out}"
+    );
+
+    std::fs::write(&tasks, one).unwrap();
+    std::fs::write(
+        &config,
+        "schema = 1\nmode = \"guided\"\n\n[review]\nper_task = false\n",
+    )
+    .unwrap();
+    let out = stdout(root, &["next", "fix-typo"]);
+    assert!(out.lines().any(|l| l == "review: final, 3 rounds"), "{out}");
 }
