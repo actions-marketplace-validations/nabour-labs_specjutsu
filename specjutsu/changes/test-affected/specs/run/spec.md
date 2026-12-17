@@ -27,8 +27,8 @@ given with a scope.
 - **THEN** it prints `affected: workspace` and the tests of `core`, `cli` and `web` run
 
 #### Scenario: RUN-055 Another runner's suite runs only when its package changed
-- **WHEN** `specjutsu.toml` has packages `app` and `site`, each with a non-Cargo suite, and a file under `app/` changed, and `sj test --affected` runs
-- **THEN** it prints `affected: app:<runner>` with `app`'s runner, `app`'s suite runs and `site`'s does not
+- **WHEN** `specjutsu.toml` has packages `app` and `site`, each with a non-Cargo suite and no Cargo suite, the repository root also has a `Cargo.toml`, a file under `app/` changed, and `sj test --affected` runs
+- **THEN** it prints exactly `affected: app:<runner>` with `app`'s runner, `app`'s suite runs and `site`'s does not
 
 #### Scenario: RUN-056 Nothing changed runs nothing
 - **WHEN** no file changed since the merge-base with `main`, and `sj test --affected` runs
