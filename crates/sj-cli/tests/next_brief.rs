@@ -143,9 +143,24 @@ fn loop_132_tests_brief_is_the_filled_in_shipped_prompt() {
         first.contains("autorun-window, task 1.1"),
         "first line {first:?}:\n{brief}"
     );
+    // The task output less the controller's lines: `notice:`, `files` with its indented
+    // paths, and `review:`.
+    let mut kept = Vec::new();
+    let mut in_files = false;
+    for line in task.lines() {
+        if in_files && line.starts_with("  ") {
+            continue;
+        }
+        in_files = line == "files";
+        if in_files || line.starts_with("notice:") || line.starts_with("review:") {
+            continue;
+        }
+        kept.push(line);
+    }
+    let want = kept.join("\n");
     assert!(
-        brief.contains(task.trim_end()),
-        "the `sj next autorun-window --task 1.1` output is not in the brief:\n{task}\n---\n{brief}"
+        brief.contains(want.trim_end()),
+        "the `sj next autorun-window --task 1.1` output, less its controller lines, is not in the brief:\n{want}\n---\n{brief}"
     );
     for placeholder in ["<change>", "<N>", "<sj next output>", "<spec_root>"] {
         assert!(
