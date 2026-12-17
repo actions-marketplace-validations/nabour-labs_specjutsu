@@ -1984,3 +1984,43 @@ fn skill_049_sj_apply_dispatches_by_pairing() {
          `per-task`: {exceptions}"
     );
 }
+
+// spec: SKILL-051
+#[test]
+fn skill_051_an_edited_test_in_the_green_commit_is_blocking() {
+    let (_, _, text) = sj_adapters::claude::REFERENCES
+        .iter()
+        .find(|(skill, file, _)| *skill == "sj-apply" && *file == "task-reviewer-prompt.md")
+        .expect("sj-apply ships no task-reviewer-prompt.md");
+
+    // One entry per paragraph or list item, with its wrapped lines joined.
+    let mut items: Vec<String> = vec![String::new()];
+    for line in text.lines().map(str::trim) {
+        let starts_item = line.starts_with("- ")
+            || line
+                .split_once(". ")
+                .is_some_and(|(n, _)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+        if line.is_empty() || starts_item {
+            items.push(String::new());
+        }
+        let item = items.last_mut().unwrap();
+        item.push_str(&line.to_lowercase());
+        item.push(' ');
+    }
+
+    assert!(
+        items.iter().any(|item| {
+            (item.contains("`feat`") || item.contains("`feat("))
+                && (item.contains("`red`") || item.contains("): red`"))
+                && item.contains("commit")
+                && item.contains("test")
+                && ["edit", "chang", "modif", "touch"]
+                    .iter()
+                    .any(|verb| item.contains(verb))
+                && item.contains("blocking finding")
+                && !item.contains("not a blocking finding")
+        }),
+        "task-reviewer-prompt.md has no paragraph or list item calling a change in the `feat` \
+         commit to the `red` commit's tests a blocking finding:\n{text}"
+    );
+}
