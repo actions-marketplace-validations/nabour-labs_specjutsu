@@ -69,3 +69,4 @@ change as fully written without a design.md.
 - **THEN** the text output has the line `review: per-task, 3 rounds` and the JSON has `"final": false` under `review`
 - **AND** with a second task added, `sj next fix-typo` prints `review: per-task, final, 3 rounds`
 - **AND** with one task again and `[review]` `per_task = false`, it prints `review: final, 3 rounds`
+- **AND** with no `[review]` table and the one task `- [ ] 1.1 Document UTF-8 output (no-scenario: docs)`, it prints `review: per-task, final, 3 rounds`
