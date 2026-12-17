@@ -264,6 +264,96 @@ fn gate_134_replay_writes_nothing_outside_its_checkout() {
     assert_passes(code, &out);
 }
 
+/// Every entry below `dir`: a file with its bytes, a directory or link with none.
+#[cfg(unix)]
+fn contents_of(dir: &std::path::Path) -> std::collections::BTreeMap<String, Option<Vec<u8>>> {
+    let mut out = std::collections::BTreeMap::new();
+    let mut todo = vec![dir.to_path_buf()];
+    while let Some(d) = todo.pop() {
+        for entry in std::fs::read_dir(&d).unwrap() {
+            let path = entry.unwrap().path();
+            let kind = std::fs::symlink_metadata(&path).unwrap();
+            let rel = path.strip_prefix(dir).unwrap().display().to_string();
+            out.insert(rel, kind.is_file().then(|| std::fs::read(&path).unwrap()));
+            if kind.is_dir() {
+                todo.push(path);
+            }
+        }
+    }
+    out
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_134_replay_writes_nothing_outside_a_project_folder_tracked_as_a_link() {
+    let outside = tempfile::tempdir().unwrap();
+    let target = outside.path().join("target-dir");
+    for file in ["keep.txt", "src/lib.rs", "tests/slug.rs"] {
+        let p = target.join(file);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, "precious").unwrap();
+    }
+    let before = contents_of(&target);
+
+    let repo = Repo {
+        dir: tempfile::tempdir().unwrap(),
+    };
+    repo.git(&["init", "-q", "-b", "main"]);
+    repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/\n");
+    repo.write(
+        "proj/Cargo.toml",
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[workspace]\n",
+    );
+    repo.write("proj/src/lib.rs", STUB);
+    repo.write("proj/openspec/specs/.gitkeep", "");
+    repo.commit("base");
+    repo.branch("slug");
+    repo.write(
+        "proj/openspec/changes/slug/proposal.md",
+        "## Why\n\nTest.\n",
+    );
+    repo.write(
+        "proj/openspec/changes/slug/specs/math/spec.md",
+        &support::spec_md(&[("TXT-002", "Slugifies a title")]),
+    );
+    commit(&repo, "test(TXT-002): red", &[("proj/tests/slug.rs", TEST)]);
+    let renamed = TEST.replace(NAME, "txt_002_turns_a_greeting_into_a_slug");
+    commit(
+        &repo,
+        "feat(TXT-002): green",
+        &[
+            ("proj/tests/slug.rs", &renamed),
+            ("proj/src/lib.rs", CORRECT),
+        ],
+    );
+
+    // HEAD tracks `proj` as a link to `target`; the index and the working tree keep the project.
+    let green = repo.git(&["rev-parse", "HEAD"]);
+    let proj = repo.path().join("proj");
+    let aside = outside.path().join("aside");
+    std::fs::rename(&proj, &aside).unwrap();
+    std::os::unix::fs::symlink(&target, &proj).unwrap();
+    repo.commit("chore: link proj");
+    assert!(repo.git(&["ls-tree", "HEAD", "proj"]).starts_with("120000"));
+    std::fs::remove_file(&proj).unwrap();
+    std::fs::rename(&aside, &proj).unwrap();
+    repo.git(&["read-tree", green.trim()]);
+
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .current_dir(&proj)
+        .args(["gate", "--base", "main"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        contents_of(&target),
+        before,
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
 /// A stand-in pytest (Unix only): it writes no report for the tests as the red commit had
 /// them (`# as at red`), and otherwise the JUnit report asked for, passing when
 /// `src/slug.py` lowercases.
