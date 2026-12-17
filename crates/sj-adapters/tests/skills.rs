@@ -1506,10 +1506,12 @@ fn skill_039_writing_good_tests_fits_6000_bytes() {
         .iter()
         .find(|(s, f, _)| *s == "sj-apply" && *f == "writing-good-tests.md")
         .expect("sj-apply ships no writing-good-tests.md");
+    // The installed copy: the reference plus the generated-file marker `sj update` appends.
+    let installed = sj_adapters::claude::generated(text);
     assert!(
-        text.len() <= 6000,
-        "writing-good-tests.md is {} bytes, over 6,000",
-        text.len()
+        installed.len() <= 6000,
+        "the installed writing-good-tests.md is {} bytes, over 6,000",
+        installed.len()
     );
     let headings: Vec<String> = text
         .lines()
