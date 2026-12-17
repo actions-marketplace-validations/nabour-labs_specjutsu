@@ -144,7 +144,7 @@ fn loop_132_tests_brief_is_the_filled_in_shipped_prompt() {
         "first line {first:?}:\n{brief}"
     );
     // The task output less the controller's lines: `notice:`, `files` with its indented
-    // paths, and `review:`.
+    // paths, `review:` and `pairing:`.
     let mut kept = Vec::new();
     let mut in_files = false;
     for line in task.lines() {
@@ -152,7 +152,11 @@ fn loop_132_tests_brief_is_the_filled_in_shipped_prompt() {
             continue;
         }
         in_files = line == "files";
-        if in_files || line.starts_with("notice:") || line.starts_with("review:") {
+        if in_files
+            || line.starts_with("notice:")
+            || line.starts_with("review:")
+            || line.starts_with("pairing:")
+        {
             continue;
         }
         kept.push(line);
