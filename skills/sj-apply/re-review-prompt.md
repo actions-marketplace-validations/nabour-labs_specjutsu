@@ -25,6 +25,9 @@ git diff <BASE>..<HEAD>
 sj verify <change>
 ```
 
+An `awaiting-gate` line from `sj verify` is not a finding: the gate proves it before the final
+review.
+
 In a batch of parallel tasks, `git log --oneline <BASE>..<HEAD>` may also show other tasks'
 commits (their subject names only their own scenario IDs): leave those out of this review.
 

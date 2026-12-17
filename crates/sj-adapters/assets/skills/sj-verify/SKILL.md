@@ -28,10 +28,10 @@ sj verify            # every open change; or: sj verify <change>
   `not-property`, write a property test; for any other line without a fix, ask the user.
 - **An exemption, a `non_source` entry or a `Specjutsu-Allow:` trailer needs the user's OK**,
   even when a `fix:` line offers it.
-- **`unproven <ID> (red only after source changed …)`** or `(red run's tree is gone)` is
-  normal from a change's second task on: commit, then run the `fix:` gate command once.
-  If the gate fails a test as `green-on-base`, the test doesn't prove the change: fix the
-  test, never the ledger.
+- **`awaiting-gate <ID>`** is normal from a change's second task on, but
+  `verify: awaiting gate` is not done. For it or `(red run's tree is gone)`, commit and run
+  the `fix:` gate command once. If the gate says `green-on-base`, fix the test, never the
+  ledger.
 - **`unproven` for a scenario whose behaviour didn't change** (often one reworded under
   MODIFIED) can't honestly fail first: mark it `[keep]` (`#### Scenario: SEL-001 [keep] …`),
   and it then needs a test that passes on base and head. Never fake a red run.
