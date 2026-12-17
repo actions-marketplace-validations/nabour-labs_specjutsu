@@ -2113,6 +2113,7 @@ fn run_on_base(
         target: "sj-base",
         place: "on base",
         check: "red-on-base",
+        crash: Red::Compile,
     };
     run_in_checkout(git, root, config, rev, names, lay, jobs, suite_jobs)
 }
@@ -2123,6 +2124,9 @@ struct CheckoutNames {
     target: &'static str,
     place: &'static str,
     check: &'static str,
+    /// The result of a test that reported no outcome in a failed run, when its build or load
+    /// didn't fail.
+    crash: Red,
 }
 
 /// Check out `rev` in a temporary worktree, let `lay` put files over it, and run the given
@@ -2149,6 +2153,7 @@ fn run_in_checkout(
         let target_dir = root.join("target").join(names.target);
         // One cargo invocation per test target: (crate dir, target name).
         let mut runs: BTreeMap<(String, String), (Run, BTreeMap<String, String>)> = BTreeMap::new();
+        let mut built: BTreeMap<(String, String), bool> = BTreeMap::new();
         let mut out = BTreeMap::new();
         let mut messages = BTreeMap::new();
         for (id, name, file) in jobs {
@@ -2172,8 +2177,23 @@ fn run_in_checkout(
                 Some(Outcome::Passed) => Red::Green,
                 Some(Outcome::Failed) => Red::Assert,
                 Some(Outcome::Ignored) => Red::NotRun,
-                None if !run.success => Red::Compile,
-                None => Red::NotRun,
+                None if run.success => Red::NotRun,
+                None if names.crash == Red::Compile => Red::Compile,
+                // Cargo exits non-zero both for a failed build and for a binary that died.
+                None => {
+                    if !built.contains_key(&key) {
+                        let dir = wt.join(&crate_dir);
+                        let ok = dir.join("Cargo.toml").is_file()
+                            && cargo_test(&dir, &["--no-run", "--test", &stem], Some(&target_dir))?
+                                .success;
+                        built.insert(key.clone(), ok);
+                    }
+                    if built[&key] {
+                        names.crash
+                    } else {
+                        Red::Compile
+                    }
+                }
             };
             // GATE-068: keep an assertion failure's text, e.g. for its counterexample.
             if red == Red::Assert {
@@ -2230,7 +2250,7 @@ fn run_in_checkout(
                     Some(JoinedOutcome::Failed) => Red::Assert,
                     Some(JoinedOutcome::BuildFailed) => Red::Compile,
                     Some(JoinedOutcome::Skipped) => Red::NotRun,
-                    None if failed_early => Red::Compile,
+                    None if failed_early => names.crash,
                     None => Red::NotRun,
                 };
                 let key = (id.clone(), t.name.clone());

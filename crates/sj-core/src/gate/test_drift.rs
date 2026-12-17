@@ -4,8 +4,9 @@
 use super::*;
 
 /// Fail `gate` for each test of `targets` that fails, or no longer compiles or loads (GATE-128),
-/// on head's code as the scenario's last `test(<ID>)` commit had it. Nothing runs for a scenario whose test and support files are
-/// unchanged since that commit (GATE-130), or that no `test(…)` commit names (GATE-131).
+/// on head's code as the scenario's last `test(<ID>)` commit had it. Nothing runs for a scenario
+/// whose test and support files are unchanged since that commit (GATE-130), or that no `test(…)`
+/// commit names (GATE-131).
 pub(super) fn check(
     gate: &mut GateReport,
     root: &Path,
@@ -114,6 +115,7 @@ pub(super) fn check(
                 target: "sj-drift",
                 place: "on the test commit's tests",
                 check: "test-drift",
+                crash: Red::Assert,
             },
             |wt| {
                 copy_working_tree(&git, root, wt)?;
