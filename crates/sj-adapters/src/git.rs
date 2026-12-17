@@ -127,6 +127,12 @@ fn old_path(p: &Path) -> PathBuf {
     p.with_file_name("pre-commit")
 }
 
+/// The old hook's text when it holds our block. Any other `pre-commit` (unreadable as UTF-8,
+/// a compiled hook) is not ours to touch.
+fn read_old(p: &Path) -> Option<String> {
+    std::fs::read_to_string(p).ok().filter(|t| t.contains(BEGIN))
+}
+
 fn holds_block(p: &Path) -> bool {
     std::fs::read_to_string(p).is_ok_and(|t| t.contains(BEGIN))
 }
@@ -181,7 +187,7 @@ pub fn plan(root: &Path) -> Result<Vec<crate::plan::Step>> {
         .into_iter()
         .collect();
     // After the block is in `commit-msg`, take the old one out of `pre-commit`.
-    if let Some(t) = read_opt(&pre)? {
+    if let Some(t) = read_old(&pre) {
         match without_block(&t) {
             Some(rest) if rest.is_empty() || rest == SHEBANG => {
                 steps.push(crate::plan::Step::delete(pre, root));
@@ -201,10 +207,10 @@ pub fn remove(root: &Path) -> Result<Vec<Change>> {
     let Some(p) = path(root)? else {
         return Ok(out);
     };
-    for p in [old_path(&p), p] {
-        let Some(old) = read_opt(&p)? else {
-            continue;
-        };
+    let pre = old_path(&p);
+    let from_pre = read_old(&pre).map(|t| (pre, t));
+    let from_msg = read_opt(&p)?.map(|t| (p, t));
+    for (p, old) in from_pre.into_iter().chain(from_msg) {
         let Some(new) = without_block(&old) else {
             continue;
         };
