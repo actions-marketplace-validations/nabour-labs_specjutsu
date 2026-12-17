@@ -42,6 +42,8 @@ report it.
      `<BASE>`. A test that would pass without the change is a blocking finding.
    - The test checks behaviour through the public interface, not a mock of the code under
      test.
+   - The `feat` commit leaves the `red` commit's tests as they were. A change to those tests
+     in the `feat` commit is a blocking finding.
 2. **Evidence.** `sj verify <change>` shows no problem line for these scenarios. Any
    `untested`, `failing`, `unproven` or `orphan` line for them is a finding. With no scenario,
    a problem line the diff causes, such as `unspecified change`, is a finding. An
