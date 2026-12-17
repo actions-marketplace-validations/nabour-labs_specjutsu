@@ -2102,8 +2102,10 @@ fn run_on_base(
         let target_dir = root.join("target").join("sj-base");
         // One cargo invocation per test target: (crate dir, target name).
         let mut runs: BTreeMap<(String, String), Failures> = BTreeMap::new();
-        // Module files emptied to get their target to build, and why a target never did.
-        let mut emptied: BTreeSet<PathBuf> = BTreeSet::new();
+        // Module files emptied to get their target to build, with why their tests are
+        // unverifiable (`None` for a file that fails in the unmodified build), and why a
+        // target never built.
+        let mut emptied: BTreeMap<PathBuf, Option<String>> = BTreeMap::new();
         let mut unbuildable: BTreeMap<(String, String), String> = BTreeMap::new();
         let mut reasons = BTreeMap::new();
         let mut out = BTreeMap::new();
@@ -2136,12 +2138,18 @@ fn run_on_base(
                     run = cargo_test_failures(&dir, &args, Some(&target_dir))?;
                     // GATE-129: a module that doesn't compile takes its whole target with it,
                     // so it is emptied and the target built again without it.
+                    // A file that first fails once others are empty may only miss them.
+                    let mut after_emptying: Option<String> = None;
                     while target.module.is_some() && !run.build_errors.is_empty() {
                         match failing_modules(&wt, &dir, &stem, &run.build_errors)? {
                             Ok(files) => {
+                                let reason = after_emptying.clone();
+                                if let (None, Some(first)) = (&after_emptying, files.first()) {
+                                    after_emptying = Some(does_not_compile(&wt, first)?);
+                                }
                                 for f in files {
                                     std::fs::write(&f, "")?;
-                                    emptied.insert(f);
+                                    emptied.insert(f, reason.clone());
                                 }
                                 run = cargo_test_failures(&dir, &args, Some(&target_dir))?;
                             }
@@ -2162,13 +2170,37 @@ fn run_on_base(
                 ..
             } = &runs[&key];
             let job = (id.clone(), name.clone());
-            if wt
-                .join(file)
-                .canonicalize()
-                .is_ok_and(|f| emptied.contains(&f))
-            {
-                out.insert(job, Red::Compile);
-                continue;
+            if let Ok(path) = wt.join(file).canonicalize() {
+                if let Some(why) = emptied.get(&path) {
+                    match why {
+                        Some(reason) => {
+                            reasons.insert(job.clone(), reason.clone());
+                            out.insert(job, Red::Unverifiable);
+                        }
+                        None => {
+                            out.insert(job, Red::Compile);
+                        }
+                    }
+                    continue;
+                }
+                // An emptied module takes its child modules with it, unbuilt and unjudged.
+                let parent = emptied.iter().find(|(f, _)| {
+                    let children = if f.ends_with("mod.rs") {
+                        f.parent().map(Path::to_path_buf)
+                    } else {
+                        Some(f.with_extension(""))
+                    };
+                    children.is_some_and(|dir| path.starts_with(dir))
+                });
+                if let Some((f, why)) = parent {
+                    let reason = match why {
+                        Some(reason) => reason.clone(),
+                        None => does_not_compile(&wt, f)?,
+                    };
+                    reasons.insert(job.clone(), reason);
+                    out.insert(job, Red::Unverifiable);
+                    continue;
+                }
             }
             if let Some(reason) = unbuildable.get(&key) {
                 reasons.insert(job.clone(), reason.clone());
@@ -2286,17 +2318,20 @@ fn failing_modules(
     if !modules.is_empty() {
         return Ok(Ok(modules));
     }
-    let project = wt.canonicalize()?;
     Ok(Err(match located.first() {
-        Some(f) => format!(
-            "{} does not compile on base",
-            f.strip_prefix(&project)
-                .unwrap_or(f)
-                .to_string_lossy()
-                .replace('\\', "/")
-        ),
+        Some(f) => does_not_compile(wt, f)?,
         None => format!("test target `{stem}` does not compile on base"),
     }))
+}
+
+/// `<file> does not compile on base`, with the canonical path `file` relative to the project.
+fn does_not_compile(wt: &Path, file: &Path) -> Result<String> {
+    let project = wt.canonicalize()?;
+    let rel = file.strip_prefix(&project).unwrap_or(file);
+    Ok(format!(
+        "{} does not compile on base",
+        rel.to_string_lossy().replace('\\', "/")
+    ))
 }
 
 /// Where a suite's `setup` runs in the base worktree: for a lockfile install (the commands

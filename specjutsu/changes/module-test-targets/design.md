@@ -25,9 +25,12 @@ does join by module (GATE-126).
   `unverifiable`. Rejected: `cargo metadata` before each run, a second process for the same answer.
 - **Sibling compile failures are isolated by retrying.** When a module target fails to build on
   base, each module file named by a compiler error location is emptied in the temporary base
-  checkout, its tests are recorded `red:compile`, and the target is built again. This repeats
-  until the build succeeds. If a failing build names no not-yet-emptied module file of the
-  target, the remaining tests are `unverifiable`. Rejected: crediting all tests `red:compile`
+  checkout and the target is built again. This repeats until the build succeeds. Only the files
+  with an error in the first, unmodified build have their tests recorded `red:compile`. A file
+  that first fails after an emptying, and a child module of an emptied file without a
+  first-build error of its own, are `unverifiable`, naming the module that didn't compile. If a
+  failing build names no not-yet-emptied module file of the target, the remaining tests are
+  `unverifiable`. Rejected: crediting all tests `red:compile`
   (the false proof), and failing all closed (one test of a new API would block every other
   new test in the PR).
 - **Base runs of a module target pass the target tests' names as libtest filters**, and results
@@ -36,7 +39,7 @@ does join by module (GATE-126).
 
 ## Risks / Trade-offs
 
-- [An emptied module is used by a sibling] -> the sibling then fails to compile, is emptied too,
-  and is `red:compile`. It does depend on code that doesn't build on base.
+- [An emptied module is used by a sibling, e.g. a shared helper module] -> the sibling then fails
+  to compile, is emptied too, and is `unverifiable`: nothing shows its tests fail on the old code.
 - [Each non-compiling module can cost one more incremental build] -> only on a failing base
   build, bounded by the number of module files.
