@@ -62,7 +62,7 @@ scenario ID. Fixes go through `sj-propose`.
 ## Final mode
 
 After the last task (`sj-apply` runs this when `sj next` prints `final` in its `review:`
-line). If `review:` does not list `per-task`, no task has been reviewed: do a full review,
+line). If `review:` does not list `per-task`, tasks were not reviewed one by one: do a full review,
 steps 1 to 3. Otherwise each task was reviewed on its own, so look for what crosses tasks:
 
 - **Shared names:** types, functions, flags, config keys and messages that one task adds and
@@ -84,4 +84,4 @@ For each comment:
 4. Don't make changes nobody asked for while addressing a comment.
 
 Run `sj verify <change>` after the fixes.
-<!-- specjutsu:generated 11ac0683a0e4a0cd -->
+<!-- specjutsu:generated b095216748c60556 -->

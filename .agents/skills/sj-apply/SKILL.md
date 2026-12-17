@@ -5,9 +5,6 @@ description: Use when implementing a change's tasks — "start implementing", "c
 
 # Implement a change, test first, reviewed
 
-The ledger and CI prove a test failed before it passed, not that it's any good: that's
-for the reviewer.
-
 You are the controller. Don't write the code; hand out tasks, judge reviews, close tasks.
 
 **Subagents.** Dispatch `sj-tests`, `sj-implement` and `sj-review` by name; they run on
@@ -107,8 +104,9 @@ A `green-on-base` goes to `sj-tests`. Run it again if a fix changes a test or a 
 ## Final review (when `review:` lists `final`)
 
 When every task is done, start `sj-review` with the `sj-review` skill in final mode (what
-crosses tasks) over `git diff <base>...HEAD`. Send blocking and should-fix findings through the fix loop; there
-is no task to close. Tell the user any finding you won't fix, and why. Then `sj-verify`.
+crosses tasks), giving it the `review:` line, over `git diff <base>...HEAD`; with
+`per-task`, tell it each task was reviewed on its own. Send blocking and should-fix findings
+through the fix loop. Tell the user any finding you won't fix, and why. Then `sj-verify`.
 
 Without `final`, a fix made after the task's review (say for `green-on-base`) goes to a
 fresh `sj-review`.
@@ -134,4 +132,4 @@ Go back to the loop if:
 - The scenario is wrong or missing. Fix the spec first with `sj-propose`.
 - Code with no scenario (a refactor, a build script) needs an exemption line in the
   proposal; ask the user.
-<!-- specjutsu:generated 99d54aeb54593537 -->
+<!-- specjutsu:generated 9c776fe34674c30b -->
