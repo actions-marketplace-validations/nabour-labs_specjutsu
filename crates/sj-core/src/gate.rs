@@ -16,6 +16,8 @@ use crate::spec::{self, Fingerprint};
 use crate::testscan;
 use crate::trace::{self, Baseline, BaselineEntry, Report, BASELINE_FILE};
 
+mod test_drift;
+
 /// How a scenario changed between base and head.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -1718,6 +1720,15 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         id_clashes,
     };
     let mut gate = evaluate(&input);
+    if red_runs {
+        let targets: Vec<String> = input
+            .changes
+            .iter()
+            .filter(|(_, c)| matches!(c, Change::Added | Change::Modified | Change::Implemented))
+            .map(|(id, _)| id.clone())
+            .collect();
+        test_drift::check(&mut gate, root, &config, &mb, &opts.spec_root, &targets)?;
+    }
     // AUDIT-013: the audit's test checks (never the registry ones) over the same range.
     let audit = crate::audit::run(&crate::audit::Options {
         root: root.to_path_buf(),
@@ -2087,12 +2098,7 @@ fn run_on_base(
     jobs: &[&(String, String, String)],
     suite_jobs: &[SuiteJob],
 ) -> Result<BaseResults> {
-    let tmp = tempfile::tempdir().context("creating temp dir for base checkout")?;
-    let checkout = tmp.path().join("base");
-    git.worktree_add(&checkout, rev)?;
-    // The checkout holds the whole repository; the project is in its folder of it (GATE-120).
-    let wt = checkout.join(git.prefix()?);
-    let result = (|| -> Result<BaseResults> {
+    let lay = |wt: &Path| -> Result<()> {
         for f in overlay {
             let dest = wt.join(f);
             if let Some(parent) = dest.parent() {
@@ -2101,7 +2107,32 @@ fn run_on_base(
             std::fs::copy(root.join(f), &dest)
                 .with_context(|| format!("overlaying {f} on base"))?;
         }
-        let target_dir = root.join("target").join("sj-base");
+        Ok(())
+    };
+    run_in_checkout(git, root, config, rev, "sj-base", lay, jobs, suite_jobs)
+}
+
+/// Check out `rev` in a temporary worktree, let `lay` put files over it, and run the given
+/// tests there, building Cargo targets in `target/<target>`.
+#[allow(clippy::too_many_arguments)]
+fn run_in_checkout(
+    git: &Git,
+    root: &Path,
+    config: &Config,
+    rev: &str,
+    target: &str,
+    lay: impl FnOnce(&Path) -> Result<()>,
+    jobs: &[&(String, String, String)],
+    suite_jobs: &[SuiteJob],
+) -> Result<BaseResults> {
+    let tmp = tempfile::tempdir().context("creating temp dir for base checkout")?;
+    let checkout = tmp.path().join("base");
+    git.worktree_add(&checkout, rev)?;
+    // The checkout holds the whole repository; the project is in its folder of it (GATE-120).
+    let wt = checkout.join(git.prefix()?);
+    let result = (|| -> Result<BaseResults> {
+        lay(&wt)?;
+        let target_dir = root.join("target").join(target);
         // One cargo invocation per test target: (crate dir, target name).
         let mut runs: BTreeMap<(String, String), (Run, BTreeMap<String, String>)> = BTreeMap::new();
         let mut out = BTreeMap::new();
