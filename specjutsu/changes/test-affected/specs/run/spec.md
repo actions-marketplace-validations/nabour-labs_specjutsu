@@ -32,7 +32,7 @@ given with a scope.
 
 #### Scenario: RUN-056 Nothing changed runs nothing
 - **WHEN** no file changed since the merge-base with `main`, and `sj test --affected` runs
-- **THEN** it prints `test: nothing affected since main`, runs no test, writes no ledger record and exits 0
+- **THEN** it prints `test: nothing affected since main`, runs no test, writes no ledger record and exits 0; with `--json` it prints a JSON document whose `affected` is `[]`, and exits 0
 
 #### Scenario: RUN-057 The JSON output lists what is affected
 - **WHEN** `core/src/lib.rs` changed in the workspace of RUN-053, and `sj test --affected --json` runs
