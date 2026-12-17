@@ -401,6 +401,27 @@ fn loop_018_a_fully_written_change_points_to_the_loop() {
 }
 
 #[test]
+fn loop_147_a_fresh_bug_scaffold_is_asked_for_its_proposal() {
+    let dir = project();
+    let root = dir.path();
+    stdout(root, &["spec", "new", "d", "--bug"]);
+    let out = stdout(root, &["instructions", "d"]);
+    assert!(out.lines().any(|l| l == "artifact proposal"), "{out}");
+}
+
+#[test]
+fn loop_148_an_edited_bug_proposal_counts_as_written() {
+    let dir = project();
+    let root = dir.path();
+    stdout(root, &["spec", "new", "d", "--bug"]);
+    let file = "openspec/changes/d/proposal.md";
+    let edited = read(root, file) + "Login fails for emails with a plus sign.\n";
+    put(root, file, &edited);
+    let out = stdout(root, &["instructions", "d"]);
+    assert!(out.lines().any(|l| l == "artifact specs"), "{out}");
+}
+
+#[test]
 fn loop_019_instructions_carry_the_project_language() {
     let dir = project();
     let root = dir.path();
