@@ -5,7 +5,7 @@ Files: crates/sj-core/src/**, crates/sj-core/tests/**, crates/sj-adapters/src/st
 
 ## 2. The single subagent
 Files: crates/sj-core/src/agent_loop/**, crates/sj-cli/src/main.rs, crates/sj-cli/tests/**, skills/sj-apply/**, adapters/**, crates/sj-adapters/**, .claude/**, .agents/**
-- [ ] 2.1 `single-prompt.md` and `sj next --brief single` (LOOP-153, LOOP-154, SKILL-050, LOOP-132..136)
+- [x] 2.1 `single-prompt.md` and `sj next --brief single` (LOOP-153, LOOP-154, SKILL-050, LOOP-132..136)
 - [ ] 2.2 The `sj-single` agent (ADAPT-106, ADAPT-080..082)
 
 ## 3. Skills
