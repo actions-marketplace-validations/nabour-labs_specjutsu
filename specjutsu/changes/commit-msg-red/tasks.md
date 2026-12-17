@@ -10,4 +10,4 @@ Files: crates/sj-adapters/src/**, crates/sj-cli/src/main.rs, crates/sj-cli/tests
 
 ## 3. Docs
 Files: README.md, CHANGELOG.md, docs/**, site/**
-- [ ] 3.1 Document the commit-msg check, the migration and what it does not catch (no-scenario: docs)
+- [x] 3.1 Document the commit-msg check, the migration and what it does not catch (no-scenario: docs)
