@@ -25,6 +25,9 @@ git diff <BASE>..<HEAD>
 sj verify <change>
 ```
 
+An `awaiting-gate` line from `sj verify` is not a finding: the gate proves it before the final
+review.
+
 In a batch of parallel tasks, `git log --oneline <BASE>..<HEAD>` may also show other tasks'
 commits (their subject names only their own scenario IDs): leave those out of this review.
 
@@ -47,4 +50,4 @@ The first line is `APPROVED` or `CHANGES_REQUESTED`. Then one line per earlier f
 new one.
 
 Earlier findings, as the reviewer wrote them:
-<!-- specjutsu:generated 4819e33e472f88aa -->
+<!-- specjutsu:generated ecfd6aeab3d42b9a -->

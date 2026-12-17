@@ -1727,7 +1727,9 @@ takes `--json`, except `sj task done`.
   refuses a FOR ALL scenario whose tests are all example tests, even after
   red-before-green: `not-property <ID> <test>`, as `sj verify` prints it. In
   `guided` and `advisory` modes it checks the box and prints the same lines as
-  warnings.
+  warnings. Between a change's tasks, a scenario whose only problem is a red run after
+  the source changed is [awaiting the gate](#between-tasks): in any mode it doesn't stop
+  the box being checked, and its line reads `awaiting-gate <ID> (…)`.
   Like `sj verify`, it asks for a red run only for added and modified scenarios
   (see below). It always judges against the default branch, never `--base`, and
   when it can't classify the scenarios it warns `cannot classify scenarios
@@ -1751,7 +1753,8 @@ takes `--json`, except `sj task done`.
   without a `config` exemption are `baseline-added <entry>` problems. Red-on-base
   stays in the gate: verify never runs the base code, but accepts the proof `sj gate`
   [recorded](#test-runs-and-the-evidence-ledger). It prints `verify: ok` or one line per problem, and exits 1 when
-  there are any. Before that line it prints a `warn    assumed <ID> (contract not
+  there are any (between a change's tasks it can also end
+  [`verify: awaiting gate`](#between-tasks)). Before that line it prints a `warn    assumed <ID> (contract not
   confirmed against a real sample)` line for each [`[assumed]`](#assumed-contracts)
   scenario, and a `warn    slow <ID> <test> <secs>s (over <N>s)` line for each checked
   scenario whose test's latest ledger record took at least
@@ -1792,6 +1795,23 @@ takes `--json`, except `sj task done`.
   Mark the scenario `[keep]` when its behaviour didn't change. `sj verify --json` gives
   the same text, without `fix: `, as the problem's `hint`. There is no `fix:` line when
   there is no merge-base or it is HEAD, since the gate has nothing to compare against.
+
+  #### Between tasks
+
+  From a change's second task on, a test usually first runs red after an earlier task
+  already changed source files, and only the gate can prove it. So while the change has a
+  checked task that names a scenario and at least one unchecked task, that one reason is
+  not a problem:
+
+  ```
+  awaiting-gate AUTH-006 (red only after source changed: src/auth.rs)
+          fix: run sj gate --base main to prove it on the base code, or mark it [keep] if its behaviour is unchanged
+  verify: awaiting gate (1 scenario)
+  ```
+
+  It exits 0 and never prints `verify: ok`; `--json` lists these under `awaiting_gate`.
+  Once every task is checked it is an `unproven` problem again, until the gate has run.
+  Every other `unproven` reason stays a problem, and so does this one on the first task.
 
 `sj next` and `sj verify` compare against `--base`, or else the first of
 `origin/HEAD`, `origin/main`, `origin/master`, `main` and `master` that exists. When
@@ -1926,6 +1946,10 @@ before the user decides. Only the main agent runs `sj task done`, and the change
 a whole-change `sj-review` in a fresh subagent. The `review:` line of `sj next` says which
 reviews run; see [Models per stage](#models-per-stage). Tools without named subagents run
 the same prompts in general ones.
+
+The gate doesn't run between tasks. `sj-apply` runs `sj gate --base <default branch>` once,
+after the last task and before the final review, and again only if a later fix changes a
+test or a scenario. See [Between tasks](#between-tasks).
 
 A `(no-scenario: …)` task skips the test steps and runs on its own, not in a `[P]` batch.
 One that edits source files always gets the reviewer, who works from the task line and
