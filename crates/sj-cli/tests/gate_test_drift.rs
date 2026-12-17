@@ -676,59 +676,167 @@ fn gate_164_fixture_rewritten_by_a_test_commit_is_listed() {
     );
 }
 
+/// A stand-in shell-suite runner (Unix only): it sources the code and the tests, runs the two
+/// test functions, and writes the JUnit report the suite declares.
+#[cfg(unix)]
+const FAKE_SHELL_SUITE: &str = r#"#!/bin/bash
+assert_equal() { [ "$1" = "$2" ]; }
+. src/slug.sh
+. tests/slug.sh
+mkdir -p build
+{
+  echo '<testsuite>'
+  for t in txt_002_slug txt_003_other; do
+    if ( "$t" ) >/dev/null 2>&1; then
+      echo "<testcase classname=\"svc\" name=\"$t\"/>"
+    else
+      echo "<testcase classname=\"svc\" name=\"$t\"><failure message=\"failed\"/></testcase>"
+    fi
+  done
+  echo '</testsuite>'
+} > build/junit.xml
+"#;
+
+#[cfg(unix)]
 #[test]
-fn gate_165_another_scenarios_test_in_the_same_file_causes_no_run() {
-    // Every execution of TXT-002's test, in any checkout, appends a line to a file outside
-    // the repo.
-    let outside = tempfile::tempdir().unwrap();
-    let log = outside.path().join("runs.log");
-    let test = format!(
-        "#[test]
-fn txt_002_slugifies_a_greeting() {{
-    use std::io::Write;
-    let mut log = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open({:?})
-        .unwrap();
-    writeln!(log, \"{{}}\", std::env::current_dir().unwrap().display()).unwrap();
-    assert_eq!(demo::slugify(\"  Hello,  World! \"), \"hello-world\");
-}}
-",
-        log.display().to_string()
+fn gate_166_a_value_shared_below_another_scenarios_test_is_still_checked() {
+    use std::os::unix::fs::PermissionsExt;
+    let bin = tempfile::tempdir().unwrap();
+    let run = bin.path().join("suite.sh");
+    std::fs::write(&run, FAKE_SHELL_SUITE).unwrap();
+    std::fs::set_permissions(&run, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    // TXT-003's test sits between TXT-002's test and the variable TXT-002 asserts against.
+    let suite = |want: &str| {
+        format!(
+            "# spec: TXT-002\nfunction txt_002_slug() {{\n    assert_equal \"$(slugify \"Hello World\")\" \"$want\"\n}}\n\n\
+             # spec: TXT-003\nfunction txt_003_other() {{\n    assert_equal \"$(slugify \"Rust\")\" \"lazy\"\n}}\n\n\
+             want=\"{want}\"\n"
+        )
+    };
+    let repo = Repo {
+        dir: tempfile::tempdir().unwrap(),
+    };
+    repo.git(&["init", "-q", "-b", "main"]);
+    repo.write(
+        "specjutsu.toml",
+        &format!(
+            "schema = 1\n\n[[package]]\npath = \"svc\"\nsources = [\"svc/src/**\"]\n\n\
+             [[package.suite]]\nrunner = \"junit\"\ntests = [\"svc/tests/**\"]\n\
+             command = '{}'\nreport = \"build/junit.xml\"\n",
+            run.display()
+        ),
     );
+    repo.write(".gitignore", "build/\n.specjutsu/\n");
+    repo.write("openspec/specs/.gitkeep", "");
+    repo.write("svc/src/slug.sh", "slugify() { echo \"$1\"; }\n");
+    repo.commit("base");
+    repo.branch("slug");
+    repo.add_change(
+        "slug",
+        &[
+            ("TXT-002", "Slugifies a title"),
+            ("TXT-003", "Slugifies a word"),
+        ],
+    );
+    commit(
+        &repo,
+        "test(TXT-002): red",
+        &[("svc/tests/slug.sh", &suite("hello-world"))],
+    );
+    commit(
+        &repo,
+        "feat(TXT-002): green",
+        &[
+            ("svc/tests/slug.sh", &suite("lazy")),
+            ("svc/src/slug.sh", "slugify() { echo \"lazy\"; }\n"),
+        ],
+    );
+    let (code, out) = gate(&repo);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.contains("fail    test-weakened TXT-002"), "{out}");
+}
+
+#[test]
+fn gate_167_every_commit_that_edited_the_test_is_named() {
+    let repo = red(&[
+        ("tests/slug.rs", TEST),
+        ("tests/fixtures/other.txt", "before"),
+    ]);
+    commit(&repo, "feat(TXT-002): green", &[("src/lib.rs", CORRECT)]);
+    commit(
+        &repo,
+        "chore: unrelated fixture",
+        &[("tests/fixtures/other.txt", "after")],
+    );
+    commit(
+        &repo,
+        "feat(TXT-002): simplify",
+        &[("tests/slug.rs", &weakened()), ("src/lib.rs", LAZY)],
+    );
+    let simplify = repo.git(&["rev-parse", "HEAD"]);
+    commit(&repo, "test(TXT-002): red", &[]);
+    assert_eq!(
+        repo.git(&["show", "--name-only", "--format=", "HEAD"])
+            .trim(),
+        ""
+    );
+    let (_, out) = gate(&repo);
+    let expected = format!(
+        "warn    test-edited TXT-002 after its code, in {}",
+        &simplify[..7]
+    );
+    assert!(
+        out.lines().any(|l| l.starts_with(&expected)),
+        "no line `{expected}`\n{out}"
+    );
+}
+
+#[test]
+fn gate_168_commits_before_the_code_are_not_listed_as_after_it() {
+    let other = "#[test]
+fn txt_003_slugifies_a_word() {
+    let want = std::fs::read_to_string(\"tests/fixtures/word.txt\").unwrap();
+    assert_eq!(demo::slugify(\"Rust\"), want);
+}
+";
     let repo = Repo::with_lib(STUB);
     repo.branch("slug");
     repo.add_change(
         "slug",
         &[
             ("TXT-002", "Slugifies a title"),
-            ("TXT-003", "Slugifies a title with a colon"),
+            ("TXT-003", "Slugifies a word"),
         ],
     );
-    commit(&repo, "test(TXT-002): red", &[("tests/slug.rs", &test)]);
-    commit(&repo, "feat(TXT-002): green", &[("src/lib.rs", LAZY)]);
-    let other = "
-#[test]
-fn txt_003_slugifies_a_title_with_a_colon() {
-    assert_eq!(demo::slugify(\"Rust: the Book\"), \"rust-the-book\");
-}
-";
+    commit(
+        &repo,
+        "test(TXT-002): red",
+        &[
+            ("tests/slug.rs", TEST),
+            ("tests/other.rs", other),
+            ("tests/fixtures/word.txt", "rust"),
+        ],
+    );
     commit(
         &repo,
         "test(TXT-003): red",
-        &[("tests/slug.rs", &format!("{test}{other}"))],
+        &[("tests/fixtures/word.txt", "rust!")],
     );
-    assert_eq!(
-        repo.git(&["show", "--name-only", "--format=", "HEAD"])
-            .trim(),
-        "tests/slug.rs"
+    commit(&repo, "feat(TXT-002): green", &[("src/lib.rs", CORRECT)]);
+    let more = format!(
+        "{TEST}
+#[test]
+fn txt_002_slugifies_a_title_with_a_colon() {{
+    assert_eq!(demo::slugify(\"Rust: the Book\"), \"rust-the-book\");
+}}
+"
     );
-    commit(&repo, "feat(TXT-003): green", &[("src/lib.rs", CORRECT)]);
-    assert!(!log.exists());
-    let (code, out) = gate(&repo);
-    assert_passes(code, &out);
-    let runs = std::fs::read_to_string(&log).unwrap();
-    // One run at head and one for red-on-base, as when nothing was added (GATE-156).
-    assert_eq!(runs.lines().count(), 2, "test ran in:\n{runs}\n{out}");
+    commit(
+        &repo,
+        "test(TXT-002): add a case",
+        &[("tests/slug.rs", &more)],
+    );
+    let (_, out) = gate(&repo);
+    assert!(!out.contains("test-edited TXT-002"), "{out}");
 }
