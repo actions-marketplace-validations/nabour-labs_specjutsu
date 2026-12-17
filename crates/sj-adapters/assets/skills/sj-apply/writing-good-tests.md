@@ -86,8 +86,7 @@ record green. A connection error is not a red.
   for.
 - Hard-coding the expected value is not done: if a second value from the scenario would
   break it, the code isn't finished.
-- Run the package's tests (`sj test <package>`), not just the one, before you call it
-  green.
+- Run `sj test --affected`, not just the one, before you call it green.
 
 ## Refactor only while green
 
