@@ -6,7 +6,7 @@ Create, check and archive spec changes from the command line, so a project needs
 ## Requirements
 
 ### Requirement: sj spec new scaffolds a change
-`sj spec new <change>` SHALL create `<spec_root>/changes/<change>/` with `proposal.md`, `design.md`, `tasks.md` and an empty `specs/` directory, each from a template. `<change>` MUST be kebab-case. It SHALL refuse an existing change name, and print the created path and the next free ID for every prefix in use.
+`sj spec new <change>` SHALL create `<spec_root>/changes/<change>/` with `proposal.md`, `design.md`, `tasks.md` and an empty `specs/` directory, each from a template; with `--small` it creates no `design.md` (SPEC-103). `<change>` MUST be kebab-case. It SHALL refuse an existing change name, and print the created path and the next free ID for every prefix in use.
 
 #### Scenario: SPEC-001 A new change is scaffolded
 - **WHEN** `sj spec new add-oauth-login` runs and AUTH-001…AUTH-004 exist
@@ -560,3 +560,17 @@ files cannot be read, the check SHALL warn with a line naming that change and go
 #### Scenario: SPEC-097 Another change's unreadable delta doesn't fail the check
 - **WHEN** open change `add-sso` has a `specs/auth/spec.md` that is not valid UTF-8, `add-login` is valid with every scenario covered, and `sj spec check add-login` runs
 - **THEN** the output has a warning line containing `cannot check add-sso for overlapping edits` and the command exits 0
+
+### Requirement: sj spec new can scaffold a small change
+`sj spec new <change> --small` SHALL create the change folder with `proposal.md`, `tasks.md` and
+an empty `specs/` directory, and no `design.md`. The `proposal.md` SHALL be the one
+`sj spec new` would otherwise write, from the same template or the bug-fix scaffold, with the
+line `Size: small` added.
+
+#### Scenario: SPEC-103 A small change is scaffolded without a design
+- **WHEN** `sj spec new fix-typo --small` runs and AUTH-001…AUTH-004 exist
+- **THEN** `changes/fix-typo/` holds `proposal.md`, `tasks.md` and `specs/` and no `design.md`, `proposal.md` has exactly one line `Size: small`, and the output has `next AUTH-005` and it exits 0
+
+#### Scenario: SPEC-104 A small bug fix keeps the bug scaffold
+- **WHEN** `sj spec new fix-refund-rounding --small --bug` runs
+- **THEN** `proposal.md` has the headings of the `--bug` scaffold, the line `Kind: bug` and the line `Size: small`, and there is no `design.md`

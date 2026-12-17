@@ -7,6 +7,14 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `sj spec new --small` scaffolds a change without `design.md`, with a `Size: small` line in
+  `proposal.md`; `sj instructions` skips the design while the line is there. It combines with
+  `--bug`. `sj-explore`, `sj-propose` and `sj-clarify` describe when to use it, and the
+  CLAUDE.md and AGENTS.md blocks point at it.
+- `sj next` leaves `final` out of the `review:` line when `per_task` is on and the change has
+  exactly one task, which names a scenario. `sj-apply` sends a fix made after that task's
+  review to a fresh reviewer. `sj-review` has a final mode that looks only for what crosses
+  tasks when each task was already reviewed.
 - The opt-in git hook judges a commit by the scenarios its message names: `feat(AUTH-006):`
   or `fix(AUTH-006):` needs a red run for AUTH-006, whichever task is active, and an ID no
   scenario has is refused. Other messages are still judged by the active task. The check is
