@@ -84,7 +84,9 @@ pub fn affected(root: &Path, config: &Config, base: Option<&str>) -> Result<Affe
                 if cargo.is_none() && root.join("Cargo.toml").is_file() {
                     cargo = Some(cargo_pick(root, &changed)?);
                 }
-            } else if changed.iter().any(|f| in_package(f, &p.path)) {
+            } else if !suites.contains(&(p.path.clone(), s.runner))
+                && changed.iter().any(|f| in_package(f, &p.path))
+            {
                 suites.push((p.path.clone(), s.runner));
             }
         }
