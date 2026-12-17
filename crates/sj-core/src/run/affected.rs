@@ -6,6 +6,7 @@ use std::path::Path;
 
 use anyhow::{anyhow, bail, Context, Result};
 
+use crate::config::{Config, Runner};
 use crate::git::Git;
 
 /// The Cargo part of an affected set.
@@ -48,18 +49,24 @@ fn is_root_build_file(path: &str) -> bool {
 }
 
 /// The affected set at `root`, measured from the merge-base of `base` (else the default base
-/// `sj next` uses) and `HEAD`, counting uncommitted and untracked files.
-pub fn affected(root: &Path, base: Option<&str>) -> Result<Affected> {
+/// `sj next` uses) and `HEAD`, counting uncommitted and untracked files. Only the suites
+/// `config` lists count: with no Cargo suite, no Cargo member is looked for.
+pub fn affected(root: &Path, config: &Config, base: Option<&str>) -> Result<Affected> {
     let base = crate::agent_loop::default_base(root, base)
         .ok_or_else(|| anyhow!("no base branch found; pass --base <ref>"))?;
     let git = Git::new(root);
     let mb = git.merge_base(&base, "HEAD")?;
     let changed = git.changed_files(&mb)?;
-    let cargo = if root.join("Cargo.toml").is_file() {
-        cargo_pick(root, &changed)?
-    } else {
-        CargoPick::None
-    };
+    let mut cargo = CargoPick::None;
+    for s in config.packages.iter().flat_map(|p| &p.suites) {
+        // The Cargo suite runs at the root, as one workspace.
+        if s.runner == Runner::Cargo
+            && cargo == CargoPick::None
+            && root.join("Cargo.toml").is_file()
+        {
+            cargo = cargo_pick(root, &changed)?;
+        }
+    }
     Ok(Affected { base, cargo })
 }
 
@@ -89,10 +96,11 @@ fn cargo_pick(root: &Path, changed: &[String]) -> Result<CargoPick> {
         };
         let dir = Path::new(manifest).parent().unwrap_or(Path::new(""));
         let dir = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
-        let rel = dir
-            .strip_prefix(&root_abs)
-            .map(|r| r.to_string_lossy().replace('\\', "/"))
-            .unwrap_or_default();
+        // A member outside the root holds none of the changed files.
+        let Ok(rel) = dir.strip_prefix(&root_abs) else {
+            continue;
+        };
+        let rel = rel.to_string_lossy().replace('\\', "/");
         let deps = p["dependencies"]
             .as_array()
             .into_iter()

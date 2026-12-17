@@ -643,7 +643,7 @@ fn run() -> Result<ExitCode> {
         } => {
             let (config, spec_root) = config_and_spec_root(&root, spec_root)?;
             let scope = if affected {
-                let a = sj_core::run::affected::affected(&root, base.as_deref())?;
+                let a = sj_core::run::affected::affected(&root, &config, base.as_deref())?;
                 // Kept off stdout under --json, so the output stays one JSON document.
                 let line = format!("affected: {}", a.names().join(", "));
                 if json {
