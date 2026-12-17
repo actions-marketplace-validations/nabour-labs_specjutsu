@@ -423,3 +423,39 @@ fn loop_019_instructions_carry_the_project_language() {
     }
     assert!(line.contains("English"), "{line}");
 }
+
+#[test]
+fn loop_145_instructions_skip_design_for_a_small_change() {
+    let dir = project();
+    let root = dir.path();
+    stdout(root, &["spec", "new", "--small", "fix-typo"]);
+    let c = "openspec/changes/fix-typo";
+    put(
+        root,
+        &format!("{c}/proposal.md"),
+        "## Why\n\nThe login page has a typo.\nSize: small\n",
+    );
+    put(root, &format!("{c}/specs/auth/spec.md"), SSO_DELTA);
+    assert!(!root.join(c).join("design.md").exists());
+
+    let out = stdout(root, &["instructions", "fix-typo"]);
+    assert!(out.contains("artifact tasks"), "{out}");
+
+    put(
+        root,
+        &format!("{c}/tasks.md"),
+        "# Tasks\n\n- [ ] 1.1 SSO (AUTH-005)\n",
+    );
+    sj(root, &["instructions", "fix-typo"])
+        .assert()
+        .code(0)
+        .stdout("all artifacts written; run sj next fix-typo\n");
+
+    put(
+        root,
+        &format!("{c}/proposal.md"),
+        "## Why\n\nThe login page has a typo.\n",
+    );
+    let out = stdout(root, &["instructions", "fix-typo"]);
+    assert!(out.contains("artifact design"), "{out}");
+}
