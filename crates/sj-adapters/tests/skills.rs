@@ -1947,3 +1947,40 @@ fn skill_050_the_single_prompt_orders_test_red_commit_code() {
         "single-prompt.md does not say never to run `sj task done`: {text}"
     );
 }
+
+// spec: SKILL-049
+#[test]
+fn skill_049_sj_apply_dispatches_by_pairing() {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-apply")
+        .unwrap();
+    let text = sj_adapters::claude::generated(text);
+    let flat = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let all = flat(&text);
+
+    let missing: Vec<&str> = [
+        "`pairing:",
+        "`split`",
+        "`single`",
+        "`sj-single`",
+        "sj next --brief single",
+    ]
+    .into_iter()
+    .filter(|want| !all.contains(want))
+    .collect();
+    assert!(missing.is_empty(), "sj-apply does not name {missing:?}");
+
+    let exceptions = text
+        .split("\n\n")
+        .map(flat)
+        .find(|p| p.starts_with("Without `per-task`"))
+        .expect("sj-apply has no paragraph saying what is reviewed without `per-task`");
+    assert!(
+        exceptions
+            .split(". ")
+            .any(|s| s.contains("unless") && s.contains("`single`")),
+        "sj-apply does not list a `single` task among the tasks reviewed without \
+         `per-task`: {exceptions}"
+    );
+}
