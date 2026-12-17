@@ -150,3 +150,39 @@ fn gate_126_a_test_of_another_module_does_not_stand_in_for_one_that_did_not_run(
     assert_eq!(code, Some(1), "{out}");
     assert!(out.contains("not-run-on-base AUTH-004 works"), "{out}");
 }
+
+#[test]
+fn gate_128_a_test_whose_target_does_not_exist_is_unverifiable() {
+    let repo = Repo::with_lib(ADD_OK);
+    let manifest = std::fs::read_to_string(repo.path().join("Cargo.toml")).unwrap();
+    repo.write(
+        "Cargo.toml",
+        &manifest.replace(
+            "\n[workspace]\n",
+            "autotests = false\n\n[[test]]\nname = \"it\"\npath = \"tests/it.rs\"\n\n[workspace]\n",
+        ),
+    );
+    repo.write("tests/it.rs", "");
+    repo.commit("a declared test target");
+    repo.branch("feature");
+    repo.add_change("auth", &[("AUTH-004", "Add")]);
+    // Cargo builds this file only as `mod math` of target `it`: there is no target `math`.
+    repo.write("tests/it.rs", "mod math;\n");
+    repo.write("tests/math.rs", AUTH_TEST);
+    repo.commit("test(AUTH-004): adds");
+    let (code, out) = gate(&repo);
+    let failures: Vec<&str> = out
+        .lines()
+        .filter_map(|l| l.strip_prefix("fail"))
+        .map(str::trim_start)
+        .collect();
+    assert_eq!(
+        (code, failures),
+        (
+            Some(1),
+            vec!["unverifiable AUTH-004 auth_004_adds (no test target `math` on base)"]
+        ),
+        "{out}"
+    );
+    assert!(!out.contains("proven ("), "{out}");
+}
