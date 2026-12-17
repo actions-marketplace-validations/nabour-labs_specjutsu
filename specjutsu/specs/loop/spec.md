@@ -24,7 +24,7 @@ Answer the agent's working-loop questions (where am I, what next, am I done) fro
 - **THEN** `sj next --parallel` lists 3.1 and 3.2 as one batch and 3.3 separately
 
 ### Requirement: Task completion can require proof
-`sj task done <change> <task-number>` SHALL check that task's box in `tasks.md` and change no other byte. In `strict` mode it SHALL refuse, exiting 1 and naming each unproven ID, unless the ledger shows red-before-green and a latest green result for every scenario the task names. In `guided` and `advisory` modes it SHALL check the box and print a warning for each unproven ID.
+`sj task done <change> <task-number>` SHALL check that task's box in `tasks.md` and change no other byte. In `strict` mode it SHALL refuse, exiting 1 and naming each unproven ID, unless the ledger shows red-before-green and a latest green result for every scenario the task names. A scenario that is awaiting the gate (LOOP-142) is the exception and SHALL NOT cause a refusal. In `guided` and `advisory` modes it SHALL check the box and print a warning for each unproven ID.
 
 #### Scenario: LOOP-004 Strict mode refuses an unproven task
 - **WHEN** mode is `strict` and task 2.1 names AUTH-005, which has only `passed` records in the ledger
@@ -35,7 +35,7 @@ Answer the agent's working-loop questions (where am I, what next, am I done) fro
 - **THEN** the box is checked and a warning names AUTH-005
 
 ### Requirement: sj verify is the local check before a PR
-`sj verify [<change>]` SHALL run the tests linked to the change's added and modified scenarios, and report failing tests, orphans, `sj spec check` problems, unproven scenarios (per the ledger), and the gate's unspecified-change and exemption rules against the merge-base with the default branch. It SHALL NOT run red-on-base. It SHALL print `verify: ok` and exit 0 when there are no problems, and one line per problem with exit 1 otherwise.
+`sj verify [<change>]` SHALL run the tests linked to the change's added and modified scenarios, and report failing tests, orphans, `sj spec check` problems, unproven scenarios (per the ledger), and the gate's unspecified-change and exemption rules against the merge-base with the default branch. It SHALL NOT run red-on-base. It SHALL print `verify: ok` and exit 0 when there are no problems and no scenario is awaiting the gate (LOOP-137), and one line per problem with exit 1 when there is any problem. With no problems and a scenario awaiting the gate it SHALL end as LOOP-137 says.
 
 #### Scenario: LOOP-006 Verify catches what the gate would catch
 - **WHEN** the change adds AUTH-005 with a passing test and AUTH-006 with no test
@@ -46,7 +46,7 @@ Answer the agent's working-loop questions (where am I, what next, am I done) fro
 - **THEN** `sj verify` prints `verify: ok` and exits 0
 
 ### Requirement: sj instructions tells an agent what to write next
-`sj instructions <change> [<artifact>]` SHALL print, for one artifact of the change (`proposal`, `specs`, `design` or `tasks`): the resolved template path, the project context, the rules for that artifact, the next free ID for every prefix in use, the project language when one is set, and the command that checks the artifact. With no `<artifact>` it SHALL pick the first of `proposal`, `specs`, `design`, `tasks` that is missing or still identical to its template. `--json` SHALL print the same data with the keys `change`, `artifact`, `template`, `context`, `rules`, `next_ids`, `language` and `check`. It SHALL exit 2 for an unknown change or artifact.
+`sj instructions <change> [<artifact>]` SHALL print, for one artifact of the change (`proposal`, `specs`, `design` or `tasks`): the resolved template path, the project context, the rules for that artifact, the next free ID for every prefix in use, the project language when one is set, and the command that checks the artifact. With no `<artifact>` it SHALL pick the first of `proposal`, `specs`, `design`, `tasks` that is missing or still identical to its template, skipping `design` for a small change (LOOP-145). `--json` SHALL print the same data with the keys `change`, `artifact`, `template`, `context`, `rules`, `next_ids`, `language` and `check`. It SHALL exit 2 for an unknown change or artifact.
 
 #### Scenario: LOOP-012 Instructions pick the first unwritten artifact
 - **WHEN** change `add-oauth-login` has a written `proposal.md`, an empty `specs/` and template-only `design.md` and `tasks.md`
@@ -443,7 +443,8 @@ every red record SHALL count as today. An added or modified scenario with no cou
 record SHALL be reported `unproven <ID> (red only after source changed: <files>)`, listing the
 changed source files that differed at its latest red record, or
 `unproven <ID> (red run's tree is gone)`, followed by the same `fix:` line as other unproven
-scenarios. In verify's unspecified-change check, an implemented scenario not marked `[keep]` with no counting red
+scenarios. Between a change's tasks, the `red only after source changed` line is printed as `awaiting-gate` and is not a problem (LOOP-137).
+In verify's unspecified-change check, an implemented scenario not marked `[keep]` with no counting red
 record SHALL NOT count as covering a source change, and the `unspecified change` line SHALL be
 followed by a `fix:` line starting `        fix: run sj gate --base <base> to check <IDs> on the
 base code; if they pass there, ` and going on with the gate's hint (LOOP-090), naming the
@@ -551,7 +552,8 @@ as a problem: with no problems `sj verify` still prints `verify: ok` and exits 0
 ### Requirement: sj next prints the review settings
 `sj next` SHALL print, after the scenarios and before the `principles` line, one line
 `review: <parts>` joining with `, ` the parts that apply, in this order: `plan` when
-`[review] plan` is true, `per-task` when `per_task` is true, `final` when `final` is true, and
+`[review] plan` is true, `per-task` when `per_task` is true, `final` when `final` is true unless `per_task` is true and the change's
+`tasks.md` has exactly one task, checked or not, which names a scenario (LOOP-144), and
 `<max_rounds> rounds`. `sj next --json` SHALL have a `review` object with `plan`, `per_task`,
 `final` and `max_rounds`.
 
@@ -562,6 +564,13 @@ as a problem: with no problems `sj verify` still prints `verify: ok` and exits 0
 #### Scenario: LOOP-107 Configured review settings
 - **WHEN** `specjutsu.toml` has `[review]` with `plan = true`, `per_task = false` and `max_rounds = 2`, and `sj next --json` and `sj next` run
 - **THEN** the text output has the line `review: plan, final, 2 rounds`, and the JSON has `"review": {"plan": true, "per_task": false, "final": true, "max_rounds": 2}`
+
+#### Scenario: LOOP-144 A one-task change needs no final review
+- **WHEN** `specjutsu.toml` has no `[review]` table and change `fix-typo` has one task, `- [ ] 1.1 Fix the message (AUTH-005)`, and `sj next fix-typo` and `sj next fix-typo --json` run
+- **THEN** the text output has the line `review: per-task, 3 rounds` and the JSON has `"final": false` under `review`
+- **AND** with a second task added, `sj next fix-typo` prints `review: per-task, final, 3 rounds`
+- **AND** with one task again and `[review]` `per_task = false`, it prints `review: final, 3 rounds`
+- **AND** with no `[review]` table and the one task `- [ ] 1.1 Document UTF-8 output (no-scenario: docs)`, it prints `review: per-task, final, 3 rounds`
 
 ### Requirement: The loop lists a subfolder project's files from its root
 `sj verify` and `sj next` SHALL read changed files relative to the project root and leave out files outside it, so a project in a subfolder of its repository gets the same results as one at the top.
@@ -715,3 +724,77 @@ brief with no task commits SHALL print `sj: task <N> has no commits since <base>
 #### Scenario: LOOP-135 The project's edited prompt wins
 - **WHEN** `.claude/skills/sj-apply/test-writer-prompt.md` is `# Mine\n\n---\n\nTests for <change>, task <N>.\n` and `sj next autorun-window --brief tests` runs
 - **THEN** it prints `Tests for autorun-window, task 1.1.` and nothing from the shipped prompt; with the line `<!-- specjutsu:generated 0123456789abcdef -->` added at the end of that file, it prints the same
+
+### Requirement: A red run after the source changed waits for the gate mid-change
+A change is mid-change for this rule when its `tasks.md` has at least one checked task naming
+a scenario and at least one unchecked task. When a scenario would be reported
+`unproven <ID> (red only after source changed: <files>)` and every checked change that targets
+it is mid-change, `sj verify` SHALL instead print
+`awaiting-gate <ID> (red only after source changed: <files>)` with the same `fix:` line, and
+SHALL NOT count it as a problem. With such lines and no problems it SHALL end with
+`verify: awaiting gate (<N> scenario)`, or `scenarios` when N is not 1, SHALL NOT print
+`verify: ok`, and SHALL exit 0. No other unproven reason SHALL be deferred. `sj verify --json`
+SHALL list the deferred scenarios under `awaiting_gate`, each with its `id`, `message` and
+`hint`, and SHALL omit the key when there are none. `sj task done` SHALL judge the change as it
+is before the box is checked, SHALL NOT refuse a task for a deferred scenario in `strict` mode,
+and SHALL print the same `awaiting-gate` line for it. Wherever another requirement says
+`sj verify` prints or keeps `verify: ok` when there are no problems, a scenario awaiting the
+gate takes precedence: the last line is `verify: awaiting gate (…)` instead. Warnings, notices
+and exit codes are as those requirements say.
+
+#### Scenario: LOOP-137 Verify waits for the gate only between the first scenario task and the last
+- **WHEN** AUTH-006's only red run came after `src/auth.rs` changed, AUTH-007 is proven, and the change's tasks are 1.1 `(no-scenario: docs)`, 1.2 naming AUTH-007 and 2.1 naming AUTH-006
+- **THEN** with only 1.1 checked, `sj verify` prints `unproven AUTH-006 (red only after source changed: src/auth.rs)` and exits 1
+- **AND** with 1.1 and 1.2 checked, it prints `awaiting-gate AUTH-006 (red only after source changed: src/auth.rs)` followed by a line starting `        fix: run sj gate --base main`, ends with `verify: awaiting gate (1 scenario)`, prints no `verify: ok`, and exits 0
+- **AND** with all three checked, it prints the `unproven AUTH-006` line again and exits 1
+
+#### Scenario: LOOP-138 One gate run turns awaiting into ok
+- **WHEN** `sj verify` has ended `verify: awaiting gate (1 scenario)` for AUTH-006, and `sj gate --base main` then proves AUTH-006 `red:assert`
+- **THEN** `sj verify --fresh` prints no `awaiting-gate` line, prints `verify: ok` and exits 0
+
+#### Scenario: LOOP-139 Other unproven reasons are not deferred
+- **WHEN** a mid-change change targets AUTH-006, red only after `src/auth.rs` changed, and AUTH-008, which has only `passed` records
+- **THEN** `sj verify` prints `awaiting-gate AUTH-006 (red only after source changed: src/auth.rs)` and `unproven AUTH-008 (no red run recorded)`, prints no `verify: awaiting gate` line, and exits 1
+
+#### Scenario: LOOP-140 Another change's progress does not defer a scenario
+- **WHEN** change `auth` is mid-change with AUTH-006 red only after source changed, and change `billing` has no checked task and targets BILL-001, also red only after source changed
+- **THEN** `sj verify` prints `awaiting-gate AUTH-006` and `unproven BILL-001 (red only after source changed:` lines, and exits 1
+
+#### Scenario: LOOP-141 JSON lists what is awaiting the gate
+- **WHEN** `sj verify --json` runs with AUTH-006 awaiting the gate and nothing else wrong
+- **THEN** the object has `ok` true, no problem of kind `unproven`, and `awaiting_gate` holding one entry with `id` `AUTH-006`, a `message` containing `red only after source changed: src/auth.rs` and a `hint` starting `run sj gate --base main`
+
+#### Scenario: LOOP-142 Strict task done closes a task that is awaiting the gate
+- **WHEN** mode is `strict`, task 1.1 naming AUTH-007 is checked, and `sj task done auth 2.1` runs for the last open task, which names AUTH-006, red only after `src/auth.rs` changed
+- **THEN** the box of 2.1 is checked, the output has `awaiting-gate AUTH-006 (red only after source changed: src/auth.rs)`, and it exits 0
+- **AND** `sj verify` then prints `unproven AUTH-006 (red only after source changed: src/auth.rs)` and exits 1
+
+#### Scenario: LOOP-143 Guided task done names the gate instead of warning
+- **WHEN** mode is `guided`, task 1.1 naming AUTH-007 is checked, and `sj task done auth 2.1` runs for a task naming AUTH-006, red only after `src/auth.rs` changed
+- **THEN** the box of 2.1 is checked, the output has `awaiting-gate AUTH-006 (red only after source changed: src/auth.rs)` followed by a line starting `        fix: run sj gate --base main`, has no line containing `unproven AUTH-006`, and it exits 0
+
+### Requirement: A small change is not asked for a design
+While a change's `proposal.md` has a line that is exactly `Size: small`, `sj instructions` with
+no artifact SHALL skip `design` when picking the first unwritten artifact, and SHALL count the
+change as fully written without a design.md.
+
+#### Scenario: LOOP-145 Instructions skip design for a small change
+- **WHEN** change `fix-typo` has a written `proposal.md` containing the line `Size: small`, a written delta spec, a template-only `tasks.md` and no `design.md`
+- **THEN** `sj instructions fix-typo` prints instructions for `tasks`
+- **AND** once `tasks.md` is written, it prints `all artifacts written; run sj next fix-typo` and exits 0
+- **AND** once the `Size: small` line is deleted, it prints instructions for `design`
+
+#### Scenario: LOOP-146 A fresh small scaffold is asked for its proposal
+- **WHEN** `sj spec new fix-typo --small` and `sj spec new fix-refund --small --bug` have just run and no file has been edited
+- **THEN** `sj instructions fix-typo` and `sj instructions fix-refund` each print instructions for `proposal`
+
+### Requirement: sj instructions asks for the proposal of a fresh bug scaffold
+With no `<artifact>`, `sj instructions <change>` SHALL treat a `proposal.md` that is identical to the scaffold written by `sj spec new --bug` as unwritten, and one that differs from both that scaffold and the resolved template as written.
+
+#### Scenario: LOOP-147 A fresh bug scaffold is asked for its proposal
+- **WHEN** `sj instructions d` runs right after `sj spec new d --bug`
+- **THEN** it prints `artifact proposal`
+
+#### Scenario: LOOP-148 An edited bug proposal counts as written
+- **WHEN** a line is added to the `proposal.md` of `sj spec new d --bug`, then `sj instructions d` runs
+- **THEN** it prints `artifact specs`

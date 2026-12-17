@@ -30,6 +30,11 @@ Stop asking when you could write the scenarios yourself.
 
 ## 3. Go wide, then narrow
 
+A small change (one scenario, one task, no new flag, config key or public API, no principle
+deviation) skips brainstorming, the options and the section-by-section design: skip steps 3
+to 5 and hand off to `sj-propose`. If it stops being small, come back here. For any other
+change, do all of them.
+
 Go wide before narrowing. List many ideas first, eight or more, without judging them: the
 obvious one, the smallest one, one that removes a constraint, one that does nothing.
 `brainstorming.md` has prompts for this. Then cut the list: drop ideas that break a
@@ -67,4 +72,4 @@ Rules:
 - Don't create a change folder here. That's the first step of `sj-propose`.
 - Write open questions down as `[NEEDS CLARIFICATION: <question>]` rather than guessing.
   `sj-clarify` resolves them.
-<!-- specjutsu:generated dd030022f19e3041 -->
+<!-- specjutsu:generated eb57287af5396bd3 -->

@@ -4,6 +4,8 @@ use std::path::Path;
 
 use anyhow::{bail, Context, Result};
 
+use super::verify::mid_change;
+use super::WhyUnproven;
 use super::{not_property, task_number, why_unproven_against_base, Ledger};
 use crate::authoring::{self, blocks};
 use crate::config::Mode;
@@ -26,6 +28,9 @@ pub enum Outcome {
     Done {
         text: String,
         warnings: Vec<Unproven>,
+        /// IDs red only after source changed, left for the gate in every mode (LOOP-142,
+        /// LOOP-143).
+        awaiting_gate: Vec<Unproven>,
         /// `not-property` lines for FOR ALL scenarios with only example tests (LOOP-039).
         not_property: Vec<String>,
         /// Why the merge-base classification couldn't be read, when it couldn't.
@@ -151,16 +156,29 @@ pub fn done(
         .as_ref()
         .and_then(|_| super::default_base(root, None));
     let mut unproven = Vec::new();
+    let mut awaiting_gate = Vec::new();
     for id in &ids {
-        if unproven.iter().any(|u: &Unproven| &u.id == id) {
+        if unproven
+            .iter()
+            .chain(&awaiting_gate)
+            .any(|u: &Unproven| &u.id == id)
+        {
             continue;
         }
         if let Some(why) =
             why_unproven_against_base(&ledger, &keep, changes.as_ref(), source.as_ref(), id)?
         {
-            unproven.push(Unproven {
+            // Judged as the change is now, before this task's box is checked.
+            let waits = matches!(why, WhyUnproven::SourceChanged(_))
+                && mid_change(std::slice::from_ref(&c), id)?;
+            let list = if waits {
+                &mut awaiting_gate
+            } else {
+                &mut unproven
+            };
+            list.push(Unproven {
                 id: id.clone(),
-                why,
+                why: why.to_string(),
                 hint: base
                     .as_deref()
                     .and_then(|b| super::fix_hint(&ledger, changes.as_ref(), b, id)),
@@ -207,6 +225,7 @@ pub fn done(
     Ok(Outcome::Done {
         text: task.text.clone(),
         warnings: unproven,
+        awaiting_gate,
         not_property: not_property_lines,
         notes,
     })

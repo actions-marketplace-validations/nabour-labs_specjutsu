@@ -63,7 +63,7 @@ pub fn levels(root: &Path) -> Vec<(&'static str, &'static str)> {
         shared && antigravity::has_hooks_file(root),
     ));
     // A block git ignores because `core.hooksPath` was set later checks nothing.
-    if git::is_installed(root) && git::notice(root).is_none() {
+    if git::checks_commits(root) && git::notice(root).is_none() {
         out.push(("git", "hook"));
     }
     if shared && root.join(".clinerules").exists() {

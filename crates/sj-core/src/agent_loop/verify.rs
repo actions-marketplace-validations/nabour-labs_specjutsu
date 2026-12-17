@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use super::{
     classification, default_base, fix_hint, not_property, targets, why_unproven_against_base,
-    BaseSource, Ledger,
+    BaseSource, Ledger, WhyUnproven,
 };
 use crate::authoring::{self, archive, check};
 use crate::gate;
@@ -39,6 +39,10 @@ pub struct Problem {
 pub struct VerifyReport {
     pub ok: bool,
     pub problems: Vec<Problem>,
+    /// Scenarios whose only missing proof waits for the gate run at the end of their change;
+    /// not problems, but the change isn't done (LOOP-137, LOOP-141).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub awaiting_gate: Vec<Problem>,
     /// Problems writing the ledger, and baseline entries a `config` exemption adopts;
     /// reported, never failing.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -216,6 +220,28 @@ fn untested(id: &str) -> Problem {
             "write a test that names {id} (in its name or a spec: {id} comment), then run sj test {id}"
         ),
     )
+}
+
+/// Whether `id` may wait for the gate: some checked change targets it, and every one that does
+/// is between its first scenario task and its last task (LOOP-137, LOOP-140).
+pub(super) fn mid_change(changes: &[authoring::Change], id: &str) -> Result<bool> {
+    let mut targeted = false;
+    for c in changes {
+        if !targets(c)?.iter().any(|t| t == id) {
+            continue;
+        }
+        let tasks = authoring::tasks(&c.dir.join("tasks.md"))?;
+        let started = tasks.iter().any(|t| {
+            t.done
+                && !t.text.contains("(no-scenario:")
+                && !authoring::blocks::task_ids(&t.text).is_empty()
+        });
+        if !started || tasks.iter().all(|t| t.done) {
+            return Ok(false);
+        }
+        targeted = true;
+    }
+    Ok(targeted)
 }
 
 fn build_failed(id: &str) -> Problem {
@@ -414,9 +440,15 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
         if let Some(why) =
             why_unproven_against_base(&ledger, &keep, classified, source.as_ref(), id)?
         {
-            r.problems.push(Problem {
+            let (list, kind) =
+                if matches!(why, WhyUnproven::SourceChanged(_)) && mid_change(&changes, id)? {
+                    (&mut r.awaiting_gate, "awaiting-gate")
+                } else {
+                    (&mut r.problems, "unproven")
+                };
+            list.push(Problem {
                 hint: fix_hint(&ledger, classified, &base, id),
-                ..problem("unproven", Some(id), format!("unproven {id} ({why})"))
+                ..problem(kind, Some(id), format!("{kind} {id} ({why})"))
             });
         }
     }

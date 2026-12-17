@@ -1547,3 +1547,348 @@ fn skill_040_the_implementer_checks_with_sj_test_affected() {
         );
     }
 }
+
+// spec: SKILL-041
+#[test]
+fn skill_041_sj_apply_gates_once_before_the_final_review() {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-apply")
+        .unwrap();
+    let text = sj_adapters::claude::generated(text);
+
+    let close = text
+        .find("Close the task\n")
+        .expect("sj-apply has no close-the-task step");
+    let close_end = close
+        + text[close..]
+            .find("\n## ")
+            .expect("nothing follows the close-the-task step");
+    assert!(
+        !text[close..close_end].contains("sj gate"),
+        "the close-the-task step names `sj gate`: {}",
+        &text[close..close_end]
+    );
+
+    let gate = text
+        .find("sj gate --base")
+        .expect("sj-apply does not run `sj gate --base`");
+    assert!(
+        gate > close_end,
+        "`sj gate --base` does not come after the task loop"
+    );
+    let diff = text
+        .find("git diff <base>...HEAD")
+        .expect("sj-apply has no final review `git diff`");
+    assert!(
+        gate < diff,
+        "`sj gate --base` does not come before the final review's `git diff`"
+    );
+    assert_eq!(
+        text.matches("sj gate --base").count(),
+        1,
+        "sj-apply runs `sj gate --base` in more than one place"
+    );
+
+    // The gate step: from the heading above the command to the next heading.
+    let start = text[..gate].rfind("\n#").unwrap();
+    let end = text[gate..].find("\n#").map_or(text.len(), |i| gate + i);
+    let step = text[start..end]
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    for want in ["green-on-base", "sj-tests"] {
+        assert!(step.contains(want), "the gate step lacks {want}: {step}");
+    }
+    let lower = step.to_lowercase();
+    assert!(
+        lower.split(['.', ';']).any(|s| {
+            s.contains("again")
+                && s.contains("fix")
+                && s.contains("test")
+                && s.contains("scenario")
+                && s.contains("change")
+        }),
+        "the gate step does not say to run the gate again after a fix changes a test or a \
+         scenario: {step}"
+    );
+}
+
+// spec: SKILL-042
+#[test]
+fn skill_042_reviewers_do_not_flag_a_scenario_awaiting_the_gate() {
+    let (_, verify) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-verify")
+        .unwrap();
+    let reference = |name: &str| {
+        let (_, _, text) = sj_adapters::claude::REFERENCES
+            .iter()
+            .find(|(skill, file, _)| *skill == "sj-apply" && *file == name)
+            .unwrap();
+        sj_adapters::claude::generated(text)
+    };
+    let sentences = |text: &str| {
+        let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        flat.replace(".** ", ". ")
+            .split(". ")
+            .map(str::to_lowercase)
+            .collect::<Vec<_>>()
+    };
+    let mut missing = Vec::new();
+
+    let words = verify.split_whitespace().count();
+    if words > 500 {
+        missing.push(format!("sj-verify has {words} words, over 500"));
+    }
+    let verify = sj_adapters::claude::generated(verify);
+    if !verify.contains("awaiting-gate") {
+        missing.push("sj-verify/SKILL.md does not name awaiting-gate".to_string());
+    }
+    if !sentences(&verify)
+        .iter()
+        .any(|s| s.contains("verify: awaiting gate") && s.contains("not done"))
+    {
+        missing.push(
+            "sj-verify/SKILL.md does not say `verify: awaiting gate` is not done".to_string(),
+        );
+    }
+    for name in ["task-reviewer-prompt.md", "re-review-prompt.md"] {
+        if !sentences(&reference(name))
+            .iter()
+            .any(|s| s.contains("awaiting-gate") && s.contains("not a finding"))
+        {
+            missing.push(format!(
+                "{name} does not say `awaiting-gate` is not a finding"
+            ));
+        }
+    }
+    assert!(missing.is_empty(), "{}", missing.join("\n"));
+}
+
+// spec: SKILL-043
+#[test]
+fn skill_043_sj_review_reviews_across_tasks() {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-review")
+        .unwrap();
+    let text = sj_adapters::claude::generated(text);
+    let start = text
+        .find("\n## Final mode")
+        .expect("sj-review has no `## Final mode` section");
+    let rest = &text[start + 1..];
+    let section = match rest[3..].find("\n## ") {
+        Some(end) => &rest[..end + 3],
+        None => rest,
+    };
+    let flat = section
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+        .replace('\u{2019}', "'");
+    for want in [
+        "`per-task`",
+        "shared name",
+        "docs",
+        "behaviour",
+        "delta",
+        "each other",
+        "`specs/`",
+    ] {
+        assert!(flat.contains(want), "final mode lacks {want}: {section}");
+    }
+    assert!(
+        flat.split(". ").any(|s| {
+            s.contains("full review")
+                && s.contains("`review:`")
+                && s.contains("`per-task`")
+                && ["not", "n't", "without", "no `per-task`"]
+                    .iter()
+                    .any(|n| s.contains(n))
+        }),
+        "final mode does not say to do a full review when `review:` does not list \
+         `per-task`: {section}"
+    );
+}
+
+// spec: SKILL-044
+#[test]
+fn skill_044_sj_apply_reviews_a_late_fix_without_a_final_review() {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-apply")
+        .unwrap();
+    let text = sj_adapters::claude::generated(text);
+    let start = text
+        .find("\n## Final review")
+        .expect("sj-apply has no final-review section");
+    let rest = &text[start + 1..];
+    let section = match rest[3..].find("\n## ") {
+        Some(end) => &rest[..end + 3],
+        None => rest,
+    };
+    assert!(
+        section.to_lowercase().contains("final mode"),
+        "sj-apply's final-review section does not name final mode: {section}"
+    );
+    let paragraphs: Vec<String> = text
+        .split("\n\n")
+        .map(|p| {
+            p.split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .to_lowercase()
+                .replace('\u{2019}', "'")
+        })
+        .collect();
+    assert!(
+        paragraphs.iter().any(|p| {
+            [
+                "without `final`",
+                "fix",
+                "after",
+                "review",
+                "fresh",
+                "sj-review",
+            ]
+            .iter()
+            .all(|want| p.contains(want))
+        }),
+        "sj-apply does not say that without `final` a fix made after the task's review goes \
+         to a fresh `sj-review`"
+    );
+}
+
+/// The installed skill's text and its paragraphs about a small change, both lowercased with
+/// whitespace collapsed.
+fn small_change_text(name: &str) -> (String, String) {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(skill, _)| *skill == name)
+        .unwrap();
+    let text = sj_adapters::claude::generated(text);
+    let flat = |s: &str| {
+        s.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+            .replace('\u{2019}', "'")
+    };
+    let small = text
+        .split("\n\n")
+        .map(flat)
+        .filter(|p| {
+            ["small change", "--small", "size: small"]
+                .iter()
+                .any(|m| p.contains(m))
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    (flat(&text), small)
+}
+
+// spec: SKILL-045
+#[test]
+fn skill_045_sj_propose_names_the_small_path_and_its_limits() {
+    let (_, small) = small_change_text("sj-propose");
+    for want in [
+        "sj spec new --small",
+        "one scenario",
+        "one task",
+        "flag",
+        "config key",
+        "public api",
+        "principle",
+    ] {
+        assert!(
+            small.contains(want),
+            "sj-propose's small path does not name {want}: {small}"
+        );
+    }
+    assert!(
+        small.lines().any(|p| {
+            ["delete", "`size: small`", "write", "design.md"]
+                .iter()
+                .all(|want| p.contains(want))
+        }),
+        "sj-propose does not say to delete `Size: small` and write design.md when the \
+         change stops being small: {small}"
+    );
+}
+
+// spec: SKILL-046
+#[test]
+fn skill_046_sj_explore_skips_brainstorming_for_a_small_change() {
+    let (all, small) = small_change_text("sj-explore");
+    assert!(
+        small.lines().any(|p| {
+            [
+                "small change",
+                "skip",
+                "brainstorm",
+                "section",
+                "`sj-propose`",
+            ]
+            .iter()
+            .all(|want| p.contains(want))
+        }),
+        "sj-explore does not say a small change skips brainstorming and the \
+         section-by-section design and goes to `sj-propose`: {small}"
+    );
+    assert!(
+        all.contains("go wide before narrowing"),
+        "sj-explore no longer tells the agent to go wide for any other change"
+    );
+}
+
+// spec: SKILL-047
+#[test]
+fn skill_047_sj_clarify_keeps_the_hidden_decision_check_on_a_small_change() {
+    let (_, small) = small_change_text("sj-clarify");
+    assert!(
+        small.lines().any(|p| {
+            p.contains("small")
+                && p.contains("design.md")
+                && [
+                    "no design.md",
+                    "no `design.md`",
+                    "without",
+                    "n't need",
+                    "not need",
+                ]
+                .iter()
+                .any(|n| p.contains(n))
+        }),
+        "sj-clarify does not say a small change needs no design.md: {small}"
+    );
+    assert!(
+        small.lines().any(|p| {
+            ["small", "(no-scenario", "still", "hidden decision"]
+                .iter()
+                .all(|want| p.contains(want))
+        }),
+        "sj-clarify does not say a small change's `(no-scenario: …)` tasks are still read \
+         for hidden decisions: {small}"
+    );
+}
+
+// spec: SKILL-048
+#[test]
+fn skill_048_both_blocks_point_at_the_small_path() {
+    for block in ["claude/CLAUDE.block.md", "agents-md/AGENTS.block.md"] {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("assets")
+            .join(block);
+        let text = std::fs::read_to_string(&path).unwrap();
+        // A list item may wrap, so join each item's continuation lines.
+        let joined = text.replace("\n  ", " ");
+        assert!(
+            joined
+                .lines()
+                .any(|l| l.contains("`sj spec new --small") && l.contains("one-scenario fix")),
+            "{block} has no line naming `sj spec new --small` and a one-scenario fix:\n{text}"
+        );
+    }
+}

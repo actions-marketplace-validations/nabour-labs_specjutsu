@@ -444,7 +444,8 @@ implemented scenario has no test, a test fails, or a test points at a missing
 scenario that the base branch's [baseline](#adopting-a-baseline) doesn't list.
 Its core check is **red-on-base**: it checks out the base commit,
 overlays only the change's test files, and requires each new test to fail
-there. It does this for every suite in `specjutsu.toml`: Cargo `tests/` files, and
+there. It does this for every suite in `specjutsu.toml`: Cargo `tests/` files, including
+modules of a test target (`tests/it/auth.rs` under `tests/it/main.rs`), and
 for other runners every changed file matching the suite's `tests` or `support`
 globs, so a co-located `auth.test.ts` runs against the base `auth.ts`. A test that passes on the old code didn't drive the change. Refactors and
 chores declare an exemption with a reason (`Exempt: refactor — <why>` in the
@@ -453,6 +454,12 @@ changes without a change folder). The kinds are `refactor`, `docs`, `config`, `c
 and `spike`; `sj gate --help` lists them, and an unknown kind fails as
 ``unknown exemption `<kind>` (kinds: …)``. An exempted change that edits source still has to pass
 the full test suite.
+
+A test in a module of a Cargo test target runs on base with that target (`--test it`).
+If a module doesn't compile there, its own tests are `red:compile` and the other modules
+still run. A test is `unverifiable` instead when nothing shows it fails on the old code:
+its build breaks only because of another module or a shared helper, `main.rs` doesn't
+compile, or the test target doesn't exist on base.
 
 The gate fails closed. Any changed file counts as source, so it needs a scenario
 or an exemption, unless it is a test, a spec, documentation or media (`*.md`,
@@ -1234,11 +1241,17 @@ and *clarify* passes. Existing `openspec/` folders work unchanged.
   `[ids.prefixes]` entry when there is one. A prefix another capability already uses is
   refused, naming both, and nothing is created. `--bug` scaffolds a bug fix
   instead (see [Bug fixes and kept behaviour](#bug-fixes-and-kept-behaviour)).
+  `--small` scaffolds a small change: no `design.md`, and a `Size: small` line in
+  `proposal.md`. It combines with `--bug`. Use it for one scenario and one task with no
+  new flag, config key or public API and no principle deviation; if the change grows,
+  delete the line and write `design.md`.
 - **`sj instructions <change> [<artifact>]`** tells an agent what to write
   next: the file and its template, the project context, the rules for that
   artifact, the next free ID per prefix, the language and the command that checks
   it. With no artifact it picks the first of `proposal`, `specs`, `design` and
-  `tasks` that is missing or still the template. `--json` prints the same data.
+  `tasks` that is missing or still the template (for the proposal, or still the
+  `sj spec new --bug` scaffold), skipping `design` while `proposal.md` says
+  `Size: small`. `--json` prints the same data.
 - **`sj templates`** lists the four templates (`proposal.md`, `spec.md`,
   `design.md`, `tasks.md`) and where each comes from. A file in
   `<spec_root>/templates/` overrides the built-in, for `sj spec new` and
@@ -1705,7 +1718,8 @@ takes `--json`, except `sj task done`.
   `files: <globs>` after the task line (the group's scope, not the changed
   files); `--json` has it as `task_files`. A `review:` line before
   `principles` gives the project's review settings, such as
-  `review: per-task, final, 3 rounds` (`review` in `--json`); see
+  `review: per-task, final, 3 rounds` (`review` in `--json`). `final` is left out
+  when `per_task` is on and the change has exactly one task that names a scenario; see
   [Models per stage](#models-per-stage).
   `--parallel` lists the open tasks marked `[P]` in batches whose tests share no
   file. `--task <N>` reports open task `<N>` instead of the first one.
@@ -1727,7 +1741,9 @@ takes `--json`, except `sj task done`.
   refuses a FOR ALL scenario whose tests are all example tests, even after
   red-before-green: `not-property <ID> <test>`, as `sj verify` prints it. In
   `guided` and `advisory` modes it checks the box and prints the same lines as
-  warnings.
+  warnings. Between a change's tasks, a scenario whose only problem is a red run after
+  the source changed is [awaiting the gate](#between-tasks): in any mode it doesn't stop
+  the box being checked, and its line reads `awaiting-gate <ID> (…)`.
   Like `sj verify`, it asks for a red run only for added and modified scenarios
   (see below). It always judges against the default branch, never `--base`, and
   when it can't classify the scenarios it warns `cannot classify scenarios
@@ -1751,7 +1767,8 @@ takes `--json`, except `sj task done`.
   without a `config` exemption are `baseline-added <entry>` problems. Red-on-base
   stays in the gate: verify never runs the base code, but accepts the proof `sj gate`
   [recorded](#test-runs-and-the-evidence-ledger). It prints `verify: ok` or one line per problem, and exits 1 when
-  there are any. Before that line it prints a `warn    assumed <ID> (contract not
+  there are any (between a change's tasks it can also end
+  [`verify: awaiting gate`](#between-tasks)). Before that line it prints a `warn    assumed <ID> (contract not
   confirmed against a real sample)` line for each [`[assumed]`](#assumed-contracts)
   scenario, and a `warn    slow <ID> <test> <secs>s (over <N>s)` line for each checked
   scenario whose test's latest ledger record took at least
@@ -1793,6 +1810,23 @@ takes `--json`, except `sj task done`.
   the same text, without `fix: `, as the problem's `hint`. There is no `fix:` line when
   there is no merge-base or it is HEAD, since the gate has nothing to compare against.
 
+  #### Between tasks
+
+  From a change's second task on, a test usually first runs red after an earlier task
+  already changed source files, and only the gate can prove it. So while the change has a
+  checked task that names a scenario and at least one unchecked task, that one reason is
+  not a problem:
+
+  ```
+  awaiting-gate AUTH-006 (red only after source changed: src/auth.rs)
+          fix: run sj gate --base main to prove it on the base code, or mark it [keep] if its behaviour is unchanged
+  verify: awaiting gate (1 scenario)
+  ```
+
+  It exits 0 and never prints `verify: ok`; `--json` lists these under `awaiting_gate`.
+  Once every task is checked it is an `unproven` problem again, until the gate has run.
+  Every other `unproven` reason stays a problem, and so does this one on the first task.
+
 `sj next` and `sj verify` compare against `--base`, or else the first of
 `origin/HEAD`, `origin/main`, `origin/master`, `main` and `master` that exists. When
 none exists, as before a new repository's first push, `sj verify` checks against HEAD
@@ -1801,7 +1835,8 @@ weren't checked for scenarios; pass --base <ref>` on stderr: the scenario tests,
 proof (every scenario needs a red run) and spec checks still apply.
 
 In a Cargo project, `sj test <ID>` builds only the test targets that hold the scenario's
-tests (`cargo test -p <package> --test <name>`), so a test file elsewhere that doesn't
+tests (`cargo test -p <package> --test <name>`; for a module such as `tests/it/auth.rs`
+the name is its target, `it`), so a test file in another target that doesn't
 compile doesn't stop it. It builds the whole workspace when a test is a unit test under
 `src/`, the tests span more than one package, or the package sets `autotests = false` and
 doesn't declare the file as a `[[test]]`. `sj verify` first builds every Cargo workspace's
@@ -1927,6 +1962,10 @@ a whole-change `sj-review` in a fresh subagent. The `review:` line of `sj next` 
 reviews run; see [Models per stage](#models-per-stage). Tools without named subagents run
 the same prompts in general ones.
 
+The gate doesn't run between tasks. `sj-apply` runs `sj gate --base <default branch>` once,
+after the last task and before the final review, and again only if a later fix changes a
+test or a scenario. See [Between tasks](#between-tasks).
+
 A `(no-scenario: …)` task skips the test steps and runs on its own, not in a `[P]` batch.
 One that edits source files always gets the reviewer, who works from the task line and
 reports any decision no scenario describes as a blocking finding. To keep such a decision,
@@ -1967,7 +2006,7 @@ next, and each runs on the model of its stage in [`[models]`](#models-per-stage)
 | 4. Plan | `sj-propose` | `tasks.md`, checked by `sj spec validate` and `sj spec check`; with `[review] plan = true`, a plan review before any test | `explore`, plan review on `review` |
 | 5. Red | `sj-apply` → `sj-tests` | the task's failing tests, a red run, a `test(<ID>): red` commit | `tests` |
 | 6. Green | `sj-apply` → `sj-implement` | the code that makes them pass without editing them, a `feat(<ID>): green` commit | `implement` |
-| 7. Review | `sj-apply` → `sj-review`, then `sj-review` over the change | `APPROVED` per task (as `[review]` sets) and for the whole diff | `review` |
+| 7. Review | `sj-apply` → `sj-review`, then `sj-review` over the change | `APPROVED` per task and for the whole diff, as `[review]` sets | `review` |
 | 8. Ship | `sj-verify`, `sj-finish` | `verify: ok`, the PR, CI fixes, the archived change, worktrees removed | `finish` |
 
 Steps 5 to 7 repeat for every task. Four skills sit beside the chain rather than in it:
@@ -2051,7 +2090,11 @@ skill on its own, the session keeps its model.
 `per_task = false` a task closes on `sj verify` evidence alone and the final review covers
 the whole diff; a `(no-scenario: …)` task that edits source files and a task reported
 `DONE_WITH_CONCERNS` are always reviewed. `per_task = false` with `final = false` is
-refused, so some review always runs. Keep `per_task = true` when the implementer runs on a
+refused, so some review always runs. A change whose only task names a scenario gets no
+final review while `per_task` is on, since it would read the same diff twice; a fix made
+after that task's review gets a fresh reviewer instead. When both run, the final review
+is narrower: it looks for what crosses tasks (shared names, docs against behaviour, the
+spec deltas against each other and against `specs/`). Keep `per_task = true` when the implementer runs on a
 cheaper model, since it catches drift early; run the reviewer on a mid-tier model to cut its
 cost instead. The gate, the ledger and `sj audit` are the same whatever the settings.
 
@@ -2283,7 +2326,7 @@ global copies and `sj init --remove-agents <list> --global` removes them.
 `sj doctor` prints where the skills come from: `skills: project`,
 `skills: global` or `skills: project, global`.
 
-## The git pre-commit hook
+## The git commit-msg hook
 
 An agent loads its edit hook only when its session starts inside the repository. The `git`
 adapter is a backstop that holds whichever agent, folder or editor made the change:
@@ -2293,40 +2336,60 @@ sj init --agents git             # opt in; `auto` never installs it
 sj init --remove-agents git      # gives the hook file back byte for byte
 ```
 
-It appends a block marked `# specjutsu:begin` / `# specjutsu:end` to `pre-commit` in the
+It appends a block marked `# specjutsu:begin` / `# specjutsu:end` to `commit-msg` in the
 hooks folder of the common git directory, so linked worktrees share it. A missing file is
 created with `#!/bin/sh` and made executable; an existing one keeps its mode, and your own
 script stays first and unchanged. Init writes nothing for `git`, prints the line to add and
 exits 0 when the block could not run there:
 
-- `core.hooksPath` is set, as husky does: `git: core.hooksPath is <path>; add "sj hook git pre-commit" to its pre-commit hook`.
+- `core.hooksPath` is set, as husky does: `git: core.hooksPath is <path>; add 'sj hook git commit-msg "$1"' to its commit-msg hook`.
 - The existing hook is in another language, or runs `exec` or `exit` at its top level before
-  the block, as the pre-commit framework's hook and copies of `pre-commit.sample` do:
-  `git: .git/hooks/pre-commit would not run an appended block; add "sj hook git pre-commit" to it`.
-  Lefthook and the pre-commit framework write `.git/hooks/pre-commit` themselves, so add the
+  the block: `git: .git/hooks/commit-msg would not run an appended block; add 'sj hook git commit-msg "$1"' to it`.
+  Lefthook and the pre-commit framework manage their hook files themselves, so add the
   command to their config instead.
 
 Outside a git repository init prints `git: not a git repository; skipped` and installs the
 other agents named.
 
-The block runs `sj hook git pre-commit`, which makes the same decision as the agents'
-pre-edit hooks for every staged path (`git diff --cached`), deletions and renames included,
-each in the project whose `specjutsu.toml` is its nearest folder above it. In `guided` and
-`strict` modes a staged source file before its red run stops the commit:
+The block runs `sj hook git commit-msg "$1"`, which checks every staged path
+(`git diff --cached`), deletions and renames included, each in the project whose
+`specjutsu.toml` is its nearest folder above it. The commit message says which scenarios
+need a red run:
+
+| Subject | Judged by |
+| --- | --- |
+| `feat(AUTH-006): green` or `fix(AUTH-006): …` | AUTH-006, whichever task is active |
+| `feat(AUTH-005..007): …`, `feat(AUTH-005, AUTH-007): …` | every scenario in the range or list |
+| `feat(AUTH-999): …`, where no scenario is AUTH-999 | refused: `no scenario AUTH-999` |
+| anything else: `chore: …`, `feat(cli): …`, `fix(UTF-8): …` | the active task's scenarios, as the agents' pre-edit hooks are |
+
+The scope counts only when all of it is scenario IDs whose prefixes the project uses. A
+leading `fixup!`, `squash!` or `amend!` is ignored. In `guided` and `strict` modes a staged
+source file before its red run stops the commit:
 
 ```text
-specjutsu: src/auth.rs: write a failing test for AUTH-005 first (sj test AUTH-005)
+specjutsu: src/auth.rs: write a failing test for AUTH-006 first (sj test AUTH-006)
 specjutsu: to commit anyway, git commit --no-verify
 ```
 
-`git commit --no-verify` is the way around it; the CI gate stays the hard line. The check
-uses the active task, so commit a task's code before `sj task done` closes it. In `advisory`
-mode it prints the same lines and lets the commit through. Unstaged files are not judged,
-merges, rebases and cherry-picks are skipped, and a broken setup (an invalid
-`specjutsu.toml`, an `sj` that fails or isn't on `PATH`) lets the commit through with a
-warning. `sj doctor` prints `git: hook` when the block is installed, and when an agent's
-edit hook is installed without it, `hint    back the agent hooks with a git pre-commit: sj init --agents git`
+This catches mistakes, not a determined bypass: `git commit --no-verify` or a message with
+no scenario ID gets past it, and it asks only that a red run exists, not that it came before
+the code. The CI gate stays the hard line. In `advisory` mode it prints the same lines and
+lets the commit through. Unstaged files are not judged, merges, rebases and cherry-picks are
+skipped, and a broken setup (an invalid `specjutsu.toml`, an `sj` that fails or isn't on
+`PATH`) lets the commit through with a warning.
+
+`sj doctor` prints `git: hook` when the block is installed, and when an agent's edit hook is
+installed without it, `hint    back the agent hooks with a git pre-commit: sj init --agents git`
 (under `core.hooksPath`, the line to add there instead).
+
+### Upgrading from the pre-commit hook
+
+Earlier versions installed the block in `pre-commit`, which git runs before the message
+exists. `sj update` (or `sj init --agents git`) moves it to `commit-msg`; if your `commit-msg`
+can't take the block, it stays where it is. `sj hook git pre-commit` still works and still
+judges by the active task, so a line you added by hand keeps working; replace it with
+`sj hook git commit-msg "$1"` in your `commit-msg` hook to get the check by scenario.
 
 ## Importing Spec Kit
 

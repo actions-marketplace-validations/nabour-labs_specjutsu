@@ -66,6 +66,26 @@ impl Evidence {
     }
 }
 
+/// Why a scenario is not proven. Displays as the reason `sj verify` and `sj task done` print.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WhyUnproven {
+    /// Its latest red run came after these source files had changed from the merge-base: the
+    /// one reason that waits for the gate mid-change (LOOP-137, LOOP-139).
+    SourceChanged(Vec<String>),
+    Other(String),
+}
+
+impl std::fmt::Display for WhyUnproven {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            WhyUnproven::SourceChanged(files) => {
+                write!(f, "red only after source changed: {}", files.join(", "))
+            }
+            WhyUnproven::Other(why) => f.write_str(why),
+        }
+    }
+}
+
 /// The ledger, read once, answering per-scenario questions.
 pub struct Ledger {
     records: Vec<Record>,
@@ -128,7 +148,11 @@ impl Ledger {
     /// counts precedes a pass on a different tree. A red record counts when the gate recorded
     /// it on base, or when `source` finds its tree and no changed source file differing at it.
     /// The reason follows the latest red record. `None` when proven (LOOP-080, LOOP-085).
-    pub fn why_unproven_on_base(&self, id: &str, source: &BaseSource) -> Result<Option<String>> {
+    pub fn why_unproven_on_base(
+        &self,
+        id: &str,
+        source: &BaseSource,
+    ) -> Result<Option<WhyUnproven>> {
         let records: Vec<&Record> = self
             .records
             .iter()
@@ -168,11 +192,9 @@ impl Ledger {
             latest_red.get_or_insert(differing);
         }
         Ok(Some(match latest_red {
-            Some(None) => "red run's tree is gone".to_string(),
-            Some(Some(files)) if !files.is_empty() => {
-                format!("red only after source changed: {}", files.join(", "))
-            }
-            _ => "red only on the passing tree".to_string(),
+            Some(None) => WhyUnproven::Other("red run's tree is gone".to_string()),
+            Some(Some(files)) if !files.is_empty() => WhyUnproven::SourceChanged(files),
+            _ => WhyUnproven::Other("red only on the passing tree".to_string()),
         }))
     }
 }
@@ -350,7 +372,7 @@ pub fn why_unproven_against_base(
     changes: Option<&BTreeMap<String, crate::gate::Change>>,
     source: Option<&BaseSource>,
     id: &str,
-) -> Result<Option<String>> {
+) -> Result<Option<WhyUnproven>> {
     use crate::gate::Change as Scenario;
     if keep.contains(id) {
         return Ok(None);
@@ -367,7 +389,7 @@ pub fn why_unproven_against_base(
     }
     // Proven by the ledger means green, so from here on it needs red: check it on base.
     match (ledger.why_unproven(id), source) {
-        (Some(why), _) => Ok(Some(why)),
+        (Some(why), _) => Ok(Some(WhyUnproven::Other(why))),
         (None, Some(s)) => ledger.why_unproven_on_base(id, s),
         (None, None) => Ok(None),
     }

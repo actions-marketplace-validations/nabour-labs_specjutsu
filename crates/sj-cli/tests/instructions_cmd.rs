@@ -401,6 +401,27 @@ fn loop_018_a_fully_written_change_points_to_the_loop() {
 }
 
 #[test]
+fn loop_147_a_fresh_bug_scaffold_is_asked_for_its_proposal() {
+    let dir = project();
+    let root = dir.path();
+    stdout(root, &["spec", "new", "d", "--bug"]);
+    let out = stdout(root, &["instructions", "d"]);
+    assert!(out.lines().any(|l| l == "artifact proposal"), "{out}");
+}
+
+#[test]
+fn loop_148_an_edited_bug_proposal_counts_as_written() {
+    let dir = project();
+    let root = dir.path();
+    stdout(root, &["spec", "new", "d", "--bug"]);
+    let file = "openspec/changes/d/proposal.md";
+    let edited = read(root, file) + "Login fails for emails with a plus sign.\n";
+    put(root, file, &edited);
+    let out = stdout(root, &["instructions", "d"]);
+    assert!(out.lines().any(|l| l == "artifact specs"), "{out}");
+}
+
+#[test]
 fn loop_019_instructions_carry_the_project_language() {
     let dir = project();
     let root = dir.path();
@@ -422,4 +443,54 @@ fn loop_019_instructions_carry_the_project_language() {
         assert!(line.contains(kw), "{kw}: {line}");
     }
     assert!(line.contains("English"), "{line}");
+}
+
+#[test]
+fn loop_145_instructions_skip_design_for_a_small_change() {
+    let dir = project();
+    let root = dir.path();
+    stdout(root, &["spec", "new", "--small", "fix-typo"]);
+    let c = "openspec/changes/fix-typo";
+    put(
+        root,
+        &format!("{c}/proposal.md"),
+        "## Why\n\nThe login page has a typo.\nSize: small\n",
+    );
+    put(root, &format!("{c}/specs/auth/spec.md"), SSO_DELTA);
+    assert!(!root.join(c).join("design.md").exists());
+
+    let out = stdout(root, &["instructions", "fix-typo"]);
+    assert!(out.contains("artifact tasks"), "{out}");
+
+    put(
+        root,
+        &format!("{c}/tasks.md"),
+        "# Tasks\n\n- [ ] 1.1 SSO (AUTH-005)\n",
+    );
+    sj(root, &["instructions", "fix-typo"])
+        .assert()
+        .code(0)
+        .stdout("all artifacts written; run sj next fix-typo\n");
+
+    put(
+        root,
+        &format!("{c}/proposal.md"),
+        "## Why\n\nThe login page has a typo.\n",
+    );
+    let out = stdout(root, &["instructions", "fix-typo"]);
+    assert!(out.contains("artifact design"), "{out}");
+}
+
+// spec: LOOP-146
+#[test]
+fn loop_146_a_fresh_small_scaffold_is_asked_for_its_proposal() {
+    let dir = project();
+    let root = dir.path();
+    stdout(root, &["spec", "new", "fix-typo", "--small"]);
+    stdout(root, &["spec", "new", "fix-refund", "--small", "--bug"]);
+
+    for change in ["fix-typo", "fix-refund"] {
+        let out = stdout(root, &["instructions", change]);
+        assert!(out.contains("artifact proposal"), "{change}: {out}");
+    }
 }

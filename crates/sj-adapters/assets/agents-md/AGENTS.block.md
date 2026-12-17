@@ -10,6 +10,7 @@ every scenario has a test, and each test must fail before its code is written.
   task's scenarios have a red run; some agents' hooks block those edits.
 - Close tasks with `sj task done <change> <task>`, never by editing the checkbox.
 - Before saying anything is done, run `sj verify`. Only `verify: ok` means done.
+- A one-scenario fix takes the small path: start it with `sj spec new --small`.
 - Where you can, have one subagent write the failing tests and another make them pass
   without editing them. The `review:` line of `sj next` says when to review.
 

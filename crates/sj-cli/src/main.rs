@@ -151,8 +151,11 @@ enum Command {
         /// The agent tool (claude, codex, cursor, copilot, gemini, windsurf, kiro, antigravity),
         /// or check-edit.
         agent: String,
-        /// The hook event (session-start or pre-edit), or the path for check-edit.
+        /// The hook event (session-start or pre-edit; pre-commit or commit-msg for git), or the
+        /// path for check-edit.
         event: String,
+        /// The commit message file, for `git commit-msg`.
+        file: Option<PathBuf>,
         /// Project root (default: $CLAUDE_PROJECT_DIR, else the current directory).
         #[arg(long)]
         root: Option<PathBuf>,
@@ -378,6 +381,9 @@ enum SpecCommand {
         /// Scaffold a bug fix: current, expected and unchanged behaviour, and `Kind: bug`.
         #[arg(long)]
         bug: bool,
+        /// Scaffold a small change: no design.md, and `Size: small` in the proposal.
+        #[arg(long)]
+        small: bool,
         /// Also print the first ID of this new capability; repeatable.
         #[arg(long = "capability", value_name = "NAME")]
         capability: Vec<String>,
@@ -701,7 +707,12 @@ fn run() -> Result<ExitCode> {
             }
             Ok(code)
         }
-        Command::Hook { agent, event, root } => Ok(hook_cmd(&agent, &event, root)),
+        Command::Hook {
+            agent,
+            event,
+            file,
+            root,
+        } => Ok(hook_cmd(&agent, &event, file, root)),
         Command::Completions { shell } => {
             let shell: clap_complete::Shell = shell.into();
             clap_complete::generate(shell, &mut Cli::command(), "sj", &mut std::io::stdout());
@@ -1115,12 +1126,15 @@ fn init_cmd(root: &Path, force: bool) -> Result<ExitCode> {
 }
 
 /// Agent hooks never fail the tool call on an internal error: they warn and allow.
-fn hook_cmd(agent: &str, event: &str, root: Option<PathBuf>) -> ExitCode {
+fn hook_cmd(agent: &str, event: &str, file: Option<PathBuf>, root: Option<PathBuf>) -> ExitCode {
     use sj_core::hook::{self, Decision};
     // Git runs the hook in the repository being committed; CLAUDE_PROJECT_DIR may name
     // another checkout, whose index git's environment doesn't point at.
     if agent == "git" && event == "pre-commit" {
-        return git_pre_commit(&root.unwrap_or_else(|| PathBuf::from(".")));
+        return git_pre_commit(&root.unwrap_or_else(|| PathBuf::from(".")), None);
+    }
+    if agent == "git" && event == "commit-msg" {
+        return git_commit_msg(&root.unwrap_or_else(|| PathBuf::from(".")), file);
     }
     let root = root
         .or_else(|| std::env::var_os("CLAUDE_PROJECT_DIR").map(PathBuf::from))
@@ -1342,9 +1356,12 @@ fn check_edit(root: &Path, path: &str) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// `sj hook git pre-commit`: the pre-edit decision for every staged path; exit 1 when any is
-/// blocked. Like the agent hooks, an internal error warns and allows.
-fn git_pre_commit(root: &Path) -> ExitCode {
+/// The pre-edit decision for every staged path; exit 1 when any is blocked. Called by
+/// `sj hook git pre-commit` with no `named`, judging the active task's scenarios, and by
+/// `sj hook git commit-msg` with `named` the scenario IDs the commit subject's scope names,
+/// when it names any, judged in their place. Like the agent hooks, an internal error warns
+/// and allows.
+fn git_pre_commit(root: &Path, named: Option<&[String]>) -> ExitCode {
     use sj_core::hook::{self, Decision};
     let (top, staged) = match staged_paths(root) {
         Ok(found) => found,
@@ -1385,7 +1402,12 @@ fn git_pre_commit(root: &Path) -> ExitCode {
         let rel = Path::new(&path)
             .strip_prefix(dir)
             .expect("dir is an ancestor of path");
-        let (reasons, block) = match hook::decide_untraced(&project, &rel.to_string_lossy()) {
+        let rel = rel.to_string_lossy();
+        let decided = match named {
+            Some(ids) => hook::decide_named(&project, &rel, ids),
+            None => hook::decide_untraced(&project, &rel),
+        };
+        let (reasons, block) = match decided {
             Ok(Decision::Allow) => continue,
             Ok(Decision::Warn(_)) if !advisory => continue,
             Ok(Decision::Warn(reasons)) => (reasons, false),
@@ -1405,6 +1427,25 @@ fn git_pre_commit(root: &Path) -> ExitCode {
     }
     eprintln!("specjutsu: to commit anyway, git commit --no-verify");
     ExitCode::from(1)
+}
+
+/// `sj hook git commit-msg <file>`: [`git_pre_commit`], judging the scenarios the message
+/// names when it names any. An unreadable message file warns and allows.
+fn git_commit_msg(root: &Path, file: Option<PathBuf>) -> ExitCode {
+    let Some(file) = file else {
+        eprintln!("specjutsu: hook error: commit-msg needs the message file");
+        return ExitCode::SUCCESS;
+    };
+    match std::fs::read(&file) {
+        Ok(bytes) => {
+            let ids = sj_core::hook::message_ids(&String::from_utf8_lossy(&bytes));
+            git_pre_commit(root, ids.as_deref())
+        }
+        Err(e) => {
+            eprintln!("specjutsu: hook error: {}: {e}", file.display());
+            ExitCode::SUCCESS
+        }
+    }
 }
 
 /// The top level of the repository holding `root`, and its staged paths relative to it,
@@ -1992,6 +2033,7 @@ fn spec_cmd(command: SpecCommand) -> Result<ExitCode> {
         SpecCommand::New {
             change,
             bug,
+            small,
             capability,
             args,
         } => {
@@ -2017,7 +2059,7 @@ fn spec_cmd(command: SpecCommand) -> Result<ExitCode> {
                     new_prefixes.push(prefix);
                 }
             }
-            let dir = authoring::new_change(&spec_root, &change, bug)?;
+            let dir = authoring::new_change(&spec_root, &change, bug, small)?;
             println!("created {}", rel(&dir, &root));
             let highest = sj_core::ids::highest_numbers(&spec_root)?;
             for (prefix, n) in &highest {
@@ -2692,11 +2734,13 @@ fn verify_cmd(
                 r.cached.join(", ")
             )?;
         }
-        if r.ok {
+        if r.ok && r.awaiting_gate.is_empty() {
             writeln!(out, "verify: ok")?;
         } else {
-            writeln!(out, "verify: {}", plural(r.problems.len(), "problem"))?;
-            for p in &r.problems {
+            if !r.ok {
+                writeln!(out, "verify: {}", plural(r.problems.len(), "problem"))?;
+            }
+            for p in r.problems.iter().chain(&r.awaiting_gate) {
                 writeln!(out, "{}", p.message)?;
                 if let Some(h) = &p.hint {
                     writeln!(out, "        fix: {h}")?;
@@ -2704,6 +2748,14 @@ fn verify_cmd(
                 if let Some(a) = &p.allow {
                     writeln!(out, "        {a}")?;
                 }
+            }
+            // Not `verify: ok`: the change isn't done until the gate has run (LOOP-137).
+            if r.ok {
+                writeln!(
+                    out,
+                    "verify: awaiting gate ({})",
+                    plural(r.awaiting_gate.len(), "scenario")
+                )?;
             }
         }
     }
@@ -2746,6 +2798,7 @@ fn print_task_outcome(outcome: sj_core::agent_loop::task::Outcome) -> bool {
         Outcome::Done {
             text,
             warnings,
+            awaiting_gate,
             not_property,
             notes,
         } => {
@@ -2755,6 +2808,12 @@ fn print_task_outcome(outcome: sj_core::agent_loop::task::Outcome) -> bool {
             }
             for u in &warnings {
                 println!("warn    unproven {} ({})", u.id, u.why);
+                if let Some(h) = &u.hint {
+                    println!("        fix: {h}");
+                }
+            }
+            for u in &awaiting_gate {
+                println!("awaiting-gate {} ({})", u.id, u.why);
                 if let Some(h) = &u.hint {
                     println!("        fix: {h}");
                 }

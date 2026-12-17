@@ -5,9 +5,6 @@ description: Use when implementing a change's tasks — "start implementing", "c
 
 # Implement a change, test first, reviewed
 
-The ledger proves a failing `sj test` run came before a passing one, and CI checks it on
-the base branch. It can't prove the test is any good: that's for the reviewer.
-
 You are the controller. Don't write the code; hand out tasks, judge reviews, close tasks.
 
 **Subagents.** Dispatch `sj-tests`, `sj-implement` and `sj-review` by name; they run on
@@ -80,9 +77,7 @@ sj verify <change>   # no problem line for its scenarios (or, with none, its dif
 sj task done <change> <task-number>
 ```
 
-Only you run `sj task done`; never edit the checkbox. From the second task on, a red run
-may follow a source change (`red only after source changed`): commit and run
-`sj gate --base <default branch>`; a `green-on-base` goes back to `sj-tests`.
+Only you run `sj task done`; never edit the checkbox.
 
 ## Parallel tasks
 
@@ -101,12 +96,20 @@ For a decision the code should keep that no scenario describes, stop: add the sc
 `sj-propose`, name it in the task in place of `(no-scenario: …)`, revert that code and redo
 the task from step 1.
 
+## Gate, once
+
+After the last task, before any final review, commit and run `sj gate --base <default branch>`.
+A `green-on-base` goes to `sj-tests`. Run it again if a fix changes a test or a scenario.
+
 ## Final review (when `review:` lists `final`)
 
-When every task is done, start `sj-review` with the `sj-review` skill over
-`git diff <base>...HEAD`. Tell it each task was already reviewed on its own, so it looks for
-what crosses tasks. Send blocking and should-fix findings through the fix loop; there
-is no task to close. Tell the user any finding you won't fix, and why. Then `sj-verify`.
+When every task is done, start `sj-review` with the `sj-review` skill in final mode (what
+crosses tasks), giving it the `review:` line, over `git diff <base>...HEAD`; with
+`per-task`, tell it each task was reviewed on its own. Send blocking and should-fix findings
+through the fix loop. Tell the user any finding you won't fix, and why. Then `sj-verify`.
+
+Without `final`, a fix made after the task's review (say for `green-on-base`) goes to a
+fresh `sj-review`.
 
 ## Rationalizations
 
@@ -129,4 +132,4 @@ Go back to the loop if:
 - The scenario is wrong or missing. Fix the spec first with `sj-propose`.
 - Code with no scenario (a refactor, a build script) needs an exemption line in the
   proposal; ask the user.
-<!-- specjutsu:generated d0d18cc47592ba8d -->
+<!-- specjutsu:generated 9c776fe34674c30b -->

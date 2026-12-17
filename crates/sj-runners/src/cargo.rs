@@ -66,7 +66,21 @@ pub fn parse_libtest(output: &str) -> Vec<TestResult> {
 
 /// Run `cargo test <args>` in `dir`, optionally with a separate target directory.
 pub fn cargo_test(dir: &Path, args: &[&str], target_dir: Option<&Path>) -> Result<Run> {
-    Ok(cargo_test_failures(dir, args, target_dir)?.0)
+    Ok(cargo_test_failures(dir, args, target_dir)?.run)
+}
+
+/// What [`cargo_test_failures`] saw.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Failures {
+    pub run: Run,
+    /// libtest path → captured failure output, for each failing test.
+    pub failures: BTreeMap<String, String>,
+    /// Cargo refused the run: the package has no test target of the `--test` name.
+    pub no_test_target: bool,
+    /// Compiler `error` lines and their `-->` locations, when the tests did not compile.
+    pub build_errors: Vec<String>,
+    /// The run ended without libtest printing its summary, e.g. a test aborted the binary.
+    pub unfinished: bool,
 }
 
 /// [`cargo_test`], also returning each failing test's captured output ([`parse_failures`]).
@@ -74,10 +88,13 @@ pub fn cargo_test_failures(
     dir: &Path,
     args: &[&str],
     target_dir: Option<&Path>,
-) -> Result<(Run, BTreeMap<String, String>)> {
+) -> Result<Failures> {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let mut cmd = Command::new(cargo);
-    cmd.arg("test").args(args).current_dir(dir);
+    cmd.arg("test")
+        .args(["--color", "never"])
+        .args(args)
+        .current_dir(dir);
     if let Some(t) = target_dir {
         cmd.env("CARGO_TARGET_DIR", t);
     }
@@ -89,7 +106,27 @@ pub fn cargo_test_failures(
         success: out.status.success(),
         results: parse_libtest(&stdout),
     };
-    Ok((run, parse_failures(&stdout)))
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    Ok(Failures {
+        no_test_target: !run.success
+            && run.results.is_empty()
+            && stderr
+                .lines()
+                .any(|l| l.starts_with("error: no test target named")),
+        build_errors: if !run.success
+            && run.results.is_empty()
+            && stderr
+                .lines()
+                .any(|l| l.starts_with("error: could not compile"))
+        {
+            parse_build_errors(&stderr, usize::MAX)
+        } else {
+            Vec::new()
+        },
+        unfinished: !stdout.lines().any(|l| l.starts_with("test result:")),
+        failures: parse_failures(&stdout),
+        run,
+    })
 }
 
 /// A `cargo test` run with build-failure detection and per-test failure output.
