@@ -7,6 +7,14 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `sj spec new --small` scaffolds a change without `design.md`, with a `Size: small` line in
+  `proposal.md`; `sj instructions` skips the design while the line is there. It combines with
+  `--bug`. `sj-explore`, `sj-propose` and `sj-clarify` describe when to use it, and the
+  CLAUDE.md and AGENTS.md blocks point at it.
+- `sj next` leaves `final` out of the `review:` line when `per_task` is on and the change has
+  exactly one task, which names a scenario. `sj-apply` sends a fix made after that task's
+  review to a fresh reviewer. `sj-review` has a final mode that looks only for what crosses
+  tasks when each task was already reviewed.
 - `sj verify` and `sj task done` no longer need a gate run between a change's tasks. While
   the change has a checked task naming a scenario and an unchecked task, `unproven <ID> (red
   only after source changed: …)` is printed as `awaiting-gate <ID> (…)` and is not a problem:
