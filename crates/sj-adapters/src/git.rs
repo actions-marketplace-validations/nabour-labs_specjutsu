@@ -70,13 +70,50 @@ pub fn notice(root: &Path) -> Option<String> {
             "git: core.hooksPath is {h}; add 'sj hook git commit-msg \"$1\"' to its commit-msg hook"
         ));
     }
-    let text = std::fs::read_to_string(&p).ok()?;
-    (!runs_appended(&text)).then(|| {
-        format!(
+    refusal(&p, root)
+}
+
+/// Why the commit-msg hook at `p` is left as it is: an appended block would not run in it,
+/// or moving the block there from `pre-commit` would lose the check.
+fn refusal(p: &Path, root: &Path) -> Option<String> {
+    let appendable = match std::fs::read_to_string(p) {
+        Ok(text) => runs_appended(&text),
+        Err(e) => e.kind() != std::io::ErrorKind::InvalidData,
+    };
+    if !appendable {
+        return Some(format!(
             "git: {} would not run an appended block; add 'sj hook git commit-msg \"$1\"' to it",
-            rel(&p, root)
+            rel(p, root)
+        ));
+    }
+    let pre = old_path(p);
+    read_old(&pre)?;
+    unsafe_move(p, &pre, root)
+}
+
+/// Why the block in `pre` cannot move to the existing hook at `p`.
+#[cfg(unix)]
+fn unsafe_move(p: &Path, pre: &Path, root: &Path) -> Option<String> {
+    use std::os::unix::fs::MetadataExt;
+    let (msg, old) = (std::fs::metadata(p).ok()?, std::fs::metadata(pre).ok()?);
+    if (msg.dev(), msg.ino()) == (old.dev(), old.ino()) {
+        return Some(format!(
+            "git: {} and {} are the same file; give commit-msg its own file and run sj update",
+            rel(p, root),
+            rel(pre, root)
+        ));
+    }
+    (msg.mode() & 0o111 == 0).then(|| {
+        format!(
+            "git: {} is not executable; make it executable and run sj update",
+            rel(p, root)
         )
     })
+}
+
+#[cfg(not(unix))]
+fn unsafe_move(_p: &Path, _pre: &Path, _root: &Path) -> Option<String> {
+    None
 }
 
 /// Whether a `sh` block appended to `text` would run: its shebang, if any, names a
@@ -130,7 +167,9 @@ fn old_path(p: &Path) -> PathBuf {
 /// The old hook's text when it holds our block. Any other `pre-commit` (unreadable as UTF-8,
 /// a compiled hook) is not ours to touch.
 fn read_old(p: &Path) -> Option<String> {
-    std::fs::read_to_string(p).ok().filter(|t| t.contains(BEGIN))
+    std::fs::read_to_string(p)
+        .ok()
+        .filter(|t| t.contains(BEGIN))
 }
 
 fn holds_block(p: &Path) -> bool {
@@ -170,10 +209,10 @@ pub fn plan(root: &Path) -> Result<Vec<crate::plan::Step>> {
     if hooks_path(root).is_some() {
         return Ok(Vec::new());
     }
-    let old = read_opt(&p)?;
-    if old.as_deref().is_some_and(|t| !runs_appended(t)) {
+    if refusal(&p, root).is_some() {
         return Ok(Vec::new());
     }
+    let old = read_opt(&p)?;
     let new = match old.as_deref() {
         None => format!("{SHEBANG}\n{BLOCK}"),
         Some(t) => match block_range(t) {
@@ -209,7 +248,11 @@ pub fn remove(root: &Path) -> Result<Vec<Change>> {
     };
     let pre = old_path(&p);
     let from_pre = read_old(&pre).map(|t| (pre, t));
-    let from_msg = read_opt(&p)?.map(|t| (p, t));
+    // A hook that is not text holds no block of ours.
+    let from_msg = match std::fs::read(&p).map(String::from_utf8) {
+        Ok(Err(_)) => None,
+        _ => read_opt(&p)?.map(|t| (p, t)),
+    };
     for (p, old) in from_pre.into_iter().chain(from_msg) {
         let Some(new) = without_block(&old) else {
             continue;
