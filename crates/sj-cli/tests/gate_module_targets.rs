@@ -494,3 +494,32 @@ fn gate_133_a_declared_name_for_a_module_target_is_the_one_run_on_base() {
         (Some(0), "gate: pass — 1 scenario proven (1 red:assert)\n")
     );
 }
+
+#[test]
+fn gate_132_a_module_in_a_folder_named_tests_belongs_to_a_target_declared_without_a_path() {
+    let repo = Repo::with_lib(ADD_OK);
+    let manifest = std::fs::read_to_string(repo.path().join("Cargo.toml")).unwrap();
+    repo.write(
+        "Cargo.toml",
+        &manifest.replace(
+            "\n[workspace]\n",
+            "autotests = false\n\n[[test]]\nname = \"it\"\n\n[workspace]\n",
+        ),
+    );
+    repo.write("tests/it/main.rs", "");
+    repo.commit("a test target declared without a path");
+    repo.branch("feature");
+    repo.add_change("auth", &[("AUTH-004", "Add")]);
+    repo.write("tests/it/main.rs", "mod tests {\n    mod math;\n}\n");
+    repo.write("tests/it/tests/math.rs", AUTH_TEST);
+    repo.commit("test(AUTH-004): adds");
+    let (code, failures, out) = gate_failures(&repo, "never");
+    assert_eq!(
+        (code, failures),
+        (
+            Some(1),
+            vec!["green-on-base AUTH-004 auth_004_adds".to_string()]
+        ),
+        "{out}"
+    );
+}
