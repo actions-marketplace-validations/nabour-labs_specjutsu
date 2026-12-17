@@ -96,12 +96,25 @@ pub(super) fn check(
             })
             .collect();
         let jobs: Vec<&(String, String, String)> = cargo_jobs.iter().collect();
-        let run = run_in_checkout(
+        let replayed: BTreeSet<&str> = jobs
+            .iter()
+            .map(|j| j.0.as_str())
+            .chain(
+                suite_jobs
+                    .iter()
+                    .flat_map(|s| s.jobs.iter().map(|j| j.0.as_str())),
+            )
+            .collect();
+        let (results, _) = run_in_checkout(
             &git,
             root,
             config,
             "HEAD",
-            "sj-drift",
+            CheckoutNames {
+                target: "sj-drift",
+                place: "on the test commit's tests",
+                check: "test-drift",
+            },
             |wt| {
                 copy_working_tree(&git, root, wt)?;
                 let mut args = vec!["checkout", commit.as_str(), "--"];
@@ -110,14 +123,11 @@ pub(super) fn check(
             },
             &jobs,
             &suite_jobs,
-        );
-        let results = match run {
-            Ok((results, _)) => results,
-            Err(e) => {
-                gate.warnings.push(format!("test-drift not checked: {e:#}"));
-                continue;
-            }
-        };
+        )
+        .with_context(|| {
+            let ids: Vec<&str> = replayed.iter().copied().collect();
+            format!("test-drift can't be checked for {}", ids.join(", "))
+        })?;
         let short = &commit[..7];
         for ((id, name), red) in results {
             if red != Red::Assert {
@@ -192,24 +202,94 @@ fn last_test_commits(
 }
 
 /// Make the checkout of `HEAD` at `wt` match the working tree, which is the code the gate
-/// tests at head.
+/// tests at head. No link in the checkout is followed, so nothing is written or removed
+/// outside it (GATE-134).
 fn copy_working_tree(git: &Git, root: &Path, wt: &Path) -> Result<()> {
     for f in git.changed_files("HEAD")? {
-        if f.split('/').any(|p| p == "target") {
+        let rel = Path::new(&f);
+        // The root build directory holds this run's own output.
+        if rel.starts_with("target") {
             continue;
         }
-        let (from, to) = (root.join(&f), wt.join(&f));
-        if from.is_file() {
-            if let Some(parent) = to.parent() {
-                std::fs::create_dir_all(parent)?;
+        let from = root.join(rel);
+        // A path below a link in the working tree is not itself in the working tree.
+        let source = if below_real_dirs(root, rel) {
+            std::fs::symlink_metadata(&from).ok()
+        } else {
+            None
+        };
+        let to = wt.join(rel);
+        let Some(source) = source else {
+            if below_real_dirs(wt, rel) && std::fs::symlink_metadata(&to).is_ok_and(|m| !m.is_dir())
+            {
+                std::fs::remove_file(&to)?;
             }
+            continue;
+        };
+        if source.is_dir() {
+            continue;
+        }
+        let mut dir = wt.to_path_buf();
+        for part in rel.parent().into_iter().flat_map(Path::components) {
+            dir.push(part);
+            match std::fs::symlink_metadata(&dir) {
+                Ok(m) if m.is_dir() => continue,
+                Ok(_) => remove_entry(&dir)?,
+                Err(_) => {}
+            }
+            std::fs::create_dir(&dir)?;
+        }
+        remove_entry(&to)?;
+        if source.is_symlink() {
+            make_link(&from, &to)?;
+        } else {
             // Written rather than copied: a copy can keep the old mtime, and Cargo would then
             // take an earlier build in the shared target dir for this code.
             std::fs::write(&to, std::fs::read(&from)?)?;
-            std::fs::set_permissions(&to, std::fs::metadata(&from)?.permissions())?;
-        } else if to.is_file() {
-            std::fs::remove_file(&to)?;
+            std::fs::set_permissions(&to, source.permissions())?;
         }
+    }
+    Ok(())
+}
+
+/// Whether every folder between `base` and `base/rel` is a directory and not a link to one.
+fn below_real_dirs(base: &Path, rel: &Path) -> bool {
+    let mut dir = base.to_path_buf();
+    rel.parent()
+        .into_iter()
+        .flat_map(Path::components)
+        .all(|part| {
+            dir.push(part);
+            std::fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir())
+        })
+}
+
+/// Remove what is at `path`, if anything, without following a link.
+fn remove_entry(path: &Path) -> Result<()> {
+    let Ok(m) = std::fs::symlink_metadata(path) else {
+        return Ok(());
+    };
+    if m.is_dir() {
+        std::fs::remove_dir_all(path)?;
+    } else if std::fs::remove_file(path).is_err() {
+        // On Windows a link to a directory is removed as a directory.
+        std::fs::remove_dir(path)?;
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn make_link(from: &Path, to: &Path) -> Result<()> {
+    Ok(std::os::unix::fs::symlink(std::fs::read_link(from)?, to)?)
+}
+
+#[cfg(windows)]
+fn make_link(from: &Path, to: &Path) -> Result<()> {
+    let dest = std::fs::read_link(from)?;
+    if from.is_dir() {
+        std::os::windows::fs::symlink_dir(dest, to)?;
+    } else {
+        std::os::windows::fs::symlink_file(dest, to)?;
     }
     Ok(())
 }

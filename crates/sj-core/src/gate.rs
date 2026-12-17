@@ -2109,30 +2109,43 @@ fn run_on_base(
         }
         Ok(())
     };
-    run_in_checkout(git, root, config, rev, "sj-base", lay, jobs, suite_jobs)
+    let names = CheckoutNames {
+        target: "sj-base",
+        place: "on base",
+        check: "red-on-base",
+    };
+    run_in_checkout(git, root, config, rev, names, lay, jobs, suite_jobs)
+}
+
+/// What a checkout run is called: the build folder under `target/`, and the place and check
+/// its errors name.
+struct CheckoutNames {
+    target: &'static str,
+    place: &'static str,
+    check: &'static str,
 }
 
 /// Check out `rev` in a temporary worktree, let `lay` put files over it, and run the given
-/// tests there, building Cargo targets in `target/<target>`.
+/// tests there, building Cargo targets in `target/<names.target>`.
 #[allow(clippy::too_many_arguments)]
 fn run_in_checkout(
     git: &Git,
     root: &Path,
     config: &Config,
     rev: &str,
-    target: &str,
+    names: CheckoutNames,
     lay: impl FnOnce(&Path) -> Result<()>,
     jobs: &[&(String, String, String)],
     suite_jobs: &[SuiteJob],
 ) -> Result<BaseResults> {
-    let tmp = tempfile::tempdir().context("creating temp dir for base checkout")?;
+    let tmp = tempfile::tempdir().context("creating temp dir for the checkout")?;
     let checkout = tmp.path().join("base");
     git.worktree_add(&checkout, rev)?;
     // The checkout holds the whole repository; the project is in its folder of it (GATE-120).
     let wt = checkout.join(git.prefix()?);
     let result = (|| -> Result<BaseResults> {
         lay(&wt)?;
-        let target_dir = root.join("target").join(target);
+        let target_dir = root.join("target").join(names.target);
         // One cargo invocation per test target: (crate dir, target name).
         let mut runs: BTreeMap<(String, String), (Run, BTreeMap<String, String>)> = BTreeMap::new();
         let mut out = BTreeMap::new();
@@ -2184,7 +2197,7 @@ fn run_in_checkout(
             if let Some(cmd) = &s.setup {
                 let dir = setup_dir(&wt, pkg, cmd);
                 if set_up.insert((dir.clone(), cmd.clone())) {
-                    run_setup(&dir, pkg, s, cmd)?;
+                    run_setup(&dir, pkg, s, cmd, names.place)?;
                 }
             }
             let picked: Vec<testscan::TestFn> = job.jobs.iter().map(|(_, t)| t.clone()).collect();
@@ -2194,11 +2207,13 @@ fn run_in_checkout(
             // fails to load still gets a report entry for its file (GATE-033, GATE-047).
             if res.no_report {
                 anyhow::bail!(
-                    "{}:{} wrote no report on base, so red-on-base can't be checked; \
+                    "{}:{} wrote no report {}, so {} can't be checked; \
                      declare `setup` for the suite (e.g. `setup = \"pnpm install --frozen-lockfile\"`) \
                      or `red_on_base = \"skip\"` with a `reason`\n{}",
                     pkg.path,
                     s.runner.as_str(),
+                    names.place,
+                    names.check,
                     res.build_errors.join("\n")
                 );
             }
@@ -2282,6 +2297,7 @@ fn run_setup(
     pkg: &crate::config::Package,
     s: &crate::config::Suite,
     cmd: &str,
+    place: &str,
 ) -> Result<()> {
     let out = suite::shell(cmd)
         .current_dir(dir)
@@ -2306,7 +2322,7 @@ fn run_setup(
     let lines: Vec<&str> = text.lines().collect();
     let tail = lines[lines.len().saturating_sub(SETUP_ERROR_LINES)..].join("\n");
     anyhow::bail!(
-        "setup `{cmd}` failed on base for {}:{} ({})\n{tail}",
+        "setup `{cmd}` failed {place} for {}:{} ({})\n{tail}",
         pkg.path,
         s.runner.as_str(),
         out.status
