@@ -1,4 +1,4 @@
-//! The opt-in git pre-commit hook from specjutsu/changes/git-pre-commit-hook.
+//! The opt-in git hook: installed as `commit-msg`, and the checks `sj hook git` runs.
 
 #[path = "../../sj-core/tests/support/mod.rs"]
 mod support;
@@ -8,7 +8,9 @@ use assert_cmd::Command;
 use support::Repo;
 
 const CONFIG: &str = "schema = 1\nmode = \"guided\"\n";
-const HOOK: &str = ".git/hooks/pre-commit";
+const HOOK: &str = ".git/hooks/commit-msg";
+/// The command the installed block runs.
+const RUNS: &str = "sj hook git commit-msg \"$1\"";
 
 /// Point git at no global or system config, so a developer's `core.hooksPath` can't leak in.
 fn isolate(cmd: &mut std::process::Command) -> &mut std::process::Command {
@@ -58,14 +60,14 @@ fn block(text: &str) -> Option<&str> {
 }
 
 #[test]
-fn adapt_065_init_creates_an_executable_pre_commit_with_the_block() {
+fn adapt_065_init_creates_an_executable_commit_msg_with_the_block() {
     let repo = repo();
     assert!(!repo.path().join(HOOK).exists());
     init(&repo, &["--agents", "git"]);
     let text = std::fs::read_to_string(repo.path().join(HOOK)).unwrap();
     assert!(text.starts_with("#!/bin/sh\n"), "{text}");
     let b = block(&text).unwrap_or_else(|| panic!("no marked block: {text}"));
-    assert!(b.contains("sj hook git pre-commit"), "{text}");
+    assert!(b.contains(RUNS), "{text}");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -78,17 +80,17 @@ fn adapt_065_init_creates_an_executable_pre_commit_with_the_block() {
 }
 
 #[test]
-fn adapt_066_an_existing_pre_commit_is_kept_and_restored_on_removal() {
+fn adapt_066_an_existing_commit_msg_is_kept_and_restored_on_removal() {
     let repo = repo();
-    let original = "#!/bin/sh\nnpm run lint\n";
+    let original = "#!/bin/sh\nnpm run commitlint\n";
     repo.write(HOOK, original);
     init(&repo, &["--agents", "git"]);
     let text = std::fs::read_to_string(repo.path().join(HOOK)).unwrap();
     assert!(text.starts_with(original), "{text}");
-    let lint = text.find("npm run lint").unwrap();
+    let lint = text.find("npm run commitlint").unwrap();
     let begin = text.find("# specjutsu:begin").expect("block installed");
     assert!(begin > lint, "{text}");
-    assert!(block(&text).unwrap().contains("sj hook git pre-commit"));
+    assert!(block(&text).unwrap().contains(RUNS));
     init(&repo, &["--remove-agents", "git"]);
     assert_eq!(
         std::fs::read(repo.path().join(HOOK)).unwrap(),
@@ -115,11 +117,14 @@ fn snapshot(dir: &std::path::Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
     out
 }
 
+const HOOKS_PATH_NOTICE: &str =
+    "git: core.hooksPath is .husky; add 'sj hook git commit-msg \"$1\"' to its commit-msg hook";
+
 #[test]
 fn adapt_067_a_hooks_path_set_by_another_tool_is_left_alone() {
     let repo = repo();
     git(&repo, &["config", "core.hooksPath", ".husky"]);
-    repo.write(".husky/pre-commit", "#!/bin/sh\nnpx lint-staged\n");
+    repo.write(".husky/commit-msg", "#!/bin/sh\nnpx commitlint\n");
     let husky = snapshot(&repo.path().join(".husky"));
     let hooks = snapshot(&repo.path().join(".git/hooks"));
     let out = sj(&repo)
@@ -130,18 +135,14 @@ fn adapt_067_a_hooks_path_set_by_another_tool_is_left_alone() {
         .stdout
         .clone();
     let stdout = String::from_utf8(out).unwrap();
-    assert!(
-        stdout.lines().any(|l| l
-            == "git: core.hooksPath is .husky; add \"sj hook git pre-commit\" to its pre-commit hook"),
-        "{stdout}"
-    );
+    assert!(stdout.lines().any(|l| l == HOOKS_PATH_NOTICE), "{stdout}");
     assert_eq!(snapshot(&repo.path().join(".husky")), husky);
     assert_eq!(snapshot(&repo.path().join(".git/hooks")), hooks);
     assert!(!repo.path().join(HOOK).exists());
 }
 
 const FOREIGN: &str =
-    "git: .git/hooks/pre-commit would not run an appended block; add \"sj hook git pre-commit\" to it";
+    "git: .git/hooks/commit-msg would not run an appended block; add 'sj hook git commit-msg \"$1\"' to it";
 
 /// What `sj init --agents git` does over a hook holding `original`: its exit code, its
 /// stdout, and the hook's bytes after.
@@ -177,7 +178,7 @@ fn adapt_075_a_python_hook_is_left_alone() {
 
 #[test]
 fn adapt_075_a_hook_that_execs_is_left_alone() {
-    let original = "#!/bin/sh\nexec npx lint-staged\n";
+    let original = "#!/bin/sh\nexec npx commitlint\n";
     let r = init_over_hook(original);
     assert_eq!(r.code, Some(0), "{}", r.stdout);
     assert!(r.stdout.lines().any(|l| l == FOREIGN), "{}", r.stdout);
@@ -188,7 +189,7 @@ fn adapt_075_a_hook_that_execs_is_left_alone() {
 #[test]
 fn adapt_075_a_plain_sh_hook_still_gets_the_block() {
     let repo = repo();
-    repo.write(HOOK, "#!/bin/sh\nnpm run lint\n");
+    repo.write(HOOK, "#!/bin/sh\nnpm run commitlint\n");
     let out = sj(&repo)
         .args(["init", "--agents", "git"])
         .assert()
@@ -218,8 +219,8 @@ fn stdout_of(repo: &Repo, args: &[&str]) -> String {
 #[test]
 fn adapt_075_an_exec_after_the_block_still_lets_update_refresh_it() {
     let repo = repo();
-    let user = "#!/bin/sh\nnpm run lint\n\n";
-    let tail = "exec npx lint-staged\n";
+    let user = "#!/bin/sh\nnpm run commitlint\n\n";
+    let tail = "exec npx commitlint\n";
     repo.write(
         HOOK,
         &format!("{user}# specjutsu:begin\nstale\n# specjutsu:end\n{tail}"),
@@ -229,20 +230,17 @@ fn adapt_075_an_exec_after_the_block_still_lets_update_refresh_it() {
     let text = std::fs::read_to_string(repo.path().join(HOOK)).unwrap();
     assert!(text.starts_with(user), "{text}");
     assert!(text.ends_with(tail), "{text}");
-    assert!(
-        block(&text).unwrap().contains("sj hook git pre-commit"),
-        "{text}"
-    );
+    assert!(block(&text).unwrap().contains(RUNS), "{text}");
 }
 
 // spec: ADAPT-075
 #[test]
 fn adapt_075_update_prints_the_notice_when_exec_is_added_above_the_block() {
     let repo = repo();
-    repo.write(HOOK, "#!/bin/sh\nnpm run lint\n");
+    repo.write(HOOK, "#!/bin/sh\nnpm run commitlint\n");
     init(&repo, &["--agents", "git"]);
     let text = std::fs::read_to_string(repo.path().join(HOOK)).unwrap();
-    let edited = text.replace("npm run lint\n", "exec npx lint-staged\n");
+    let edited = text.replace("npm run commitlint\n", "exec npx commitlint\n");
     repo.write(HOOK, &edited);
     for args in [&["update"][..], &["update", "--dry-run"][..]] {
         let stdout = stdout_of(&repo, args);
@@ -264,8 +262,7 @@ fn adapt_075_update_prints_the_notice_when_hooks_path_is_set_later() {
     let repo = repo();
     init(&repo, &["--agents", "git"]);
     git(&repo, &["config", "core.hooksPath", ".husky"]);
-    let notice =
-        "git: core.hooksPath is .husky; add \"sj hook git pre-commit\" to its pre-commit hook";
+    let notice = HOOKS_PATH_NOTICE;
     for args in [&["update"][..], &["update", "--dry-run"][..]] {
         let stdout = stdout_of(&repo, args);
         assert!(stdout.lines().any(|l| l == notice), "{args:?}: {stdout}");
@@ -313,14 +310,8 @@ fn adapt_068_auto_never_installs_the_git_hook() {
         repo.path().join(".claude/settings.json").exists(),
         "auto should have installed the claude adapter"
     );
-    assert!(!repo.path().join(HOOK).exists());
-    // Contrast: the hook can be installed here, so auto chose not to.
-    init(&repo, &["--agents", "git"]);
-    let text = std::fs::read_to_string(repo.path().join(HOOK)).unwrap();
-    assert!(
-        block(&text).unwrap().contains("sj hook git pre-commit"),
-        "{text}"
-    );
+    assert!(!repo.path().join(".git/hooks/commit-msg").exists());
+    assert!(!repo.path().join(".git/hooks/pre-commit").exists());
 }
 
 const BLOCKED: &str =
@@ -593,8 +584,8 @@ fn commit_with_path(repo: &Repo, path: &std::ffi::OsStr) -> std::process::Output
 fn hooked() -> Repo {
     let repo = gated();
     init(&repo, &["--agents", "git"]);
-    let hook = std::fs::read_to_string(git_dir(&repo).join("hooks/pre-commit")).unwrap();
-    assert!(hook.contains("sj hook git pre-commit"), "{hook}");
+    let hook = std::fs::read_to_string(git_dir(&repo).join("hooks/commit-msg")).unwrap();
+    assert!(hook.contains(RUNS), "{hook}");
     git(&repo, &["add", "src/auth.rs"]);
     repo
 }
@@ -689,8 +680,9 @@ fn adapt_073_a_crash_lets_the_commit_through_under_a_user_hook_with_set_e() {
         .unwrap();
         init(&repo, &["--agents", "git"]);
         git(&repo, &["add", "src/auth.rs"]);
-        let hook = std::fs::read_to_string(git_dir(&repo).join("hooks/pre-commit")).unwrap();
+        let hook = std::fs::read_to_string(git_dir(&repo).join("hooks/commit-msg")).unwrap();
         assert!(hook.starts_with("#!/bin/sh\nset -e\n"), "{hook}");
+        assert!(hook.contains(RUNS), "{hook}");
         let sj = shim(code);
         let before = git_out(&repo, &["rev-parse", "HEAD"]);
         let out = commit_with_path(&repo, &path_with(sj.path()));
@@ -764,8 +756,12 @@ fn adapt_074_doctor_under_hooks_path_shows_the_hooks_path_line_not_the_init_hint
     let lines: Vec<&str> = out.lines().collect();
     assert!(lines.contains(&"claude: hook"), "{out}");
     assert!(!lines.contains(&"git: hook"), "{out}");
-    let notice = "hint    git: core.hooksPath is .husky; add \"sj hook git pre-commit\" to its pre-commit hook";
-    assert_eq!(lines.iter().filter(|l| **l == notice).count(), 1, "{out}");
+    let notice = format!("hint    {HOOKS_PATH_NOTICE}");
+    assert_eq!(
+        lines.iter().filter(|l| **l == notice.as_str()).count(),
+        1,
+        "{out}"
+    );
     assert!(!out.contains("sj init --agents git"), "{out}");
 }
 
@@ -797,7 +793,7 @@ fn adapt_076_an_existing_hook_keeps_its_mode() {
     use std::os::unix::fs::PermissionsExt;
     let repo = repo();
     let hook = repo.path().join(HOOK);
-    repo.write(HOOK, "#!/bin/sh\nnpm run lint\n");
+    repo.write(HOOK, "#!/bin/sh\nnpm run commitlint\n");
     std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o644)).unwrap();
     let mode = || std::fs::metadata(&hook).unwrap().permissions().mode() & 0o777;
 
@@ -1148,4 +1144,43 @@ fn adapt_098_the_subject_is_read_past_comments_and_autosquash_prefixes() {
         &repo,
         "# comment\n\nfixup! feat(AUTH-006): green",
     ));
+}
+
+// spec: ADAPT-097
+#[cfg(unix)]
+#[test]
+fn adapt_097_a_clean_merge_is_not_refused() {
+    let repo = gated();
+    let id = ["-c", "user.name=t", "-c", "user.email=t@t"];
+    let commit = |message: &str| git(&repo, &[&id[..], &["commit", "-qm", message]].concat());
+    git(&repo, &["checkout", "--", "src/auth.rs", "tests/auth.rs"]);
+    git(&repo, &["checkout", "-q", "-b", "side"]);
+    repo.write("src/auth.rs", "pub fn auth() -> u8 {\n    5\n}\n");
+    git(&repo, &["add", "src/auth.rs"]);
+    commit("side");
+    git(&repo, &["checkout", "-q", "main"]);
+    let main = git_out(&repo, &["rev-parse", "HEAD"]);
+    let side = git_out(&repo, &["rev-parse", "side"]);
+
+    init(&repo, &["--agents", "git"]);
+    let hook = std::fs::read_to_string(repo.path().join(".git/hooks/commit-msg"))
+        .expect(".git/hooks/commit-msg is installed");
+    assert!(block(&hook).is_some_and(|b| b.contains(RUNS)), "{hook}");
+
+    // The hook finds this build's `sj`.
+    let bin = assert_cmd::cargo::cargo_bin("sj");
+    let out = isolate(std::process::Command::new(git_bin()).current_dir(repo.path()))
+        .env("PATH", path_with(bin.parent().unwrap()))
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .args(id)
+        .args(["merge", "--no-ff", "-m", "merge side", "side"])
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(out.status.success(), "{stderr}");
+    assert!(!stderr.contains("commit not checked"), "{stderr}");
+    assert_eq!(
+        git_out(&repo, &["log", "-1", "--format=%P"]),
+        format!("{main} {side}")
+    );
 }
