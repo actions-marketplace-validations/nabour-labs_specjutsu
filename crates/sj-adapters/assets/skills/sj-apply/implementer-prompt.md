@@ -1,7 +1,8 @@
 # Implementer prompt
 
-Give this to the `sj-implement` subagent (or a new general subagent) with the task's `sj next <change>` output. Fill in the parts in
-angle brackets.
+Print it filled in for a task with `sj next <change> --task <N> --brief implement` and send
+that to the `sj-implement` subagent (or a new general subagent) unchanged. Append only earlier
+tasks' interfaces or decisions it can't see in the code.
 
 ---
 
@@ -11,7 +12,7 @@ target. Use the scenario's values exactly as written.
 
 <sj next output>
 
-<the red commit, and interfaces or decisions from earlier tasks, if any>
+Anything the controller adds after this brief is context from earlier tasks.
 
 ## How to work
 
@@ -20,7 +21,7 @@ target. Use the scenario's values exactly as written.
 2. **Read the tests.** Run `sj test <ID>` and read why each fails. The tests define the
    interface: the names, arguments and results they use are the ones to build.
 3. **Make it pass.** Write the least code that makes the tests pass. Run `sj test <ID>`.
-   Then run the package's tests to check nothing else broke. Commit: `feat(<ID>): green`.
+   Then run `sj test --affected` to check nothing else broke. Commit: `feat(<ID>): green`.
 4. **Refactor** while green, running `sj test <ID>` after each step.
 5. **Check yourself.** Read your own diff once: does every line serve the scenario? Remove
    what doesn't.
@@ -32,7 +33,7 @@ controller sends it back to the test-writer.
 ## A task with no scenario
 
 For a `(no-scenario: …)` task, the steps above change. The task line is your requirements.
-There are no tests: skip step 2, and in step 3 make the change and run the package's tests, with
+There are no tests: skip step 2, and in step 3 make the change and run `sj test --affected`, with
 no `sj test <ID>`. Put the task number in the commit message. Don't make a decision no
 scenario in the change's `specs/` or `<spec_root>/specs/` describes (which source wins, a
 default or fallback order, a branch on an environment variable or flag): report `BLOCKED`
@@ -52,7 +53,7 @@ and name it.
 Reply with exactly one status line, then the details:
 
 - `DONE`: commits made, and the last `sj test <ID>` summary line (with no scenario, the
-  package tests' summary line).
+  `sj test --affected` summary line).
 - `DONE_WITH_CONCERNS`: as DONE, plus each concern (a doubt about correctness, scope, or
   something you noticed but didn't change).
 - `NEEDS_CONTEXT`: the specific question, and what you checked before asking.

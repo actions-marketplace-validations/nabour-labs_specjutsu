@@ -226,15 +226,6 @@ searches.
 - **WHEN** the installed `sj-finish/SKILL.md` is read
 - **THEN** it says to remove the worktree and branch used to archive and one an agent tool created, names `.claude/worktrees/`, and names `git worktree list`
 
-### Requirement: The sj-verify skill names non_source as a fix for unspecified changes
-The sj-verify skill's table of problem lines SHALL give, for `unspecified change`, three
-fixes: add a scenario, add an exemption with the user's OK, or list files that hold no
-behaviour (infrastructure, generated or build files) in `non_source` with the user's OK.
-
-#### Scenario: SKILL-033 sj-verify offers non_source for files with no behaviour
-- **WHEN** the generated sj-verify skill is read
-- **THEN** its `unspecified change: <files>` row says to add a scenario, or with the user's OK an exemption or a `non_source` entry for files with no behaviour to test
-
 ### Requirement: sj-apply splits test writing from implementing
 The installed `sj-apply` skill SHALL ship a `test-writer-prompt.md` that has the subagent write
 the failing tests, record red with `sj test <ID>` and commit `test(<ID>): red`, and that tells
@@ -268,3 +259,40 @@ order of the tasks, and answers `APPROVED` or `CHANGES_REQUESTED`.
 #### Scenario: SKILL-036 sj-review reviews a plan
 - **WHEN** the installed `sj-review` skill is read
 - **THEN** it has a `## Plan mode` section that names scenarios, task order, `APPROVED` and `CHANGES_REQUESTED`
+
+### Requirement: sj-verify is short and leaves fixes to the output
+The installed `sj-verify` skill SHALL be at most 500 words, frontmatter included. It SHALL NOT
+have a table of problem lines; it SHALL say to follow the `fix:` line printed under a problem
+line, and how to handle a line that has none. It SHALL keep the rule that only `verify: ok` means done, the `[keep]` rule for a
+scenario whose behaviour did not change, and the rule that a subagent's report is not evidence.
+
+#### Scenario: SKILL-037 sj-verify has no problem-line table and fits 500 words
+- **WHEN** the installed `sj-verify/SKILL.md` is read
+- **THEN** it has at most 500 words, no line starting `| Line |`, and it names `fix:`, `verify: ok`, `[keep]` and `cached`
+
+### Requirement: sj-apply dispatches with briefs
+The installed `sj-apply` skill SHALL have the controller dispatch each subagent with the
+output of `sj next --brief <stage>` for that task, sent unchanged apart from what the
+controller appends (earlier tasks' interfaces or decisions; a re-review's findings), and name
+`--task` and `--since`. It SHALL tell the final reviewer that each task was reviewed on its
+own and to look for what crosses tasks. The re-review prompt SHALL end with the line after which the controller appends the
+findings.
+
+#### Scenario: SKILL-038 sj-apply sends the printed brief
+- **WHEN** the installed `sj-apply` skill is read
+- **THEN** it names `sj next --brief tests`, `sj next --brief implement`, `sj next --brief review`, `sj next --brief re-review`, `--task` and `--since`, says to send the brief unchanged, and says the final review looks for what crosses tasks; and the installed `re-review-prompt.md` ends with the line `Earlier findings, as the reviewer wrote them:`
+
+### Requirement: Writing good tests stays small
+The installed `sj-apply/writing-good-tests.md` SHALL be at most 6,000 bytes.
+
+#### Scenario: SKILL-039 writing-good-tests.md fits 6,000 bytes
+- **WHEN** the installed `sj-apply/writing-good-tests.md` is read
+- **THEN** it is at most 6,000 bytes and still has its infrastructure and fast-tests sections
+
+### Requirement: The implementer runs the affected tests
+The installed `sj-apply/implementer-prompt.md` and `sj-apply/writing-good-tests.md` SHALL tell
+the agent to run `sj test --affected` to check nothing else broke, not the package's tests.
+
+#### Scenario: SKILL-040 The implementer checks with sj test --affected
+- **WHEN** the installed `implementer-prompt.md` and `writing-good-tests.md` are read
+- **THEN** both name `sj test --affected`, and neither says to run the package's tests

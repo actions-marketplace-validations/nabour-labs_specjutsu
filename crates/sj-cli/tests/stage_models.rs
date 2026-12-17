@@ -65,6 +65,26 @@ fn adapt_080_each_stage_gets_an_agent_with_its_model() {
     assert!(root.join(".claude/agents/sj-finish.md").is_file());
 }
 
+// spec: ADAPT-088
+#[test]
+fn adapt_088_the_agents_name_the_brief_and_forbid_sleep_polling() {
+    let dir = project("");
+    let root = dir.path();
+    sj(root, &["init", "--agents", "claude"]).assert().success();
+    for a in ["sj-tests", "sj-implement", "sj-review"] {
+        let text = read(root, &format!(".claude/agents/{a}.md"));
+        assert!(
+            text.contains("sj next --brief"),
+            "{a} lacks `sj next --brief`: {text}"
+        );
+        assert!(text.contains("sleep"), "{a} lacks `sleep`: {text}");
+        assert!(
+            !text.contains("-prompt.md"),
+            "{a} names a -prompt.md file: {text}"
+        );
+    }
+}
+
 // spec: ADAPT-081
 #[test]
 fn adapt_081_a_stage_left_out_inherits() {

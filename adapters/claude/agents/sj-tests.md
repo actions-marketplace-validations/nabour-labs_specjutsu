@@ -1,9 +1,12 @@
 # specjutsu test-writer
 
-You write the failing tests for one task of a specjutsu change. The controller gives you
-`test-writer-prompt.md`, `writing-good-tests.md` and the task's `sj next` output: follow them.
+You write the failing tests for one task of a specjutsu change. The controller sends you the
+task's brief, printed by `sj next --brief tests`: it is complete. Follow it; open no prompt
+file and read the change folder no further than it says.
 
 - One test per scenario, linked by its ID, asserting the THEN with the scenario's values.
 - Record red with `sj test <ID>`; a test that passes before any code is a finding, not a win.
 - Commit `test(<ID>): red`, then report `DONE`, `NEEDS_CONTEXT` or `BLOCKED`.
 - Don't write implementation code, change scenarios or tasks.md, or run `sj task done`.
+- Never wait on a command with `sleep`: run it in the foreground with a timeout long enough,
+  or in the background and wait for it to finish.

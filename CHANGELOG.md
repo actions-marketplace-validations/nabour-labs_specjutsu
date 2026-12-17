@@ -7,6 +7,26 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `sj test --affected` runs what the branch's changes since the merge-base could break: the
+  changed Cargo workspace members and the members that depend on them (the whole workspace
+  for a root `Cargo.toml`, `Cargo.lock`, toolchain or `.cargo/` change), and any other suite
+  whose package changed. It prints `affected: <names>` (`affected` in `--json`), and
+  `test: nothing affected since <base>` with exit 0 when nothing is. `--base` sets the base.
+  The implementer prompt and `writing-good-tests.md` use it instead of the package's tests.
+- `sj next --task <N>` reports a named open task, and `sj next --brief
+  tests|implement|review|re-review` prints the ready-to-send brief for that `sj-apply`
+  subagent: the stage's prompt with the change, task, `sj next` output, spec root and, for
+  reviewers, the task's own commits filled in. `--since <commit>` sets the commits for a
+  re-review or a task with no scenario. `sj-apply` dispatches with it, so the controller no
+  longer assembles prompts or works out commit ranges.
+- `sj verify` reuses a scenario's latest run when it passed, ran every linked test, and was
+  recorded on the same work tree or one that differs only in spec Markdown (a ticked task,
+  an edited scenario), and prints `info    cached <IDs> (same tree as their last
+  passing run; --fresh re-runs them)`. A repeat verify on an unchanged tree runs no scenario
+  test. `--fresh` runs everything; `--json` lists `cached`. `sj gate` is unchanged.
+- Every `sj verify` problem line now has a `fix:` line: `untested`, `failing`,
+  `build-failed`, `orphan`, `uncovered`, `unknown`, `clarify` and `archive` join the kinds
+  that had one.
 - `sj test` explains when its total differs from the runner's: an `it.each`, `test.each` or
   pytest `parametrize` test counts once, so the summary adds
   `(114 runner cases: each .each/parametrize test counts once)` when cases were folded.
@@ -125,6 +145,14 @@ All notable changes are recorded here. The format follows
   work tree; `sj status` and `sj next` print one `notice:` line. Notices never fail anything.
 
 ### Fixed
+- On Linux, the ledger's work tree hash could miss a file rewritten at the same size in the
+  same second as git's last index write, and record the old tree; the copied index now keeps
+  the original's modification time, so git re-reads such files.
+- `sj` runs on an 8 MiB stack, so unoptimised Windows builds no longer overflow the stack in
+  `sj init`.
+- `sj test` and `sj verify` record the work tree's hash from when a run starts, as the ledger
+  documents, not from when it ends: a file edited during a run is no longer recorded as
+  passing on the edited tree.
 - In Rust test files, a `/* … */` block comment no longer starts a test or marks one skipped.
   A commented-out `#[test] fn old() {}` used to be reported as `assertion-free-test … › old`,
   and `#[ignore] */` closing a comment marked the test below it skipped.
@@ -191,6 +219,15 @@ All notable changes are recorded here. The format follows
   asserts only with `prop_assert!`, `prop_assert_eq!` or `prop_assert_ne!`.
 
 ### Changed
+- The `sj-tests`, `sj-implement` and `sj-review` agents treat the brief as complete (no
+  prompt files to open) and never wait on a command with `sleep`. The `sj-apply` prompts'
+  fill-in fields are the ones `sj next --brief` fills, the re-review prompt ends with the line
+  the findings follow, and the final review looks for what crosses tasks.
+  `writing-good-tests.md` is cut from 8 KB to under 6 KB.
+- **BREAKING (output):** the `sj-verify` skill no longer has a table of problem lines and is
+  under 500 words: each problem line's `fix:` says what to do. A repeated `sj verify` on an
+  unchanged tree prints an `info    cached` line, so scripts that compare its stdout
+  exactly should pass `--fresh`.
 - The generated `CLAUDE.md` and `AGENTS.md` block ends with
   "`sj update` rewrites only this block; text above and below it is kept, so edit there."
   instead of "edit outside it", and the `sj update` docs say the same.

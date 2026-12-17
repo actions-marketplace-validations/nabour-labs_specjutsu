@@ -119,6 +119,12 @@ enum Command {
         /// Print the whole failure output of each failing test, not an excerpt.
         #[arg(long)]
         verbose: bool,
+        /// Run only what the files changed since the merge-base with the base branch could break.
+        #[arg(long, conflicts_with = "scope")]
+        affected: bool,
+        /// The base branch for `--affected` (default: the one `sj next` uses).
+        #[arg(long, requires = "affected")]
+        base: Option<String>,
     },
     /// Start a project: write specjutsu.toml and create the spec folders.
     Init {
@@ -255,6 +261,20 @@ enum Command {
         /// List open [P] tasks in batches that share no test file.
         #[arg(long)]
         parallel: bool,
+        /// The open task with this number (e.g. 1.2) instead of the first open one.
+        #[arg(
+            long,
+            value_name = "N",
+            requires = "change",
+            conflicts_with = "parallel"
+        )]
+        task: Option<String>,
+        /// Print the task's filled-in sj-apply prompt for this stage.
+        #[arg(long, value_name = "STAGE", conflicts_with_all = ["parallel", "json"])]
+        brief: Option<BriefStage>,
+        /// With --brief review or re-review: the task's commits are <REV>..HEAD.
+        #[arg(long, value_name = "REV", requires = "brief")]
+        since: Option<String>,
         /// Base ref for changed files (default: origin/HEAD, origin/main, main, ...).
         #[arg(long)]
         base: Option<String>,
@@ -287,6 +307,9 @@ enum Command {
         /// Base ref (default: origin/HEAD, origin/main, origin/master, main, master).
         #[arg(long)]
         base: Option<String>,
+        /// Run every scenario's tests, even those whose last run passed on the same tree.
+        #[arg(long)]
+        fresh: bool,
         #[arg(long)]
         json: bool,
     },
@@ -457,6 +480,27 @@ enum ImportCommand {
     },
 }
 
+/// The `sj-apply` stages `sj next --brief` prints a prompt for.
+#[derive(Clone, Copy, Debug, clap::ValueEnum)]
+enum BriefStage {
+    Tests,
+    Implement,
+    Review,
+    ReReview,
+}
+
+impl From<BriefStage> for sj_core::agent_loop::brief::Stage {
+    fn from(s: BriefStage) -> Self {
+        use sj_core::agent_loop::brief::Stage;
+        match s {
+            BriefStage::Tests => Stage::Tests,
+            BriefStage::Implement => Stage::Implement,
+            BriefStage::Review => Stage::Review,
+            BriefStage::ReReview => Stage::ReReview,
+        }
+    }
+}
+
 /// Shells `sj completions` supports, in the order the error message lists them.
 #[derive(Clone, Copy, Debug, clap::ValueEnum)]
 enum CompletionShell {
@@ -493,11 +537,27 @@ enum TaskCommand {
     },
 }
 
+/// Stack for the thread `sj` runs on. Unoptimised builds of the command dispatch need more than
+/// the 1 MiB main-thread stack Windows gives, and overflowed it in `sj init`.
+const STACK_BYTES: usize = 8 * 1024 * 1024;
+
 fn main() -> ExitCode {
-    match run() {
-        Ok(code) => code,
+    let worker = std::thread::Builder::new()
+        .name("sj".into())
+        .stack_size(STACK_BYTES)
+        .spawn(|| match run() {
+            Ok(code) => code,
+            Err(e) => {
+                eprintln!("sj: {e:#}");
+                ExitCode::from(2)
+            }
+        });
+    match worker {
+        Ok(handle) => handle
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
         Err(e) => {
-            eprintln!("sj: {e:#}");
+            eprintln!("sj: starting: {e}");
             ExitCode::from(2)
         }
     }
@@ -578,8 +638,30 @@ fn run() -> Result<ExitCode> {
             json,
             no_ledger,
             verbose,
+            affected,
+            base,
         } => {
             let (config, spec_root) = config_and_spec_root(&root, spec_root)?;
+            let scope = if affected {
+                let a = sj_core::run::affected::affected(&root, &config, base.as_deref())?;
+                let names = a.names();
+                if names.is_empty() {
+                    // Nothing to run, so nothing to record.
+                    if json {
+                        println!("{}", serde_json::json!({ "affected": names }));
+                    } else {
+                        println!("test: nothing affected since {}", a.base);
+                    }
+                    return Ok(ExitCode::SUCCESS);
+                }
+                // Under --json the names go in the document instead (RUN-057).
+                if !json {
+                    println!("affected: {}", names.join(", "));
+                }
+                sj_core::run::Scope::Affected(a)
+            } else {
+                sj_core::run::Scope::parse(scope.as_deref())
+            };
             test_cmd(scope, root, spec_root, &config, json, no_ledger, verbose)
         }
         Command::Init {
@@ -795,15 +877,22 @@ fn run() -> Result<ExitCode> {
             change,
             args,
             parallel,
+            task,
+            brief,
+            since,
             base,
             json,
-        } => next_cmd(change, &args, parallel, base, json),
+        } => match brief {
+            Some(stage) => brief_cmd(change, &args, task, stage, since, base),
+            None => next_cmd(change, &args, parallel, task, base, json),
+        },
         Command::Verify {
             change,
             args,
             base,
+            fresh,
             json,
-        } => verify_cmd(change, &args, base, json),
+        } => verify_cmd(change, &args, base, fresh, json),
         Command::Instructions {
             change,
             artifact,
@@ -1613,7 +1702,7 @@ fn config_and_spec_root(
 }
 
 fn test_cmd(
-    scope: Option<String>,
+    scope: sj_core::run::Scope,
     root: PathBuf,
     spec_root: PathBuf,
     config: &sj_core::config::Config,
@@ -1630,10 +1719,16 @@ fn test_cmd(
     } else {
         sj_core::run::EXCERPT_LINES
     };
-    let run = run_tests_limited(&root, &spec_root, &Scope::parse(scope.as_deref()), limit)?;
+    // The tree is hashed when the run starts, so a file edited during it isn't recorded as
+    // passing. `None`: not in a git repository.
+    let git = sj_core::git::Git::new(&root);
+    let started = (!no_ledger && git.is_repo()).then(|| git.worktree_tree_hash());
+    let run = run_tests_limited(&root, &spec_root, &scope, limit)?;
     // The ledger's answer settles "in a git repository" for the gain record too.
     let record_gain = !no_ledger
-        && match ledger::record(&root, &run) {
+        && match started.map_or(Ok(Recorded::NotGit), |tree| {
+            tree.and_then(|tree| ledger::record_with_tree(&root, &run, &tree))
+        }) {
             Ok(Recorded::Records(_)) => true,
             Ok(Recorded::NotGit) => {
                 eprintln!("warn    not a git repository; run not recorded");
@@ -1647,7 +1742,11 @@ fn test_cmd(
     // Built in full first so the bytes printed can be counted for the gain record.
     let mut out = String::new();
     if json {
-        writeln!(out, "{}", serde_json::to_string_pretty(&run)?)?;
+        let mut doc = serde_json::to_value(&run)?;
+        if let Scope::Affected(a) = &scope {
+            doc["affected"] = serde_json::json!(a.names());
+        }
+        writeln!(out, "{}", serde_json::to_string_pretty(&doc)?)?;
     } else if run.build_failed {
         if run.suites.len() > 1 {
             let names: Vec<&str> = run.suites.iter().map(|s| s.name.as_str()).collect();
@@ -2433,10 +2532,35 @@ fn status_cmd(change: Option<String>, args: &SpecArgs, json: bool) -> Result<Exi
     Ok(ExitCode::SUCCESS)
 }
 
+fn brief_cmd(
+    change: Option<String>,
+    args: &SpecArgs,
+    task: Option<String>,
+    stage: BriefStage,
+    since: Option<String>,
+    base: Option<String>,
+) -> Result<ExitCode> {
+    use sj_core::agent_loop::brief;
+    let (root, spec_root) = spec_paths(args)?;
+    let out = brief::brief(
+        &root,
+        &spec_root,
+        change.as_deref(),
+        task.as_deref(),
+        stage.into(),
+        since.as_deref(),
+        base.as_deref(),
+    )?
+    .unwrap_or_else(|| "next: no open tasks\n".to_string());
+    print!("{out}");
+    Ok(ExitCode::SUCCESS)
+}
+
 fn next_cmd(
     change: Option<String>,
     args: &SpecArgs,
     parallel: bool,
+    task: Option<String>,
     base: Option<String>,
     json: bool,
 ) -> Result<ExitCode> {
@@ -2470,7 +2594,13 @@ fn next_cmd(
             }
         }
     } else {
-        match next::next(&root, &spec_root, change.as_deref(), base.as_deref())? {
+        match next::next_task(
+            &root,
+            &spec_root,
+            change.as_deref(),
+            task.as_deref(),
+            base.as_deref(),
+        )? {
             None => {
                 writeln!(out, "{}", if json { "null" } else { "next: no open tasks" })?;
                 None
@@ -2504,6 +2634,7 @@ fn verify_cmd(
     change: Option<String>,
     args: &SpecArgs,
     base: Option<String>,
+    fresh: bool,
     json: bool,
 ) -> Result<ExitCode> {
     use sj_core::agent_loop::verify;
@@ -2514,6 +2645,7 @@ fn verify_cmd(
         spec_root,
         change,
         base,
+        fresh,
     })?;
     for w in &r.warnings {
         eprintln!("warn    {w}");
@@ -2552,6 +2684,13 @@ fn verify_cmd(
         }
         if let Some(line) = sj_core::gate::excluded_line(&r.excluded) {
             writeln!(out, "info    {line}")?;
+        }
+        if !r.cached.is_empty() {
+            writeln!(
+                out,
+                "info    cached {} (same tree as their last passing run; --fresh re-runs them)",
+                r.cached.join(", ")
+            )?;
         }
         if r.ok {
             writeln!(out, "verify: ok")?;

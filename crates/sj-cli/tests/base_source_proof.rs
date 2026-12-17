@@ -114,7 +114,7 @@ fn loop_080_a_red_run_after_the_source_changed_does_not_prove_an_added_scenario(
         .stdout(predicate::str::starts_with(
             "gate: pass — 2 scenarios proven (2 red:assert)\n",
         ));
-    sj(&repo, &["verify"])
+    sj(&repo, &["verify", "--fresh"])
         .assert()
         .success()
         .stdout("verify: ok\n");
@@ -447,7 +447,7 @@ fn loop_088_on_the_default_branch_a_red_run_after_a_source_edit_still_counts() {
     sj(&repo, &["test", "AUTH-006"]).assert().success();
     repo.commit("feat(AUTH-006): green");
 
-    let out = sj(&repo, &["verify"]).output().unwrap();
+    let out = sj(&repo, &["verify", "--fresh"]).output().unwrap();
     let stdout = String::from_utf8(out.stdout).unwrap();
     assert!(
         !stdout.lines().any(|l| l.starts_with("unproven AUTH-006")),

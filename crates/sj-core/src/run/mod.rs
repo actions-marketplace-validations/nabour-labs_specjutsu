@@ -1,5 +1,6 @@
 //! `sj test`: choose the tests in scope, run them, and join results to scenario IDs.
 
+pub mod affected;
 pub mod suite;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -31,6 +32,8 @@ pub enum Scope {
         package: String,
         runner: String,
     },
+    /// What the branch's changes could break (`sj test --affected`).
+    Affected(affected::Affected),
 }
 
 impl Scope {
@@ -194,27 +197,49 @@ pub fn resolve(root: &Path, spec_root: &Path, scope: &Scope) -> Result<Selection
     match scope {
         Scope::All | Scope::Suite { .. } => sel.cargo_args.push("--workspace".into()),
         Scope::Package(p) => sel.cargo_args.extend(["-p".to_string(), p.clone()]),
+        Scope::Affected(a) => match &a.cargo {
+            affected::CargoPick::Workspace => sel.cargo_args.push("--workspace".into()),
+            affected::CargoPick::Members(m) => {
+                for p in m {
+                    sel.cargo_args.extend(["-p".to_string(), p.clone()]);
+                }
+            }
+            affected::CargoPick::None => bail!("no Cargo member is affected"),
+        },
         Scope::Scenario(id) => {
             let Some(m) = report.mapped.iter().find(|m| &m.id == id) else {
                 bail!("scenario {id} has no mapped test");
             };
             let names: BTreeSet<&str> = m.tests.iter().map(|t| t.name.as_str()).collect();
+            let mut only: BTreeMap<String, Vec<String>> = names
+                .iter()
+                .map(|n| (n.to_string(), sel.ids[*n].clone()))
+                .collect();
             match test_targets(root, m.tests.iter().map(|t| t.file.as_path())) {
                 Some((pkg, targets)) => {
                     sel.cargo_args.extend(["-p".to_string(), pkg]);
                     for t in targets {
                         sel.cargo_args.extend(["--test".to_string(), t]);
                     }
+                    // Only this scenario's test files run, so a result carries the IDs of
+                    // the tests of that name in those files, not of a same-named test in
+                    // another binary (RUN-052).
+                    let files: BTreeSet<&Path> = m.tests.iter().map(|t| t.file.as_path()).collect();
+                    for (name, ids) in only.iter_mut() {
+                        ids.retain(|i| {
+                            report.mapped.iter().any(|o| {
+                                &o.id == i
+                                    && o.tests.iter().any(|t| {
+                                        &t.name == name && files.contains(t.file.as_path())
+                                    })
+                            })
+                        });
+                    }
                 }
                 None => sel.cargo_args.push("--workspace".into()),
             }
             sel.filters = names.iter().map(|n| n.to_string()).collect();
-            sel.only = Some(
-                names
-                    .iter()
-                    .map(|n| (n.to_string(), sel.ids[*n].clone()))
-                    .collect(),
-            );
+            sel.only = Some(only);
         }
     }
     Ok(sel)
@@ -392,6 +417,16 @@ pub fn run_tests_limited(
                 bail!("package `{package}` has no `{runner}` suite");
             };
             plans.push((pi, si, suite::Pick::All, Some(Scope::All)));
+        }
+        Scope::Affected(a) => {
+            for pi in 0..config.packages.len() {
+                for (pi, si) in suites_of(pi) {
+                    let (pkg, s) = (&config.packages[pi], &config.packages[pi].suites[si]);
+                    if a.runs(&pkg.path, s.runner) {
+                        plans.push((pi, si, suite::Pick::All, Some(scope.clone())));
+                    }
+                }
+            }
         }
         Scope::Scenario(id) => {
             let Some(m) = report.mapped.iter().find(|m| &m.id == id) else {
@@ -630,7 +665,13 @@ fn run_cargo(root: &Path, spec_root: &Path, scope: &Scope, limit: usize) -> Resu
         run.tests.push(TestCase {
             path: r.path.clone(),
             result: r.outcome,
-            ids: sel.ids.get(name).cloned().unwrap_or_default(),
+            ids: sel
+                .only
+                .as_ref()
+                .and_then(|o| o.get(name))
+                .or(sel.ids.get(name))
+                .cloned()
+                .unwrap_or_default(),
             excerpt: failure.map(|t| excerpt(t, limit)),
             counterexample: failure
                 .filter(|_| sel.property.contains(name))

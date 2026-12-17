@@ -1197,7 +1197,7 @@ fn skill_028_a_no_scenario_task_that_edits_source_goes_to_a_reviewer() {
     let reviewer = reference("task-reviewer-prompt.md");
     let re_review = reference("re-review-prompt.md");
     let implementer = reference("implementer-prompt.md");
-    let placeholder = "<scenarios from sj next, or the task line if the task has none>";
+    let placeholder = "<sj next output>";
     for (text, from, to, wants) in [
         (
             *skill,
@@ -1358,25 +1358,22 @@ fn skill_032_sj_finish_says_to_remove_agent_made_and_archive_worktrees() {
     }
 }
 
-// spec: SKILL-033
+// spec: SKILL-037
 #[test]
-fn skill_033_sj_verify_offers_non_source_for_files_with_no_behaviour() {
+fn skill_037_sj_verify_has_no_problem_line_table_and_fits_500_words() {
     let (_, text) = sj_adapters::claude::SKILLS
         .iter()
         .find(|(name, _)| *name == "sj-verify")
         .unwrap();
-    let row = text
-        .lines()
-        .find(|line| line.starts_with("| `unspecified change: <files>` |"))
-        .expect("sj-verify has no `unspecified change: <files>` row");
-    for want in [
-        "add a scenario",
-        "an exemption",
-        "a `non_source` entry",
-        "the user's OK",
-        "no behaviour to test",
-    ] {
-        assert!(row.contains(want), "the row lacks {want:?}: {row}");
+    let words = text.split_whitespace().count();
+    assert!(words <= 500, "sj-verify has {words} words, over 500");
+    let table = text.lines().find(|line| line.starts_with("| Line |"));
+    assert!(
+        table.is_none(),
+        "sj-verify still has a problem-line table: {table:?}"
+    );
+    for want in ["fix:", "verify: ok", "[keep]", "cached"] {
+        assert!(text.contains(want), "sj-verify does not name {want:?}");
     }
 }
 
@@ -1465,5 +1462,88 @@ fn skill_036_sj_review_reviews_a_plan() {
     }
     for want in ["APPROVED", "CHANGES_REQUESTED"] {
         assert!(section.contains(want), "plan mode lacks {want}: {section}");
+    }
+}
+
+// spec: SKILL-038
+#[test]
+fn skill_038_sj_apply_sends_the_printed_brief() {
+    let apply = stage_skill("sj-apply");
+    for want in [
+        "sj next --brief tests",
+        "sj next --brief implement",
+        "sj next --brief review",
+        "sj next --brief re-review",
+        "--task",
+        "--since",
+    ] {
+        assert!(apply.contains(want), "sj-apply lacks {want}");
+    }
+    let lower = apply.to_lowercase();
+    assert!(
+        lower.contains("unchanged"),
+        "sj-apply does not say to send the brief unchanged"
+    );
+    assert!(
+        lower.contains("crosses tasks"),
+        "sj-apply does not say the final review looks for what crosses tasks"
+    );
+    let (_, _, rereview) = sj_adapters::claude::REFERENCES
+        .iter()
+        .find(|(s, f, _)| *s == "sj-apply" && *f == "re-review-prompt.md")
+        .expect("sj-apply ships no re-review-prompt.md");
+    assert_eq!(
+        rereview.trim_end().lines().last(),
+        Some("Earlier findings, as the reviewer wrote them:"),
+        "re-review-prompt.md ends otherwise"
+    );
+}
+
+// spec: SKILL-039
+#[test]
+fn skill_039_writing_good_tests_fits_6000_bytes() {
+    let (_, _, text) = sj_adapters::claude::REFERENCES
+        .iter()
+        .find(|(s, f, _)| *s == "sj-apply" && *f == "writing-good-tests.md")
+        .expect("sj-apply ships no writing-good-tests.md");
+    // The installed copy: the reference plus the generated-file marker `sj update` appends.
+    let installed = sj_adapters::claude::generated(text);
+    assert!(
+        installed.len() <= 6000,
+        "the installed writing-good-tests.md is {} bytes, over 6,000",
+        installed.len()
+    );
+    let headings: Vec<String> = text
+        .lines()
+        .filter(|l| l.starts_with("## "))
+        .map(str::to_lowercase)
+        .collect();
+    for want in ["infrastructure", "fast"] {
+        assert!(
+            headings.iter().any(|h| h.contains(want)),
+            "writing-good-tests.md has no {want} section: {headings:?}"
+        );
+    }
+}
+
+// spec: SKILL-040
+#[test]
+fn skill_040_the_implementer_checks_with_sj_test_affected() {
+    for file in ["implementer-prompt.md", "writing-good-tests.md"] {
+        let text = stage_reference("sj-apply", file);
+        assert!(!text.is_empty(), "sj-apply ships no {file}");
+        assert!(
+            text.contains("sj test --affected"),
+            "{file} does not name `sj test --affected`: {text}"
+        );
+        let lower = text.to_lowercase().replace('\u{2019}', "'");
+        assert!(
+            !lower.contains("package's tests"),
+            "{file} still says to run the package's tests: {text}"
+        );
+        assert!(
+            !text.contains("sj test <package>"),
+            "{file} still says `sj test <package>`: {text}"
+        );
     }
 }

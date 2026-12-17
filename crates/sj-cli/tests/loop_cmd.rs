@@ -481,7 +481,7 @@ fn loop_007_verify_passes_a_finished_change() {
         .arg(repo.path())
         .assert()
         .success();
-    sj(repo.path(), &["verify"])
+    sj(repo.path(), &["verify", "--fresh"])
         .assert()
         .success()
         .stdout("verify: ok\n");
@@ -730,7 +730,7 @@ fn regression_a_linked_scenario_proven_red_covers_a_source_change() {
     repo.write("src/lib.rs", "pub fn staff() { let _ = 1; }\n");
     repo.commit("green");
     sj(repo.path(), &["test", "STAFF-063"]).assert().success();
-    sj(repo.path(), &["verify"])
+    sj(repo.path(), &["verify", "--fresh"])
         .assert()
         .success()
         .stdout("verify: ok\n");

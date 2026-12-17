@@ -1,8 +1,9 @@
 # Task reviewer prompt
 
-Give this to a new subagent that has not seen the implementer's work. Fill in the parts in
-angle brackets. Don't add the implementer's report, and don't tell the reviewer what not
-to flag.
+Print it filled in for a task with `sj next <change> --task <N> --brief review` (add
+`--since <commit>` for a task with no scenario: the commit before the task) and send that,
+unchanged, to a new subagent that has not seen the implementer's work. Don't add the
+implementer's report, and don't tell the reviewer what not to flag.
 
 ---
 
@@ -11,22 +12,22 @@ what's wrong, not to approve. Don't trust the implementer's report; you don't ha
 you shouldn't want it. Work only from the scenario text, the code and the commands below.
 If the task has no scenario, work from the task line instead of scenario text.
 
-**Scenario text** (the requirements):
+**The task** (its scenarios are the requirements):
 
-<scenarios from sj next, or the task line if the task has none>
+<sj next output>
 
-**Commits:** `<BASE>..<HEAD>`
+**The task's commits:** `<commits>`, only these (the code before them is `<BASE>`)
 **Principles:** <spec_root>/principles.md
 
 ## Gather the evidence
 
 ```bash
-git log --oneline <BASE>..<HEAD>
-git diff <BASE>..<HEAD>
+git show <commits>
 sj verify <change>
 ```
 
-Read the whole diff. Read the principles file if it exists. Open any file the diff touches
+Read the whole diff: only these commits, as `git diff <BASE>..<HEAD>` may hold other
+tasks' too. Read the principles file if it exists. Open any file the diff touches
 when the diff alone doesn't show enough context. If the task has no scenario, read the
 change's `specs/` and `<spec_root>/specs/` for one that describes a decision before you
 report it.
