@@ -252,6 +252,21 @@ fn copy_working_tree(git: &Git, root: &Path, wt: &Path) -> Result<()> {
     Ok(())
 }
 
+/// The project's folder `prefix` of `checkout`, with a real directory in place of each part
+/// of it the checked-out revision has as a link: through a link, everything done there would
+/// act outside the checkout (GATE-134).
+pub(super) fn project_dir(checkout: &Path, prefix: &str) -> Result<PathBuf> {
+    let mut dir = checkout.to_path_buf();
+    for part in Path::new(prefix).components() {
+        dir.push(part);
+        if std::fs::symlink_metadata(&dir).is_ok_and(|m| m.is_symlink()) {
+            remove_entry(&dir)?;
+            std::fs::create_dir(&dir)?;
+        }
+    }
+    Ok(checkout.join(prefix))
+}
+
 /// Whether every folder between `base` and `base/rel` is a directory and not a link to one.
 fn below_real_dirs(base: &Path, rel: &Path) -> bool {
     let mut dir = base.to_path_buf();

@@ -2142,8 +2142,9 @@ fn run_in_checkout(
     let checkout = tmp.path().join("base");
     git.worktree_add(&checkout, rev)?;
     // The checkout holds the whole repository; the project is in its folder of it (GATE-120).
-    let wt = checkout.join(git.prefix()?);
+    let prefix = git.prefix()?;
     let result = (|| -> Result<BaseResults> {
+        let wt = test_drift::project_dir(&checkout, &prefix)?;
         lay(&wt)?;
         let target_dir = root.join("target").join(names.target);
         // One cargo invocation per test target: (crate dir, target name).
