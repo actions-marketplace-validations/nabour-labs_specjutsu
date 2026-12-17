@@ -196,7 +196,11 @@ pub fn next_task(
     let principles = spec_root.join("principles.md");
     let mut review = ReviewSettings::from(&crate::config::load(root)?.stages.review);
     // A one-task change's task review already reads the whole diff (LOOP-144).
-    if review.per_task && !ids.is_empty() && authoring::tasks(&c.dir.join("tasks.md"))?.len() == 1 {
+    if review.per_task
+        && !ids.is_empty()
+        && !task.text.contains("(no-scenario:")
+        && authoring::tasks(&c.dir.join("tasks.md"))?.len() == 1
+    {
         review.final_review = false;
     }
     let mut n = Next {
