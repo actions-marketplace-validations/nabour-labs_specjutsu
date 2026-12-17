@@ -316,17 +316,52 @@ pub fn pre_edit(root: &Path, payload: &str) -> Result<Decision> {
 /// relative to `root`. A target in no work tree, or in the work tree that holds `root`, is
 /// judged by `root`.
 pub fn decide(root: &Path, target: &str) -> Result<Decision> {
-    decide_with(root, target, true)
+    decide_with(root, target, true, None)
 }
 
 /// [`decide`] without appending `target` to the edit trace (ADAPT-062): for checks that are
 /// not an agent's edit, such as the git pre-commit hook, so the "changed without the edit
 /// hook" notice still counts the file.
 pub fn decide_untraced(root: &Path, target: &str) -> Result<Decision> {
-    decide_with(root, target, false)
+    decide_with(root, target, false, None)
 }
 
-fn decide_with(root: &Path, target: &str, trace: bool) -> Result<Decision> {
+/// [`decide_untraced`] for a commit that names its scenarios: `ids` need the red run, in
+/// place of the active task's (ADAPT-089, ADAPT-090).
+pub fn decide_named(root: &Path, target: &str, ids: &[String]) -> Result<Decision> {
+    decide_with(root, target, false, Some(ids))
+}
+
+/// The scenario IDs a `feat(…):` or `fix(…):` commit message names, when its whole scope is a
+/// comma-separated list of IDs or ranges; `None` for any other message.
+pub fn message_ids(message: &str) -> Option<Vec<String>> {
+    let rest = message.lines().next()?;
+    let rest = rest
+        .strip_prefix("feat(")
+        .or_else(|| rest.strip_prefix("fix("))?;
+    let (scope, rest) = rest.split_once(')')?;
+    if !rest.strip_prefix('!').unwrap_or(rest).starts_with(':') {
+        return None;
+    }
+    let whole = regex::Regex::new(r"^[A-Z][A-Z0-9]*-[0-9]+(?:\.\.(?:[A-Z][A-Z0-9]*-)?[0-9]+)?$")
+        .expect("valid regex");
+    let mut ids = Vec::new();
+    for part in scope.split(',').map(str::trim) {
+        let found = blocks::task_ids(part);
+        if !whole.is_match(part) || found.is_empty() {
+            return None;
+        }
+        ids.extend(found);
+    }
+    Some(ids)
+}
+
+fn decide_with(
+    root: &Path,
+    target: &str,
+    trace: bool,
+    named: Option<&[String]>,
+) -> Result<Decision> {
     let given = resolve(&std::path::absolute(root).unwrap_or_else(|_| root.to_path_buf()));
     let target = Path::new(target);
     let target = resolve(&if target.is_absolute() {
@@ -356,13 +391,19 @@ fn decide_with(root: &Path, target: &str, trace: bool) -> Result<Decision> {
     }
 
     let spec_root = root.join(&config.spec_root);
-    let Some((_, task)) = next::pick(&spec_root, None)? else {
-        return Ok(Decision::Warn(vec![
-            "no active task gates this edit; run `sj next` to see the task".to_string(),
-        ]));
+    let named = match named {
+        Some(ids) => ids.to_vec(),
+        None => {
+            let Some((_, task)) = next::pick(&spec_root, None)? else {
+                return Ok(Decision::Warn(vec![
+                    "no active task gates this edit; run `sj next` to see the task".to_string(),
+                ]));
+            };
+            blocks::task_ids(&task.text)
+        }
     };
     let mut ids: Vec<String> = Vec::new();
-    for id in blocks::task_ids(&task.text) {
+    for id in named {
         if !ids.contains(&id) {
             ids.push(id);
         }
