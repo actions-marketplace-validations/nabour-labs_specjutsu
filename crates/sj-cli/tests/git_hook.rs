@@ -1013,8 +1013,18 @@ fn commit_msg(repo: &Repo, message: &str) -> assert_cmd::assert::Assert {
         .assert()
 }
 
-fn assert_silent_pass(run: assert_cmd::assert::Assert) {
-    run.code(0).stdout("").stderr("");
+/// Exit code, stdout and stderr of a finished run.
+fn outcome(run: assert_cmd::assert::Assert) -> (Option<i32>, String, String) {
+    let out = run.get_output();
+    (
+        out.status.code(),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
+fn silent_pass() -> (Option<i32>, String, String) {
+    (Some(0), String::new(), String::new())
 }
 
 #[test]
@@ -1034,7 +1044,10 @@ fn adapt_089_a_named_scenario_with_no_red_run_is_refused() {
 fn adapt_090_a_later_tasks_commit_passes_on_its_own_red_run() {
     let repo = two_tasks("guided", &["AUTH-006"], false);
     git(&repo, &["add", "src/auth.rs"]);
-    assert_silent_pass(commit_msg(&repo, "feat(AUTH-006): green"));
+    assert_eq!(
+        outcome(commit_msg(&repo, "feat(AUTH-006): green")),
+        silent_pass()
+    );
 }
 
 #[test]
@@ -1051,14 +1064,20 @@ fn adapt_095_a_commit_with_no_staged_source_file_passes() {
     let repo = two_tasks("guided", &[], false);
     repo.write("README.md", "# auth\n");
     git(&repo, &["add", "README.md"]);
-    assert_silent_pass(commit_msg(&repo, "feat(AUTH-006): document refresh"));
+    assert_eq!(
+        outcome(commit_msg(&repo, "feat(AUTH-006): document refresh")),
+        silent_pass()
+    );
 }
 
 #[test]
 fn adapt_096_a_keep_scenario_needs_no_red_run() {
     let repo = two_tasks("guided", &[], true);
     git(&repo, &["add", "src/auth.rs"]);
-    assert_silent_pass(commit_msg(&repo, "feat(AUTH-006): move"));
+    assert_eq!(
+        outcome(commit_msg(&repo, "feat(AUTH-006): move")),
+        silent_pass()
+    );
 }
 
 #[test]
@@ -1150,10 +1169,13 @@ fn adapt_094_an_id_no_scenario_has_is_refused() {
 fn adapt_098_the_subject_is_read_past_comments_and_autosquash_prefixes() {
     let repo = two_tasks("guided", &["AUTH-006"], false);
     git(&repo, &["add", "src/auth.rs"]);
-    assert_silent_pass(commit_msg(
-        &repo,
-        "# comment\n\nfixup! feat(AUTH-006): green",
-    ));
+    assert_eq!(
+        outcome(commit_msg(
+            &repo,
+            "# comment\n\nfixup! feat(AUTH-006): green"
+        )),
+        silent_pass()
+    );
 }
 
 // spec: ADAPT-097
@@ -1214,35 +1236,36 @@ fi
 
 /// Run `args` over a `pre-commit` holding `user` and the old block, and assert the block
 /// moved to `commit-msg` and `pre-commit` is `user` again, byte for byte.
-fn assert_moves_the_block(args: &[&str]) {
+/// Run `args` over an old install: what is left in `pre-commit`, and whether `commit-msg`
+/// now holds the block.
+fn move_the_block(args: &[&str]) -> (String, bool) {
     let repo = repo();
     let user = "#!/bin/sh\nnpm run lint\n";
     repo.write(OLD_HOOK, &format!("{user}\n{OLD_BLOCK}"));
     assert!(!repo.path().join(HOOK).exists());
     let stdout = stdout_of(&repo, args);
-    assert_eq!(
-        std::fs::read_to_string(repo.path().join(OLD_HOOK)).unwrap(),
-        user,
-        "{args:?}: {stdout}"
-    );
+    let left = std::fs::read_to_string(repo.path().join(OLD_HOOK)).unwrap();
     let text = std::fs::read_to_string(repo.path().join(HOOK))
         .unwrap_or_else(|e| panic!("{args:?}: no commit-msg ({e}): {stdout}"));
-    assert!(
-        block(&text).is_some_and(|b| b.contains(RUNS)),
-        "{args:?}: {text}"
-    );
+    (left, block(&text).is_some_and(|b| b.contains(RUNS)))
 }
 
 // spec: ADAPT-101
 #[test]
 fn adapt_101_update_moves_an_installed_pre_commit_block() {
-    assert_moves_the_block(&["update"]);
+    assert_eq!(
+        move_the_block(&["update"]),
+        ("#!/bin/sh\nnpm run lint\n".to_string(), true)
+    );
 }
 
 // spec: ADAPT-101
 #[test]
 fn adapt_101_init_moves_an_installed_pre_commit_block() {
-    assert_moves_the_block(&["init", "--agents", "git"]);
+    assert_eq!(
+        move_the_block(&["init", "--agents", "git"]),
+        ("#!/bin/sh\nnpm run lint\n".to_string(), true)
+    );
 }
 
 // spec: ADAPT-101
@@ -1283,7 +1306,10 @@ const LATIN1_HOOK: &[u8] = b"#!/bin/sh\n# v\xe9rifie le code\nnpm run lint\n";
 
 /// Run `args` beside a `pre-commit` that is not UTF-8, over `commit_msg` if given, and assert
 /// the current block is in `commit-msg` and `pre-commit` is byte for byte unchanged.
-fn assert_installs_beside_a_non_utf8_pre_commit(args: &[&str], commit_msg: Option<&str>) {
+fn install_beside_a_non_utf8_pre_commit(
+    args: &[&str],
+    commit_msg: Option<&str>,
+) -> (bool, Vec<u8>) {
     let repo = repo();
     std::fs::write(repo.path().join(OLD_HOOK), LATIN1_HOOK).unwrap();
     if let Some(text) = commit_msg {
@@ -1296,27 +1322,29 @@ fn assert_installs_beside_a_non_utf8_pre_commit(args: &[&str], commit_msg: Optio
         String::from_utf8_lossy(&out.stderr)
     );
     let text = std::fs::read_to_string(repo.path().join(HOOK)).unwrap();
-    assert!(
+    (
         block(&text).is_some_and(|b| b.contains(RUNS) && b.contains("commit not checked")),
-        "{args:?}: {text}"
-    );
-    assert_eq!(
         std::fs::read(repo.path().join(OLD_HOOK)).unwrap(),
-        LATIN1_HOOK
-    );
+    )
 }
 
 // spec: ADAPT-101
 #[test]
 fn adapt_101_update_leaves_a_non_utf8_pre_commit_alone() {
     let stale = format!("#!/bin/sh\n\n# specjutsu:begin\n{RUNS}\n# specjutsu:end\n");
-    assert_installs_beside_a_non_utf8_pre_commit(&["update"], Some(&stale));
+    assert_eq!(
+        install_beside_a_non_utf8_pre_commit(&["update"], Some(&stale)),
+        (true, LATIN1_HOOK.to_vec())
+    );
 }
 
 // spec: ADAPT-101
 #[test]
 fn adapt_101_init_leaves_a_non_utf8_pre_commit_alone() {
-    assert_installs_beside_a_non_utf8_pre_commit(&["init", "--agents", "git"], None);
+    assert_eq!(
+        install_beside_a_non_utf8_pre_commit(&["init", "--agents", "git"], None),
+        (true, LATIN1_HOOK.to_vec())
+    );
 }
 
 // spec: ADAPT-101
