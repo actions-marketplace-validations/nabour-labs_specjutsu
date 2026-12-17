@@ -3,8 +3,8 @@
 
 use super::*;
 
-/// Fail `gate` for each test of `targets` that fails on head's code as the scenario's last
-/// `test(<ID>)` commit had it. Nothing runs for a scenario whose test and support files are
+/// Fail `gate` for each test of `targets` that fails, or no longer compiles or loads (GATE-128),
+/// on head's code as the scenario's last `test(<ID>)` commit had it. Nothing runs for a scenario whose test and support files are
 /// unchanged since that commit (GATE-130), or that no `test(…)` commit names (GATE-131).
 pub(super) fn check(
     gate: &mut GateReport,
@@ -130,20 +130,30 @@ pub(super) fn check(
         })?;
         let short = &commit[..7];
         for ((id, name), red) in results {
-            if red != Red::Assert {
-                continue;
-            }
+            let (kind, what, hint) = match red {
+                Red::Assert => (
+                    "test-weakened",
+                    "fails on",
+                    format!(
+                        "restore the test and its support files from {short} and fix the code; \
+                         if the test itself was wrong, commit the change as `test({id}): red`"
+                    ),
+                ),
+                Red::Compile => (
+                    "test-changed",
+                    "doesn't compile or load on",
+                    format!("commit the updated test as `test({id}): …`"),
+                ),
+                _ => continue,
+            };
             let failure = format!(
-                "test-weakened {} (as of {short} it fails on head's code)",
+                "{kind} {} (as of {short} it {what} head's code)",
                 label(&id, &name)
             );
             gate.fixes.insert(
                 failure.clone(),
                 Fix {
-                    hint: format!(
-                        "restore the test and its support files from {short} and fix the code; \
-                         if the test itself was wrong, commit the change as `test({id}): red`"
-                    ),
+                    hint,
                     allow: String::new(),
                 },
             );
@@ -151,7 +161,7 @@ pub(super) fn check(
             // Not proven, so no proof is recorded for it.
             gate.proven.retain(|p| p.id != id);
             for row in gate.rows.iter_mut().filter(|r| r.id == id) {
-                row.evidence = "test-weakened".to_string();
+                row.evidence = kind.to_string();
                 row.failed = true;
             }
         }
