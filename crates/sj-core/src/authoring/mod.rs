@@ -412,6 +412,11 @@ pub(crate) fn is_small(text: &str) -> bool {
     text.lines().any(|l| l == "Size: small")
 }
 
+/// Whether `text` is a proposal exactly as `--small` scaffolds it, with or without `--bug`.
+pub(crate) fn is_fresh_small(text: &str, template: &str) -> bool {
+    text == mark_small(template) || text == mark_small(BUG_PROPOSAL)
+}
+
 /// Add the line `Size: small` at the end of the proposal's first section, unless it is there.
 fn mark_small(text: &str) -> String {
     if is_small(text) {

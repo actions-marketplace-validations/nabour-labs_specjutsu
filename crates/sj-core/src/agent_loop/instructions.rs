@@ -74,7 +74,10 @@ fn unwritten(spec_root: &Path, change: &Change, artifact: &str) -> Result<bool> 
     }
     let file = change.dir.join(format!("{artifact}.md"));
     Ok(match std::fs::read_to_string(&file) {
-        Ok(text) => text == template,
+        Ok(text) => {
+            text == template
+                || (artifact == "proposal" && authoring::is_fresh_small(&text, &template))
+        }
         Err(_) => true,
     })
 }
