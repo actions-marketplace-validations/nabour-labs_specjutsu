@@ -12,4 +12,4 @@ Files: crates/sj-core/src/gate.rs, crates/sj-runners/src/cargo.rs, crates/sj-cli
 
 ## 3. Docs
 Files: README.md, site/manual.html, CHANGELOG.md
-- [ ] 3.1 Document module test targets for sj test and sj gate, with a changelog entry (no-scenario: docs)
+- [x] 3.1 Document module test targets for sj test and sj gate, with a changelog entry (no-scenario: docs)
