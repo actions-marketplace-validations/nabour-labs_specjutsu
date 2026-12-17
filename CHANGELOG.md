@@ -7,6 +7,12 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- The opt-in git hook judges a commit by the scenarios its message names: `feat(AUTH-006):`
+  or `fix(AUTH-006):` needs a red run for AUTH-006, whichever task is active, and an ID no
+  scenario has is refused. Other messages are still judged by the active task. The check is
+  `sj hook git commit-msg <file>`, and `sj init --agents git` now installs into `commit-msg`;
+  `sj update` moves a block installed in `pre-commit`. `sj hook git pre-commit` still works
+  for hooks wired by hand.
 - `sj verify` and `sj task done` no longer need a gate run between a change's tasks. While
   the change has a checked task naming a scenario and an unchecked task, `unproven <ID> (red
   only after source changed: …)` is printed as `awaiting-gate <ID> (…)` and is not a problem:
