@@ -7,6 +7,11 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- Rust tests can live in modules of one test binary: a test in `tests/it/auth.rs` under
+  `tests/it/main.rs` runs with `--test it`, in `sj test <ID>` and on base in `sj gate`, which
+  used to report it as an inline test. A module that doesn't compile on base is `red:compile`
+  only for its own tests; a test that stops compiling because of another module or a shared
+  helper is `unverifiable`.
 - The opt-in git hook judges a commit by the scenarios its message names: `feat(AUTH-006):`
   or `fix(AUTH-006):` needs a red run for AUTH-006, whichever task is active, and an ID no
   scenario has is refused. Other messages are still judged by the active task. The check is
@@ -157,6 +162,9 @@ All notable changes are recorded here. The format follows
   work tree; `sj status` and `sj next` print one `notice:` line. Notices never fail anything.
 
 ### Fixed
+- `sj gate` no longer proves a scenario `red:compile` when the test's Cargo target doesn't
+  exist on base, for example a file included as a module of a declared `[[test]]`. A test
+  that already passed could get through. It is now `unverifiable (no test target … on base)`.
 - On Linux, the ledger's work tree hash could miss a file rewritten at the same size in the
   same second as git's last index write, and record the old tree; the copied index now keeps
   the original's modification time, so git re-reads such files.
