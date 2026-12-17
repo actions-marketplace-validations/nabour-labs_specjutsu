@@ -1,6 +1,6 @@
 ## 1. The review line
 Files: crates/sj-core/src/agent_loop/**, crates/sj-adapters/src/stages.rs, crates/sj-cli/src/main.rs, crates/sj-cli/tests/**
-- [ ] 1.1 Leave `final` out for a one-task change (LOOP-144, LOOP-106, LOOP-107)
+- [x] 1.1 Leave `final` out for a one-task change (LOOP-144, LOOP-106, LOOP-107)
 
 ## 2. Small scaffold
 Files: crates/sj-core/src/authoring/**, crates/sj-core/src/agent_loop/**, crates/sj-cli/src/main.rs, crates/sj-cli/tests/**
