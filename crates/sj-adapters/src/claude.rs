@@ -60,7 +60,7 @@ pub const SKILLS: [(&str, &str); 10] = [
 ];
 
 /// Reference files shipped next to a skill's `SKILL.md`, as (skill, file name, source text).
-pub const REFERENCES: [(&str, &str, &str); 9] = [
+pub const REFERENCES: [(&str, &str, &str); 10] = [
     (
         "sj-apply",
         "test-writer-prompt.md",
@@ -70,6 +70,11 @@ pub const REFERENCES: [(&str, &str, &str); 9] = [
         "sj-apply",
         "implementer-prompt.md",
         include_str!("../assets/skills/sj-apply/implementer-prompt.md"),
+    ),
+    (
+        "sj-apply",
+        "single-prompt.md",
+        include_str!("../assets/skills/sj-apply/single-prompt.md"),
     ),
     (
         "sj-apply",

@@ -491,6 +491,7 @@ enum ImportCommand {
 enum BriefStage {
     Tests,
     Implement,
+    Single,
     Review,
     ReReview,
 }
@@ -501,6 +502,7 @@ impl From<BriefStage> for sj_core::agent_loop::brief::Stage {
         match s {
             BriefStage::Tests => Stage::Tests,
             BriefStage::Implement => Stage::Implement,
+            BriefStage::Single => Stage::Single,
             BriefStage::Review => Stage::Review,
             BriefStage::ReReview => Stage::ReReview,
         }

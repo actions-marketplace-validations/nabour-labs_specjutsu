@@ -25,7 +25,7 @@ findings with `sj-propose` before any test.
 
 Run `sj next <change>`; before a no-scenario task, note `git rev-parse HEAD` for its
 review's `--since`. A subagent's brief is `sj next <change> --task <N> --brief <stage>`.
-It fills the stage's prompt (`test-writer-prompt.md`, `implementer-prompt.md`,
+It fills the stage's prompt (`test-writer-prompt.md`, `implementer-prompt.md`, `single-prompt.md`,
 `task-reviewer-prompt.md`, `re-review-prompt.md`) with the task, its scenarios and, for a
 review, its own commits. Send it unchanged: append only earlier
 tasks' interfaces or decisions it can't see in the code, or a re-review's findings.

@@ -15,6 +15,7 @@ use crate::git::Git;
 pub enum Stage {
     Tests,
     Implement,
+    Single,
     Review,
     ReReview,
 }
@@ -25,6 +26,7 @@ impl Stage {
         match self {
             Stage::Tests => "tests",
             Stage::Implement => "implement",
+            Stage::Single => "single",
             Stage::Review => "review",
             Stage::ReReview => "re-review",
         }
@@ -35,6 +37,7 @@ impl Stage {
         match self {
             Stage::Tests => "test-writer-prompt.md",
             Stage::Implement => "implementer-prompt.md",
+            Stage::Single => "single-prompt.md",
             Stage::Review => "task-reviewer-prompt.md",
             Stage::ReReview => "re-review-prompt.md",
         }
@@ -160,6 +163,9 @@ pub fn brief(
     };
     let number = task_number(&n.task).to_string();
     let ids: Vec<String> = n.scenarios.iter().map(|s| s.id.clone()).collect();
+    if stage == Stage::Single && ids.is_empty() {
+        bail!("--brief single for task {number} needs a task that names a scenario");
+    }
     let commits = if stage.reviews() {
         if since.is_none() && (stage == Stage::ReReview || ids.is_empty()) {
             bail!(
