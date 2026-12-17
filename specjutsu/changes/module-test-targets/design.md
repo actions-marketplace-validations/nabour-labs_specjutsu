@@ -11,7 +11,10 @@ and cargo failed" as `Red::Compile`, which is valid proof.
 
 **Non-Goals:** resolving modules of a declared `[[test]]` whose files sit directly in `tests/`
 (they become `unverifiable`); moving sj-cli's tests; isolating a broken sibling module during
-`sj test <ID>` on head (it is reported as a build failure, as any broken file in a target is).
+`sj test <ID>` on head (it is reported as a build failure, as any broken file in a target is);
+joining `sj test <ID>` results by module, so two same-named tests in different modules of one
+target both run and the other one's result is attributed to the scenario being run. The gate
+does join by module (GATE-126).
 
 ## Decisions
 

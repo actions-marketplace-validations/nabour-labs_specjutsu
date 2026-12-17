@@ -2,7 +2,7 @@
 
 ## 1. sj test
 Files: crates/sj-core/src/run/**, crates/sj-cli/tests/test_module_targets.rs
-- [ ] 1.1 Map a module file to its test target (RUN-058)
+- [x] 1.1 Map a module file to its test target (RUN-058)
 
 ## 2. sj gate
 Files: crates/sj-core/src/gate.rs, crates/sj-runners/src/cargo.rs, crates/sj-cli/tests/gate_module_targets.rs
