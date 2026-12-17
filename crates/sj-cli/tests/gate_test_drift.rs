@@ -178,6 +178,34 @@ fn gate_128_test_that_no_longer_compiles_needs_a_test_commit() {
 }
 
 #[test]
+fn gate_128_test_that_compiles_and_then_crashes_is_weakened() {
+    let test = |input: u32| {
+        format!("#[test]\nfn txt_002_returns_one() {{\n    assert_eq!(demo::f({input}), 1);\n}}\n")
+    };
+    let repo = branch_with(
+        "pub fn f(_n: u32) -> u32 {\n    0\n}\n",
+        "test(TXT-002): red",
+        &[("tests/f.rs", &test(9))],
+    );
+    // The red test still builds against this code; with its input of 9 the binary aborts
+    // before the harness reports an outcome for it.
+    commit(
+        &repo,
+        "feat(TXT-002): green",
+        &[
+            (
+                "src/lib.rs",
+                "pub fn f(n: u32) -> u32 {\n    if n > 5 {\n        std::process::abort()\n    }\n    1\n}\n",
+            ),
+            ("tests/f.rs", &test(3)),
+        ],
+    );
+    let (code, out) = gate(&repo);
+    assert_weakened(code, &out);
+    assert!(!out.contains("test-changed"), "{out}");
+}
+
+#[test]
 fn gate_129_helper_weakened_after_red_fails() {
     let helper = "pub fn assert_slug(actual: &str, expected: &str) {
     assert_eq!(actual, expected);
