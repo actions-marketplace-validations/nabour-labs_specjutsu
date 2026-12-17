@@ -27,3 +27,17 @@ which changes, weakens or deletes a test from the task's `red` commit is a block
 #### Scenario: SKILL-051 An edited test in the green commit is blocking
 - **WHEN** the installed `sj-apply/task-reviewer-prompt.md` is read
 - **THEN** it names the `feat` commit and the `red` commit's tests, and calls a change to those tests in the `feat` commit a blocking finding
+
+## MODIFIED Requirements
+
+### Requirement: sj-apply follows the project's review settings
+The installed `sj-apply` skill SHALL read the `review:` line of `sj next` and SHALL: run a plan
+review with `sj-review` in plan mode before the first task when it lists `plan`; send each task
+to a fresh reviewer when it lists `per-task`; otherwise close a task on `sj verify` evidence
+alone, except that a `(no-scenario: …)` task that edits source, a task whose `pairing:` is
+`single` and a task reported `DONE_WITH_CONCERNS` are always reviewed; run the final review when
+it lists `final`; and stop the fix loop after the number of rounds it gives.
+
+#### Scenario: SKILL-035 sj-apply reads the review line
+- **WHEN** the installed `sj-apply` skill is read
+- **THEN** it names the `review:` line, `plan`, `per-task`, `final` and `rounds`, and says a `DONE_WITH_CONCERNS` task is always reviewed

@@ -2106,8 +2106,8 @@ before committing the setting.
 `[review]` reaches the `sj-apply` controller through `sj next`, which prints
 `review: per-task, final, 3 rounds` (or `plan`, and fewer parts, as configured). With
 `per_task = false` a task closes on `sj verify` evidence alone and the final review covers
-the whole diff; a `(no-scenario: …)` task that edits source files and a task reported
-`DONE_WITH_CONCERNS` are always reviewed. `per_task = false` with `final = false` is
+the whole diff; a `(no-scenario: …)` task that edits source files, a task with
+`pairing: single` and a task reported `DONE_WITH_CONCERNS` are always reviewed. `per_task = false` with `final = false` is
 refused, so some review always runs. A change whose only task names a scenario gets no
 final review while `per_task` is on, since it would read the same diff twice; a fix made
 after that task's review gets a fresh reviewer instead. When both run, the final review

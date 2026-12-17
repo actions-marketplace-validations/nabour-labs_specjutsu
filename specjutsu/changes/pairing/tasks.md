@@ -10,7 +10,7 @@ Files: crates/sj-core/src/agent_loop/**, crates/sj-cli/src/main.rs, crates/sj-cl
 
 ## 3. Skills
 Files: skills/**, crates/sj-adapters/assets/**, crates/sj-adapters/tests/**, .claude/**, .agents/**
-- [x] 3.1 `sj-apply` follows the `pairing:` line and always reviews a single task (SKILL-049)
+- [x] 3.1 `sj-apply` follows the `pairing:` line and always reviews a single task (SKILL-049, SKILL-035)
 - [x] 3.2 The task reviewer flags a green commit that edits the tests (SKILL-051)
 
 ## 4. Docs
