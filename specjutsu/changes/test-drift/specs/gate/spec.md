@@ -83,6 +83,6 @@ scenario after a `feat` commit naming it.
 - **WHEN** `feat(TXT-002): green` is followed by `chore: unrelated fixture` (touching only a file TXT-002 doesn't use), then `feat(TXT-002): simplify`, which weakens TXT-002's test, then an empty `test(TXT-002): red`
 - **THEN** `sj gate --base main` prints `warn    test-edited TXT-002 after its code, in <short sha>` naming the `simplify` commit
 
-#### Scenario: GATE-168 Commits before the code are not listed as after it
+#### Scenario: GATE-168 [keep] Commits before the code are not listed as after it
 - **WHEN** `test(TXT-002): red` is followed by `test(TXT-003): red` (which changes only a fixture of TXT-003), then `feat(TXT-002): green`, then `test(TXT-002): add a case` which only adds a test
 - **THEN** `sj gate --base main` prints no `test-edited TXT-002` line
