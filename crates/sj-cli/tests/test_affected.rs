@@ -218,6 +218,27 @@ fn run_056_nothing_changed_runs_nothing() {
         !repo.path().join(".specjutsu/ledger/runs.jsonl").exists(),
         "no ledger record may be written:\n{ctx}"
     );
+
+    // With --json: one JSON document whose `affected` is empty, exit 0.
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .args(["test", "--affected", "--json", "--root"])
+        .arg(repo.path())
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+    let ctx = format!(
+        "stdout:\n{stdout}\nstderr:\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(out.status.code(), Some(0), "{ctx}");
+    let doc: serde_json::Value =
+        serde_json::from_str(&stdout).unwrap_or_else(|e| panic!("one JSON document ({e}):\n{ctx}"));
+    assert_eq!(doc["affected"], serde_json::json!([]), "{ctx}");
+    assert!(
+        !repo.path().join(".specjutsu/ledger/runs.jsonl").exists(),
+        "no ledger record may be written under --json:\n{ctx}"
+    );
 }
 
 #[test]
