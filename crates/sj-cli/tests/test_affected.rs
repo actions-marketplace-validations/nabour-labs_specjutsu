@@ -7,11 +7,6 @@ use assert_cmd::Command;
 use predicates::prelude::*;
 use support::Repo;
 
-/// One target dir shared by every fixture in this file, so the tiny crates build once.
-fn target_dir() -> std::path::PathBuf {
-    std::env::temp_dir().join("sj-test-affected-target")
-}
-
 /// Each member's one test panics with a marker, so the failure list names every test that ran.
 fn member(repo: &Repo, name: &str, deps: &str) {
     repo.write(
@@ -66,8 +61,7 @@ fn sj_affected(root: &std::path::Path) -> Command {
         .arg("--affected")
         .arg("--root")
         .arg(root)
-        .arg("--no-ledger")
-        .env("CARGO_TARGET_DIR", target_dir());
+        .arg("--no-ledger");
     c
 }
 
