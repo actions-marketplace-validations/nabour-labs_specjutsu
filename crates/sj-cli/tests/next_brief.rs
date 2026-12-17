@@ -348,3 +348,85 @@ fn loop_136_brief_leaves_out_the_controllers_lines() {
         "a `review:` line in the brief:\n{brief}"
     );
 }
+
+// spec: LOOP-153
+#[test]
+fn loop_153_single_brief_is_the_filled_in_shipped_prompt() {
+    let repo = repo();
+
+    let brief = ok_stdout(&sj(&repo, &["next", "autorun-window", "--brief", "single"]));
+
+    let first = brief.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
+    assert!(
+        first.contains("autorun-window, task 1.1"),
+        "first line {first:?}:\n{brief}"
+    );
+    for line in AUTO_007.lines() {
+        assert!(
+            brief.contains(line),
+            "missing AUTO-007 text {line:?}:\n{brief}"
+        );
+    }
+    assert!(
+        brief.contains("sj test AUTO-007"),
+        "no `sj test AUTO-007`:\n{brief}"
+    );
+    for prefix in ["review:", "pairing:"] {
+        assert!(
+            !brief.lines().any(|l| l.starts_with(prefix)),
+            "a `{prefix}` line in the brief:\n{brief}"
+        );
+    }
+    // Read at run time, so the other tests here compile before the prompt exists.
+    let shipped = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../skills/sj-apply/single-prompt.md"),
+    )
+    .expect("skills/sj-apply/single-prompt.md is shipped");
+    let (before, after) = shipped
+        .split_once("\n---\n")
+        .expect("single-prompt.md has a `---` line");
+    for line in before.lines().filter(|l| !l.trim().is_empty()) {
+        assert!(
+            !brief.lines().any(|l| l == line),
+            "line {line:?} from before `---` is in the brief:\n{brief}"
+        );
+    }
+    let mut rest = brief.as_str();
+    for line in after
+        .lines()
+        .filter(|l| !l.trim().is_empty() && !l.contains('<'))
+    {
+        let at = rest
+            .find(line)
+            .unwrap_or_else(|| panic!("shipped line {line:?} missing or out of order:\n{brief}"));
+        rest = &rest[at + line.len()..];
+    }
+}
+
+// spec: LOOP-154
+#[test]
+fn loop_154_a_task_with_no_scenario_has_no_single_brief() {
+    let repo = repo();
+    repo.write(
+        "specjutsu/changes/autorun-window/tasks.md",
+        "# Tasks\n\n## 1. Window\n\n- [ ] 1.1 Update the README (no-scenario: docs)\n",
+    );
+    repo.commit("a task with no scenario");
+
+    let out = sj(&repo, &["next", "autorun-window", "--brief", "single"]);
+
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(
+        out.status.code(),
+        Some(2),
+        "stdout:\n{stdout}\nstderr:\n{stderr}"
+    );
+    assert!(
+        stderr
+            .lines()
+            .any(|l| l == "sj: --brief single for task 1.1 needs a task that names a scenario"),
+        "stderr:\n{stderr}"
+    );
+}

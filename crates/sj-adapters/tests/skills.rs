@@ -1892,3 +1892,58 @@ fn skill_048_both_blocks_point_at_the_small_path() {
         );
     }
 }
+
+// spec: SKILL-050
+#[test]
+fn skill_050_the_single_prompt_orders_test_red_commit_code() {
+    let text = stage_reference("sj-apply", "single-prompt.md");
+    assert!(!text.is_empty(), "sj-apply ships no single-prompt.md");
+
+    let red = text
+        .find("test(<ID>): red")
+        .expect("single-prompt.md does not name `test(<ID>): red`");
+    let green = text
+        .find("feat(<ID>): green")
+        .expect("single-prompt.md does not name `feat(<ID>): green`");
+    assert!(
+        red < green,
+        "`test(<ID>): red` does not come before `feat(<ID>): green`: {text}"
+    );
+    for want in [
+        "`sj test <ID>`",
+        "`DONE`",
+        "`DONE_WITH_CONCERNS`",
+        "`NEEDS_CONTEXT`",
+        "`BLOCKED`",
+    ] {
+        assert!(text.contains(want), "single-prompt.md lacks {want}: {text}");
+    }
+
+    let flat = text
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+        .replace('\u{2019}', "'");
+    let sentences: Vec<&str> = flat.split(". ").flat_map(|s| s.split(".** ")).collect();
+    let forbids = |s: &str| {
+        ["never", "don't", "do not", "not ", "without"]
+            .iter()
+            .any(|n| s.contains(n))
+    };
+    assert!(
+        sentences.iter().any(|s| {
+            forbids(s)
+                && ["edit", "change", "touch"].iter().any(|v| s.contains(v))
+                && s.contains("test")
+                && s.contains("red")
+        }),
+        "single-prompt.md does not say not to edit the tests after the red commit: {text}"
+    );
+    assert!(
+        sentences
+            .iter()
+            .any(|s| forbids(s) && s.contains("`sj task done`")),
+        "single-prompt.md does not say never to run `sj task done`: {text}"
+    );
+}
