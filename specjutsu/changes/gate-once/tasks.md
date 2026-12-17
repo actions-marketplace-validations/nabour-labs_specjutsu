@@ -1,6 +1,6 @@
 ## 1. sj verify and sj task done
 Files: crates/sj-core/src/agent_loop/**, crates/sj-cli/src/main.rs, crates/sj-cli/tests/**
-- [ ] 1.1 Verify reports awaiting-gate mid-change, for that reason and change only, in text and --json (LOOP-137..141, LOOP-006, LOOP-007, LOOP-080, LOOP-082, LOOP-085, LOOP-087, LOOP-088)
+- [x] 1.1 Verify reports awaiting-gate mid-change, for that reason and change only, in text and --json (LOOP-137..141, LOOP-006, LOOP-007, LOOP-080, LOOP-082, LOOP-085, LOOP-087, LOOP-088)
 - [ ] 1.2 Strict task done checks the box while awaiting the gate (LOOP-142, LOOP-004, LOOP-005, LOOP-086)
 
 ## 2. Skills
