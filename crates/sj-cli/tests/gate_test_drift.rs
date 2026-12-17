@@ -555,3 +555,180 @@ fn txt_002_slugifies_a_title_with_a_colon() {
     assert_passes(code, &out);
     assert!(!out.contains("test-edited TXT-002"), "{out}");
 }
+
+/// TXT-002's test asserting against the text of a support file, `tests/fixtures/slug.txt`.
+const FIXTURE_TEST: &str = "#[test]
+fn txt_002_slugifies_a_greeting() {
+    let want = std::fs::read_to_string(\"tests/fixtures/slug.txt\").unwrap();
+    assert_eq!(demo::slugify(\"Hello,  World!\"), want);
+}
+";
+
+#[test]
+fn gate_136_empty_test_commit_does_not_hide_an_earlier_edit() {
+    let repo = red(&[("tests/slug.rs", TEST)]);
+    commit(
+        &repo,
+        "feat(TXT-002): green",
+        &[("tests/slug.rs", &weakened()), ("src/lib.rs", LAZY)],
+    );
+    let feat = repo.git(&["rev-parse", "HEAD"]);
+    commit(&repo, "test(TXT-002): red", &[]);
+    assert_eq!(
+        repo.git(&["show", "--name-only", "--format=", "HEAD"])
+            .trim(),
+        ""
+    );
+    let (_, out) = gate(&repo);
+    let expected = format!(
+        "warn    test-edited TXT-002 after its code, in {}",
+        &feat[..7]
+    );
+    assert!(
+        out.lines().any(|l| l.starts_with(&expected)),
+        "no line `{expected}`\n{out}"
+    );
+}
+
+#[test]
+fn gate_137_fixture_changed_on_the_base_branch_is_not_a_weakening() {
+    let repo = Repo::with_lib(
+        "mod style;
+
+pub fn slugify(s: &str) -> String {
+    s.to_string()
+}
+",
+    );
+    commit(
+        &repo,
+        "add the separator",
+        &[
+            ("src/style.rs", "pub const SEP: &str = \"-\";\n"),
+            ("tests/fixtures/slug.txt", "hello-world"),
+        ],
+    );
+    repo.branch("slug");
+    repo.add_change("slug", &[("TXT-002", "Slugifies a title")]);
+    commit(
+        &repo,
+        "test(TXT-002): red",
+        &[("tests/slug.rs", FIXTURE_TEST)],
+    );
+    let code_using_sep = "mod style;
+
+pub fn slugify(s: &str) -> String {
+    s.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(style::SEP)
+}
+";
+    commit(
+        &repo,
+        "feat(TXT-002): green",
+        &[("src/lib.rs", code_using_sep)],
+    );
+    repo.git(&["checkout", "-q", "main"]);
+    commit(
+        &repo,
+        "feat: underscore separator",
+        &[
+            ("src/style.rs", "pub const SEP: &str = \"_\";\n"),
+            ("tests/fixtures/slug.txt", "hello_world"),
+        ],
+    );
+    repo.git(&["checkout", "-q", "slug"]);
+    repo.git(&["merge", "-q", "--no-ff", "-m", "merge main", "main"]);
+    let (code, out) = gate(&repo);
+    assert!(!out.contains("test-weakened"), "{out}");
+    assert!(!out.contains("test-changed"), "{out}");
+    assert_passes(code, &out);
+}
+
+#[test]
+fn gate_138_fixture_rewritten_by_a_test_commit_is_listed() {
+    let repo = red(&[
+        ("tests/slug.rs", FIXTURE_TEST),
+        ("tests/fixtures/slug.txt", "hello-world"),
+    ]);
+    commit(&repo, "feat(TXT-002): green", &[("src/lib.rs", LAZY)]);
+    commit(
+        &repo,
+        "test(TXT-002): refresh fixture",
+        &[("tests/fixtures/slug.txt", "hello,--world!")],
+    );
+    let refresh = repo.git(&["rev-parse", "HEAD"]);
+    assert_eq!(
+        repo.git(&["show", "--name-only", "--format=", "HEAD"])
+            .trim(),
+        "tests/fixtures/slug.txt"
+    );
+    let (_, out) = gate(&repo);
+    let expected = format!(
+        "warn    test-edited TXT-002 after its code, in {} test(TXT-002): refresh fixture",
+        &refresh[..7]
+    );
+    assert!(
+        out.lines().any(|l| l == expected),
+        "no line `{expected}`\n{out}"
+    );
+}
+
+#[test]
+fn gate_139_another_scenarios_test_in_the_same_file_causes_no_run() {
+    // Every execution of TXT-002's test, in any checkout, appends a line to a file outside
+    // the repo.
+    let outside = tempfile::tempdir().unwrap();
+    let log = outside.path().join("runs.log");
+    let test = format!(
+        "#[test]
+fn txt_002_slugifies_a_greeting() {{
+    use std::io::Write;
+    let mut log = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open({:?})
+        .unwrap();
+    writeln!(log, \"{{}}\", std::env::current_dir().unwrap().display()).unwrap();
+    assert_eq!(demo::slugify(\"  Hello,  World! \"), \"hello-world\");
+}}
+",
+        log.display().to_string()
+    );
+    let repo = Repo::with_lib(STUB);
+    repo.branch("slug");
+    repo.add_change(
+        "slug",
+        &[
+            ("TXT-002", "Slugifies a title"),
+            ("TXT-003", "Slugifies a title with a colon"),
+        ],
+    );
+    commit(&repo, "test(TXT-002): red", &[("tests/slug.rs", &test)]);
+    commit(&repo, "feat(TXT-002): green", &[("src/lib.rs", LAZY)]);
+    let other = "
+#[test]
+fn txt_003_slugifies_a_title_with_a_colon() {
+    assert_eq!(demo::slugify(\"Rust: the Book\"), \"rust-the-book\");
+}
+";
+    commit(
+        &repo,
+        "test(TXT-003): red",
+        &[("tests/slug.rs", &format!("{test}{other}"))],
+    );
+    assert_eq!(
+        repo.git(&["show", "--name-only", "--format=", "HEAD"])
+            .trim(),
+        "tests/slug.rs"
+    );
+    commit(&repo, "feat(TXT-003): green", &[("src/lib.rs", CORRECT)]);
+    assert!(!log.exists());
+    let (code, out) = gate(&repo);
+    assert_passes(code, &out);
+    let runs = std::fs::read_to_string(&log).unwrap();
+    // One run at head and one for red-on-base, as when nothing was added (GATE-130).
+    assert_eq!(runs.lines().count(), 2, "test ran in:\n{runs}\n{out}");
+}
