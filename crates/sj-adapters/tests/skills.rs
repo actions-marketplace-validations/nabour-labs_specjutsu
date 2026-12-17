@@ -1760,3 +1760,116 @@ fn skill_044_sj_apply_reviews_a_late_fix_without_a_final_review() {
          to a fresh `sj-review`"
     );
 }
+
+/// The installed skill's text and its paragraphs about a small change, both lowercased with
+/// whitespace collapsed.
+fn small_change_text(name: &str) -> (String, String) {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(skill, _)| *skill == name)
+        .unwrap();
+    let text = sj_adapters::claude::generated(text);
+    let flat = |s: &str| {
+        s.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+            .replace('\u{2019}', "'")
+    };
+    let small = text
+        .split("\n\n")
+        .map(flat)
+        .filter(|p| {
+            ["small change", "--small", "size: small"]
+                .iter()
+                .any(|m| p.contains(m))
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    (flat(&text), small)
+}
+
+// spec: SKILL-045
+#[test]
+fn skill_045_sj_propose_names_the_small_path_and_its_limits() {
+    let (_, small) = small_change_text("sj-propose");
+    for want in [
+        "sj spec new --small",
+        "one scenario",
+        "one task",
+        "flag",
+        "config key",
+        "public api",
+        "principle",
+    ] {
+        assert!(
+            small.contains(want),
+            "sj-propose's small path does not name {want}: {small}"
+        );
+    }
+    assert!(
+        small.lines().any(|p| {
+            ["delete", "`size: small`", "write", "design.md"]
+                .iter()
+                .all(|want| p.contains(want))
+        }),
+        "sj-propose does not say to delete `Size: small` and write design.md when the \
+         change stops being small: {small}"
+    );
+}
+
+// spec: SKILL-046
+#[test]
+fn skill_046_sj_explore_skips_brainstorming_for_a_small_change() {
+    let (all, small) = small_change_text("sj-explore");
+    assert!(
+        small.lines().any(|p| {
+            [
+                "small change",
+                "skip",
+                "brainstorm",
+                "section",
+                "`sj-propose`",
+            ]
+            .iter()
+            .all(|want| p.contains(want))
+        }),
+        "sj-explore does not say a small change skips brainstorming and the \
+         section-by-section design and goes to `sj-propose`: {small}"
+    );
+    assert!(
+        all.contains("go wide before narrowing"),
+        "sj-explore no longer tells the agent to go wide for any other change"
+    );
+}
+
+// spec: SKILL-047
+#[test]
+fn skill_047_sj_clarify_keeps_the_hidden_decision_check_on_a_small_change() {
+    let (_, small) = small_change_text("sj-clarify");
+    assert!(
+        small.lines().any(|p| {
+            p.contains("small")
+                && p.contains("design.md")
+                && [
+                    "no design.md",
+                    "no `design.md`",
+                    "without",
+                    "n't need",
+                    "not need",
+                ]
+                .iter()
+                .any(|n| p.contains(n))
+        }),
+        "sj-clarify does not say a small change needs no design.md: {small}"
+    );
+    assert!(
+        small.lines().any(|p| {
+            ["small", "(no-scenario", "still", "hidden decision"]
+                .iter()
+                .all(|want| p.contains(want))
+        }),
+        "sj-clarify does not say a small change's `(no-scenario: …)` tasks are still read \
+         for hidden decisions: {small}"
+    );
+}
