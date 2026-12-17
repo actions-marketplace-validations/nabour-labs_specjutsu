@@ -172,7 +172,10 @@ fn loop_151_auto_picks_single_only_for_one_plain_scenario() {
          - **THEN** it is refreshed\n\n\
          #### Scenario: AUTH-006 Revoke a token\n\
          - **WHEN** a token is revoked\n\
-         - **THEN** it is refused\n",
+         - **THEN** it is refused\n\n\
+         #### Scenario: AUTH-007 Name the property step\n\
+         - **WHEN** a scenario is described\n\
+         - **THEN** the text **FOR ALL** is printed\n",
     );
     spec(
         root,
@@ -180,12 +183,18 @@ fn loop_151_auto_picks_single_only_for_one_plain_scenario() {
         "#### Scenario: PAY-020 A refund never exceeds the payment\n\
          - **FOR ALL** payments and refund requests\n\
          - **WHEN** a refund is made\n\
-         - **THEN** it never exceeds the payment\n",
+         - **THEN** it never exceeds the payment\n\n\
+         #### Scenario: PAY-021 A charge is never negative\n\
+         - **for all** payments\n\
+         - **WHEN** a charge is made\n\
+         - **THEN** it is not negative\n",
     );
     for (ids, expected) in [
         ("AUTH-005", "pairing: single"),
         ("AUTH-005, AUTH-006", "pairing: split"),
         ("PAY-020", "pairing: split"),
+        ("PAY-021", "pairing: split"),
+        ("AUTH-007", "pairing: single"),
     ] {
         set(root, AUTO, &format!("- [ ] 1.1 Refresh tokens ({ids})"));
         let out = next(root);
