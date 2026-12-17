@@ -109,6 +109,7 @@ fn gate_151_test_weakened_in_any_other_commit_fails() {
     commit(&repo, "chore: tidy", &[("tests/slug.rs", &weakened())]);
     let (code, out) = gate(&repo);
     assert_weakened(code, &out);
+    assert!(out.contains(NAME), "{out}");
 }
 
 #[test]
@@ -289,6 +290,8 @@ fn gate_157_branch_without_test_commits_is_gated_as_before() {
     );
     let (code, out) = gate(&repo);
     assert_passes(code, &out);
+    assert!(!out.contains("test-weakened"), "{out}");
+    assert!(!out.contains("test-changed"), "{out}");
 }
 
 #[cfg(unix)]
@@ -824,14 +827,12 @@ fn txt_003_slugifies_a_word() {
         &[("tests/fixtures/word.txt", "rust!")],
     );
     commit(&repo, "feat(TXT-002): green", &[("src/lib.rs", CORRECT)]);
-    let more = format!(
-        "{TEST}
-#[test]
-fn txt_002_slugifies_a_title_with_a_colon() {{
-    assert_eq!(demo::slugify(\"Rust: the Book\"), \"rust-the-book\");
-}}
-"
-    );
+    let colon = r#"#[test]
+fn txt_002_slugifies_a_title_with_a_colon() {
+    assert_eq!(demo::slugify("Rust: the Book"), "rust-the-book");
+}
+"#;
+    let more = format!("{TEST}\n{colon}");
     commit(
         &repo,
         "test(TXT-002): add a case",
