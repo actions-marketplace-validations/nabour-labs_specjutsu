@@ -234,3 +234,117 @@ fn gate_131_branch_without_test_commits_is_gated_as_before() {
     let (code, out) = gate(&repo);
     assert_passes(code, &out);
 }
+
+#[cfg(unix)]
+#[test]
+fn gate_134_replay_writes_nothing_outside_its_checkout() {
+    let outside = tempfile::tempdir().unwrap();
+    let target = outside.path().join("outside.txt");
+    std::fs::write(&target, "precious").unwrap();
+    let repo = red(&[("tests/slug.rs", TEST)]);
+    let data = repo.path().join("data.txt");
+    std::os::unix::fs::symlink(&target, &data).unwrap();
+    let renamed = TEST.replace(NAME, "txt_002_turns_a_greeting_into_a_slug");
+    commit(
+        &repo,
+        "feat(TXT-002): green",
+        &[("tests/slug.rs", &renamed), ("src/lib.rs", CORRECT)],
+    );
+    assert!(repo
+        .git(&["ls-tree", "HEAD", "data.txt"])
+        .starts_with("120000"));
+    std::fs::remove_file(&data).unwrap();
+    std::fs::write(&data, "local").unwrap();
+    let (code, out) = gate(&repo);
+    assert_eq!(
+        std::fs::read_to_string(&target).unwrap(),
+        "precious",
+        "{out}"
+    );
+    assert_passes(code, &out);
+}
+
+/// A stand-in pytest (Unix only): it writes no report for the tests as the red commit had
+/// them (`# as at red`), and otherwise the JUnit report asked for, passing when
+/// `src/slug.py` lowercases.
+#[cfg(unix)]
+const FAKE_PYTEST: &str = r#"#!/bin/sh
+here=$(dirname "$0")
+out=""
+for a in "$@"; do
+  case "$a" in --junitxml=*) out="${a#--junitxml=}" ;; esac
+done
+if grep -q "as at red" tests/test_slug.py && grep -q "lower" src/slug.py; then
+  echo "runner crashed" >&2
+  exit 3
+fi
+mkdir -p "$(dirname "$out")"
+if grep -q "lower" src/slug.py; then cp "$here/pass.xml" "$out"; exit 0; fi
+cp "$here/fail.xml" "$out"
+exit 1
+"#;
+
+#[cfg(unix)]
+#[test]
+fn gate_135_replay_that_cannot_run_stops_the_gate() {
+    use std::os::unix::fs::PermissionsExt;
+    let bin = tempfile::tempdir().unwrap();
+    let run = bin.path().join("pytest.sh");
+    std::fs::write(&run, FAKE_PYTEST).unwrap();
+    std::fs::set_permissions(&run, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let report = |failure: &str| {
+        format!(
+            "<testsuites><testsuite name=\"pytest\"><testcase classname=\"tests.test_slug\" \
+             name=\"test_txt_002_slugifies\">{failure}</testcase></testsuite></testsuites>"
+        )
+    };
+    std::fs::write(
+        bin.path().join("fail.xml"),
+        report("<failure message=\"assert 'Hello' == 'hello'\"/>"),
+    )
+    .unwrap();
+    std::fs::write(bin.path().join("pass.xml"), report("")).unwrap();
+
+    let test = |note: &str| {
+        format!(
+            "from src.slug import slugify\n\n\ndef test_txt_002_slugifies():\n    \
+             # {note}\n    assert slugify(\"Hello\") == \"hello\"\n"
+        )
+    };
+    let repo = Repo {
+        dir: tempfile::tempdir().unwrap(),
+    };
+    repo.git(&["init", "-q", "-b", "main"]);
+    repo.write(
+        "specjutsu.toml",
+        &format!(
+            "schema = 1\n\n[[package]]\npath = \"svc\"\nsources = [\"svc/src/**\"]\n\n\
+             [[package.suite]]\nrunner = \"pytest\"\ntests = [\"svc/tests/**\"]\n\
+             command = '{}'\n",
+            run.display()
+        ),
+    );
+    repo.write("openspec/specs/.gitkeep", "");
+    repo.write("svc/src/slug.py", "def slugify(s):\n    return s\n");
+    repo.commit("base");
+    repo.branch("slug");
+    repo.add_change("slug", &[("TXT-002", "Slugifies a title")]);
+    commit(
+        &repo,
+        "test(TXT-002): red",
+        &[("svc/tests/test_slug.py", &test("as at red"))],
+    );
+    commit(
+        &repo,
+        "feat(TXT-002): green",
+        &[
+            ("svc/src/slug.py", "def slugify(s):\n    return s.lower()\n"),
+            ("svc/tests/test_slug.py", &test("as at head")),
+        ],
+    );
+
+    let (code, out) = gate(&repo);
+    assert_eq!(code, Some(2), "{out}");
+    assert!(out.contains("test-drift"), "{out}");
+    assert!(out.contains("TXT-002"), "{out}");
+}
