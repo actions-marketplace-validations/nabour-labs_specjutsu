@@ -150,6 +150,34 @@ fn gate_127_strengthened_test_passes() {
 }
 
 #[test]
+fn gate_128_test_that_no_longer_compiles_needs_a_test_commit() {
+    let repo = red(&[("tests/slug.rs", TEST)]);
+    commit(
+        &repo,
+        "feat(TXT-002): green",
+        &[
+            ("src/lib.rs", &CORRECT.replace("fn slugify(", "fn slug(")),
+            (
+                "tests/slug.rs",
+                &TEST.replace("demo::slugify(", "demo::slug("),
+            ),
+        ],
+    );
+    let (code, out) = gate(&repo);
+    assert_eq!(code, Some(1), "{out}");
+    let mut lines = out
+        .lines()
+        .skip_while(|l| !l.starts_with("fail    test-changed TXT-002"));
+    assert!(lines.next().is_some(), "no test-changed finding\n{out}");
+    let fix = lines
+        .take_while(|l| l.starts_with(char::is_whitespace))
+        .find(|l| l.trim_start().starts_with("fix:"))
+        .unwrap_or_else(|| panic!("no fix: line under the finding\n{out}"));
+    assert!(fix.contains("commit"), "{out}");
+    assert!(fix.contains("test(TXT-002): …"), "{out}");
+}
+
+#[test]
 fn gate_129_helper_weakened_after_red_fails() {
     let helper = "pub fn assert_slug(actual: &str, expected: &str) {
     assert_eq!(actual, expected);
