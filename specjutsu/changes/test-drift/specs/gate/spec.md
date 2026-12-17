@@ -75,6 +75,14 @@ scenario after a `feat` commit naming it.
 - **WHEN** after `feat(TXT-002): green`, a commit `test(TXT-002): refresh fixture` changes the expected output in a support file the test asserts against, and no test function
 - **THEN** `sj gate --base main` prints `warn    test-edited TXT-002 after its code, in <short sha> test(TXT-002): refresh fixture`
 
-#### Scenario: GATE-165 [keep] Another scenario's test in the same file does not cause a run
-- **WHEN** after `test(TXT-002): red`, a later commit adds a test for TXT-003 to the same file and leaves TXT-002's test and support files as they were
-- **THEN** the gate makes no extra test run for TXT-002
+#### Scenario: GATE-166 A value shared below another scenario's test is still checked
+- **WHEN** TXT-002's test asserts against a variable written below TXT-003's test in the same file, and `feat(TXT-002): green` changes that variable together with lazy code
+- **THEN** `sj gate --base main` exits 1 with `fail    test-weakened TXT-002`, even though TXT-003's test sits between them
+
+#### Scenario: GATE-167 Every commit that edited the test is named
+- **WHEN** `feat(TXT-002): green` is followed by `chore: unrelated fixture` (touching only a file TXT-002 doesn't use), then `feat(TXT-002): simplify`, which weakens TXT-002's test, then an empty `test(TXT-002): red`
+- **THEN** `sj gate --base main` prints `warn    test-edited TXT-002 after its code, in <short sha>` naming the `simplify` commit
+
+#### Scenario: GATE-168 Commits before the code are not listed as after it
+- **WHEN** `test(TXT-002): red` is followed by `test(TXT-003): red` (which changes only a fixture of TXT-003), then `feat(TXT-002): green`, then `test(TXT-002): add a case` which only adds a test
+- **THEN** `sj gate --base main` prints no `test-edited TXT-002` line

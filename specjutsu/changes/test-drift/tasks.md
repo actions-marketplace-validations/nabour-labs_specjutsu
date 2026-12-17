@@ -7,7 +7,9 @@ Files: crates/sj-core/src/**, crates/sj-core/tests/**, crates/sj-cli/tests/**
 Files: crates/sj-core/src/**, crates/sj-core/tests/**, crates/sj-cli/tests/**
 - [x] 2.1 Warn on a test edited by a test commit after its code (GATE-158, GATE-159)
 
-- [ ] 2.2 Keep the check honest across test commits, merges and shared files (GATE-162, GATE-163, GATE-164, GATE-165)
+- [ ] 2.2 Keep the check honest across test commits, merges and shared files (GATE-162, GATE-163, GATE-164)
+
+- [ ] 2.3 Compare the whole file, and name every commit that edited the test (GATE-166, GATE-167, GATE-168)
 
 ## 3. Docs
 Files: README.md, CHANGELOG.md, site/manual.html
