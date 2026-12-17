@@ -21,6 +21,7 @@ pub(super) fn check(
         return Ok(());
     }
     let scenarios = spec::load_scenarios(&root.join(spec_root))?;
+    list_edits(gate, &git, root, config, mb, &scenarios, targets)?;
     let mut support = Vec::new();
     for p in &config.packages {
         for s in &p.suites {
@@ -211,6 +212,93 @@ fn last_test_commits(
         out.entry(sha.to_string()).or_default().insert(id);
     }
     Ok(out)
+}
+
+/// Warn for each `test(<ID>)` commit in `mb..HEAD` that comes after a `feat(<ID>)` commit and
+/// changes a test the scenario already had (GATE-132). Adding a test is no edit (GATE-133).
+fn list_edits(
+    gate: &mut GateReport,
+    git: &Git,
+    root: &Path,
+    config: &Config,
+    mb: &str,
+    scenarios: &[spec::Scenario],
+    targets: &[String],
+) -> Result<()> {
+    let log = git.run(&[
+        "log",
+        "--reverse",
+        "--topo-order",
+        "--format=%H %s",
+        &format!("{mb}..HEAD"),
+    ])?;
+    let ids_of = |subject: &str, kind: &str| -> Vec<String> {
+        subject
+            .strip_prefix(kind)
+            .and_then(|rest| rest.strip_prefix('('))
+            .and_then(|rest| rest.split_once(')'))
+            .map(|(ids, _)| expand_ids(ids))
+            .unwrap_or_default()
+    };
+    let mut coded: BTreeSet<String> = BTreeSet::new();
+    for line in log.lines() {
+        let Some((sha, subject)) = line.split_once(' ') else {
+            continue;
+        };
+        coded.extend(ids_of(subject, "feat"));
+        let ids: Vec<String> = ids_of(subject, "test")
+            .into_iter()
+            .filter(|id| targets.contains(id) && coded.contains(id))
+            .collect();
+        if ids.is_empty() {
+            continue;
+        }
+        let parent = format!("{sha}^");
+        let diff = git.run(&[
+            "diff",
+            "--name-only",
+            "--no-renames",
+            "--relative",
+            "-z",
+            &parent,
+            sha,
+        ])?;
+        let keys_at = |rev: &str| -> Result<BTreeMap<String, BTreeSet<String>>> {
+            let mut paths = git.ls_tree(rev)?;
+            paths.retain(|p| diff.split('\0').any(|d| d == p));
+            let mut contents: BTreeMap<String, String> = BTreeMap::new();
+            let tests = testscan::scan_listed(root, config, &paths, |p| {
+                let text = git.show(rev, p)?;
+                contents.insert(p.to_string(), text.clone());
+                Ok(text)
+            })?;
+            let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+            for m in trace::build_report(scenarios, &tests).mapped {
+                for t in &m.tests {
+                    if let (Some(full), Some(text)) =
+                        (scanned(&tests, t), contents.get(&test_key(t).0))
+                    {
+                        out.entry(m.id.clone())
+                            .or_default()
+                            .insert(crate::audit::untouched_key(full, text));
+                    }
+                }
+            }
+            Ok(out)
+        };
+        let (before, after) = (keys_at(&parent)?, keys_at(sha)?);
+        let none = BTreeSet::new();
+        for id in ids {
+            let had = before.get(&id).unwrap_or(&none);
+            if !had.is_subset(after.get(&id).unwrap_or(&none)) {
+                let short = sha.get(..7).unwrap_or(sha);
+                gate.warnings.push(format!(
+                    "test-edited {id} after its code, in {short} {subject}"
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Make the checkout of `HEAD` at `wt` match the working tree, which is the code the gate
