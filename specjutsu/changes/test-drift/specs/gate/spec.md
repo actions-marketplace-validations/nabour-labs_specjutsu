@@ -14,11 +14,11 @@ head's code, and SHALL fail the scenario unless they pass.
 - **WHEN** the same edit to the test is made in a later commit with the subject `chore: tidy`
 - **THEN** `sj gate --base main` exits 1 with `fail    test-weakened TXT-002`
 
-#### Scenario: GATE-126 A renamed or reformatted test passes
+#### Scenario: GATE-126 [keep] A renamed or reformatted test passes
 - **WHEN** the `feat(TXT-002)` commit renames the test function and reformats its body, and the red commit's version passes on head's code
 - **THEN** `sj gate --base main` passes and prints no `test-weakened` or `test-changed` line
 
-#### Scenario: GATE-127 A strengthened test passes
+#### Scenario: GATE-127 [keep] A strengthened test passes
 - **WHEN** the `feat(TXT-002)` commit adds a second assertion to the test, and the red commit's version passes on head's code
 - **THEN** `sj gate --base main` passes
 
@@ -30,11 +30,11 @@ head's code, and SHALL fail the scenario unless they pass.
 - **WHEN** the red commit adds a test and the support file it asserts through, and a later `feat(TXT-002)` commit edits only the support file so its assertion always holds
 - **THEN** `sj gate --base main` exits 1 with `fail    test-weakened TXT-002`
 
-#### Scenario: GATE-130 An unchanged test is not run again
+#### Scenario: GATE-130 [keep] An unchanged test is not run again
 - **WHEN** no test or support file of TXT-002 changed since `test(TXT-002): red`
 - **THEN** the gate makes no extra test run for TXT-002
 
-#### Scenario: GATE-131 A branch without test commits is gated as before
+#### Scenario: GATE-131 [keep] A branch without test commits is gated as before
 - **WHEN** no commit between the merge base and head has a `test(…)` subject naming TXT-002, and its test is red on base and green at head
 - **THEN** `sj gate --base main` passes
 
@@ -47,6 +47,6 @@ scenario after a `feat` commit naming it.
 - **WHEN** after `feat(TXT-002): green`, a commit `test(TXT-002): accept underscores` changes the test's expected value, and the code is changed to match
 - **THEN** `sj gate --base main` passes with `warn    test-edited TXT-002 after its code, in <short sha> test(TXT-002): accept underscores`
 
-#### Scenario: GATE-133 A new test added by a later test commit is not listed
+#### Scenario: GATE-133 [keep] A new test added by a later test commit is not listed
 - **WHEN** after `feat(TXT-002): green`, a commit `test(TXT-002): red` adds a second test and leaves the first as it was
 - **THEN** the gate prints no `test-edited TXT-002` line
