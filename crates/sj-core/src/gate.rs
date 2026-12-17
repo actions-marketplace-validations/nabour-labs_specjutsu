@@ -2109,8 +2109,9 @@ fn run_on_base(
             if !runs.contains_key(&key) {
                 let dir = wt.join(&crate_dir);
                 let mut args = vec!["--no-fail-fast", "--test", stem.as_str()];
-                // GATE-127: a module target can hold a whole suite, so only its tests under
-                // check run.
+                // GATE-127: a module target can hold a whole suite, so it runs filtered to the
+                // names of its tests under check. libtest matches them as substrings, so an
+                // unchanged test whose path contains one of the names runs too.
                 if target.module.is_some() {
                     args.push("--");
                     args.extend(
@@ -2295,6 +2296,8 @@ struct CargoTarget {
     /// The file's module path in the target (`""` for its `main.rs`); `None` when the file is
     /// the target itself.
     module: Option<String>,
+    /// Where the file's child modules are as files; unused when the file is the target itself.
+    module_dir: PathBuf,
 }
 
 impl CargoTarget {
@@ -2315,11 +2318,19 @@ impl CargoTarget {
         if let Some(r) = run.results.iter().find(|r| r.path == exact) {
             return Some(r);
         }
-        // A test in an inline module of the file, if only one can be it.
-        let mut inline = run
-            .results
-            .iter()
-            .filter(|r| r.path.starts_with(&prefix) && r.path.ends_with(&suffix));
+        // A test in an inline module of the file, if only one can be it. A child module that
+        // is a file of its own is not the file's.
+        let is_file_module = |seg: &str| {
+            self.module_dir.join(format!("{seg}.rs")).is_file()
+                || self.module_dir.join(seg).join("mod.rs").is_file()
+        };
+        let mut inline = run.results.iter().filter(|r| {
+            r.path.ends_with(&suffix)
+                && r.path.strip_prefix(&prefix).is_some_and(|rest| {
+                    rest.split_once("::")
+                        .is_some_and(|(seg, _)| !is_file_module(seg))
+                })
+        });
         inline.next().filter(|_| inline.next().is_none())
     }
 }
@@ -2337,6 +2348,7 @@ fn cargo_target(root: &Path, file: &str) -> Option<CargoTarget> {
             crate_dir: parts[..n - 2].join("/"),
             name: parts[n - 1].to_string(),
             module: None,
+            module_dir: PathBuf::new(),
         });
     }
     let i = (0..n.saturating_sub(2)).rev().find(|&i| {
@@ -2350,6 +2362,9 @@ fn cargo_target(root: &Path, file: &str) -> Option<CargoTarget> {
     Some(CargoTarget {
         crate_dir: parts[..i].join("/"),
         name: parts[i + 1].to_string(),
+        module_dir: module
+            .iter()
+            .fold(root.join(parts[..i + 2].join("/")), |dir, m| dir.join(m)),
         module: Some(module.join("::")),
     })
 }
