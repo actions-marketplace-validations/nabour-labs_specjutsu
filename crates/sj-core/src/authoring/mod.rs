@@ -238,7 +238,7 @@ const PROPOSAL: &str = "## Why
 
 /// The proposal for `sj spec new --bug` (SPEC-040). A change is a bug change when its
 /// proposal has a `Kind: bug` line.
-const BUG_PROPOSAL: &str = "## Why
+pub(crate) const BUG_PROPOSAL: &str = "## Why
 
 <!-- The bug, who hits it and how. One paragraph. -->
 

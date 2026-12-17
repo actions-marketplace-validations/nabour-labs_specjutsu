@@ -61,7 +61,8 @@ fn rel(path: &Path, root: &Path) -> String {
         .replace('\\', "/")
 }
 
-/// Whether `artifact` is missing or still identical to its resolved template (decision 3).
+/// Whether `artifact` is missing or still identical to its resolved template (decision 3) or,
+/// for the proposal, to the `--bug` scaffold.
 fn unwritten(spec_root: &Path, change: &Change, artifact: &str) -> Result<bool> {
     let template = authoring::template_text(spec_root, template_name(artifact))?;
     if artifact == "specs" {
@@ -74,7 +75,7 @@ fn unwritten(spec_root: &Path, change: &Change, artifact: &str) -> Result<bool> 
     }
     let file = change.dir.join(format!("{artifact}.md"));
     Ok(match std::fs::read_to_string(&file) {
-        Ok(text) => text == template,
+        Ok(text) => text == template || (artifact == "proposal" && text == authoring::BUG_PROPOSAL),
         Err(_) => true,
     })
 }
