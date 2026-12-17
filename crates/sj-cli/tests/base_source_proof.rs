@@ -678,3 +678,40 @@ fn loop_142_strict_task_done_closes_a_task_that_is_awaiting_the_gate() {
     assert!(out.lines().any(|l| l == UNPROVEN_006), "{out}");
     assert_eq!(code, Some(1), "{out}");
 }
+
+#[test]
+fn loop_143_guided_task_done_names_the_gate_instead_of_warning() {
+    let repo = branch_with_auth_006_red_only_after_source_changed(MID_CHANGE);
+    let config = std::fs::read_to_string(repo.path().join("specjutsu.toml")).unwrap();
+    repo.write(
+        "specjutsu.toml",
+        &config.replace("mode = \"strict\"", "mode = \"guided\""),
+    );
+    repo.commit("chore: guided mode");
+
+    let out = sj(&repo, &["task", "done", "auth", "2.1"])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    let lines: Vec<&str> = stdout.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| *l == AWAITING_006)
+        .unwrap_or_else(|| panic!("no awaiting-gate AUTH-006 line in:\n{stdout}"));
+    assert!(
+        lines
+            .get(at + 1)
+            .is_some_and(|l| l.starts_with("        fix: run sj gate --base main")),
+        "no fix line after the awaiting-gate line in:\n{stdout}"
+    );
+    assert!(!stdout.contains("unproven AUTH-006"), "{stdout}");
+    let tasks =
+        std::fs::read_to_string(repo.path().join("openspec/changes/auth/tasks.md")).unwrap();
+    assert!(
+        tasks
+            .lines()
+            .any(|l| l == "- [x] 2.1 Reject expired tokens (AUTH-006)"),
+        "2.1 is not checked in:\n{tasks}"
+    );
+    assert_eq!(out.status.code(), Some(0), "{stdout}");
+}
