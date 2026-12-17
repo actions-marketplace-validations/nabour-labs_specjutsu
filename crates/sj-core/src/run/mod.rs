@@ -421,8 +421,8 @@ pub fn run_tests_limited(
         Scope::Affected(a) => {
             for pi in 0..config.packages.len() {
                 for (pi, si) in suites_of(pi) {
-                    let s = &config.packages[pi].suites[si];
-                    if s.runner == Runner::Cargo && a.cargo != affected::CargoPick::None {
+                    let (pkg, s) = (&config.packages[pi], &config.packages[pi].suites[si]);
+                    if a.runs(&pkg.path, s.runner) {
                         plans.push((pi, si, suite::Pick::All, Some(scope.clone())));
                     }
                 }

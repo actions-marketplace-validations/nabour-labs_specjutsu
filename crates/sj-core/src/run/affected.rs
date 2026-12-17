@@ -27,15 +27,33 @@ pub struct Affected {
     /// The base branch the changes are measured from.
     pub base: String,
     pub cargo: CargoPick,
+    /// Each other suite to run whole, as (package path, runner).
+    pub suites: Vec<(String, Runner)>,
 }
 
 impl Affected {
-    /// The names printed after `affected: `: the Cargo members in name order, or `workspace`.
+    /// The names printed after `affected: `: the Cargo members in name order (or `workspace`),
+    /// then the other suites as `<package>:<runner>`. Empty when nothing is affected.
     pub fn names(&self) -> Vec<String> {
-        match &self.cargo {
+        let mut names: Vec<String> = match &self.cargo {
             CargoPick::None => Vec::new(),
             CargoPick::Workspace => vec!["workspace".to_string()],
             CargoPick::Members(m) => m.iter().cloned().collect(),
+        };
+        names.extend(
+            self.suites
+                .iter()
+                .map(|(p, r)| format!("{p}:{}", r.as_str())),
+        );
+        names
+    }
+
+    /// Whether `runner`'s suite in package `path` runs.
+    pub fn runs(&self, path: &str, runner: Runner) -> bool {
+        if runner == Runner::Cargo {
+            self.cargo != CargoPick::None
+        } else {
+            self.suites.iter().any(|(p, r)| p == path && *r == runner)
         }
     }
 }
@@ -57,17 +75,31 @@ pub fn affected(root: &Path, config: &Config, base: Option<&str>) -> Result<Affe
     let git = Git::new(root);
     let mb = git.merge_base(&base, "HEAD")?;
     let changed = git.changed_files(&mb)?;
-    let mut cargo = CargoPick::None;
-    for s in config.packages.iter().flat_map(|p| &p.suites) {
-        // The Cargo suite runs at the root, as one workspace.
-        if s.runner == Runner::Cargo
-            && cargo == CargoPick::None
-            && root.join("Cargo.toml").is_file()
-        {
-            cargo = cargo_pick(root, &changed)?;
+    let mut cargo = None;
+    let mut suites = Vec::new();
+    for p in &config.packages {
+        for s in &p.suites {
+            if s.runner == Runner::Cargo {
+                // The Cargo suite runs at the root, as one workspace.
+                if cargo.is_none() && root.join("Cargo.toml").is_file() {
+                    cargo = Some(cargo_pick(root, &changed)?);
+                }
+            } else if changed.iter().any(|f| in_package(f, &p.path)) {
+                suites.push((p.path.clone(), s.runner));
+            }
         }
     }
-    Ok(Affected { base, cargo })
+    Ok(Affected {
+        base,
+        cargo: cargo.unwrap_or_default(),
+        suites,
+    })
+}
+
+/// Whether root-relative `file` is in the package at `path`.
+fn in_package(file: &str, path: &str) -> bool {
+    let path = path.trim_start_matches("./").trim_end_matches('/');
+    path.is_empty() || path == "." || file.starts_with(&format!("{path}/"))
 }
 
 /// The members holding a changed file and every member that depends on one of them.

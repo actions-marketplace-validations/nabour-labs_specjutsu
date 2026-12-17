@@ -644,12 +644,19 @@ fn run() -> Result<ExitCode> {
             let (config, spec_root) = config_and_spec_root(&root, spec_root)?;
             let scope = if affected {
                 let a = sj_core::run::affected::affected(&root, &config, base.as_deref())?;
-                // Kept off stdout under --json, so the output stays one JSON document.
-                let line = format!("affected: {}", a.names().join(", "));
-                if json {
-                    eprintln!("{line}");
-                } else {
-                    println!("{line}");
+                let names = a.names();
+                if names.is_empty() {
+                    // Nothing to run, so nothing to record.
+                    if json {
+                        println!("{}", serde_json::json!({ "affected": names }));
+                    } else {
+                        println!("test: nothing affected since {}", a.base);
+                    }
+                    return Ok(ExitCode::SUCCESS);
+                }
+                // Under --json the names go in the document instead (RUN-057).
+                if !json {
+                    println!("affected: {}", names.join(", "));
                 }
                 sj_core::run::Scope::Affected(a)
             } else {
@@ -1704,7 +1711,7 @@ fn test_cmd(
     verbose: bool,
 ) -> Result<ExitCode> {
     use sj_core::ledger::{self, Recorded};
-    use sj_core::run::run_tests_limited;
+    use sj_core::run::{run_tests_limited, Scope};
     use std::fmt::Write as _;
 
     let limit = if verbose {
@@ -1735,7 +1742,11 @@ fn test_cmd(
     // Built in full first so the bytes printed can be counted for the gain record.
     let mut out = String::new();
     if json {
-        writeln!(out, "{}", serde_json::to_string_pretty(&run)?)?;
+        let mut doc = serde_json::to_value(&run)?;
+        if let Scope::Affected(a) = &scope {
+            doc["affected"] = serde_json::json!(a.names());
+        }
+        writeln!(out, "{}", serde_json::to_string_pretty(&doc)?)?;
     } else if run.build_failed {
         if run.suites.len() > 1 {
             let names: Vec<&str> = run.suites.iter().map(|s| s.name.as_str()).collect();
