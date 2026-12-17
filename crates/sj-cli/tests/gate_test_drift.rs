@@ -494,3 +494,64 @@ fn gate_135_replay_that_cannot_run_stops_the_gate() {
     assert!(out.contains("test-drift"), "{out}");
     assert!(out.contains("TXT-002"), "{out}");
 }
+
+#[test]
+fn gate_132_correction_in_a_test_commit_is_allowed_and_listed() {
+    let repo = red(&[("tests/slug.rs", TEST)]);
+    commit(&repo, "feat(TXT-002): green", &[("src/lib.rs", CORRECT)]);
+    let underscores = TEST.replace("\"hello-world\"", "\"hello_world\"");
+    commit(
+        &repo,
+        "test(TXT-002): accept underscores",
+        &[("tests/slug.rs", &underscores)],
+    );
+    let correction = repo.git(&["rev-parse", "HEAD"]);
+    commit(
+        &repo,
+        "feat(TXT-002): green",
+        &[("src/lib.rs", &CORRECT.replace("join(\"-\")", "join(\"_\")"))],
+    );
+    let (code, out) = gate(&repo);
+    assert_passes(code, &out);
+    let expected = format!(
+        "warn    test-edited TXT-002 after its code, in {} test(TXT-002): accept underscores",
+        &correction[..7]
+    );
+    assert!(
+        out.lines().any(|l| l == expected),
+        "no line `{expected}`\n{out}"
+    );
+}
+
+#[test]
+fn gate_133_new_test_added_by_a_later_test_commit_is_not_listed() {
+    // Enough for the greeting and nothing else, so the second test is red when it is added.
+    let narrow = "pub fn slugify(s: &str) -> String {
+    s.trim().to_lowercase().replace(\",  \", \"-\").replace('!', \"\")
+}
+";
+    let repo = red(&[("tests/slug.rs", TEST)]);
+    commit(&repo, "feat(TXT-002): green", &[("src/lib.rs", narrow)]);
+    // The second test goes into the same file, above the first: the file is modified and the
+    // first test moves, but its text doesn't change.
+    let second = "#[test]
+fn txt_002_slugifies_a_title_with_a_colon() {
+    assert_eq!(demo::slugify(\"Rust: the Book\"), \"rust-the-book\");
+}
+
+";
+    commit(
+        &repo,
+        "test(TXT-002): red",
+        &[("tests/slug.rs", &format!("{second}{TEST}"))],
+    );
+    assert_eq!(
+        repo.git(&["show", "--name-status", "--format=", "HEAD"])
+            .trim(),
+        "M\ttests/slug.rs"
+    );
+    commit(&repo, "feat(TXT-002): green", &[("src/lib.rs", CORRECT)]);
+    let (code, out) = gate(&repo);
+    assert_passes(code, &out);
+    assert!(!out.contains("test-edited TXT-002"), "{out}");
+}
