@@ -1278,6 +1278,68 @@ fn adapt_101_remove_agents_removes_the_block_from_pre_commit_and_commit_msg() {
     );
 }
 
+/// A `pre-commit` of the user's that is not UTF-8 (a Latin-1 comment) and never held the block.
+const LATIN1_HOOK: &[u8] = b"#!/bin/sh\n# v\xe9rifie le code\nnpm run lint\n";
+
+/// Run `args` beside a `pre-commit` that is not UTF-8, over `commit_msg` if given, and assert
+/// the current block is in `commit-msg` and `pre-commit` is byte for byte unchanged.
+fn assert_installs_beside_a_non_utf8_pre_commit(args: &[&str], commit_msg: Option<&str>) {
+    let repo = repo();
+    std::fs::write(repo.path().join(OLD_HOOK), LATIN1_HOOK).unwrap();
+    if let Some(text) = commit_msg {
+        repo.write(HOOK, text);
+    }
+    let out = sj(&repo).args(args).output().unwrap();
+    assert!(
+        out.status.success(),
+        "{args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let text = std::fs::read_to_string(repo.path().join(HOOK)).unwrap();
+    assert!(
+        block(&text).is_some_and(|b| b.contains(RUNS) && b.contains("commit not checked")),
+        "{args:?}: {text}"
+    );
+    assert_eq!(
+        std::fs::read(repo.path().join(OLD_HOOK)).unwrap(),
+        LATIN1_HOOK
+    );
+}
+
+// spec: ADAPT-101
+#[test]
+fn adapt_101_update_leaves_a_non_utf8_pre_commit_alone() {
+    let stale = format!("#!/bin/sh\n\n# specjutsu:begin\n{RUNS}\n# specjutsu:end\n");
+    assert_installs_beside_a_non_utf8_pre_commit(&["update"], Some(&stale));
+}
+
+// spec: ADAPT-101
+#[test]
+fn adapt_101_init_leaves_a_non_utf8_pre_commit_alone() {
+    assert_installs_beside_a_non_utf8_pre_commit(&["init", "--agents", "git"], None);
+}
+
+// spec: ADAPT-101
+#[test]
+fn adapt_101_remove_agents_leaves_a_non_utf8_pre_commit_alone() {
+    let repo = repo();
+    let commitlint = "#!/bin/sh\nnpm run commitlint\n";
+    std::fs::write(repo.path().join(OLD_HOOK), LATIN1_HOOK).unwrap();
+    repo.write(
+        HOOK,
+        &format!("{commitlint}\n# specjutsu:begin\n{RUNS}\n# specjutsu:end\n"),
+    );
+    init(&repo, &["--remove-agents", "git"]);
+    assert_eq!(
+        std::fs::read_to_string(repo.path().join(HOOK)).unwrap(),
+        commitlint
+    );
+    assert_eq!(
+        std::fs::read(repo.path().join(OLD_HOOK)).unwrap(),
+        LATIN1_HOOK
+    );
+}
+
 // spec: ADAPT-102
 #[test]
 fn adapt_102_a_block_that_cannot_move_stays() {
@@ -1300,20 +1362,11 @@ fn adapt_102_a_block_that_cannot_move_stays() {
             "{args:?}"
         );
     }
-}
-
-// spec: ADAPT-102
-#[test]
-fn adapt_102_remove_agents_removes_a_block_that_could_not_move() {
-    let repo = repo();
-    let lint = "#!/bin/sh\nnpm run lint\n";
-    let python = "#!/usr/bin/env python3\nprint('lint')\n";
-    repo.write(OLD_HOOK, &format!("{lint}\n{OLD_BLOCK}"));
-    repo.write(HOOK, python);
+    // The block that stayed can still be uninstalled.
     init(&repo, &["--remove-agents", "git"]);
     assert_eq!(
         std::fs::read_to_string(repo.path().join(OLD_HOOK)).unwrap(),
-        lint
+        "#!/bin/sh\nnpm run lint\n"
     );
     assert_eq!(
         std::fs::read_to_string(repo.path().join(HOOK)).unwrap(),
