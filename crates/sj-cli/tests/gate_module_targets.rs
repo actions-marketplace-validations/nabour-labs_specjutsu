@@ -523,3 +523,33 @@ fn gate_132_a_module_in_a_folder_named_tests_belongs_to_a_target_declared_withou
         "{out}"
     );
 }
+
+#[test]
+fn gate_131_a_module_test_in_a_crate_moved_by_the_change_is_not_a_compile_failure() {
+    let repo = Repo::with_lib(ADD_OK);
+    std::fs::remove_dir_all(repo.path().join("src")).unwrap();
+    repo.write(
+        "Cargo.toml",
+        "[workspace]\nmembers = [\"crates/*\"]\nresolver = \"2\"\n",
+    );
+    repo.write(
+        "crates/a/Cargo.toml",
+        "[package]\nname = \"demo\"\nversion = \"0.0.0\"\nedition = \"2021\"\n",
+    );
+    repo.write("crates/a/src/lib.rs", ADD_OK);
+    repo.commit("a workspace with member crates/a");
+    repo.branch("feature");
+    repo.git(&["mv", "crates/a", "crates/b"]);
+    repo.add_change("auth", &[("AUTH-004", "Add")]);
+    // Nothing runs on base, where there is no crates/b, and the test passes on the old code.
+    repo.write("crates/b/tests/it/main.rs", "mod auth;\n");
+    repo.write("crates/b/tests/it/auth.rs", AUTH_TEST);
+    repo.commit("feat(AUTH-004): green");
+    let (code, failures, out) = gate_failures(&repo, "never");
+    assert_eq!(code, Some(1), "{out}");
+    assert!(
+        failures.contains(&"not-run-on-base AUTH-004 auth_004_adds".to_string()),
+        "{out}"
+    );
+    assert!(!out.contains("proven"), "{out}");
+}
