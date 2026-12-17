@@ -25,6 +25,9 @@ git diff <BASE>..<HEAD>
 sj verify <change>
 ```
 
+In a batch of parallel tasks, `git log --oneline <BASE>..<HEAD>` may also show other tasks'
+commits (their subject names only their own scenario IDs): leave those out of this review.
+
 1. For each earlier finding, read the code it names and decide: `fixed` or `not fixed`,
    with one line of evidence (`file:line`, or the `sj verify` line).
 2. Read the new diff for new problems it introduces: a weaker assertion, a removed test,

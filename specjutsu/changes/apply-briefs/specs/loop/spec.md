@@ -10,7 +10,7 @@ the first open task. When the change has no open task `<N>`, it SHALL print
 - **THEN** the first prints a line starting `task 1.2 ` with the text of AUTO-008 and nothing of AUTO-007, and the second prints `sj: autorun-window has no open task 9.9` and exits 2
 
 ### Requirement: sj next prints a subagent's brief
-`sj next [<change>] [--task <N>] --brief <stage>`, where `<stage>` is `tests`, `implement`,
+`sj next [<change> [--task <N>]] --brief <stage>`, where `<stage>` is `tests`, `implement`,
 `review` or `re-review`, SHALL print the stage's prompt (`test-writer-prompt.md`,
 `implementer-prompt.md`, `task-reviewer-prompt.md` or `re-review-prompt.md`) from the
 project's `sj-apply` skill, read from `.claude/skills/sj-apply/`, then

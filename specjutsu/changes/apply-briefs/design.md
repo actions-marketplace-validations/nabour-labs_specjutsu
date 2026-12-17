@@ -33,4 +33,10 @@ stages; the gate-once and pairing items (a later change).
 
 - [A commit subject naming another task's ID too] → it shows in both reviews; the reviewer
   sees it in scope and can flag it. `--since` overrides.
+- [A re-review of a `[P]` task] → `--since` takes every commit after it, so a sibling task's
+  commits can fall in the range. The re-review prompt tells the reviewer to leave out commits
+  whose subject names only another task's IDs; filtering by ID would need fix commits to name
+  the ID, which nothing enforces.
+- [A `spec(...)` commit whose subject names the task's ID] → it counts as the task's commit and
+  can move `<BASE>` earlier; the reviewer sees a spec edit in scope.
 - [A prompt with no `---` line] → the whole file is printed.
