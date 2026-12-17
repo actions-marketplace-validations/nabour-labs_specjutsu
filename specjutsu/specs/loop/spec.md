@@ -787,3 +787,14 @@ change as fully written without a design.md.
 #### Scenario: LOOP-146 A fresh small scaffold is asked for its proposal
 - **WHEN** `sj spec new fix-typo --small` and `sj spec new fix-refund --small --bug` have just run and no file has been edited
 - **THEN** `sj instructions fix-typo` and `sj instructions fix-refund` each print instructions for `proposal`
+
+### Requirement: sj instructions asks for the proposal of a fresh bug scaffold
+With no `<artifact>`, `sj instructions <change>` SHALL treat a `proposal.md` that is identical to the scaffold written by `sj spec new --bug` as unwritten, and one that differs from both that scaffold and the resolved template as written.
+
+#### Scenario: LOOP-147 A fresh bug scaffold is asked for its proposal
+- **WHEN** `sj instructions d` runs right after `sj spec new d --bug`
+- **THEN** it prints `artifact proposal`
+
+#### Scenario: LOOP-148 An edited bug proposal counts as written
+- **WHEN** a line is added to the `proposal.md` of `sj spec new d --bug`, then `sj instructions d` runs
+- **THEN** it prints `artifact specs`
