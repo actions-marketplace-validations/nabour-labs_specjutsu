@@ -364,3 +364,12 @@ session's model, and removing their leading `# ` SHALL give a valid `[models]` t
 #### Scenario: CONF-073 The uncommented suggestion is a valid [models] table
 - **WHEN** `sj init` runs and the leading `# ` is removed from the `# [models]` line and the five stage lines after it
 - **THEN** loading `specjutsu.toml` gives explore `claude-fable-5-2`/`high`, tests `claude-opus-5-5`/`medium`, review `claude-opus-5-5`/`high`, implement `claude-sonnet-5-5`/`medium` and finish `claude-sonnet-5-5`/`low`
+
+### Requirement: The project file sets the apply pairing
+`specjutsu.toml` SHALL accept an `[apply]` table with one key, `pairing`, whose value is
+`split`, `single` or `auto`. Any other value, or any other key in the table, SHALL be a config
+error that names what it got and what it knows.
+
+#### Scenario: CONF-074 A bad pairing is refused
+- **WHEN** `specjutsu.toml` has `[apply]` with `pairing = "both"` and `sj next` runs, and then again with `pairng = "single"` in its place
+- **THEN** the first exits 2 naming `both`, `split`, `single` and `auto`, and the second exits 2 naming the unknown key `pairng`
