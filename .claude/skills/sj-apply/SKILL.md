@@ -31,7 +31,7 @@ append only earlier tasks' interfaces or decisions it can't see in the code, or 
 re-review's findings.
 
 Follow its `pairing:` line. `split`: steps 2 and 3. `single`: send `sj next --brief single`
-to `sj-single`, which does both (statuses as in step 3), then step 4.
+to `sj-single` (statuses as in step 3; a wrong committed test goes to `sj-tests`), then step 4.
 
 ### 2. Tests: `sj-tests`
 
@@ -43,7 +43,7 @@ needs a property test (`proptest`, `Hypothesis`, `fast-check`), or the gate fail
 ### 3. Code: `sj-implement`
 
 Send `sj next --brief implement`. It makes the tests pass without editing them and commits
-`feat(<ID>): green`. Each subagent reports one status:
+`feat(<ID>): green`. Each reports one status:
 
 - `DONE`: go on.
 - `DONE_WITH_CONCERNS`: read them; settle correctness or scope concerns before review. A
@@ -55,7 +55,7 @@ Send `sj next --brief implement`. It makes the tests pass without editing them a
 
 ### 4. Review: a fresh reviewer subagent (when `review:` lists `per-task`)
 
-Start `sj-review` with `sj next --brief review` (`--since` the HEAD noted in step 1 for a
+Start `sj-review` with `sj next --brief review` (`--since` step 1's HEAD for a
 no-scenario task); it must not have seen the work. Add nothing: not the subagents'
 reports, nor what to ignore.
 
@@ -68,7 +68,7 @@ On `CHANGES_REQUESTED`, note `git rev-parse HEAD` and send the findings, as writ
 `sj-implement` (to `sj-tests` for a finding about a test), never `sj-single`. Then start a fresh
 `sj-review` with `sj next --brief re-review --since <that HEAD>`, the findings appended. The
 first review is round 1. If the last round still says `CHANGES_REQUESTED`, stop and tell the user
-the open findings and each side's view. If a finding is wrong, say why in the next round;
+the open findings and each side's view. If a finding is wrong, say why next round;
 don't drop it quietly.
 
 ### 6. Close the task
@@ -134,4 +134,4 @@ Go back to the loop if:
 - A scenario is wrong or missing. Fix the spec with `sj-propose`.
 - Code with no scenario (a refactor, a build script) needs an exemption line in the
   proposal; ask the user.
-<!-- specjutsu:generated bf86dd9383510185 -->
+<!-- specjutsu:generated 206ff60cb915665a -->

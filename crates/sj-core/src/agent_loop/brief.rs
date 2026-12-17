@@ -163,7 +163,7 @@ pub fn brief(
     };
     let number = task_number(&n.task).to_string();
     let ids: Vec<String> = n.scenarios.iter().map(|s| s.id.clone()).collect();
-    if stage == Stage::Single && ids.is_empty() {
+    if stage == Stage::Single && n.pairing.is_none() {
         bail!("--brief single for task {number} needs a task that names a scenario");
     }
     let commits = if stage.reviews() {

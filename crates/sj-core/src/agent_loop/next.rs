@@ -231,7 +231,9 @@ pub fn next_task(
         change: c.name.clone(),
         task: task.text.clone(),
         task_files,
-        pairing: resolve_pairing(stages.pairing, &scenarios),
+        pairing: (!task.text.contains("(no-scenario:"))
+            .then(|| resolve_pairing(stages.pairing, &scenarios))
+            .flatten(),
         scenarios,
         files: None,
         files_omitted: 0,

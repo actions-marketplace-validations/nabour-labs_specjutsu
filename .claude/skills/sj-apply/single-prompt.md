@@ -31,7 +31,7 @@ Anything the controller adds after this brief is context from earlier tasks.
    `NEEDS_CONTEXT`: either the behaviour exists or the test doesn't test the scenario.
 4. **Commit red.** Commit the tests only: `test(<ID>): red`. From here on, don't edit the
    tests committed red. If one turns out wrong, report `NEEDS_CONTEXT` with the test and the
-   reason.
+   reason: the controller sends it to `sj-tests` to fix.
 5. **Make it pass.** Write the least code that makes the tests pass. Run `sj test <ID>`.
    Then run `sj test --affected` to check nothing else broke. Commit: `feat(<ID>): green`.
 6. **Refactor** while green, running `sj test <ID>` after each step.
@@ -59,4 +59,4 @@ Reply with exactly one status line, then the details:
 - `BLOCKED`: what stops you, what you tried, and what would unblock it.
 
 Keep the report short. The reviewer reads the code, not your report.
-<!-- specjutsu:generated a2292a4abee134f8 -->
+<!-- specjutsu:generated 2e9d6cad3a100c8f -->
