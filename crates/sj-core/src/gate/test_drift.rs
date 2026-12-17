@@ -1,12 +1,12 @@
 //! Test drift: a scenario's tests as its last `test(<ID>)` commit left them, run on head's code.
-//! Red-on-base in reverse, so a test weakened after its red commit fails (GATE-124/125/129).
+//! Red-on-base in reverse, so a test weakened after its red commit fails (GATE-150/151/155).
 
 use super::*;
 
-/// Fail `gate` for each test of `targets` that fails, or no longer compiles or loads (GATE-128),
+/// Fail `gate` for each test of `targets` that fails, or no longer compiles or loads (GATE-154),
 /// on head's code as the scenario's last `test(<ID>)` commit had it. Nothing runs for a scenario
-/// whose test and support files are unchanged since that commit (GATE-130), or that no `test(…)`
-/// commit names (GATE-131).
+/// whose test and support files are unchanged since that commit (GATE-156), or that no `test(…)`
+/// commit names (GATE-157).
 pub(super) fn check(
     gate: &mut GateReport,
     root: &Path,
@@ -46,7 +46,7 @@ pub(super) fn check(
         let paths = git.ls_tree(commit)?;
         let tests = testscan::scan_listed(root, config, &paths, |p| git.show(commit, p))?;
         // A file that is as the base has it, and that none of the branch's own commits touched
-        // since the test commit, was changed by the base (GATE-137).
+        // since the test commit, was changed by the base (GATE-163).
         let touched = git.run(&[
             "log",
             "--no-merges",
@@ -84,7 +84,7 @@ pub(super) fn check(
             }
             let files: BTreeSet<String> = m.tests.iter().map(|t| test_key(t).0).collect();
             if changed_support.is_empty() {
-                // Another scenario's test added beside these is no reason to run them (GATE-139).
+                // Another scenario's test added beside these is no reason to run them (GATE-165).
                 let mut same = true;
                 for f in files.intersection(&changed) {
                     let now = std::fs::read_to_string(root.join(f)).ok();
@@ -305,8 +305,8 @@ fn file_for(
 
 /// Warn for each `test(<ID>)` commit in `mb..HEAD` that comes after a `feat(<ID>)` commit and
 /// finds a test the scenario already had, or a support file, changed since the previous
-/// `test(<ID>)` commit, naming the commit that changed it (GATE-132/136/138). Adding a test is
-/// no edit (GATE-133).
+/// `test(<ID>)` commit, naming the commit that changed it (GATE-158/162/164). Adding a test is
+/// no edit (GATE-159).
 #[allow(clippy::too_many_arguments)]
 fn list_edits(
     gate: &mut GateReport,
@@ -432,7 +432,7 @@ fn list_edits(
 
 /// Make the checkout of `HEAD` at `wt` match the working tree, which is the code the gate
 /// tests at head. No link in the checkout is followed, so nothing is written or removed
-/// outside it (GATE-134).
+/// outside it (GATE-160).
 fn copy_working_tree(git: &Git, root: &Path, wt: &Path) -> Result<()> {
     for f in git.changed_files("HEAD")? {
         let rel = Path::new(&f);
@@ -483,7 +483,7 @@ fn copy_working_tree(git: &Git, root: &Path, wt: &Path) -> Result<()> {
 
 /// The project's folder `prefix` of `checkout`, with a real directory in place of each part
 /// of it the checked-out revision has as a link: through a link, everything done there would
-/// act outside the checkout (GATE-134).
+/// act outside the checkout (GATE-160).
 pub(super) fn project_dir(checkout: &Path, prefix: &str) -> Result<PathBuf> {
     let mut dir = checkout.to_path_buf();
     for part in Path::new(prefix).components() {

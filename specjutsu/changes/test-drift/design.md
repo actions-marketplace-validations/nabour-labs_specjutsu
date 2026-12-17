@@ -13,7 +13,7 @@ change after red.
 
 Non-goals:
 - Catching a test that was weak from the start. That is a review question.
-- Catching a weakening committed as `test(<ID>)`. It is surfaced (GATE-132), not judged.
+- Catching a weakening committed as `test(<ID>)`. It is surfaced (GATE-158), not judged.
 - Tests of scenarios this branch doesn't add or modify. `sj audit` covers those.
 - `sj verify` and the edit hook. They stay fast; the gate is where this runs.
 
@@ -39,13 +39,13 @@ Prototyped on a small crate before writing this:
 **Compare with the last `test(<ID>)` commit, not the first red one.** Review findings
 legitimately change tests (`test(<ID>): red` again after a finding). Rejected: the first red
 commit, which would fail every such branch. The cost is that a cheat committed as `test(...)`
-passes, which is why GATE-132 names the commit.
+passes, which is why GATE-158 names the commit.
 
 **Won't compile is a failure.** Rejected: a warning. Renaming anything the test calls would
 then switch the check off. The honest case costs one `test(<ID>)` commit.
 
 **Overlay test and support files together.** Restoring only the test function would miss an
-assertion helper that was emptied (GATE-129). Only the scenario's own tests are selected to run.
+assertion helper that was emptied (GATE-155). Only the scenario's own tests are selected to run.
 
 ## Risks / Trade-offs
 

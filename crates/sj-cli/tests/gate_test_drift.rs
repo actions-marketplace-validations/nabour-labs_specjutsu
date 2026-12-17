@@ -1,4 +1,4 @@
-//! GATE-124..131 (specjutsu/changes/test-drift): the gate runs the last `test(<ID>)` commit's
+//! GATE-150..157 (specjutsu/changes/test-drift): the gate runs the last `test(<ID>)` commit's
 //! tests and support files on head's code, so a test weakened after its red commit fails.
 
 #[path = "../../sj-core/tests/support/mod.rs"]
@@ -79,7 +79,7 @@ fn assert_passes(code: Option<i32>, out: &str) {
 }
 
 #[test]
-fn gate_124_test_weakened_in_the_green_commit_fails() {
+fn gate_150_test_weakened_in_the_green_commit_fails() {
     let repo = red(&[("tests/slug.rs", TEST)]);
     let red_commit = repo.git(&["rev-parse", "HEAD"]);
     commit(
@@ -103,7 +103,7 @@ fn gate_124_test_weakened_in_the_green_commit_fails() {
 }
 
 #[test]
-fn gate_125_test_weakened_in_any_other_commit_fails() {
+fn gate_151_test_weakened_in_any_other_commit_fails() {
     let repo = red(&[("tests/slug.rs", TEST)]);
     commit(&repo, "feat(TXT-002): green", &[("src/lib.rs", LAZY)]);
     commit(&repo, "chore: tidy", &[("tests/slug.rs", &weakened())]);
@@ -112,7 +112,7 @@ fn gate_125_test_weakened_in_any_other_commit_fails() {
 }
 
 #[test]
-fn gate_126_renamed_or_reformatted_test_passes() {
+fn gate_152_renamed_or_reformatted_test_passes() {
     let repo = red(&[("tests/slug.rs", TEST)]);
     let renamed = "#[test]
 fn txt_002_turns_a_greeting_into_a_slug() {
@@ -134,7 +134,7 @@ fn txt_002_turns_a_greeting_into_a_slug() {
 }
 
 #[test]
-fn gate_127_strengthened_test_passes() {
+fn gate_153_strengthened_test_passes() {
     let repo = red(&[("tests/slug.rs", TEST)]);
     let stronger = TEST.replace(
         "\n}\n",
@@ -150,7 +150,7 @@ fn gate_127_strengthened_test_passes() {
 }
 
 #[test]
-fn gate_128_test_that_no_longer_compiles_needs_a_test_commit() {
+fn gate_154_test_that_no_longer_compiles_needs_a_test_commit() {
     let repo = red(&[("tests/slug.rs", TEST)]);
     commit(
         &repo,
@@ -178,7 +178,7 @@ fn gate_128_test_that_no_longer_compiles_needs_a_test_commit() {
 }
 
 #[test]
-fn gate_128_test_that_compiles_and_then_crashes_is_weakened() {
+fn gate_154_test_that_compiles_and_then_crashes_is_weakened() {
     let test = |input: u32| {
         format!("#[test]\nfn txt_002_returns_one() {{\n    assert_eq!(demo::f({input}), 1);\n}}\n")
     };
@@ -206,7 +206,7 @@ fn gate_128_test_that_compiles_and_then_crashes_is_weakened() {
 }
 
 #[test]
-fn gate_129_helper_weakened_after_red_fails() {
+fn gate_155_helper_weakened_after_red_fails() {
     let helper = "pub fn assert_slug(actual: &str, expected: &str) {
     assert_eq!(actual, expected);
 }
@@ -249,7 +249,7 @@ fn txt_002_slugifies_a_greeting() {
 }
 
 #[test]
-fn gate_130_unchanged_test_is_not_run_again() {
+fn gate_156_unchanged_test_is_not_run_again() {
     // Every execution of the test, in any checkout, appends a line to a file outside the repo.
     let outside = tempfile::tempdir().unwrap();
     let log = outside.path().join("runs.log");
@@ -279,7 +279,7 @@ fn txt_002_slugifies_a_greeting() {{
 }
 
 #[test]
-fn gate_131_branch_without_test_commits_is_gated_as_before() {
+fn gate_157_branch_without_test_commits_is_gated_as_before() {
     // The test is weakened along the way, but no commit has a `test(…)` subject.
     let repo = branch_with(STUB, "add a slug test", &[("tests/slug.rs", TEST)]);
     commit(
@@ -293,7 +293,7 @@ fn gate_131_branch_without_test_commits_is_gated_as_before() {
 
 #[cfg(unix)]
 #[test]
-fn gate_134_replay_writes_nothing_outside_its_checkout() {
+fn gate_160_replay_writes_nothing_outside_its_checkout() {
     let outside = tempfile::tempdir().unwrap();
     let target = outside.path().join("outside.txt");
     std::fs::write(&target, "precious").unwrap();
@@ -341,7 +341,7 @@ fn contents_of(dir: &std::path::Path) -> std::collections::BTreeMap<String, Opti
 
 #[cfg(unix)]
 #[test]
-fn gate_134_replay_writes_nothing_outside_a_project_folder_tracked_as_a_link() {
+fn gate_160_replay_writes_nothing_outside_a_project_folder_tracked_as_a_link() {
     let outside = tempfile::tempdir().unwrap();
     let target = outside.path().join("target-dir");
     for file in ["keep.txt", "src/lib.rs", "tests/slug.rs"] {
@@ -432,7 +432,7 @@ exit 1
 
 #[cfg(unix)]
 #[test]
-fn gate_135_replay_that_cannot_run_stops_the_gate() {
+fn gate_161_replay_that_cannot_run_stops_the_gate() {
     use std::os::unix::fs::PermissionsExt;
     let bin = tempfile::tempdir().unwrap();
     let run = bin.path().join("pytest.sh");
@@ -496,7 +496,7 @@ fn gate_135_replay_that_cannot_run_stops_the_gate() {
 }
 
 #[test]
-fn gate_132_correction_in_a_test_commit_is_allowed_and_listed() {
+fn gate_158_correction_in_a_test_commit_is_allowed_and_listed() {
     let repo = red(&[("tests/slug.rs", TEST)]);
     commit(&repo, "feat(TXT-002): green", &[("src/lib.rs", CORRECT)]);
     let underscores = TEST.replace("\"hello-world\"", "\"hello_world\"");
@@ -524,7 +524,7 @@ fn gate_132_correction_in_a_test_commit_is_allowed_and_listed() {
 }
 
 #[test]
-fn gate_133_new_test_added_by_a_later_test_commit_is_not_listed() {
+fn gate_159_new_test_added_by_a_later_test_commit_is_not_listed() {
     // Enough for the greeting and nothing else, so the second test is red when it is added.
     let narrow = "pub fn slugify(s: &str) -> String {
     s.trim().to_lowercase().replace(\",  \", \"-\").replace('!', \"\")
@@ -565,7 +565,7 @@ fn txt_002_slugifies_a_greeting() {
 ";
 
 #[test]
-fn gate_136_empty_test_commit_does_not_hide_an_earlier_edit() {
+fn gate_162_empty_test_commit_does_not_hide_an_earlier_edit() {
     let repo = red(&[("tests/slug.rs", TEST)]);
     commit(
         &repo,
@@ -591,7 +591,7 @@ fn gate_136_empty_test_commit_does_not_hide_an_earlier_edit() {
 }
 
 #[test]
-fn gate_137_fixture_changed_on_the_base_branch_is_not_a_weakening() {
+fn gate_163_fixture_changed_on_the_base_branch_is_not_a_weakening() {
     let repo = Repo::with_lib(
         "mod style;
 
@@ -648,7 +648,7 @@ pub fn slugify(s: &str) -> String {
 }
 
 #[test]
-fn gate_138_fixture_rewritten_by_a_test_commit_is_listed() {
+fn gate_164_fixture_rewritten_by_a_test_commit_is_listed() {
     let repo = red(&[
         ("tests/slug.rs", FIXTURE_TEST),
         ("tests/fixtures/slug.txt", "hello-world"),
@@ -677,7 +677,7 @@ fn gate_138_fixture_rewritten_by_a_test_commit_is_listed() {
 }
 
 #[test]
-fn gate_139_another_scenarios_test_in_the_same_file_causes_no_run() {
+fn gate_165_another_scenarios_test_in_the_same_file_causes_no_run() {
     // Every execution of TXT-002's test, in any checkout, appends a line to a file outside
     // the repo.
     let outside = tempfile::tempdir().unwrap();
@@ -729,6 +729,6 @@ fn txt_003_slugifies_a_title_with_a_colon() {
     let (code, out) = gate(&repo);
     assert_passes(code, &out);
     let runs = std::fs::read_to_string(&log).unwrap();
-    // One run at head and one for red-on-base, as when nothing was added (GATE-130).
+    // One run at head and one for red-on-base, as when nothing was added (GATE-156).
     assert_eq!(runs.lines().count(), 2, "test ran in:\n{runs}\n{out}");
 }
