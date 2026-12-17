@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 use anyhow::{Context, Result};
 use regex::Regex;
 use serde::Serialize;
-use sj_runners::cargo::{cargo_test, cargo_test_failures, Outcome, Run, TestResult};
+use sj_runners::cargo::{cargo_test, cargo_test_failures, Failures, Outcome, Run, TestResult};
 
 use crate::config::{Config, RedOnBase, Runner};
 use crate::git::Git;
@@ -1677,9 +1677,10 @@ pub fn run(opts: &Options) -> Result<GateReport> {
             .filter(|(_, _, f)| cargo_target(root, f).is_some())
             .collect();
         if !verifiable.is_empty() || !suite_jobs.is_empty() {
-            let (results, messages) =
+            let (results, messages, why) =
                 run_on_base(&git, root, &config, &mb, &overlay, &verifiable, &suite_jobs)?;
             base.extend(results);
+            reasons.extend(why);
             base_messages = messages;
         }
     }
@@ -2059,9 +2060,10 @@ fn untouched_tests(
     out
 }
 
-/// Base results and failure messages, keyed by (scenario ID, test name).
+/// Base results, failure messages and unverifiable reasons, keyed by (scenario ID, test name).
 type BaseResults = (
     BTreeMap<(String, String), Red>,
+    BTreeMap<(String, String), String>,
     BTreeMap<(String, String), String>,
 );
 
@@ -2097,7 +2099,8 @@ fn run_on_base(
         }
         let target_dir = root.join("target").join("sj-base");
         // One cargo invocation per test target: (crate dir, target name).
-        let mut runs: BTreeMap<(String, String), (Run, BTreeMap<String, String>)> = BTreeMap::new();
+        let mut runs: BTreeMap<(String, String), Failures> = BTreeMap::new();
+        let mut reasons = BTreeMap::new();
         let mut out = BTreeMap::new();
         let mut messages = BTreeMap::new();
         for (id, name, file) in jobs {
@@ -2130,7 +2133,18 @@ fn run_on_base(
                 };
                 runs.insert(key.clone(), run);
             }
-            let (run, failures) = &runs[&key];
+            let Failures {
+                run,
+                failures,
+                no_test_target,
+            } = &runs[&key];
+            // GATE-128: no target ran, so nothing shows the test fails on the old code.
+            if *no_test_target {
+                let job = (id.clone(), name.clone());
+                reasons.insert(job.clone(), format!("no test target `{stem}` on base"));
+                out.insert(job, Red::Unverifiable);
+                continue;
+            }
             let found = target.result(run, name);
             let red = match found.map(|r| r.outcome) {
                 Some(Outcome::Passed) => Red::Green,
@@ -2200,7 +2214,7 @@ fn run_on_base(
                 out.insert(key, red);
             }
         }
-        Ok((out, messages))
+        Ok((out, messages, reasons))
     })();
     let cleanup = git.worktree_remove(&checkout);
     let out = result?;
