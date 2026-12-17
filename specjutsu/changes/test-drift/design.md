@@ -53,6 +53,8 @@ assertion helper that was emptied (GATE-155). Only the scenario's own tests are 
   renamed since, the run won't compile and reports `test-changed` for a scenario whose own
   test is fine. The same `test(<ID>)` commit clears it.
 - Rust `#[cfg(test)]` tests live in source files and can't be restored without the code.
-  They are skipped with a `warn` line.
+  They are not checked, and the README and manual say so.
+- A replayed test that ends as neither a plain failure nor a build failure (for example a
+  module target that ends early) is not flagged.
 - A history rewritten to fold the edit into the red commit defeats it, as it defeats any
   check that reads history.
