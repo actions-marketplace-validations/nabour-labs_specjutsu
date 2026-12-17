@@ -13,8 +13,11 @@ const AUTH_TEST: &str = "#[test]\nfn auth_004_adds() { assert_eq!(demo::add(2, 2
 
 /// Exit code and stdout of `sj gate --base main` in `repo`.
 fn gate(repo: &Repo) -> (Option<i32>, String) {
-    let out = Command::cargo_bin("sj")
-        .unwrap()
+    run_gate(Command::cargo_bin("sj").unwrap(), repo)
+}
+
+fn run_gate(mut sj: Command, repo: &Repo) -> (Option<i32>, String) {
+    let out = sj
         .arg("gate")
         .arg("--root")
         .arg(repo.path())
@@ -151,8 +154,9 @@ fn gate_126_a_test_of_another_module_does_not_stand_in_for_one_that_did_not_run(
     assert!(out.contains("not-run-on-base AUTH-004 works"), "{out}");
 }
 
-#[test]
-fn gate_128_a_test_whose_target_does_not_exist_is_unverifiable() {
+/// Exit code and stdout of the gate, with `CARGO_TERM_COLOR` set to `color`, over a branch
+/// whose AUTH-004 test is in a file that is no test target of its own.
+fn gate_with_a_missing_target(color: &str) -> (Option<i32>, String) {
     let repo = Repo::with_lib(ADD_OK);
     let manifest = std::fs::read_to_string(repo.path().join("Cargo.toml")).unwrap();
     repo.write(
@@ -170,7 +174,33 @@ fn gate_128_a_test_whose_target_does_not_exist_is_unverifiable() {
     repo.write("tests/it.rs", "mod math;\n");
     repo.write("tests/math.rs", AUTH_TEST);
     repo.commit("test(AUTH-004): adds");
-    let (code, out) = gate(&repo);
+    let mut sj = Command::cargo_bin("sj").unwrap();
+    sj.env("CARGO_TERM_COLOR", color);
+    run_gate(sj, &repo)
+}
+
+#[test]
+fn gate_128_a_test_whose_target_does_not_exist_is_unverifiable() {
+    let (code, out) = gate_with_a_missing_target("never");
+    let failures: Vec<&str> = out
+        .lines()
+        .filter_map(|l| l.strip_prefix("fail"))
+        .map(str::trim_start)
+        .collect();
+    assert_eq!(
+        (code, failures),
+        (
+            Some(1),
+            vec!["unverifiable AUTH-004 auth_004_adds (no test target `math` on base)"]
+        ),
+        "{out}"
+    );
+    assert!(!out.contains("proven ("), "{out}");
+}
+
+#[test]
+fn gate_128_a_missing_target_is_unverifiable_when_cargo_colours_its_output() {
+    let (code, out) = gate_with_a_missing_target("always");
     let failures: Vec<&str> = out
         .lines()
         .filter_map(|l| l.strip_prefix("fail"))
