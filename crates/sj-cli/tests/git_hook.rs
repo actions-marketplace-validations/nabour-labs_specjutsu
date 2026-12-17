@@ -1194,3 +1194,129 @@ fn adapt_097_a_clean_merge_is_not_refused() {
         format!("{main} {side}")
     );
 }
+
+const OLD_HOOK: &str = ".git/hooks/pre-commit";
+/// The block as earlier versions installed it, in `pre-commit`.
+const OLD_BLOCK: &str = "# specjutsu:begin
+if command -v sj >/dev/null 2>&1; then
+  specjutsu_status=0
+  sj hook git pre-commit || specjutsu_status=$?
+  if [ \"$specjutsu_status\" -eq 1 ]; then
+    exit 1
+  elif [ \"$specjutsu_status\" -ne 0 ]; then
+    echo \"specjutsu: sj hook failed ($specjutsu_status); commit not checked\" >&2
+  fi
+else
+  echo \"specjutsu: sj not on PATH; commit not checked\" >&2
+fi
+# specjutsu:end
+";
+
+/// Run `args` over a `pre-commit` holding `user` and the old block, and assert the block
+/// moved to `commit-msg` and `pre-commit` is `user` again, byte for byte.
+fn assert_moves_the_block(args: &[&str]) {
+    let repo = repo();
+    let user = "#!/bin/sh\nnpm run lint\n";
+    repo.write(OLD_HOOK, &format!("{user}\n{OLD_BLOCK}"));
+    assert!(!repo.path().join(HOOK).exists());
+    let stdout = stdout_of(&repo, args);
+    assert_eq!(
+        std::fs::read_to_string(repo.path().join(OLD_HOOK)).unwrap(),
+        user,
+        "{args:?}: {stdout}"
+    );
+    let text = std::fs::read_to_string(repo.path().join(HOOK))
+        .unwrap_or_else(|e| panic!("{args:?}: no commit-msg ({e}): {stdout}"));
+    assert!(
+        block(&text).is_some_and(|b| b.contains(RUNS)),
+        "{args:?}: {text}"
+    );
+}
+
+// spec: ADAPT-101
+#[test]
+fn adapt_101_update_moves_an_installed_pre_commit_block() {
+    assert_moves_the_block(&["update"]);
+}
+
+// spec: ADAPT-101
+#[test]
+fn adapt_101_init_moves_an_installed_pre_commit_block() {
+    assert_moves_the_block(&["init", "--agents", "git"]);
+}
+
+// spec: ADAPT-101
+#[test]
+fn adapt_101_a_pre_commit_left_with_only_the_shebang_is_deleted() {
+    let repo = repo();
+    repo.write(OLD_HOOK, &format!("#!/bin/sh\n\n{OLD_BLOCK}"));
+    stdout_of(&repo, &["update"]);
+    assert!(!repo.path().join(OLD_HOOK).exists());
+    let text = std::fs::read_to_string(repo.path().join(HOOK)).unwrap();
+    assert!(block(&text).is_some_and(|b| b.contains(RUNS)), "{text}");
+}
+
+// spec: ADAPT-101
+#[test]
+fn adapt_101_remove_agents_removes_the_block_from_pre_commit_and_commit_msg() {
+    let repo = repo();
+    let lint = "#!/bin/sh\nnpm run lint\n";
+    let commitlint = "#!/bin/sh\nnpm run commitlint\n";
+    repo.write(OLD_HOOK, &format!("{lint}\n{OLD_BLOCK}"));
+    repo.write(
+        HOOK,
+        &format!("{commitlint}\n# specjutsu:begin\n{RUNS}\n# specjutsu:end\n"),
+    );
+    init(&repo, &["--remove-agents", "git"]);
+    assert_eq!(
+        std::fs::read_to_string(repo.path().join(HOOK)).unwrap(),
+        commitlint
+    );
+    assert_eq!(
+        std::fs::read_to_string(repo.path().join(OLD_HOOK)).unwrap(),
+        lint
+    );
+}
+
+// spec: ADAPT-102
+#[test]
+fn adapt_102_a_block_that_cannot_move_stays() {
+    let repo = repo();
+    let old = format!("#!/bin/sh\nnpm run lint\n\n{OLD_BLOCK}");
+    let python = "#!/usr/bin/env python3\nprint('lint')\n";
+    repo.write(OLD_HOOK, &old);
+    repo.write(HOOK, python);
+    for args in [&["update"][..], &["init", "--agents", "git"][..]] {
+        let stdout = stdout_of(&repo, args);
+        assert!(stdout.lines().any(|l| l == FOREIGN), "{args:?}: {stdout}");
+        assert_eq!(
+            std::fs::read_to_string(repo.path().join(OLD_HOOK)).unwrap(),
+            old,
+            "{args:?}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(repo.path().join(HOOK)).unwrap(),
+            python,
+            "{args:?}"
+        );
+    }
+}
+
+// spec: ADAPT-102
+#[test]
+fn adapt_102_remove_agents_removes_a_block_that_could_not_move() {
+    let repo = repo();
+    let lint = "#!/bin/sh\nnpm run lint\n";
+    let python = "#!/usr/bin/env python3\nprint('lint')\n";
+    repo.write(OLD_HOOK, &format!("{lint}\n{OLD_BLOCK}"));
+    repo.write(HOOK, python);
+    init(&repo, &["--remove-agents", "git"]);
+    assert_eq!(
+        std::fs::read_to_string(repo.path().join(OLD_HOOK)).unwrap(),
+        lint
+    );
+    assert_eq!(
+        std::fs::read_to_string(repo.path().join(HOOK)).unwrap(),
+        python
+    );
+}
