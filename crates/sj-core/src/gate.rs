@@ -18,6 +18,8 @@ use crate::spec::{self, Fingerprint};
 use crate::testscan;
 use crate::trace::{self, Baseline, BaselineEntry, Report, BASELINE_FILE};
 
+mod test_drift;
+
 /// How a scenario changed between base and head.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -1715,6 +1717,15 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         id_clashes,
     };
     let mut gate = evaluate(&input);
+    if red_runs {
+        let targets: Vec<String> = input
+            .changes
+            .iter()
+            .filter(|(_, c)| matches!(c, Change::Added | Change::Modified | Change::Implemented))
+            .map(|(id, _)| id.clone())
+            .collect();
+        test_drift::check(&mut gate, root, &config, &mb, &opts.spec_root, &targets)?;
+    }
     // AUDIT-013: the audit's test checks (never the registry ones) over the same range.
     let audit = crate::audit::run(&crate::audit::Options {
         root: root.to_path_buf(),
@@ -2085,12 +2096,7 @@ fn run_on_base(
     jobs: &[&(String, String, String)],
     suite_jobs: &[SuiteJob],
 ) -> Result<BaseResults> {
-    let tmp = tempfile::tempdir().context("creating temp dir for base checkout")?;
-    let checkout = tmp.path().join("base");
-    git.worktree_add(&checkout, rev)?;
-    // The checkout holds the whole repository; the project is in its folder of it (GATE-120).
-    let wt = checkout.join(git.prefix()?);
-    let result = (|| -> Result<BaseResults> {
+    let lay = |wt: &Path| -> Result<()> {
         for f in overlay {
             let dest = wt.join(f);
             if let Some(parent) = dest.parent() {
@@ -2099,9 +2105,53 @@ fn run_on_base(
             std::fs::copy(root.join(f), &dest)
                 .with_context(|| format!("overlaying {f} on base"))?;
         }
-        let target_dir = root.join("target").join("sj-base");
+        Ok(())
+    };
+    let names = CheckoutNames {
+        target: "sj-base",
+        place: "on base",
+        check: "red-on-base",
+        crash: Red::Compile,
+    };
+    run_in_checkout(git, root, config, rev, names, lay, jobs, suite_jobs)
+}
+
+/// What a checkout run is called: the build folder under `target/`, and the place and check
+/// its errors name.
+struct CheckoutNames {
+    target: &'static str,
+    place: &'static str,
+    check: &'static str,
+    /// The result of a test that reported no outcome in a failed run, when its build or load
+    /// didn't fail.
+    crash: Red,
+}
+
+/// Check out `rev` in a temporary worktree, let `lay` put files over it, and run the given
+/// tests there, building Cargo targets in `target/<names.target>`.
+#[allow(clippy::too_many_arguments)]
+fn run_in_checkout(
+    git: &Git,
+    root: &Path,
+    config: &Config,
+    rev: &str,
+    names: CheckoutNames,
+    lay: impl FnOnce(&Path) -> Result<()>,
+    jobs: &[&(String, String, String)],
+    suite_jobs: &[SuiteJob],
+) -> Result<BaseResults> {
+    let tmp = tempfile::tempdir().context("creating temp dir for the checkout")?;
+    let checkout = tmp.path().join("base");
+    git.worktree_add(&checkout, rev)?;
+    // The checkout holds the whole repository; the project is in its folder of it (GATE-120).
+    let prefix = git.prefix()?;
+    let result = (|| -> Result<BaseResults> {
+        let wt = test_drift::project_dir(&checkout, &prefix)?;
+        lay(&wt)?;
+        let target_dir = root.join("target").join(names.target);
         // One cargo invocation per test target: (crate dir, target name).
         let mut runs: BTreeMap<(String, String), Failures> = BTreeMap::new();
+        let mut built: BTreeMap<(String, String), bool> = BTreeMap::new();
         // Module files emptied to get their target to build, with why their tests are
         // unverifiable (`None` for a file that fails in the unmodified build), and why a
         // target never built.
@@ -2235,8 +2285,23 @@ fn run_on_base(
                 Some(Outcome::Passed) => Red::Green,
                 Some(Outcome::Failed) => Red::Assert,
                 Some(Outcome::Ignored) => Red::NotRun,
-                None if target.module.is_none() && !run.success => Red::Compile,
-                None => Red::NotRun,
+                None if run.success || target.module.is_some() => Red::NotRun,
+                None if names.crash == Red::Compile => Red::Compile,
+                // Cargo exits non-zero both for a failed build and for a binary that died.
+                None => {
+                    if !built.contains_key(&key) {
+                        let dir = wt.join(&crate_dir);
+                        let ok = dir.join("Cargo.toml").is_file()
+                            && cargo_test(&dir, &["--no-run", "--test", &stem], Some(&target_dir))?
+                                .success;
+                        built.insert(key.clone(), ok);
+                    }
+                    if built[&key] {
+                        names.crash
+                    } else {
+                        Red::Compile
+                    }
+                }
             };
             // GATE-068: keep an assertion failure's text, e.g. for its counterexample.
             if red == Red::Assert {
@@ -2257,7 +2322,7 @@ fn run_on_base(
             if let Some(cmd) = &s.setup {
                 let dir = setup_dir(&wt, pkg, cmd);
                 if set_up.insert((dir.clone(), cmd.clone())) {
-                    run_setup(&dir, pkg, s, cmd)?;
+                    run_setup(&dir, pkg, s, cmd, names.place)?;
                 }
             }
             let picked: Vec<testscan::TestFn> = job.jobs.iter().map(|(_, t)| t.clone()).collect();
@@ -2267,11 +2332,13 @@ fn run_on_base(
             // fails to load still gets a report entry for its file (GATE-033, GATE-047).
             if res.no_report {
                 anyhow::bail!(
-                    "{}:{} wrote no report on base, so red-on-base can't be checked; \
+                    "{}:{} wrote no report {}, so {} can't be checked; \
                      declare `setup` for the suite (e.g. `setup = \"pnpm install --frozen-lockfile\"`) \
                      or `red_on_base = \"skip\"` with a `reason`\n{}",
                     pkg.path,
                     s.runner.as_str(),
+                    names.place,
+                    names.check,
                     res.build_errors.join("\n")
                 );
             }
@@ -2287,7 +2354,7 @@ fn run_on_base(
                     Some(JoinedOutcome::Failed) => Red::Assert,
                     Some(JoinedOutcome::BuildFailed) => Red::Compile,
                     Some(JoinedOutcome::Skipped) => Red::NotRun,
-                    None if failed_early => Red::Compile,
+                    None if failed_early => names.crash,
                     None => Red::NotRun,
                 };
                 let key = (id.clone(), t.name.clone());
@@ -2400,6 +2467,7 @@ fn run_setup(
     pkg: &crate::config::Package,
     s: &crate::config::Suite,
     cmd: &str,
+    place: &str,
 ) -> Result<()> {
     let out = suite::shell(cmd)
         .current_dir(dir)
@@ -2424,7 +2492,7 @@ fn run_setup(
     let lines: Vec<&str> = text.lines().collect();
     let tail = lines[lines.len().saturating_sub(SETUP_ERROR_LINES)..].join("\n");
     anyhow::bail!(
-        "setup `{cmd}` failed on base for {}:{} ({})\n{tail}",
+        "setup `{cmd}` failed {place} for {}:{} ({})\n{tail}",
         pkg.path,
         s.runner.as_str(),
         out.status

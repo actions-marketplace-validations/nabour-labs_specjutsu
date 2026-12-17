@@ -312,7 +312,7 @@ fn is_comment(line: &str) -> bool {
 
 /// The lines directly above the declaration on line index `start`, nearest first: attributes,
 /// decorators and comments, including attributes and decorators that span several lines.
-fn attributes_above<'a>(lines: &[&'a str], start: usize) -> Vec<&'a str> {
+pub(crate) fn attributes_above<'a>(lines: &[&'a str], start: usize) -> Vec<&'a str> {
     let opens = |l: &str| l.chars().filter(|c| matches!(c, '(' | '[')).count() as isize;
     let closes = |l: &str| l.chars().filter(|c| matches!(c, ')' | ']')).count() as isize;
     let starts_attribute = |l: &str| {

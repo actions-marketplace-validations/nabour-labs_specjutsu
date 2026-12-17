@@ -7,6 +7,11 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `sj gate` catches a test that was weakened after its red commit. When a scenario's test or
+  support files changed since the branch's last `test(<ID>)` commit, the gate runs the
+  committed tests against head's code and fails as `test-weakened` if they don't pass, or as
+  `test-changed` if they no longer compile or load. A `test(<ID>)` commit that edits a test
+  after its code is listed as `test-edited`.
 - Rust tests can live in modules of one test binary: a test in `tests/it/auth.rs` under
   `tests/it/main.rs` runs with `--test it`, in `sj test <ID>` and on base in `sj gate`, which
   used to report it as an inline test. A module that doesn't compile on base is `red:compile`
