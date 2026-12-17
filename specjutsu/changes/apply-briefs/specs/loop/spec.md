@@ -17,8 +17,9 @@ project's `sj-apply` skill, read from `.claude/skills/sj-apply/`, then
 `.agents/skills/sj-apply/`, else the copy built into `sj`. It SHALL print the text after the
 prompt's first line that is exactly `---`, less a last line that is the generated-file
 marker `sj update` adds to an installed copy, with these fields filled in: `<change>`, `<N>` (the
-task number), `<sj next output>` (what `sj next <change> --task <N>` prints, less any `notice:` line,
-which is for the controller), and
+task number), `<sj next output>` (what `sj next <change> --task <N>` prints, less the lines that are for the
+controller: any `notice:` line, the `files` list of files changed since the merge-base, and the
+`review:` line), and
 `<spec_root>`; for `review` and `re-review` also `<BASE>`, `<HEAD>` (the commit `HEAD`
 names) and `<commits>` (the task's commits, oldest first, as short hashes separated by
 spaces). The task's commits SHALL be `<rev>..HEAD` when `--since <rev>` is given, and
@@ -39,6 +40,10 @@ brief with no task commits SHALL print `sj: task <N> has no commits since <base>
 #### Scenario: LOOP-134 A re-review needs the commit it starts after
 - **WHEN** task 1.1 has review commits, and `sj next autorun-window --task 1.1 --brief re-review` runs without and then with `--since <R>`, where `<R>` is the green commit and one fix commit follows it
 - **THEN** the first prints `sj: --brief re-review for task 1.1 needs --since <commit>` and exits 2; the second prints a brief whose `<commits>` are the fix commit's short hash alone and whose `<BASE>` is `<R>`'s
+
+#### Scenario: LOOP-136 A brief leaves out the controller's lines
+- **WHEN** the branch of change `autorun-window` has changed `app/src/window.ts` since the merge-base, and `sj next autorun-window --brief tests` runs
+- **THEN** the brief has the task line, AUTO-007's text and `sj test AUTO-007`, and no line `files`, no line `  app/src/window.ts` and no line starting `review:`
 
 #### Scenario: LOOP-135 The project's edited prompt wins
 - **WHEN** `.claude/skills/sj-apply/test-writer-prompt.md` is `# Mine\n\n---\n\nTests for <change>, task <N>.\n` and `sj next autorun-window --brief tests` runs
