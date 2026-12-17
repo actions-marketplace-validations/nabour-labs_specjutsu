@@ -408,3 +408,89 @@ fn gate_129_a_test_in_a_child_of_a_module_that_does_not_compile_on_base_is_unver
     );
     assert!(!out.contains("proven ("), "{out}");
 }
+
+#[test]
+fn gate_131_a_sibling_test_that_crashes_the_binary_on_base_proves_nothing() {
+    let repo = Repo::with_lib(ADD_BUG);
+    repo.branch("feature");
+    repo.add_change("auth", &[("AUTH-004", "Add"), ("AUTH-005", "Zero")]);
+    repo.write("src/lib.rs", ADD_OK);
+    repo.write("tests/it/main.rs", "mod a;\nmod b;\n");
+    repo.write(
+        "tests/it/a.rs",
+        "#[test]\nfn auth_004_adds() {\n    \
+         if demo::add(2, 2) != 4 {\n        std::process::abort();\n    }\n    assert_eq!(demo::add(2, 2), 4);\n}\n",
+    );
+    // Passes on base, but the abort in `a` ends the binary long before it can report.
+    repo.write(
+        "tests/it/b.rs",
+        "#[test]\nfn auth_005_adds_zero() {\n    \
+         std::thread::sleep(std::time::Duration::from_secs(3));\n    \
+         assert_eq!(demo::add(0, 0), 0);\n}\n",
+    );
+    repo.commit("feat(AUTH-004, AUTH-005): green");
+    let (code, failures, out) = gate_failures(&repo, "never");
+    let auth_005: Vec<&String> = failures.iter().filter(|l| l.contains("AUTH-005")).collect();
+    assert_eq!(
+        (code, auth_005),
+        (
+            Some(1),
+            vec![
+                &"unverifiable AUTH-005 auth_005_adds_zero (test target `it` ended on base before reporting a result)"
+                    .to_string()
+            ]
+        ),
+        "{out}"
+    );
+    assert!(
+        !out.lines()
+            .any(|l| l.contains("AUTH-005") && l.contains("red:compile")),
+        "{out}"
+    );
+    assert!(!out.contains("proven ("), "{out}");
+}
+
+#[test]
+fn gate_132_a_module_in_a_folder_named_tests_belongs_to_its_target() {
+    let repo = Repo::with_lib(ADD_OK);
+    repo.branch("feature");
+    repo.add_change("auth", &[("AUTH-004", "Add")]);
+    repo.write("tests/it/main.rs", "mod tests {\n    mod math;\n}\n");
+    repo.write("tests/it/tests/math.rs", AUTH_TEST);
+    repo.commit("test(AUTH-004): adds");
+    let (code, failures, out) = gate_failures(&repo, "never");
+    assert_eq!(
+        (code, failures),
+        (
+            Some(1),
+            vec!["green-on-base AUTH-004 auth_004_adds".to_string()]
+        ),
+        "{out}"
+    );
+}
+
+#[test]
+fn gate_133_a_declared_name_for_a_module_target_is_the_one_run_on_base() {
+    let repo = Repo::with_lib(ADD_BUG);
+    let manifest = std::fs::read_to_string(repo.path().join("Cargo.toml")).unwrap();
+    repo.write(
+        "Cargo.toml",
+        &manifest.replace(
+            "\n[workspace]\n",
+            "autotests = false\n\n[[test]]\nname = \"integration\"\npath = \"tests/it/main.rs\"\n\n[workspace]\n",
+        ),
+    );
+    repo.write("tests/it/main.rs", "");
+    repo.commit("a declared module test target");
+    repo.branch("feature");
+    repo.add_change("auth", &[("AUTH-004", "Add")]);
+    repo.write("src/lib.rs", ADD_OK);
+    repo.write("tests/it/main.rs", "mod auth;\n");
+    repo.write("tests/it/auth.rs", AUTH_TEST);
+    repo.commit("feat(AUTH-004): green");
+    let (code, _, out) = gate_failures(&repo, "never");
+    assert_eq!(
+        (code, out.as_str()),
+        (Some(0), "gate: pass — 1 scenario proven (1 red:assert)\n")
+    );
+}
