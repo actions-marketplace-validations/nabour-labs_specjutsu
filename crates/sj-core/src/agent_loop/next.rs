@@ -236,6 +236,16 @@ fn scenario_bytes(n: &Next) -> usize {
 
 /// The compact text of [`next`].
 pub fn render(n: &Next) -> String {
+    render_with(n, true)
+}
+
+/// [`render`] for a subagent's brief: without the changed-files list and the `review:` line,
+/// which are for the controller.
+pub fn render_brief(n: &Next) -> String {
+    render_with(n, false)
+}
+
+fn render_with(n: &Next, controller: bool) -> String {
     let mut out = format!("change {}\ntask {}\n", n.change, n.task);
     if !n.task_files.is_empty() {
         out.push_str(&format!("files: {}\n", n.task_files.join(", ")));
@@ -250,7 +260,7 @@ pub fn render(n: &Next) -> String {
             None => out.push_str(&format!("missing {}\n\n", s.id)),
         }
     }
-    if let Some(files) = &n.files {
+    if let Some(files) = n.files.as_ref().filter(|_| controller) {
         out.push_str("files\n");
         for f in files {
             out.push_str(&format!("  {f}\n"));
@@ -259,8 +269,10 @@ pub fn render(n: &Next) -> String {
             out.push_str(&format!("  … {} more\n", n.files_omitted));
         }
     }
-    out.push_str(&n.review.line());
-    out.push('\n');
+    if controller {
+        out.push_str(&n.review.line());
+        out.push('\n');
+    }
     if let Some(p) = &n.principles {
         out.push_str(&format!("principles {p}\n"));
     }

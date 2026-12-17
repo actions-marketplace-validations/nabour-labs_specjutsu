@@ -171,7 +171,7 @@ pub fn brief(
     } else {
         None
     };
-    let output = next::render(&n);
+    let output = next::render_brief(&n);
     let spec_root_rel = spec_root
         .strip_prefix(root)
         .unwrap_or(spec_root)
