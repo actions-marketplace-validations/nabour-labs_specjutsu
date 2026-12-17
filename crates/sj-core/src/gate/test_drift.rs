@@ -83,26 +83,8 @@ pub(super) fn check(
                 continue;
             }
             let files: BTreeSet<String> = m.tests.iter().map(|t| test_key(t).0).collect();
-            if changed_support.is_empty() {
-                // Another scenario's test added beside these is no reason to run them (GATE-165).
-                let mut same = true;
-                for f in files.intersection(&changed) {
-                    let now = std::fs::read_to_string(root.join(f)).ok();
-                    same = match now {
-                        Some(now) => {
-                            let then = git.show(commit, f)?;
-                            file_for(root, config, &scenarios, &m.id, f, then)?
-                                == file_for(root, config, &scenarios, &m.id, f, now)?
-                        }
-                        None => false,
-                    };
-                    if !same {
-                        break;
-                    }
-                }
-                if same {
-                    continue;
-                }
+            if changed_support.is_empty() && files.is_disjoint(&changed) {
+                continue;
             }
             for t in &m.tests {
                 let file = test_key(t).0;
@@ -264,45 +246,6 @@ fn last_test_commits(
     Ok(out)
 }
 
-/// What `content`, as the file `path`, holds for scenario `id`: the keys of its tests, and the
-/// lines outside every test, where helpers live.
-fn file_for(
-    root: &Path,
-    config: &Config,
-    scenarios: &[spec::Scenario],
-    id: &str,
-    path: &str,
-    content: String,
-) -> Result<(BTreeSet<String>, Vec<String>)> {
-    let tests = testscan::scan_listed(root, config, &[path.to_string()], |_| Ok(content.clone()))?;
-    let lines: Vec<&str> = content.lines().collect();
-    let mut outside = vec![true; lines.len()];
-    for t in &tests {
-        let start = t.line.saturating_sub(1).min(lines.len());
-        let end = t.end_line.max(t.line).min(lines.len());
-        let above = crate::audit::attributes_above(&lines, start).len();
-        outside[start.saturating_sub(above)..end].fill(false);
-    }
-    let rest = lines
-        .iter()
-        .zip(outside)
-        .filter(|(l, out)| *out && !l.trim().is_empty())
-        .map(|(l, _)| l.to_string())
-        .collect();
-    let mut keys = BTreeSet::new();
-    for m in trace::build_report(scenarios, &tests).mapped {
-        if m.id != id {
-            continue;
-        }
-        for t in &m.tests {
-            if let Some(full) = scanned(&tests, t) {
-                keys.insert(crate::audit::untouched_key(full, &content));
-            }
-        }
-    }
-    Ok((keys, rest))
-}
-
 /// Warn for each `test(<ID>)` commit in `mb..HEAD` that comes after a `feat(<ID>)` commit and
 /// finds a test the scenario already had, or a support file, changed since the previous
 /// `test(<ID>)` commit, naming the commit that changed it (GATE-158/162/164). Adding a test is
@@ -382,39 +325,49 @@ fn list_edits(
         Ok(!had.is_subset(&has) || !support.is_empty())
     };
     let subjects: BTreeMap<&str, &str> = log.lines().filter_map(|l| l.split_once(' ')).collect();
-    let mut coded: BTreeSet<String> = BTreeSet::new();
+    let mut coded: BTreeMap<String, &str> = BTreeMap::new();
     let mut previous: BTreeMap<String, &str> = BTreeMap::new();
     for line in log.lines() {
         let Some((sha, subject)) = line.split_once(' ') else {
             continue;
         };
-        coded.extend(ids_of(subject, "feat"));
+        for id in ids_of(subject, "feat") {
+            coded.entry(id).or_insert(sha);
+        }
         for id in ids_of(subject, "test") {
             if !targets.contains(&id) {
                 continue;
             }
             let before = previous.insert(id.clone(), sha);
-            if !coded.contains(&id) {
+            let Some(feat) = coded.get(&id) else {
                 continue;
-            }
-            let commits = match before {
-                Some(before) => {
-                    if !edits(&id, before, sha)? {
-                        continue;
-                    }
-                    git.run(&[
-                        "rev-list",
-                        "--reverse",
-                        "--topo-order",
-                        "--no-merges",
-                        sha,
-                        &format!("^{before}"),
-                        &format!("^{mb}"),
-                    ])?
-                }
+            };
+            let listed = match before {
+                Some(before) => git.run(&[
+                    "rev-list",
+                    "--reverse",
+                    "--topo-order",
+                    "--no-merges",
+                    sha,
+                    &format!("^{before}"),
+                    &format!("^{mb}"),
+                ])?,
                 None => sha.to_string(),
             };
-            for c in commits.lines() {
+            // Only what came after the first `feat(<ID>)` is after its code.
+            let all: Vec<&str> = listed.lines().collect();
+            let from = all.iter().position(|c| c == feat).unwrap_or(0);
+            let commits = &all[from..];
+            let since = match (before, from) {
+                (Some(before), 0) => Some(before.to_string()),
+                (_, _) => commits.first().map(|c| format!("{c}^")),
+            };
+            if let (Some(since), Some(_)) = (since, before) {
+                if !edits(&id, &since, sha)? {
+                    continue;
+                }
+            }
+            for c in commits {
                 if edits(&id, &format!("{c}^"), c)? {
                     let short = c.get(..7).unwrap_or(c);
                     let subject = subjects.get(c).copied().unwrap_or_default();
@@ -422,7 +375,6 @@ fn list_edits(
                     if !gate.warnings.contains(&warning) {
                         gate.warnings.push(warning);
                     }
-                    break;
                 }
             }
         }
