@@ -69,6 +69,10 @@ git directory, so linked worktrees share it. A missing file SHALL be created wit
 line and made executable; an existing file SHALL keep every byte, with the block appended.
 When `pre-commit` holds a marked block, `sj init --agents git` and `sj update` SHALL remove it as
 `--remove-agents` does, but only once the block is in `commit-msg`.
+The block SHALL NOT move, and both files SHALL be left as they are with a line saying why, when
+`commit-msg` is not executable on Unix or is the same file as `pre-commit`. A `commit-msg` that is
+not UTF-8 text is one that could not run an appended block, and `--remove-agents` SHALL leave it as
+it is and still remove the block from `pre-commit`.
 `sj init --remove-agents git` SHALL remove the block from `commit-msg` and from `pre-commit`, byte
 for byte, and delete a file left with only the shebang. When `core.hooksPath` is set, init SHALL
 write nothing for `git`, SHALL print
@@ -121,3 +125,15 @@ nothing and exit 0. A failure to run `git` at all SHALL still be an error.
 #### Scenario: ADAPT-102 A block that cannot move stays
 - **WHEN** `.git/hooks/pre-commit` holds the old marked block, `.git/hooks/commit-msg` starts with `#!/usr/bin/env python3`, and `sj update` runs
 - **THEN** both files are unchanged and it prints the `would not run an appended block` line for `commit-msg`
+
+#### Scenario: ADAPT-103 A block does not move into a hook git would not run
+- **WHEN** `.git/hooks/pre-commit` holds the old marked block, `.git/hooks/commit-msg` holds `#!/bin/sh` with mode 0644, and `sj update` runs on Unix
+- **THEN** both files and their modes are unchanged, it prints `git: .git/hooks/commit-msg is not executable; make it executable and run sj update`, and it exits 0
+
+#### Scenario: ADAPT-104 A block does not move into its own file
+- **WHEN** `.git/hooks/commit-msg` is a symlink to `pre-commit`, which holds the old marked block, and `sj update` runs on Unix
+- **THEN** the symlink and `pre-commit` are unchanged, it prints `git: .git/hooks/commit-msg and .git/hooks/pre-commit are the same file; give commit-msg its own file and run sj update`, and it exits 0
+
+#### Scenario: ADAPT-105 A commit-msg that is not text is left alone
+- **WHEN** `.git/hooks/commit-msg` holds bytes that are not UTF-8, `.git/hooks/pre-commit` holds the old marked block, and `sj update` then `sj init --remove-agents git` run
+- **THEN** update prints the `would not run an appended block` line for `commit-msg`, changes neither file and exits 0; removal exits 0, removes the block from `pre-commit` and leaves `commit-msg` byte for byte
