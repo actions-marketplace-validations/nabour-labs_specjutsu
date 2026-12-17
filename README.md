@@ -2317,7 +2317,7 @@ global copies and `sj init --remove-agents <list> --global` removes them.
 `sj doctor` prints where the skills come from: `skills: project`,
 `skills: global` or `skills: project, global`.
 
-## The git pre-commit hook
+## The git commit-msg hook
 
 An agent loads its edit hook only when its session starts inside the repository. The `git`
 adapter is a backstop that holds whichever agent, folder or editor made the change:
@@ -2327,40 +2327,60 @@ sj init --agents git             # opt in; `auto` never installs it
 sj init --remove-agents git      # gives the hook file back byte for byte
 ```
 
-It appends a block marked `# specjutsu:begin` / `# specjutsu:end` to `pre-commit` in the
+It appends a block marked `# specjutsu:begin` / `# specjutsu:end` to `commit-msg` in the
 hooks folder of the common git directory, so linked worktrees share it. A missing file is
 created with `#!/bin/sh` and made executable; an existing one keeps its mode, and your own
 script stays first and unchanged. Init writes nothing for `git`, prints the line to add and
 exits 0 when the block could not run there:
 
-- `core.hooksPath` is set, as husky does: `git: core.hooksPath is <path>; add "sj hook git pre-commit" to its pre-commit hook`.
+- `core.hooksPath` is set, as husky does: `git: core.hooksPath is <path>; add 'sj hook git commit-msg "$1"' to its commit-msg hook`.
 - The existing hook is in another language, or runs `exec` or `exit` at its top level before
-  the block, as the pre-commit framework's hook and copies of `pre-commit.sample` do:
-  `git: .git/hooks/pre-commit would not run an appended block; add "sj hook git pre-commit" to it`.
-  Lefthook and the pre-commit framework write `.git/hooks/pre-commit` themselves, so add the
+  the block: `git: .git/hooks/commit-msg would not run an appended block; add 'sj hook git commit-msg "$1"' to it`.
+  Lefthook and the pre-commit framework manage their hook files themselves, so add the
   command to their config instead.
 
 Outside a git repository init prints `git: not a git repository; skipped` and installs the
 other agents named.
 
-The block runs `sj hook git pre-commit`, which makes the same decision as the agents'
-pre-edit hooks for every staged path (`git diff --cached`), deletions and renames included,
-each in the project whose `specjutsu.toml` is its nearest folder above it. In `guided` and
-`strict` modes a staged source file before its red run stops the commit:
+The block runs `sj hook git commit-msg "$1"`, which checks every staged path
+(`git diff --cached`), deletions and renames included, each in the project whose
+`specjutsu.toml` is its nearest folder above it. The commit message says which scenarios
+need a red run:
+
+| Subject | Judged by |
+| --- | --- |
+| `feat(AUTH-006): green` or `fix(AUTH-006): …` | AUTH-006, whichever task is active |
+| `feat(AUTH-005..007): …`, `feat(AUTH-005, AUTH-007): …` | every scenario in the range or list |
+| `feat(AUTH-999): …`, where no scenario is AUTH-999 | refused: `no scenario AUTH-999` |
+| anything else: `chore: …`, `feat(cli): …`, `fix(UTF-8): …` | the active task's scenarios, as the agents' pre-edit hooks are |
+
+The scope counts only when all of it is scenario IDs whose prefixes the project uses. A
+leading `fixup!`, `squash!` or `amend!` is ignored. In `guided` and `strict` modes a staged
+source file before its red run stops the commit:
 
 ```text
-specjutsu: src/auth.rs: write a failing test for AUTH-005 first (sj test AUTH-005)
+specjutsu: src/auth.rs: write a failing test for AUTH-006 first (sj test AUTH-006)
 specjutsu: to commit anyway, git commit --no-verify
 ```
 
-`git commit --no-verify` is the way around it; the CI gate stays the hard line. The check
-uses the active task, so commit a task's code before `sj task done` closes it. In `advisory`
-mode it prints the same lines and lets the commit through. Unstaged files are not judged,
-merges, rebases and cherry-picks are skipped, and a broken setup (an invalid
-`specjutsu.toml`, an `sj` that fails or isn't on `PATH`) lets the commit through with a
-warning. `sj doctor` prints `git: hook` when the block is installed, and when an agent's
-edit hook is installed without it, `hint    back the agent hooks with a git pre-commit: sj init --agents git`
+This catches mistakes, not a determined bypass: `git commit --no-verify` or a message with
+no scenario ID gets past it, and it asks only that a red run exists, not that it came before
+the code. The CI gate stays the hard line. In `advisory` mode it prints the same lines and
+lets the commit through. Unstaged files are not judged, merges, rebases and cherry-picks are
+skipped, and a broken setup (an invalid `specjutsu.toml`, an `sj` that fails or isn't on
+`PATH`) lets the commit through with a warning.
+
+`sj doctor` prints `git: hook` when the block is installed, and when an agent's edit hook is
+installed without it, `hint    back the agent hooks with a git pre-commit: sj init --agents git`
 (under `core.hooksPath`, the line to add there instead).
+
+### Upgrading from the pre-commit hook
+
+Earlier versions installed the block in `pre-commit`, which git runs before the message
+exists. `sj update` (or `sj init --agents git`) moves it to `commit-msg`; if your `commit-msg`
+can't take the block, it stays where it is. `sj hook git pre-commit` still works and still
+judges by the active task, so a line you added by hand keeps working; replace it with
+`sj hook git commit-msg "$1"` in your `commit-msg` hook to get the check by scenario.
 
 ## Importing Spec Kit
 
