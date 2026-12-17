@@ -2235,8 +2235,6 @@ fn run_on_base(
                 Some(Outcome::Passed) => Red::Green,
                 Some(Outcome::Failed) => Red::Assert,
                 Some(Outcome::Ignored) => Red::NotRun,
-                // A crate that is new in the change is not on base to compile.
-                None if !wt.join(&crate_dir).join("Cargo.toml").is_file() => Red::Compile,
                 None if target.module.is_none() && !run.success => Red::Compile,
                 None => Red::NotRun,
             };
