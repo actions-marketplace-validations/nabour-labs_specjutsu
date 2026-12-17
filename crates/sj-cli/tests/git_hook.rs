@@ -959,3 +959,129 @@ fn adapt_078_a_project_in_a_subfolder_is_judged() {
         "{stderr}"
     );
 }
+
+const BLOCKED_006: &str =
+    "specjutsu: src/auth.rs: write a failing test for AUTH-006 first (sj test AUTH-006)";
+
+/// `gated()` with a second task naming AUTH-006, red runs recorded for exactly `red`, and
+/// `src/auth.rs` modified but not staged. The active task names AUTH-005.
+fn two_tasks(mode: &str, red: &[&str], keep_006: bool) -> Repo {
+    let repo = gated();
+    let config = std::fs::read_to_string(repo.path().join("specjutsu.toml")).unwrap();
+    repo.write(
+        "specjutsu.toml",
+        &config.replace("mode = \"guided\"", &format!("mode = \"{mode}\"")),
+    );
+    let marker = if keep_006 { " [keep]" } else { "" };
+    repo.write(
+        "specjutsu/changes/add-oauth-login/specs/auth/spec.md",
+        &format!(
+            "## ADDED Requirements\n\n### Requirement: Tokens\nThe system SHALL refresh tokens.\n\n\
+             #### Scenario: AUTH-005 Refresh\n- **WHEN** a token expires\n- **THEN** it is refreshed\n\n\
+             #### Scenario: AUTH-006{marker} Revoke\n- **WHEN** a token is revoked\n- **THEN** it is refused\n"
+        ),
+    );
+    repo.write(
+        "specjutsu/changes/add-oauth-login/tasks.md",
+        "- [ ] 2.1 Refresh tokens (AUTH-005)\n- [ ] 2.2 Revoke tokens (AUTH-006)\n",
+    );
+    let runs: String = red
+        .iter()
+        .map(|id| {
+            format!(
+                "{{\"v\":1,\"run\":\"r\",\"ts\":1,\"tree\":\"t\",\"test\":\"auth.rs::{id}\",\"ids\":[\"{id}\"],\"result\":\"failed\"}}\n"
+            )
+        })
+        .collect();
+    if !runs.is_empty() {
+        repo.write(".specjutsu/ledger/runs.jsonl", &runs);
+    }
+    repo
+}
+
+/// `sj hook git commit-msg` on a message file holding `message`, as git runs it.
+fn commit_msg(repo: &Repo, message: &str) -> assert_cmd::assert::Assert {
+    repo.write(".git/COMMIT_EDITMSG", &format!("{message}\n"));
+    sj(repo)
+        .args(["hook", "git", "commit-msg", ".git/COMMIT_EDITMSG"])
+        .assert()
+}
+
+fn assert_silent_pass(run: assert_cmd::assert::Assert) {
+    run.code(0).stdout("").stderr("");
+}
+
+#[test]
+fn adapt_089_a_named_scenario_with_no_red_run_is_refused() {
+    let repo = two_tasks("guided", &["AUTH-005"], false);
+    git(&repo, &["add", "src/auth.rs"]);
+    let run = commit_msg(&repo, "feat(AUTH-006): green").code(1);
+    let stderr = String::from_utf8(run.get_output().stderr.clone()).unwrap();
+    assert_eq!(
+        stderr.lines().collect::<Vec<_>>(),
+        [BLOCKED_006, BYPASS],
+        "{stderr}"
+    );
+}
+
+#[test]
+fn adapt_090_a_later_tasks_commit_passes_on_its_own_red_run() {
+    let repo = two_tasks("guided", &["AUTH-006"], false);
+    git(&repo, &["add", "src/auth.rs"]);
+    assert_silent_pass(commit_msg(&repo, "feat(AUTH-006): green"));
+}
+
+#[test]
+fn adapt_091_a_fix_is_judged_like_a_feat() {
+    let repo = two_tasks("guided", &["AUTH-005"], false);
+    git(&repo, &["add", "src/auth.rs"]);
+    let run = commit_msg(&repo, "fix(AUTH-006): refresh twice").code(1);
+    let stderr = String::from_utf8(run.get_output().stderr.clone()).unwrap();
+    assert!(stderr.lines().any(|l| l == BLOCKED_006), "{stderr}");
+}
+
+#[test]
+fn adapt_095_a_commit_with_no_staged_source_file_passes() {
+    let repo = two_tasks("guided", &[], false);
+    repo.write("README.md", "# auth\n");
+    git(&repo, &["add", "README.md"]);
+    assert_silent_pass(commit_msg(&repo, "feat(AUTH-006): document refresh"));
+}
+
+#[test]
+fn adapt_096_a_keep_scenario_needs_no_red_run() {
+    let repo = two_tasks("guided", &[], true);
+    git(&repo, &["add", "src/auth.rs"]);
+    assert_silent_pass(commit_msg(&repo, "feat(AUTH-006): move"));
+}
+
+#[test]
+fn adapt_099_advisory_mode_warns_and_lets_the_commit_through() {
+    let repo = two_tasks("advisory", &["AUTH-005"], false);
+    git(&repo, &["add", "src/auth.rs"]);
+    let run = commit_msg(&repo, "feat(AUTH-006): green").code(0);
+    let stderr = String::from_utf8(run.get_output().stderr.clone()).unwrap();
+    assert_eq!(
+        stderr.lines().collect::<Vec<_>>(),
+        [BLOCKED_006],
+        "{stderr}"
+    );
+}
+
+#[test]
+fn adapt_100_an_unreadable_message_file_never_blocks() {
+    let repo = two_tasks("guided", &["AUTH-005"], false);
+    git(&repo, &["add", "src/auth.rs"]);
+    assert!(!repo.path().join("missing.txt").exists());
+    let run = sj(&repo)
+        .args(["hook", "git", "commit-msg", "missing.txt"])
+        .assert()
+        .code(0);
+    let stderr = String::from_utf8(run.get_output().stderr.clone()).unwrap();
+    assert!(
+        stderr
+            .lines()
+            .any(|l| l.starts_with("specjutsu: hook error:") && l.contains("missing.txt")),
+        "{stderr}"
+    );
+}
