@@ -13,7 +13,10 @@ run, in each configured suite:
 It SHALL print `affected: <names>` before the results, naming the Cargo members in name order (or
 `workspace`) and the other suites as `<package>:<runner>`, joined with `, `. When nothing is
 affected it SHALL print `test: nothing affected since <base>`, run nothing, write no ledger
-record and exit 0. `--affected` SHALL NOT be given with a scope.
+record and exit 0. With `--json` it SHALL print neither line: the JSON output SHALL have an
+`affected` array of the same names, empty when nothing is affected. Only suites `specjutsu.toml`
+configures count: with no Cargo suite, no Cargo member is looked for. `--affected` SHALL NOT be
+given with a scope.
 
 #### Scenario: RUN-053 A changed crate runs with its dependents
 - **WHEN** a Cargo workspace has members `core`, `cli` (depends on `core`) and `web`, and `core/src/lib.rs` changed since the merge-base without being committed, and `sj test --affected` runs
@@ -30,3 +33,7 @@ record and exit 0. `--affected` SHALL NOT be given with a scope.
 #### Scenario: RUN-056 Nothing changed runs nothing
 - **WHEN** no file changed since the merge-base with `main`, and `sj test --affected` runs
 - **THEN** it prints `test: nothing affected since main`, runs no test, writes no ledger record and exits 0
+
+#### Scenario: RUN-057 The JSON output lists what is affected
+- **WHEN** `core/src/lib.rs` changed in the workspace of RUN-053, and `sj test --affected --json` runs
+- **THEN** stdout is one JSON document whose `affected` is `["cli", "core"]`, and no `affected:` line is printed
