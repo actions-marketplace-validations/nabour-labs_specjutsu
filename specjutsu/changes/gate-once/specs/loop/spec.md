@@ -41,6 +41,10 @@ and SHALL print the same `awaiting-gate` line for it.
 - **THEN** the box of 2.1 is checked, the output has `awaiting-gate AUTH-006 (red only after source changed: src/auth.rs)`, and it exits 0
 - **AND** `sj verify` then prints `unproven AUTH-006 (red only after source changed: src/auth.rs)` and exits 1
 
+#### Scenario: LOOP-143 Guided task done names the gate instead of warning
+- **WHEN** mode is `guided`, task 1.1 naming AUTH-007 is checked, and `sj task done auth 2.1` runs for a task naming AUTH-006, red only after `src/auth.rs` changed
+- **THEN** the box of 2.1 is checked, the output has `awaiting-gate AUTH-006 (red only after source changed: src/auth.rs)` followed by a line starting `        fix: run sj gate --base main`, has no line containing `unproven AUTH-006`, and it exits 0
+
 ## MODIFIED Requirements
 
 ### Requirement: Task completion can require proof
