@@ -18,10 +18,12 @@ Anything the controller adds after this brief is context from earlier tasks.
 
 1. **Ask first.** If anything in the scenario is unclear, ask now and stop. Don't guess
    values or behaviour.
-2. **Write the failing test.** Read `writing-good-tests.md` first. One test per scenario,
-   linked by ID in its name (`fn auth_005_refreshes_token`) or a `// spec: AUTH-005` line.
-   Assert the THEN with the scenario's concrete values, through the public interface, not
-   through mocks of the code under test. Name the functions and types the code should have
+2. **Write the failing test.** Read `writing-good-tests.md` first: it is next to this
+   prompt in the `sj-apply` skill folder (`.claude/skills/sj-apply/` or
+   `.agents/skills/sj-apply/`). One test per scenario, linked by ID in its name
+   (`fn auth_005_refreshes_token`) or a `// spec: AUTH-005` line. Assert the THEN with the
+   scenario's concrete values, through the public interface, not through mocks of the code
+   under test. Name the functions and types the code should have
    the way a caller would want them. Put Rust tests in the crate's `tests/` directory, and
    other tests where the suite's `tests` globs find them, so CI can run them against the
    base branch.

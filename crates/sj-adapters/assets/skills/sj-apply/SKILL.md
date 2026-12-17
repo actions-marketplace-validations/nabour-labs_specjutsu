@@ -26,11 +26,11 @@ findings with `sj-propose` before any test.
 
 ### 1. Get the task
 
-Run `sj next <change>`. A subagent's brief is `sj next <change> --task <N> --brief <stage>`:
-`sj next --brief tests`, `sj next --brief implement`, `sj next --brief review` or
-`sj next --brief re-review`. It fills the stage's prompt (`test-writer-prompt.md`,
-`implementer-prompt.md`, `task-reviewer-prompt.md`, `re-review-prompt.md`) with the task,
-its scenarios and, for a review, its own commits. Send it unchanged: append only earlier
+Run `sj next <change>`; before a no-scenario task, note `git rev-parse HEAD` for its
+review's `--since`. A subagent's brief is `sj next <change> --task <N> --brief <stage>`.
+It fills the stage's prompt (`test-writer-prompt.md`, `implementer-prompt.md`,
+`task-reviewer-prompt.md`, `re-review-prompt.md`) with the task, its scenarios and, for a
+review, its own commits. Send it unchanged: append only earlier
 tasks' interfaces or decisions it can't see in the code, or a re-review's findings.
 
 ### 2. Tests: `sj-tests`
@@ -55,8 +55,8 @@ Send `sj next --brief implement`. It makes the tests pass without editing them a
 
 ### 4. Review: a fresh reviewer subagent (when `review:` lists `per-task`)
 
-Start `sj-review` with `sj next --brief review` (`--since` the commit before the task for a
-task with no scenario); it must not have seen the work. Add nothing: not the subagents'
+Start `sj-review` with `sj next --brief review` (`--since` the HEAD noted in step 1 for a
+no-scenario task); it must not have seen the work. Add nothing: not the subagents'
 reports, nor what to ignore.
 
 Without `per-task`, skip this step unless the task is a `(no-scenario: …)` task that edits
@@ -64,11 +64,12 @@ source or was reported `DONE_WITH_CONCERNS`: those are always reviewed.
 
 ### 5. The fix loop: at most the `review:` rounds (default 3 rounds)
 
-On `CHANGES_REQUESTED`, note HEAD and send the findings, as written, to
+On `CHANGES_REQUESTED`, note `git rev-parse HEAD` and send the findings, as written, to
 `sj-implement` (to `sj-tests` for a finding about a test). Then start a fresh `sj-review`
 with `sj next --brief re-review --since <that HEAD>`, the findings appended. The first
-review is round 1. If the last round still says `CHANGES_REQUESTED`, stop and tell the user the open findings and each side's view. If a finding is wrong, say why in
-the next round; don't drop it quietly.
+review is round 1. If the last round still says `CHANGES_REQUESTED`, stop and tell the user
+the open findings and each side's view. If a finding is wrong, say why in the next round;
+don't drop it quietly.
 
 ### 6. Close the task
 
@@ -93,7 +94,8 @@ once, each task with its own subagents and fix loop.
 Dispatch a `(no-scenario: …)` task without the test steps, to `sj-implement`. Do it yourself
 only if it edits no source files. Run it on its own, not in a `[P]` batch. Always review a
 `(no-scenario: …)` task that edits source files, whatever its stated reason; its brief has
-the task line in place of scenario text. Review any other only if it changes behaviour or files other than its stated kind.
+the task line in place of scenario text. Review any other only if it changes behaviour or
+files other than its stated kind.
 
 For a decision the code should keep that no scenario describes, stop: add the scenario with
 `sj-propose`, name it in the task in place of `(no-scenario: …)`, revert that code and redo

@@ -21,7 +21,8 @@ A scenario with a `- **FOR ALL**` step needs a property test that generates the 
 `proptest! { ... }` or `#[proptest]` in Rust, `@given(...)` from `hypothesis` in Python,
 `fc.assert(fc.property(...))` or `fc.asyncProperty(...)` in TypeScript or JavaScript, with
 `fc` imported from `fast-check`. Example tests beside it need not fail on base, but must
-pass at head; only property tests count as red-on-base evidence. Without one, `sj gate` fails `not-property <ID> <test>`.
+pass at head; only property tests count as red-on-base evidence. Without one, `sj gate`
+fails `not-property <ID> <test>`.
 
 ## Watch it fail for the right reason
 
@@ -110,4 +111,4 @@ record green. A connection error is not a red.
 - You wrote implementation code before you saw `sj test <ID>` fail.
 - The test would still pass if you deleted the code you just wrote.
 - You changed an assertion to match what the code does instead of what the scenario says.
-<!-- specjutsu:generated 881ec3bc4e9d5ef9 -->
+<!-- specjutsu:generated 5f87a0b244c7021f -->

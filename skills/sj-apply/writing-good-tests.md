@@ -21,7 +21,8 @@ A scenario with a `- **FOR ALL**` step needs a property test that generates the 
 `proptest! { ... }` or `#[proptest]` in Rust, `@given(...)` from `hypothesis` in Python,
 `fc.assert(fc.property(...))` or `fc.asyncProperty(...)` in TypeScript or JavaScript, with
 `fc` imported from `fast-check`. Example tests beside it need not fail on base, but must
-pass at head; only property tests count as red-on-base evidence. Without one, `sj gate` fails `not-property <ID> <test>`.
+pass at head; only property tests count as red-on-base evidence. Without one, `sj gate`
+fails `not-property <ID> <test>`.
 
 ## Watch it fail for the right reason
 
