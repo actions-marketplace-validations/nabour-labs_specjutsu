@@ -11,7 +11,7 @@ Files: crates/sj-core/src/authoring/**, crates/sj-core/src/agent_loop/**, crates
 Files: skills/**, adapters/**, crates/sj-adapters/assets/**, crates/sj-adapters/tests/**, .claude/**, .agents/**, CLAUDE.md, AGENTS.md
 - [x] 3.1 Final mode in sj-review, and sj-apply with and without `final` (SKILL-043, SKILL-044, SKILL-011..013)
 - [x] 3.2 Small path in sj-explore, sj-propose and sj-clarify (SKILL-045..047)
-- [ ] 3.3 The CLAUDE.md and AGENTS.md blocks name the small path (SKILL-048)
+- [x] 3.3 The CLAUDE.md and AGENTS.md blocks name the small path (SKILL-048)
 
 ## 4. Docs
 Files: README.md, CHANGELOG.md, docs/**, site/**
