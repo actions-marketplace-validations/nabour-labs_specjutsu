@@ -634,3 +634,155 @@ a different scenario, or that the head tree uses twice, and SHALL name the next 
 - **WHEN** the clash is on `MATH-002`, the branch also has `MATH-004`, and `main`'s archive
   has `MATH-006`
 - **THEN** the fix line names `MATH-007`
+
+### Requirement: Red-on-base runs tests in modules of a test target
+A test in a file under `<package>/tests/<target>/`, where `<package>/tests/<target>/main.rs`
+exists, SHALL NOT be reported as an inline test. The gate SHALL run it on base with
+`--test <target>`, running only the target's tests under check, and SHALL take its result from
+the test of that name in that file's module.
+
+#### Scenario: GATE-124 A module test that fails its assertion on base is red:assert
+- **WHEN** a change adds AUTH-004 with its test in `tests/it/auth.rs`, declared by `tests/it/main.rs`, and the test fails an assertion on base and passes at head
+- **THEN** `sj gate --base main` prints `gate: pass — 1 scenario proven (1 red:assert)`
+
+#### Scenario: GATE-125 A module test that passes on base fails the gate
+- **WHEN** a change adds AUTH-004 with its test in `tests/it/auth.rs`, declared by `tests/it/main.rs`, and the test passes on base
+- **THEN** the gate fails with reason `green-on-base AUTH-004 <test name>`
+
+#### Scenario: GATE-126 Same-named tests in two modules are judged separately
+- **WHEN** a change adds AUTH-004 with test `works` in `tests/it/a.rs`, which fails its assertion on base, and AUTH-005 with test `works` in `tests/it/b.rs`, which passes on base
+- **THEN** the gate fails with `green-on-base AUTH-005 works` and reports no `green-on-base AUTH-004`
+
+#### Scenario: GATE-127 Only the tests under check run on base
+- **WHEN** a change adds AUTH-004 with its test in `tests/it/auth.rs`, and `tests/it/other.rs` holds an unchanged test that appends a line to a marker file each time it runs
+- **THEN** after `sj gate --base main` the marker file has one line, from the head run
+
+### Requirement: A missing test target on base is not proof
+When cargo reports that the test target of a target test does not exist on base, the gate SHALL
+report the test as `unverifiable <ID> <test name> (no test target \`<target>\` on base)` and
+SHALL NOT record it as `red:compile`.
+
+#### Scenario: GATE-128 A test whose target does not exist is unverifiable
+- **WHEN** the package sets `autotests = false`, declares `[[test]]` `it` at `tests/it.rs`, and a change adds AUTH-004 with a test that passes on base in `tests/math.rs`, included by `mod math;` in `tests/it.rs`
+- **THEN** the gate fails with `unverifiable AUTH-004 <test name> (no test target \`math\` on base)` and proves nothing
+
+### Requirement: A compile failure is credited only to the modules that fail
+When a test target with modules does not compile on base, the gate SHALL record `red:compile`
+for the tests in the module files that do not compile, and SHALL run the tests of the other
+modules on base without them. When the build fails outside the target's module files, the gate
+SHALL report the target's tests as `unverifiable <ID> <test name> (<file> does not compile on base)`.
+
+#### Scenario: GATE-129 A passing test is not proven by a sibling module's compile error
+- **WHEN** a change adds AUTH-004 with its test in `tests/it/a.rs`, which calls a function that does not exist on base, and AUTH-005 with its test in `tests/it/b.rs`, which passes on base
+- **THEN** the gate fails with `green-on-base AUTH-005 <test name>` and reports no failure for AUTH-004
+
+#### Scenario: GATE-130 A shared helper that does not compile on base proves nothing
+- **WHEN** a change adds AUTH-004 with a test in `tests/it/a.rs` that passes on base, and edits `tests/it/main.rs` to hold a helper that calls a function that does not exist on base
+- **THEN** the gate fails with `unverifiable AUTH-004 <test name> (tests/it/main.rs does not compile on base)`
+
+### Requirement: A module target is resolved and judged as Cargo builds it
+The gate SHALL resolve a test file's target the way `sj test <ID>` does: from the nearest
+package, preferring a module target `tests/<target>/main.rs` over a top-level one, and using the
+`name` of a `[[test]]` declared at that `main.rs`. When a module target builds on base but its
+binary ends without reporting a result for a test, the gate SHALL report the test as
+`unverifiable <ID> <test name> (test target \`<target>\` ended on base before reporting a result)`
+and SHALL NOT record it as `red:compile`.
+
+#### Scenario: GATE-131 A sibling test that crashes the binary on base proves nothing
+- **WHEN** a change adds AUTH-004 with a test in `tests/it/a.rs` that aborts the process on base, and AUTH-005 with a test in `tests/it/b.rs` that passes on base after sleeping 3 seconds
+- **THEN** the gate fails with `unverifiable AUTH-005 <test name> (test target \`it\` ended on base before reporting a result)` and does not record AUTH-005 as `red:compile`
+
+#### Scenario: GATE-132 A module in a folder named tests belongs to its target
+- **WHEN** a change adds AUTH-004 with a test that passes on base in `tests/it/tests/math.rs`, declared by `mod tests { mod math; }` in `tests/it/main.rs`
+- **THEN** the gate fails with reason `green-on-base AUTH-004 <test name>`
+
+#### Scenario: GATE-133 A declared name for a module target is the one run on base
+- **WHEN** the package sets `autotests = false`, declares `[[test]]` `integration` at `tests/it/main.rs`, and a change adds AUTH-004 with a test in `tests/it/auth.rs` that fails its assertion on base
+- **THEN** `sj gate --base main` prints `gate: pass — 1 scenario proven (1 red:assert)`
+
+### Requirement: A test keeps proving what it proved at its red commit
+For each added or modified scenario that a commit between the merge base and head names in a
+`test(<IDs>)` subject, the gate SHALL compare the scenario's tests at head with those at the
+last such commit. When they differ, it SHALL run that commit's version of the tests against
+head's code, and SHALL fail the scenario unless they pass. Files that changed only because
+the base branch was merged in are not the branch's changes. Tests of a `red_on_base = "skip"`
+suite, Rust tests inside source files, and changes with a `refactor` or `spike` exemption are
+not checked.
+
+#### Scenario: GATE-150 A test weakened in the green commit fails
+- **WHEN** `test(TXT-002): red` asserts `slugify("  Hello,  World! ") == "hello-world"`, and `feat(TXT-002): green` changes the input to `"Hello World"` and adds `s.to_lowercase().replace(' ', "-")`
+- **THEN** `sj gate --base main` exits 1 with `fail    test-weakened TXT-002` naming the test, and a `fix:` line naming the red commit
+
+#### Scenario: GATE-151 A test weakened in any other commit fails
+- **WHEN** the same edit to the test is made in a later commit with the subject `chore: tidy`
+- **THEN** `sj gate --base main` exits 1 with `fail    test-weakened TXT-002`
+
+#### Scenario: GATE-152 A renamed or reformatted test passes
+- **WHEN** the `feat(TXT-002)` commit renames the test function and reformats its body, and the red commit's version passes on head's code
+- **THEN** `sj gate --base main` passes and prints no `test-weakened` or `test-changed` line
+
+#### Scenario: GATE-153 A strengthened test passes
+- **WHEN** the `feat(TXT-002)` commit adds a second assertion to the test, and the red commit's version passes on head's code
+- **THEN** `sj gate --base main` passes
+
+#### Scenario: GATE-154 A test that no longer compiles needs a test commit
+- **WHEN** the `feat(TXT-002)` commit renames `slugify` to `slug` in the code and in the test, so the red commit's version doesn't compile on head's code
+- **THEN** `sj gate --base main` exits 1 with `fail    test-changed TXT-002` and a `fix:` line that says to commit the updated test as `test(TXT-002): …`
+
+#### Scenario: GATE-155 A helper weakened after red fails
+- **WHEN** the red commit adds a test and the support file it asserts through, and a later `feat(TXT-002)` commit edits only the support file so its assertion always holds
+- **THEN** `sj gate --base main` exits 1 with `fail    test-weakened TXT-002`
+
+#### Scenario: GATE-156 An unchanged test is not run again
+- **WHEN** no test or support file of TXT-002 changed since `test(TXT-002): red`
+- **THEN** the gate makes no extra test run for TXT-002
+
+#### Scenario: GATE-157 A branch without test commits is gated as before
+- **WHEN** no commit between the merge base and head has a `test(…)` subject naming TXT-002, and its test is red on base and green at head
+- **THEN** `sj gate --base main` passes
+
+#### Scenario: GATE-160 The replay writes nothing outside its checkout
+- **WHEN** head tracks `data.txt` as a symlink to a file outside the repository containing `precious`, `data.txt` is a regular file containing `local` in the working tree, and a test of TXT-002 changed since its red commit
+- **THEN** after `sj gate --base main` the file outside the repository still contains `precious`
+
+#### Scenario: GATE-161 A replay that cannot run stops the gate
+- **WHEN** a test of TXT-002 changed since its `test(TXT-002)` commit and the suite writes no report when run on that commit's tests
+- **THEN** `sj gate --base main` exits 2 with a message naming `test-drift` and `TXT-002`
+
+### Requirement: Tests changed by a later test commit are shown
+The gate SHALL compare against the last `test(<IDs>)` commit naming the scenario, so a test
+can be corrected deliberately, and SHALL warn when such a
+commit changed an existing test of the
+scenario after a `feat` commit naming it.
+
+#### Scenario: GATE-158 A correction in a test commit is allowed and listed
+- **WHEN** after `feat(TXT-002): green`, a commit `test(TXT-002): accept underscores` changes the test's expected value, and the code is changed to match
+- **THEN** `sj gate --base main` passes with `warn    test-edited TXT-002 after its code, in <short sha> test(TXT-002): accept underscores`
+
+#### Scenario: GATE-159 A new test added by a later test commit is not listed
+- **WHEN** after `feat(TXT-002): green`, a commit `test(TXT-002): red` adds a second test and leaves the first as it was
+- **THEN** the gate prints no `test-edited TXT-002` line
+
+#### Scenario: GATE-162 An empty test commit does not hide an earlier edit
+- **WHEN** `feat(TXT-002): green` weakened the test of `test(TXT-002): red`, and a later commit `test(TXT-002): red` changes no files
+- **THEN** `sj gate --base main` prints `warn    test-edited TXT-002 after its code, in <short sha>`, naming the `feat` commit that changed the test
+
+#### Scenario: GATE-163 A fixture changed on the base branch is not a weakening
+- **WHEN** a test of TXT-002 reads a fixture, and after `feat(TXT-002): green` main changes that fixture together with the code that uses it and is merged into the branch
+- **THEN** `sj gate --base main` passes with no `test-weakened` or `test-changed` line
+
+#### Scenario: GATE-164 A fixture rewritten by a test commit is listed
+- **WHEN** after `feat(TXT-002): green`, a commit `test(TXT-002): refresh fixture` changes the expected output in a support file the test asserts against, and no test function
+- **THEN** `sj gate --base main` prints `warn    test-edited TXT-002 after its code, in <short sha> test(TXT-002): refresh fixture`
+
+#### Scenario: GATE-166 A value shared below another scenario's test is still checked
+- **WHEN** TXT-002's test asserts against a variable written below TXT-003's test in the same file, and `feat(TXT-002): green` changes that variable together with lazy code
+- **THEN** `sj gate --base main` exits 1 with `fail    test-weakened TXT-002`, even though TXT-003's test sits between them
+
+#### Scenario: GATE-167 Every commit that edited the test is named
+- **WHEN** `feat(TXT-002): green` is followed by `chore: unrelated fixture` (touching only a file TXT-002 doesn't use), then `feat(TXT-002): simplify`, which weakens TXT-002's test, then an empty `test(TXT-002): red`
+- **THEN** `sj gate --base main` prints `warn    test-edited TXT-002 after its code, in <short sha>` naming the `simplify` commit
+
+#### Scenario: GATE-168 Commits before the code are not listed as after it
+- **WHEN** `test(TXT-002): red` is followed by `test(TXT-003): red` (which changes only a fixture of TXT-003), then `feat(TXT-002): green`, then `test(TXT-002): add a case` which only adds a test
+- **THEN** `sj gate --base main` prints no `test-edited TXT-002` line
