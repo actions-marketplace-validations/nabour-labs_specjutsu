@@ -73,9 +73,15 @@ fn adapt_088_the_agents_name_the_brief_and_forbid_sleep_polling() {
     sj(root, &["init", "--agents", "claude"]).assert().success();
     for a in ["sj-tests", "sj-implement", "sj-review"] {
         let text = read(root, &format!(".claude/agents/{a}.md"));
-        assert!(text.contains("sj next --brief"), "{a} lacks `sj next --brief`: {text}");
+        assert!(
+            text.contains("sj next --brief"),
+            "{a} lacks `sj next --brief`: {text}"
+        );
         assert!(text.contains("sleep"), "{a} lacks `sleep`: {text}");
-        assert!(!text.contains("-prompt.md"), "{a} names a -prompt.md file: {text}");
+        assert!(
+            !text.contains("-prompt.md"),
+            "{a} names a -prompt.md file: {text}"
+        );
     }
 }
 
