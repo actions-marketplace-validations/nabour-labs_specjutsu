@@ -87,7 +87,10 @@ pub fn cargo_test_failures(
 ) -> Result<Failures> {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let mut cmd = Command::new(cargo);
-    cmd.arg("test").args(args).current_dir(dir);
+    cmd.arg("test")
+        .args(["--color", "never"])
+        .args(args)
+        .current_dir(dir);
     if let Some(t) = target_dir {
         cmd.env("CARGO_TARGET_DIR", t);
     }
@@ -102,6 +105,7 @@ pub fn cargo_test_failures(
     let stderr = String::from_utf8_lossy(&out.stderr);
     Ok(Failures {
         no_test_target: !run.success
+            && run.results.is_empty()
             && stderr
                 .lines()
                 .any(|l| l.starts_with("error: no test target named")),
