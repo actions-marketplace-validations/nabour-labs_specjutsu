@@ -278,6 +278,15 @@ fn file_target(file: &Path) -> Option<(String, String)> {
             let doc: toml::Value = toml::from_str(&text).ok()?;
             let name = doc.get("package")?.get("name")?.as_str()?.to_string();
             let rel = file.strip_prefix(dir).ok()?;
+            // A file under `tests/<d>/` is a module of `tests/<d>/main.rs`, when that
+            // file exists (RUN-058).
+            let parts: Vec<&str> = rel.iter().filter_map(|c| c.to_str()).collect();
+            let main = match parts.as_slice() {
+                ["tests", d, _, ..] => Some(Path::new("tests").join(d).join("main.rs")),
+                _ => None,
+            }
+            .filter(|m| dir.join(m).is_file());
+            let mut module_of = None;
             for t in doc
                 .get("test")
                 .and_then(|t| t.as_array())
@@ -296,7 +305,13 @@ fn file_target(file: &Path) -> Option<(String, String)> {
                     if declared == rel {
                         return Some((name, n.to_string()));
                     }
+                    if Some(&declared) == main.as_ref() {
+                        module_of = Some(n.to_string());
+                    }
                 }
+            }
+            if let Some(n) = module_of {
+                return Some((name, n));
             }
             // RUN-032: with `autotests = false`, only declared `[[test]]`s are targets.
             if doc
@@ -307,10 +322,9 @@ fn file_target(file: &Path) -> Option<(String, String)> {
             {
                 return None;
             }
-            let parts: Vec<&str> = rel.iter().filter_map(|c| c.to_str()).collect();
             let target = match parts.as_slice() {
                 ["tests", f] => f.strip_suffix(".rs")?,
-                ["tests", d, "main.rs"] => d,
+                ["tests", d, ..] if main.is_some() => d,
                 _ => return None,
             };
             return Some((name, target.to_string()));
