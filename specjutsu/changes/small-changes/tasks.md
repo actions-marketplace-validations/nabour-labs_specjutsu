@@ -4,7 +4,7 @@ Files: crates/sj-core/src/agent_loop/**, crates/sj-adapters/src/stages.rs, crate
 
 ## 2. Small scaffold
 Files: crates/sj-core/src/authoring/**, crates/sj-core/src/agent_loop/**, crates/sj-cli/src/main.rs, crates/sj-cli/tests/**
-- [ ] 2.1 `sj spec new --small`, alone and with `--bug` (SPEC-103, SPEC-104, SPEC-001, SPEC-002)
+- [x] 2.1 `sj spec new --small`, alone and with `--bug` (SPEC-103, SPEC-104, SPEC-001, SPEC-002)
 - [ ] 2.2 `sj instructions` skips design for a small change (LOOP-145, LOOP-012..019)
 
 ## 3. Skills
