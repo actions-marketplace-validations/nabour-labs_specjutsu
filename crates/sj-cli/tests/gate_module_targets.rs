@@ -123,3 +123,30 @@ fn gate_127_only_the_tests_under_check_run_on_base() {
         )
     );
 }
+
+#[test]
+fn gate_126_a_test_of_another_module_does_not_stand_in_for_one_that_did_not_run() {
+    let repo = Repo::with_lib(ADD_BUG);
+    repo.branch("feature");
+    repo.add_change("auth", &[("AUTH-004", "Add")]);
+    repo.write("src/lib.rs", ADD_OK);
+    // The feature exists only at head, so the linked `works` is compiled out on base.
+    let manifest = std::fs::read_to_string(repo.path().join("Cargo.toml")).unwrap();
+    repo.write(
+        "Cargo.toml",
+        &format!("{manifest}\n[features]\ndefault = [\"new\"]\nnew = []\n"),
+    );
+    repo.write(
+        "tests/it/main.rs",
+        "mod b;\n\n// spec: AUTH-004\n#[cfg(feature = \"new\")]\n#[test]\nfn works() { assert!(true); }\n",
+    );
+    // Unlinked, and fails on base: its result must not be taken for `works` of main.rs.
+    repo.write(
+        "tests/it/b.rs",
+        "#[test]\nfn works() { assert_eq!(demo::add(2, 2), 4); }\n",
+    );
+    repo.commit("feat(AUTH-004): green");
+    let (code, out) = gate(&repo);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.contains("not-run-on-base AUTH-004 works"), "{out}");
+}
