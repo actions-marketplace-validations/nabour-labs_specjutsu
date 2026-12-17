@@ -28,7 +28,8 @@ pub enum Outcome {
     Done {
         text: String,
         warnings: Vec<Unproven>,
-        /// Strict mode: IDs red only after source changed, left for the gate (LOOP-142).
+        /// IDs red only after source changed, left for the gate in every mode (LOOP-142,
+        /// LOOP-143).
         awaiting_gate: Vec<Unproven>,
         /// `not-property` lines for FOR ALL scenarios with only example tests (LOOP-039).
         not_property: Vec<String>,
@@ -168,8 +169,7 @@ pub fn done(
             why_unproven_against_base(&ledger, &keep, changes.as_ref(), source.as_ref(), id)?
         {
             // Judged as the change is now, before this task's box is checked.
-            let waits = mode == Mode::Strict
-                && matches!(why, WhyUnproven::SourceChanged(_))
+            let waits = matches!(why, WhyUnproven::SourceChanged(_))
                 && mid_change(std::slice::from_ref(&c), id)?;
             let list = if waits {
                 &mut awaiting_gate
