@@ -216,3 +216,99 @@ fn gate_128_a_missing_target_is_unverifiable_when_cargo_colours_its_output() {
     );
     assert!(!out.contains("proven ("), "{out}");
 }
+
+/// [`ADD_OK`] plus a `sub` that a base lib of [`ADD_OK`] does not have.
+const ADD_AND_SUB: &str =
+    "pub fn add(a: i32, b: i32) -> i32 { a + b }\npub fn sub(a: i32, b: i32) -> i32 { a - b }\n";
+
+/// Exit code, failure lines and whole stdout of the gate, with `CARGO_TERM_COLOR` set to
+/// `color`.
+fn gate_failures(repo: &Repo, color: &str) -> (Option<i32>, Vec<String>, String) {
+    let mut sj = Command::cargo_bin("sj").unwrap();
+    sj.env("CARGO_TERM_COLOR", color);
+    let (code, out) = run_gate(sj, repo);
+    let failures = out
+        .lines()
+        .filter_map(|l| l.strip_prefix("fail"))
+        .map(|l| l.trim_start().to_string())
+        .collect();
+    (code, failures, out)
+}
+
+/// The gate over a branch that adds AUTH-004 in `tests/it/a.rs`, whose test calls a `sub`
+/// that base lacks, and AUTH-005 in `tests/it/b.rs`, whose test passes on base.
+fn gate_with_a_sibling_compile_error(color: &str) -> (Option<i32>, Vec<String>, String) {
+    let repo = Repo::with_lib(ADD_OK);
+    repo.branch("feature");
+    repo.add_change("auth", &[("AUTH-004", "Sub"), ("AUTH-005", "Add")]);
+    repo.write("src/lib.rs", ADD_AND_SUB);
+    repo.write("tests/it/main.rs", "mod a;\nmod b;\n");
+    repo.write(
+        "tests/it/a.rs",
+        "#[test]\nfn auth_004_subtracts() { assert_eq!(demo::sub(4, 2), 2); }\n",
+    );
+    repo.write(
+        "tests/it/b.rs",
+        "#[test]\nfn auth_005_adds() { assert_eq!(demo::add(2, 2), 4); }\n",
+    );
+    repo.commit("feat(AUTH-004, AUTH-005): green");
+    gate_failures(&repo, color)
+}
+
+#[test]
+fn gate_129_a_passing_test_is_not_proven_by_a_sibling_modules_compile_error() {
+    let (code, failures, out) = gate_with_a_sibling_compile_error("never");
+    assert_eq!(
+        (code, failures),
+        (
+            Some(1),
+            vec!["green-on-base AUTH-005 auth_005_adds".to_string()]
+        ),
+        "{out}"
+    );
+}
+
+#[test]
+fn gate_129_a_sibling_modules_compile_error_is_isolated_when_cargo_colours_its_output() {
+    let (code, failures, out) = gate_with_a_sibling_compile_error("always");
+    assert_eq!(
+        (code, failures),
+        (
+            Some(1),
+            vec!["green-on-base AUTH-005 auth_005_adds".to_string()]
+        ),
+        "{out}"
+    );
+}
+
+#[test]
+fn gate_130_a_shared_helper_that_does_not_compile_on_base_proves_nothing() {
+    let repo = Repo::with_lib(ADD_OK);
+    repo.write("tests/it/main.rs", "");
+    repo.commit("an empty module test target");
+    repo.branch("feature");
+    repo.add_change("auth", &[("AUTH-004", "Add")]);
+    repo.write("src/lib.rs", ADD_AND_SUB);
+    repo.write(
+        "tests/it/main.rs",
+        "mod a;\n\npub fn helper() -> i32 { demo::sub(4, 2) }\n",
+    );
+    repo.write(
+        "tests/it/a.rs",
+        "#[test]\nfn auth_004_adds() { assert_eq!(demo::add(2, 2), 4); }\n",
+    );
+    repo.commit("feat(AUTH-004): green");
+    let (code, failures, out) = gate_failures(&repo, "never");
+    assert_eq!(
+        (code, failures),
+        (
+            Some(1),
+            vec![
+                "unverifiable AUTH-004 auth_004_adds (tests/it/main.rs does not compile on base)"
+                    .to_string()
+            ]
+        ),
+        "{out}"
+    );
+    assert!(!out.contains("proven ("), "{out}");
+}
