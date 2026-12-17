@@ -459,3 +459,17 @@ fn loop_145_instructions_skip_design_for_a_small_change() {
     let out = stdout(root, &["instructions", "fix-typo"]);
     assert!(out.contains("artifact design"), "{out}");
 }
+
+// spec: LOOP-146
+#[test]
+fn loop_146_a_fresh_small_scaffold_is_asked_for_its_proposal() {
+    let dir = project();
+    let root = dir.path();
+    stdout(root, &["spec", "new", "fix-typo", "--small"]);
+    stdout(root, &["spec", "new", "fix-refund", "--small", "--bug"]);
+
+    for change in ["fix-typo", "fix-refund"] {
+        let out = stdout(root, &["instructions", change]);
+        assert!(out.contains("artifact proposal"), "{change}: {out}");
+    }
+}
