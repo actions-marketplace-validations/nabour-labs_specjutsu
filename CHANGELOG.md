@@ -13,6 +13,12 @@ All notable changes are recorded here. The format follows
   `sj hook git commit-msg <file>`, and `sj init --agents git` now installs into `commit-msg`;
   `sj update` moves a block installed in `pre-commit`. `sj hook git pre-commit` still works
   for hooks wired by hand.
+- `sj verify` and `sj task done` no longer need a gate run between a change's tasks. While
+  the change has a checked task naming a scenario and an unchecked task, `unproven <ID> (red
+  only after source changed: …)` is printed as `awaiting-gate <ID> (…)` and is not a problem:
+  verify ends `verify: awaiting gate (<N> scenarios)` and exits 0 (`awaiting_gate` in
+  `--json`), and a strict `sj task done` checks the box. Once every task is checked it is a
+  problem again. `sj-apply` runs `sj gate --base` once, before the final review.
 - `sj test --affected` runs what the branch's changes since the merge-base could break: the
   changed Cargo workspace members and the members that depend on them (the whole workspace
   for a root `Cargo.toml`, `Cargo.lock`, toolchain or `.cargo/` change), and any other suite

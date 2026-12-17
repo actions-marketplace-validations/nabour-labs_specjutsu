@@ -80,9 +80,7 @@ sj verify <change>   # no problem line for its scenarios (or, with none, its dif
 sj task done <change> <task-number>
 ```
 
-Only you run `sj task done`; never edit the checkbox. From the second task on, a red run
-may follow a source change (`red only after source changed`): commit and run
-`sj gate --base <default branch>`; a `green-on-base` goes back to `sj-tests`.
+Only you run `sj task done`; never edit the checkbox.
 
 ## Parallel tasks
 
@@ -100,6 +98,11 @@ files other than its stated kind.
 For a decision the code should keep that no scenario describes, stop: add the scenario with
 `sj-propose`, name it in the task in place of `(no-scenario: …)`, revert that code and redo
 the task from step 1.
+
+## Gate, once
+
+After the last task, before any final review, commit and run `sj gate --base <default branch>`.
+A `green-on-base` goes to `sj-tests`. Run it again if a fix changes a test or a scenario.
 
 ## Final review (when `review:` lists `final`)
 
@@ -129,4 +132,4 @@ Go back to the loop if:
 - The scenario is wrong or missing. Fix the spec first with `sj-propose`.
 - Code with no scenario (a refactor, a build script) needs an exemption line in the
   proposal; ask the user.
-<!-- specjutsu:generated d0d18cc47592ba8d -->
+<!-- specjutsu:generated 0926736e8d03182c -->

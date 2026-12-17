@@ -456,3 +456,262 @@ fn loop_088_on_the_default_branch_a_red_run_after_a_source_edit_still_counts() {
     assert_eq!(stdout, "verify: ok\n");
     assert_eq!(out.status.code(), Some(0));
 }
+
+// Verify mid-change: `awaiting-gate` (LOOP-137..141, specjutsu/changes/gate-once).
+
+const AWAITING_006: &str = "awaiting-gate AUTH-006 (red only after source changed: src/auth.rs)";
+const UNPROVEN_006: &str = "unproven AUTH-006 (red only after source changed: src/auth.rs)";
+
+/// tasks.md for a change whose AUTH-007 task is checked and whose AUTH-006 task is not.
+const MID_CHANGE: &str =
+    "- [x] 1.1 Reject negative lifetimes (AUTH-007)\n- [ ] 2.1 Reject expired tokens (AUTH-006)\n";
+
+/// `sj verify` with `args`: its exit code and stdout.
+fn verify(repo: &Repo, args: &[&str]) -> (Option<i32>, String) {
+    let out = sj(repo, &[&["verify"], args].concat()).output().unwrap();
+    (out.status.code(), String::from_utf8(out.stdout).unwrap())
+}
+
+#[test]
+fn loop_137_verify_waits_for_the_gate_only_between_the_first_scenario_task_and_the_last() {
+    let tasks = |docs: char, first: char, last: char| {
+        format!(
+            "- [{docs}] 1.1 Document tokens (no-scenario: docs)\n\
+             - [{first}] 1.2 Reject negative lifetimes (AUTH-007)\n\
+             - [{last}] 2.1 Reject expired tokens (AUTH-006)\n"
+        )
+    };
+    let repo = branch_with_auth_006_red_only_after_source_changed(&tasks('x', ' ', ' '));
+
+    // Only the no-scenario task checked: the change hasn't started its scenarios.
+    let (code, out) = verify(&repo, &[]);
+    assert!(
+        out.lines().any(|l| l == UNPROVEN_006),
+        "1.1 checked:\n{out}"
+    );
+    assert_eq!(code, Some(1), "1.1 checked:\n{out}");
+
+    // Mid-change.
+    repo.write("openspec/changes/auth/tasks.md", &tasks('x', 'x', ' '));
+    let (code, out) = verify(&repo, &[]);
+    let lines: Vec<&str> = out.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| *l == AWAITING_006)
+        .unwrap_or_else(|| panic!("no awaiting-gate AUTH-006 line in:\n{out}"));
+    assert!(
+        lines
+            .get(at + 1)
+            .is_some_and(|l| l.starts_with("        fix: run sj gate --base main")),
+        "no fix line after the awaiting-gate line in:\n{out}"
+    );
+    assert_eq!(
+        lines.last(),
+        Some(&"verify: awaiting gate (1 scenario)"),
+        "{out}"
+    );
+    assert!(!out.contains("verify: ok"), "{out}");
+    assert_eq!(code, Some(0), "{out}");
+
+    // Every task checked: it is a problem again.
+    repo.write("openspec/changes/auth/tasks.md", &tasks('x', 'x', 'x'));
+    let (code, out) = verify(&repo, &[]);
+    assert!(
+        out.lines().any(|l| l == UNPROVEN_006),
+        "all checked:\n{out}"
+    );
+    assert!(!out.contains("awaiting"), "all checked:\n{out}");
+    assert_eq!(code, Some(1), "all checked:\n{out}");
+}
+
+#[test]
+fn loop_138_one_gate_run_turns_awaiting_into_ok() {
+    let repo = branch_with_auth_006_red_only_after_source_changed(MID_CHANGE);
+    let (_, out) = verify(&repo, &[]);
+    assert_eq!(
+        out.lines().last(),
+        Some("verify: awaiting gate (1 scenario)"),
+        "{out}"
+    );
+
+    sj(&repo, &["gate", "--base", "main"])
+        .assert()
+        .success()
+        .stdout(predicate::str::starts_with(
+            "gate: pass — 2 scenarios proven (2 red:assert)\n",
+        ));
+
+    let (code, out) = verify(&repo, &["--fresh"]);
+    assert!(!out.contains("awaiting-gate"), "{out}");
+    assert!(out.lines().any(|l| l == "verify: ok"), "{out}");
+    assert_eq!(code, Some(0), "{out}");
+}
+
+#[test]
+fn loop_139_other_unproven_reasons_are_not_deferred() {
+    let repo = branch_with_auth_006_red_only_after_source_changed(MID_CHANGE);
+    // AUTH-008 joins the change with a test that has only ever passed.
+    repo.add_change(
+        "auth",
+        &[
+            ("AUTH-006", "Rejects expired tokens"),
+            ("AUTH-007", "Rejects negative lifetimes"),
+            ("AUTH-008", "Accepts live tokens"),
+        ],
+    );
+    repo.write(
+        "openspec/changes/auth/tasks.md",
+        &format!("{MID_CHANGE}- [ ] 2.2 Accept live tokens (AUTH-008)\n"),
+    );
+    repo.write(
+        "tests/live.rs",
+        "#[test]\nfn auth_008_accepts_live() {\n    assert!(demo::auth::refresh(5));\n}\n",
+    );
+    sj(&repo, &["test", "AUTH-008"]).assert().success();
+    repo.commit("test(AUTH-008): passes already");
+
+    let (code, out) = verify(&repo, &[]);
+    assert!(out.lines().any(|l| l == AWAITING_006), "{out}");
+    assert!(
+        out.lines()
+            .any(|l| l == "unproven AUTH-008 (no red run recorded)"),
+        "{out}"
+    );
+    assert!(!out.contains("verify: awaiting gate"), "{out}");
+    assert_eq!(code, Some(1), "{out}");
+}
+
+#[test]
+fn loop_140_another_changes_progress_does_not_defer_a_scenario() {
+    let repo = branch_with_auth_006_red_only_after_source_changed(MID_CHANGE);
+    // Change `billing`, with no checked task, and BILL-001 red only after source changed.
+    let total = |n: i32| format!("pub fn total() -> i32 {{ {n} }}\n");
+    repo.add_change("billing", &[("BILL-001", "Totals three")]);
+    repo.write(
+        "openspec/changes/billing/tasks.md",
+        "- [ ] 1.1 Total three (BILL-001)\n",
+    );
+    repo.write(
+        "tests/billing.rs",
+        "#[test]\nfn bill_001_totals_three() {\n    assert_eq!(demo::invoice::total(), 3);\n}\n",
+    );
+    repo.commit("test(BILL-001): red");
+    // A new source file, so AUTH-007's red run still matches `main` on every changed file.
+    repo.write(
+        "src/lib.rs",
+        "pub mod auth;\npub mod billing;\npub mod invoice;\n",
+    );
+    repo.write("src/invoice.rs", &total(4));
+    sj(&repo, &["test", "BILL-001"]).assert().code(1);
+    repo.write("src/invoice.rs", &total(3));
+    sj(&repo, &["test", "BILL-001"]).assert().success();
+    repo.commit("feat(BILL-001): green");
+
+    let (code, out) = verify(&repo, &[]);
+    assert!(
+        out.lines().any(|l| l.starts_with("awaiting-gate AUTH-006")),
+        "{out}"
+    );
+    assert!(
+        out.lines()
+            .any(|l| l.starts_with("unproven BILL-001 (red only after source changed:")),
+        "{out}"
+    );
+    assert!(!out.contains("awaiting-gate BILL-001"), "{out}");
+    assert_eq!(code, Some(1), "{out}");
+}
+
+#[test]
+fn loop_141_json_lists_what_is_awaiting_the_gate() {
+    let repo = branch_with_auth_006_red_only_after_source_changed(MID_CHANGE);
+
+    let (code, out) = verify(&repo, &["--json"]);
+    let json: serde_json::Value =
+        serde_json::from_str(&out).unwrap_or_else(|e| panic!("{e} in:\n{out}"));
+    assert_eq!(json["ok"], true, "{out}");
+    let problems = json["problems"].as_array().into_iter().flatten();
+    assert!(
+        !problems.into_iter().any(|p| p["kind"] == "unproven"),
+        "{out}"
+    );
+    let awaiting = json["awaiting_gate"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no awaiting_gate in:\n{out}"));
+    assert_eq!(awaiting.len(), 1, "{out}");
+    assert_eq!(awaiting[0]["id"], "AUTH-006", "{out}");
+    assert!(
+        awaiting[0]["message"]
+            .as_str()
+            .is_some_and(|m| m.contains("red only after source changed: src/auth.rs")),
+        "{out}"
+    );
+    assert!(
+        awaiting[0]["hint"]
+            .as_str()
+            .is_some_and(|h| h.starts_with("run sj gate --base main")),
+        "{out}"
+    );
+    assert_eq!(code, Some(0), "{out}");
+}
+
+#[test]
+fn loop_142_strict_task_done_closes_a_task_that_is_awaiting_the_gate() {
+    let repo = branch_with_auth_006_red_only_after_source_changed(MID_CHANGE);
+
+    let out = sj(&repo, &["task", "done", "auth", "2.1"])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(out.status.code(), Some(0), "{stdout}");
+    assert!(stdout.lines().any(|l| l == AWAITING_006), "{stdout}");
+    let tasks =
+        std::fs::read_to_string(repo.path().join("openspec/changes/auth/tasks.md")).unwrap();
+    assert!(
+        tasks
+            .lines()
+            .any(|l| l == "- [x] 2.1 Reject expired tokens (AUTH-006)"),
+        "2.1 is not checked in:\n{tasks}"
+    );
+
+    // With the last task closed, nothing is left to defer to.
+    let (code, out) = verify(&repo, &[]);
+    assert!(out.lines().any(|l| l == UNPROVEN_006), "{out}");
+    assert_eq!(code, Some(1), "{out}");
+}
+
+#[test]
+fn loop_143_guided_task_done_names_the_gate_instead_of_warning() {
+    let repo = branch_with_auth_006_red_only_after_source_changed(MID_CHANGE);
+    let config = std::fs::read_to_string(repo.path().join("specjutsu.toml")).unwrap();
+    repo.write(
+        "specjutsu.toml",
+        &config.replace("mode = \"strict\"", "mode = \"guided\""),
+    );
+    repo.commit("chore: guided mode");
+
+    let out = sj(&repo, &["task", "done", "auth", "2.1"])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    let lines: Vec<&str> = stdout.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| *l == AWAITING_006)
+        .unwrap_or_else(|| panic!("no awaiting-gate AUTH-006 line in:\n{stdout}"));
+    assert!(
+        lines
+            .get(at + 1)
+            .is_some_and(|l| l.starts_with("        fix: run sj gate --base main")),
+        "no fix line after the awaiting-gate line in:\n{stdout}"
+    );
+    assert!(!stdout.contains("unproven AUTH-006"), "{stdout}");
+    let tasks =
+        std::fs::read_to_string(repo.path().join("openspec/changes/auth/tasks.md")).unwrap();
+    assert!(
+        tasks
+            .lines()
+            .any(|l| l == "- [x] 2.1 Reject expired tokens (AUTH-006)"),
+        "2.1 is not checked in:\n{tasks}"
+    );
+    assert_eq!(out.status.code(), Some(0), "{stdout}");
+}

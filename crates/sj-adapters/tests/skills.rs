@@ -1547,3 +1547,121 @@ fn skill_040_the_implementer_checks_with_sj_test_affected() {
         );
     }
 }
+
+// spec: SKILL-041
+#[test]
+fn skill_041_sj_apply_gates_once_before_the_final_review() {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-apply")
+        .unwrap();
+    let text = sj_adapters::claude::generated(text);
+
+    let close = text
+        .find("Close the task\n")
+        .expect("sj-apply has no close-the-task step");
+    let close_end = close
+        + text[close..]
+            .find("\n## ")
+            .expect("nothing follows the close-the-task step");
+    assert!(
+        !text[close..close_end].contains("sj gate"),
+        "the close-the-task step names `sj gate`: {}",
+        &text[close..close_end]
+    );
+
+    let gate = text
+        .find("sj gate --base")
+        .expect("sj-apply does not run `sj gate --base`");
+    assert!(
+        gate > close_end,
+        "`sj gate --base` does not come after the task loop"
+    );
+    let diff = text
+        .find("git diff <base>...HEAD")
+        .expect("sj-apply has no final review `git diff`");
+    assert!(
+        gate < diff,
+        "`sj gate --base` does not come before the final review's `git diff`"
+    );
+    assert_eq!(
+        text.matches("sj gate --base").count(),
+        1,
+        "sj-apply runs `sj gate --base` in more than one place"
+    );
+
+    // The gate step: from the heading above the command to the next heading.
+    let start = text[..gate].rfind("\n#").unwrap();
+    let end = text[gate..].find("\n#").map_or(text.len(), |i| gate + i);
+    let step = text[start..end]
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    for want in ["green-on-base", "sj-tests"] {
+        assert!(step.contains(want), "the gate step lacks {want}: {step}");
+    }
+    let lower = step.to_lowercase();
+    assert!(
+        lower.split(['.', ';']).any(|s| {
+            s.contains("again")
+                && s.contains("fix")
+                && s.contains("test")
+                && s.contains("scenario")
+                && s.contains("change")
+        }),
+        "the gate step does not say to run the gate again after a fix changes a test or a \
+         scenario: {step}"
+    );
+}
+
+// spec: SKILL-042
+#[test]
+fn skill_042_reviewers_do_not_flag_a_scenario_awaiting_the_gate() {
+    let (_, verify) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-verify")
+        .unwrap();
+    let reference = |name: &str| {
+        let (_, _, text) = sj_adapters::claude::REFERENCES
+            .iter()
+            .find(|(skill, file, _)| *skill == "sj-apply" && *file == name)
+            .unwrap();
+        sj_adapters::claude::generated(text)
+    };
+    let sentences = |text: &str| {
+        let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        flat.replace(".** ", ". ")
+            .split(". ")
+            .map(str::to_lowercase)
+            .collect::<Vec<_>>()
+    };
+    let mut missing = Vec::new();
+
+    let words = verify.split_whitespace().count();
+    if words > 500 {
+        missing.push(format!("sj-verify has {words} words, over 500"));
+    }
+    let verify = sj_adapters::claude::generated(verify);
+    if !verify.contains("awaiting-gate") {
+        missing.push("sj-verify/SKILL.md does not name awaiting-gate".to_string());
+    }
+    if !sentences(&verify)
+        .iter()
+        .any(|s| s.contains("verify: awaiting gate") && s.contains("not done"))
+    {
+        missing.push(
+            "sj-verify/SKILL.md does not say `verify: awaiting gate` is not done".to_string(),
+        );
+    }
+    for name in ["task-reviewer-prompt.md", "re-review-prompt.md"] {
+        if !sentences(&reference(name))
+            .iter()
+            .any(|s| s.contains("awaiting-gate") && s.contains("not a finding"))
+        {
+            missing.push(format!(
+                "{name} does not say `awaiting-gate` is not a finding"
+            ));
+        }
+    }
+    assert!(missing.is_empty(), "{}", missing.join("\n"));
+}
