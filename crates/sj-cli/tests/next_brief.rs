@@ -407,26 +407,32 @@ fn loop_153_single_brief_is_the_filled_in_shipped_prompt() {
 // spec: LOOP-154
 #[test]
 fn loop_154_a_task_with_no_scenario_has_no_single_brief() {
-    let repo = repo();
-    repo.write(
-        "specjutsu/changes/autorun-window/tasks.md",
-        "# Tasks\n\n## 1. Window\n\n- [ ] 1.1 Update the README (no-scenario: docs)\n",
-    );
-    repo.commit("a task with no scenario");
+    // The marker decides, also when the task line mentions a scenario ID.
+    for task in [
+        "Update the README (no-scenario: docs)",
+        "Update the README for AUTO-007 (no-scenario: docs)",
+    ] {
+        let repo = repo();
+        repo.write(
+            "specjutsu/changes/autorun-window/tasks.md",
+            &format!("# Tasks\n\n## 1. Window\n\n- [ ] 1.1 {task}\n"),
+        );
+        repo.commit("a task with no scenario");
 
-    let out = sj(&repo, &["next", "autorun-window", "--brief", "single"]);
+        let out = sj(&repo, &["next", "autorun-window", "--brief", "single"]);
 
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert_eq!(
-        out.status.code(),
-        Some(2),
-        "stdout:\n{stdout}\nstderr:\n{stderr}"
-    );
-    assert!(
-        stderr
-            .lines()
-            .any(|l| l == "sj: --brief single for task 1.1 needs a task that names a scenario"),
-        "stderr:\n{stderr}"
-    );
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(
+            out.status.code(),
+            Some(2),
+            "{task}\nstdout:\n{stdout}\nstderr:\n{stderr}"
+        );
+        assert!(
+            stderr
+                .lines()
+                .any(|l| l == "sj: --brief single for task 1.1 needs a task that names a scenario"),
+            "{task}\nstderr:\n{stderr}"
+        );
+    }
 }

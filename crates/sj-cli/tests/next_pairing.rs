@@ -130,19 +130,21 @@ fn loop_150_a_task_with_no_scenario_has_no_pairing() {
     let out = next(dir.path());
     assert_eq!(pairing_lines(&out), ["pairing: single"], "{out}");
 
-    set(
-        dir.path(),
-        single,
+    // The marker decides, also when the task line mentions a scenario ID.
+    for task in [
         "- [ ] 1.1 Update the README (no-scenario: docs)",
-    );
-    let out = next(dir.path());
-    assert!(pairing_lines(&out).is_empty(), "{out}");
-    let json = next_json(dir.path());
-    assert_eq!(
-        json.get("pairing"),
-        Some(&serde_json::Value::Null),
-        "{json}"
-    );
+        "- [ ] 1.1 Update the README for AUTH-005 (no-scenario: docs)",
+    ] {
+        set(dir.path(), single, task);
+        let out = next(dir.path());
+        assert!(pairing_lines(&out).is_empty(), "{task}\n{out}");
+        let json = next_json(dir.path());
+        assert_eq!(
+            json.get("pairing"),
+            Some(&serde_json::Value::Null),
+            "{task}\n{json}"
+        );
+    }
 }
 
 const AUTO: &str = "\n[apply]\npairing = \"auto\"\n";
