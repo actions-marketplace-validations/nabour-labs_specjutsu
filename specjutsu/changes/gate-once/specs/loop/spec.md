@@ -12,7 +12,10 @@ SHALL NOT count it as a problem. With such lines and no problems it SHALL end wi
 SHALL list the deferred scenarios under `awaiting_gate`, each with its `id`, `message` and
 `hint`, and SHALL omit the key when there are none. `sj task done` SHALL judge the change as it
 is before the box is checked, SHALL NOT refuse a task for a deferred scenario in `strict` mode,
-and SHALL print the same `awaiting-gate` line for it.
+and SHALL print the same `awaiting-gate` line for it. Wherever another requirement says
+`sj verify` prints or keeps `verify: ok` when there are no problems, a scenario awaiting the
+gate takes precedence: the last line is `verify: awaiting gate (…)` instead. Warnings, notices
+and exit codes are as those requirements say.
 
 #### Scenario: LOOP-137 Verify waits for the gate only between the first scenario task and the last
 - **WHEN** AUTH-006's only red run came after `src/auth.rs` changed, AUTH-007 is proven, and the change's tasks are 1.1 `(no-scenario: docs)`, 1.2 naming AUTH-007 and 2.1 naming AUTH-006
@@ -59,7 +62,7 @@ and SHALL print the same `awaiting-gate` line for it.
 - **THEN** the box is checked and a warning names AUTH-005
 
 ### Requirement: sj verify is the local check before a PR
-`sj verify [<change>]` SHALL run the tests linked to the change's added and modified scenarios, and report failing tests, orphans, `sj spec check` problems, unproven scenarios (per the ledger), and the gate's unspecified-change and exemption rules against the merge-base with the default branch. It SHALL NOT run red-on-base. It SHALL print `verify: ok` and exit 0 when there are no problems and no scenario is awaiting the gate (LOOP-137), and one line per problem with exit 1 otherwise.
+`sj verify [<change>]` SHALL run the tests linked to the change's added and modified scenarios, and report failing tests, orphans, `sj spec check` problems, unproven scenarios (per the ledger), and the gate's unspecified-change and exemption rules against the merge-base with the default branch. It SHALL NOT run red-on-base. It SHALL print `verify: ok` and exit 0 when there are no problems and no scenario is awaiting the gate (LOOP-137), and one line per problem with exit 1 when there is any problem. With no problems and a scenario awaiting the gate it SHALL end as LOOP-137 says.
 
 #### Scenario: LOOP-006 Verify catches what the gate would catch
 - **WHEN** the change adds AUTH-005 with a passing test and AUTH-006 with no test

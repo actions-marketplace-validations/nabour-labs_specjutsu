@@ -1728,8 +1728,8 @@ takes `--json`, except `sj task done`.
   red-before-green: `not-property <ID> <test>`, as `sj verify` prints it. In
   `guided` and `advisory` modes it checks the box and prints the same lines as
   warnings. Between a change's tasks, a scenario whose only problem is a red run after
-  the source changed is [awaiting the gate](#between-tasks): in every mode the box is
-  checked and the line reads `awaiting-gate <ID> (…)`.
+  the source changed is [awaiting the gate](#between-tasks): in any mode it doesn't stop
+  the box being checked, and its line reads `awaiting-gate <ID> (…)`.
   Like `sj verify`, it asks for a red run only for added and modified scenarios
   (see below). It always judges against the default branch, never `--base`, and
   when it can't classify the scenarios it warns `cannot classify scenarios
@@ -1753,7 +1753,8 @@ takes `--json`, except `sj task done`.
   without a `config` exemption are `baseline-added <entry>` problems. Red-on-base
   stays in the gate: verify never runs the base code, but accepts the proof `sj gate`
   [recorded](#test-runs-and-the-evidence-ledger). It prints `verify: ok` or one line per problem, and exits 1 when
-  there are any. Before that line it prints a `warn    assumed <ID> (contract not
+  there are any (between a change's tasks it can also end
+  [`verify: awaiting gate`](#between-tasks)). Before that line it prints a `warn    assumed <ID> (contract not
   confirmed against a real sample)` line for each [`[assumed]`](#assumed-contracts)
   scenario, and a `warn    slow <ID> <test> <secs>s (over <N>s)` line for each checked
   scenario whose test's latest ledger record took at least
