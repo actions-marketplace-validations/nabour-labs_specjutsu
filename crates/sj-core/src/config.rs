@@ -278,7 +278,8 @@ pub struct Config {
     /// `[test] slow_after` (default 5, at least 1): seconds at which a test counts as slow
     /// (CONF-043).
     pub test_slow_after: u32,
-    /// `[models]` and `[review]`: the model per stage and when changes are reviewed.
+    /// `[models]`, `[review]` and `[apply]`: the model per stage, when changes are reviewed and
+    /// how tasks are paired.
     #[serde(skip)]
     pub stages: sj_adapters::stages::Stages,
 }
@@ -309,6 +310,7 @@ struct RawConfig {
     /// Checked by [`sj_adapters::stages::Stages::parse`].
     models: Option<toml::Value>,
     review: Option<toml::Value>,
+    apply: Option<toml::Value>,
     #[serde(default, rename = "package")]
     packages: Vec<RawPackage>,
 }
@@ -483,8 +485,12 @@ impl Config {
             }
         }
 
-        let stages = sj_adapters::stages::Stages::parse(raw.models.as_ref(), raw.review.as_ref())
-            .map_err(|e| anyhow::anyhow!("{FILE}: {e}"))?;
+        let stages = sj_adapters::stages::Stages::parse(
+            raw.models.as_ref(),
+            raw.review.as_ref(),
+            raw.apply.as_ref(),
+        )
+        .map_err(|e| anyhow::anyhow!("{FILE}: {e}"))?;
 
         let id_prefixes = raw.ids.map(|i| i.prefixes).unwrap_or_default();
         for (cap, prefix) in &id_prefixes {

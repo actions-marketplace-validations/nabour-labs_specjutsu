@@ -1,4 +1,4 @@
-//! The stages of a change and the model each runs on: `[models]` and `[review]` in
+//! The stages of a change and the model each runs on: `[models]`, `[review]` and `[apply]` in
 //! `specjutsu.toml`. The adapters write them into generated skill and agent frontmatter, and
 //! `sj next` prints the review settings for the `sj-apply` controller.
 
@@ -135,11 +135,33 @@ impl Review {
     }
 }
 
-/// `[models]` and `[review]` together.
+/// `[apply] pairing`: how many subagents write a task's tests and code.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Pairing {
+    #[default]
+    Split,
+    Single,
+    Auto,
+}
+
+impl Pairing {
+    pub const ALL: [Pairing; 3] = [Pairing::Split, Pairing::Single, Pairing::Auto];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Pairing::Split => "split",
+            Pairing::Single => "single",
+            Pairing::Auto => "auto",
+        }
+    }
+}
+
+/// `[models]`, `[review]` and `[apply]` together.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Stages {
     models: BTreeMap<Stage, StageModel>,
     pub review: Review,
+    pub pairing: Pairing,
 }
 
 fn is_model_name(m: &str) -> bool {
@@ -174,12 +196,33 @@ impl Stages {
         self.models.insert(stage, model);
     }
 
-    /// Parse the `[models]` and `[review]` tables. The error has no file prefix.
+    /// Parse the `[models]`, `[review]` and `[apply]` tables. The error has no file prefix.
     pub fn parse(
         models: Option<&toml::Value>,
         review: Option<&toml::Value>,
+        apply: Option<&toml::Value>,
     ) -> Result<Stages, String> {
         let mut out = Stages::default();
+        if let Some(a) = apply {
+            let t = a
+                .as_table()
+                .ok_or_else(|| "apply must be a table".to_string())?;
+            for (k, v) in t {
+                if k != "pairing" {
+                    return Err(format!("apply: unknown key `{k}` (known: pairing)"));
+                }
+                let p = string(v, "apply.pairing")?;
+                out.pairing = Pairing::ALL
+                    .into_iter()
+                    .find(|x| x.as_str() == p)
+                    .ok_or_else(|| {
+                        format!(
+                            "apply: unknown pairing `{p}` (known: {})",
+                            Pairing::ALL.map(Pairing::as_str).join(", ")
+                        )
+                    })?;
+            }
+        }
         if let Some(m) = models {
             let table = m
                 .as_table()
@@ -286,6 +329,6 @@ pub fn load(root: &std::path::Path) -> anyhow::Result<Stages> {
     let table: toml::Table = text.parse().map_err(|e: toml::de::Error| {
         anyhow::anyhow!("specjutsu.toml: {}", e.to_string().trim_end())
     })?;
-    Stages::parse(table.get("models"), table.get("review"))
+    Stages::parse(table.get("models"), table.get("review"), table.get("apply"))
         .map_err(|e| anyhow::anyhow!("specjutsu.toml: {e}"))
 }
