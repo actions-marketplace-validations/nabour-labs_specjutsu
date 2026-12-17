@@ -1,0 +1,125 @@
+//! `sj gate` for tests in a module of a test target
+//! (specjutsu/changes/module-test-targets).
+
+#[path = "../../sj-core/tests/support/mod.rs"]
+mod support;
+
+use assert_cmd::Command;
+use support::Repo;
+
+const ADD_BUG: &str = "pub fn add(a: i32, b: i32) -> i32 { a - b }\n";
+const ADD_OK: &str = "pub fn add(a: i32, b: i32) -> i32 { a + b }\n";
+const AUTH_TEST: &str = "#[test]\nfn auth_004_adds() { assert_eq!(demo::add(2, 2), 4); }\n";
+
+/// Exit code and stdout of `sj gate --base main` in `repo`.
+fn gate(repo: &Repo) -> (Option<i32>, String) {
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .arg("gate")
+        .arg("--root")
+        .arg(repo.path())
+        .args(["--base", "main"])
+        .output()
+        .unwrap();
+    (
+        out.status.code(),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+    )
+}
+
+/// A branch that adds AUTH-004 with its test in `tests/it/auth.rs` and sets the lib to
+/// [`ADD_OK`], over a `main` whose lib is `base_lib`.
+fn auth_004(base_lib: &str) -> Repo {
+    let repo = Repo::with_lib(base_lib);
+    repo.branch("feature");
+    repo.add_change("auth", &[("AUTH-004", "Add")]);
+    repo.write("src/lib.rs", ADD_OK);
+    repo.write("tests/it/main.rs", "mod auth;\n");
+    repo.write("tests/it/auth.rs", AUTH_TEST);
+    repo.commit("feat(AUTH-004): green");
+    repo
+}
+
+#[test]
+fn gate_124_a_module_test_that_fails_its_assertion_on_base_is_red_assert() {
+    let repo = auth_004(ADD_BUG);
+    assert_eq!(
+        gate(&repo),
+        (
+            Some(0),
+            "gate: pass — 1 scenario proven (1 red:assert)\n".to_string()
+        )
+    );
+}
+
+#[test]
+fn gate_125_a_module_test_that_passes_on_base_fails_the_gate() {
+    let repo = auth_004(ADD_OK);
+    let (code, out) = gate(&repo);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(
+        out.contains("fail    green-on-base AUTH-004 auth_004_adds"),
+        "{out}"
+    );
+}
+
+#[test]
+fn gate_126_same_named_tests_in_two_modules_are_judged_separately() {
+    let repo = Repo::with_lib(ADD_BUG);
+    repo.branch("feature");
+    repo.add_change("auth", &[("AUTH-004", "Add"), ("AUTH-005", "Zero")]);
+    repo.write("src/lib.rs", ADD_OK);
+    repo.write("tests/it/main.rs", "mod a;\nmod b;\n");
+    repo.write(
+        "tests/it/a.rs",
+        "// spec: AUTH-004\n#[test]\nfn works() { assert_eq!(demo::add(2, 2), 4); }\n",
+    );
+    // 0 + 0 is 0 with the bug too, so this one passes on base.
+    repo.write(
+        "tests/it/b.rs",
+        "// spec: AUTH-005\n#[test]\nfn works() { assert_eq!(demo::add(0, 0), 0); }\n",
+    );
+    repo.commit("feat(AUTH-004, AUTH-005): green");
+    let (code, out) = gate(&repo);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(
+        out.contains("fail    green-on-base AUTH-005 works"),
+        "{out}"
+    );
+    assert!(!out.contains("green-on-base AUTH-004"), "{out}");
+}
+
+#[test]
+fn gate_127_only_the_tests_under_check_run_on_base() {
+    // Outside the repo, so the head checkout and the base checkout append to the same file.
+    let outside = tempfile::tempdir().unwrap();
+    let marker = outside.path().join("runs");
+    let repo = Repo::with_lib(ADD_BUG);
+    repo.write("tests/it/main.rs", "mod other;\n");
+    repo.write(
+        "tests/it/other.rs",
+        &format!(
+            "#[test]\nfn unchanged() {{\n    use std::io::Write;\n    \
+             let mut f = std::fs::OpenOptions::new()\n        \
+             .create(true).append(true).open({marker:?}).unwrap();\n    \
+             f.write_all(b\"ran\\n\").unwrap();\n}}\n"
+        ),
+    );
+    repo.commit("an unchanged test");
+    repo.branch("feature");
+    repo.add_change("auth", &[("AUTH-004", "Add")]);
+    repo.write("src/lib.rs", ADD_OK);
+    repo.write("tests/it/main.rs", "mod auth;\nmod other;\n");
+    repo.write("tests/it/auth.rs", AUTH_TEST);
+    repo.commit("feat(AUTH-004): green");
+    let (code, out) = gate(&repo);
+    let runs = std::fs::read_to_string(&marker).unwrap_or_default();
+    assert_eq!(
+        (code, out.as_str(), runs.as_str()),
+        (
+            Some(0),
+            "gate: pass — 1 scenario proven (1 red:assert)\n",
+            "ran\n"
+        )
+    );
+}
