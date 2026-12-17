@@ -13,8 +13,7 @@ fn sj(root: &Path, args: &[&str]) -> Command {
     c
 }
 
-/// A project with one change, `demo`, and two open tasks: a one-task change gets no final
-/// review (LOOP-144).
+/// A project with one change, `demo`, and one open task.
 fn project(extra: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
@@ -26,8 +25,7 @@ fn project(extra: &str) -> tempfile::TempDir {
     sj(root, &["spec", "new", "demo"]).assert().success();
     std::fs::write(
         root.join("specjutsu/changes/demo/tasks.md"),
-        "# Tasks\n\n## 1. Docs\n- [ ] 1.1 Write the readme (no-scenario: docs)\n\
-         - [ ] 1.2 Write the changelog (no-scenario: docs)\n",
+        "# Tasks\n\n## 1. Docs\n- [ ] 1.1 Write the readme (no-scenario: docs)\n",
     )
     .unwrap();
     dir
