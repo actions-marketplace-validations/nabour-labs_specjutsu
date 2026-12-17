@@ -194,7 +194,11 @@ pub fn next_task(
         .map(|g| g.files.clone())
         .unwrap_or_default();
     let principles = spec_root.join("principles.md");
-    let review = ReviewSettings::from(&crate::config::load(root)?.stages.review);
+    let mut review = ReviewSettings::from(&crate::config::load(root)?.stages.review);
+    // A one-task change's task review already reads the whole diff (LOOP-144).
+    if review.per_task && !ids.is_empty() && authoring::tasks(&c.dir.join("tasks.md"))?.len() == 1 {
+        review.final_review = false;
+    }
     let mut n = Next {
         change: c.name.clone(),
         task: task.text.clone(),
