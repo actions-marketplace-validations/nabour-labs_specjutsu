@@ -48,7 +48,8 @@ head's code, and SHALL fail the scenario unless they pass.
 
 ### Requirement: Tests changed by a later test commit are shown
 The gate SHALL compare against the last `test(<IDs>)` commit naming the scenario, so a test
-can be corrected deliberately, and SHALL warn when that commit changed an existing test of the
+can be corrected deliberately, and SHALL warn when such a
+commit changed an existing test of the
 scenario after a `feat` commit naming it.
 
 #### Scenario: GATE-132 A correction in a test commit is allowed and listed

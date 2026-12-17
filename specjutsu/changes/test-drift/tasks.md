@@ -5,7 +5,7 @@ Files: crates/sj-core/src/**, crates/sj-core/tests/**, crates/sj-cli/tests/**
 
 ## 2. Report
 Files: crates/sj-core/src/**, crates/sj-core/tests/**, crates/sj-cli/tests/**
-- [ ] 2.1 Warn on a test edited by a test commit after its code (GATE-132, GATE-133)
+- [x] 2.1 Warn on a test edited by a test commit after its code (GATE-132, GATE-133)
 
 ## 3. Docs
 Files: README.md, CHANGELOG.md, site/manual.html
