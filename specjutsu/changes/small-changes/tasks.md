@@ -15,4 +15,4 @@ Files: skills/**, adapters/**, crates/sj-adapters/assets/**, crates/sj-adapters/
 
 ## 4. Docs
 Files: README.md, CHANGELOG.md, docs/**, site/**
-- [ ] 4.1 README, CHANGELOG and site pages (no-scenario: docs)
+- [x] 4.1 README, CHANGELOG and site pages (no-scenario: docs)
