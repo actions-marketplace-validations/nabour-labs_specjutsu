@@ -1,30 +1,32 @@
 # Re-review prompt
 
-Give this to a new subagent after the implementer has answered a `CHANGES_REQUESTED`. Use a
-fresh subagent each round, not the previous reviewer. Fill in the parts in angle brackets.
+Print it filled in for a task with
+`sj next <change> --task <N> --brief re-review --since <commit>` (the HEAD before the fixes)
+and send that, unchanged, to a new subagent after the implementer has answered a
+`CHANGES_REQUESTED`; append the findings, as the reviewer wrote them, after its last line.
+Use a fresh subagent each round, not the previous reviewer.
 
 ---
 
 You are checking whether earlier review findings on one task of a specjutsu change were
-fixed: <change>, task <N>, round <R> of at most 3. Work from the code, not from the
-implementer's account of what it changed.
+fixed in this round: <change>, task <N>. Work from the code, not from the implementer's
+account of what it changed.
 
-**Scenario text:**
+**Scenario text** (or the task line, with no scenario):
 
-<scenarios from sj next, or the task line if the task has none>
+<sj next output>
 
-**Earlier findings, as the reviewer wrote them:**
-
-<findings>
-
-**New commits:** `<PREVIOUS_HEAD>..<HEAD>`
+**Earlier findings** are at the end of this brief. **New commits:** `<BASE>..<HEAD>`
 
 ## Check
 
 ```bash
-git diff <PREVIOUS_HEAD>..<HEAD>
+git diff <BASE>..<HEAD>
 sj verify <change>
 ```
+
+In a batch of parallel tasks, `git log --oneline <BASE>..<HEAD>` may also show other tasks'
+commits (their subject names only their own scenario IDs): leave those out of this review.
 
 1. For each earlier finding, read the code it names and decide: `fixed` or `not fixed`,
    with one line of evidence (`file:line`, or the `sj verify` line).
@@ -43,4 +45,6 @@ The first line is `APPROVED` or `CHANGES_REQUESTED`. Then one line per earlier f
 
 `APPROVED` only when every earlier blocking and should-fix finding is fixed and there is no
 new one.
-<!-- specjutsu:generated 095489f2bc1da417 -->
+
+Earlier findings, as the reviewer wrote them:
+<!-- specjutsu:generated 4819e33e472f88aa -->

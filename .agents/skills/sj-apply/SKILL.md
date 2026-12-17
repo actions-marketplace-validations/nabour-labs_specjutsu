@@ -13,8 +13,8 @@ You are the controller. Don't write the code; hand out tasks, judge reviews, clo
 **Subagents.** Dispatch `sj-tests`, `sj-implement` and `sj-review` by name; they run on
 the `[models]` of `specjutsu.toml`. Without them, use a general subagent, same prompt.
 
-**Review settings.** `sj next` prints a `review:` line, such as
-`review: per-task, final, 3 rounds`. Follow it: `plan` adds the plan review, `per-task`
+**Review settings.** Follow the `review:` line of `sj next`
+(`review: per-task, final, 3 rounds`): `plan` adds the plan review, `per-task`
 reviews each task, `final` runs the final review, and `<N> rounds` caps each fix loop.
 
 ## Plan review (when `review:` lists `plan`)
@@ -26,25 +26,24 @@ findings with `sj-propose` before any test.
 
 ### 1. Get the task
 
-```bash
-sj next <change>
-git rev-parse HEAD  # BASE: the commit before this task
-```
-
-Its output is the brief. Don't add the change folder, history or a summary.
+Run `sj next <change>`; before a no-scenario task, note `git rev-parse HEAD` for its
+review's `--since`. A subagent's brief is `sj next <change> --task <N> --brief <stage>`.
+It fills the stage's prompt (`test-writer-prompt.md`, `implementer-prompt.md`,
+`task-reviewer-prompt.md`, `re-review-prompt.md`) with the task, its scenarios and, for a
+review, its own commits. Send it unchanged: append only earlier
+tasks' interfaces or decisions it can't see in the code, or a re-review's findings.
 
 ### 2. Tests: `sj-tests`
 
-Give it `test-writer-prompt.md`, `writing-good-tests.md`, the `sj next` output, and only
-earlier tasks' interfaces or decisions it can't see in the code. It writes the
-failing tests, records red with `sj test <ID>` and commits `test(<ID>): red`. A
-`**FOR ALL**` scenario needs a property test (`proptest`, `Hypothesis`, `fast-check`), or
-the gate fails it (`not-property`).
+Send `sj next --brief tests`. It reads `writing-good-tests.md`, writes the failing tests,
+records red with `sj test <ID>` and commits `test(<ID>): red`. A `**FOR ALL**` scenario
+needs a property test (`proptest`, `Hypothesis`, `fast-check`), or the gate fails it
+(`not-property`).
 
 ### 3. Code: `sj-implement`
 
-Give it `implementer-prompt.md`, the `sj next` output and the red commit. It makes the tests
-pass without editing them and commits `feat(<ID>): green`. Both report one status:
+Send `sj next --brief implement`. It makes the tests pass without editing them and commits
+`feat(<ID>): green`. Both report one status:
 
 - `DONE`: go on.
 - `DONE_WITH_CONCERNS`: read them; settle correctness or scope concerns before review. A
@@ -56,37 +55,34 @@ pass without editing them and commits `feat(<ID>): green`. Both report one statu
 
 ### 4. Review: a fresh reviewer subagent (when `review:` lists `per-task`)
 
-Start `sj-review` with `task-reviewer-prompt.md`; it must not have seen the work. Give it
-the scenario text (or task line) from `sj next`, the principles file path and the task's
-commits: `BASE..HEAD`, or for a `[P]` task only its own
-(`git log --format=%H --grep='(<ID>' BASE..HEAD`). Not the subagents' reports, and nothing
-on what to ignore. It runs `git diff` and `sj verify <change>` and answers `APPROVED` or
-`CHANGES_REQUESTED` with `file:line` findings.
+Start `sj-review` with `sj next --brief review` (`--since` the HEAD noted in step 1 for a
+no-scenario task); it must not have seen the work. Add nothing: not the subagents'
+reports, nor what to ignore.
 
 Without `per-task`, skip this step unless the task is a `(no-scenario: …)` task that edits
 source or was reported `DONE_WITH_CONCERNS`: those are always reviewed.
 
 ### 5. The fix loop: at most the `review:` rounds (default 3 rounds)
 
-On `CHANGES_REQUESTED`, note `git rev-parse HEAD` (PREVIOUS_HEAD) and send the findings, as
-written, to `sj-implement` (to `sj-tests` for a finding about a test). Then start a fresh
-`sj-review` with `re-review-prompt.md`, the findings and `PREVIOUS_HEAD..HEAD`. The first
+On `CHANGES_REQUESTED`, note `git rev-parse HEAD` and send the findings, as written, to
+`sj-implement` (to `sj-tests` for a finding about a test). Then start a fresh `sj-review`
+with `sj next --brief re-review --since <that HEAD>`, the findings appended. The first
 review is round 1. If the last round still says `CHANGES_REQUESTED`, stop and tell the user
 the open findings and each side's view. If a finding is wrong, say why in the next round;
 don't drop it quietly.
 
 ### 6. Close the task
 
-After `APPROVED` (if reviewed), check the evidence yourself: `sj verify` is the evidence.
+After `APPROVED` (if reviewed), check the evidence yourself:
 
 ```bash
 sj verify <change>   # no problem line for its scenarios (or, with none, its diff)
 sj task done <change> <task-number>
 ```
 
-Only you run `sj task done`; never edit the checkbox. From the second task on, a red run may come after source changed
-(`red only after source changed`): commit and run `sj gate --base <default branch>`; a
-`green-on-base` goes back to `sj-tests`.
+Only you run `sj task done`; never edit the checkbox. From the second task on, a red run
+may follow a source change (`red only after source changed`): commit and run
+`sj gate --base <default branch>`; a `green-on-base` goes back to `sj-tests`.
 
 ## Parallel tasks
 
@@ -97,9 +93,9 @@ once, each task with its own subagents and fix loop.
 
 Dispatch a `(no-scenario: …)` task without the test steps, to `sj-implement`. Do it yourself
 only if it edits no source files. Run it on its own, not in a `[P]` batch. Always review a
-`(no-scenario: …)` task that edits source files, whatever its stated reason: give the
-reviewer the task line in place of scenario text. Review any other only if it changes
-behaviour or files other than its stated kind.
+`(no-scenario: …)` task that edits source files, whatever its stated reason; its brief has
+the task line in place of scenario text. Review any other only if it changes behaviour or
+files other than its stated kind.
 
 For a decision the code should keep that no scenario describes, stop: add the scenario with
 `sj-propose`, name it in the task in place of `(no-scenario: …)`, revert that code and redo
@@ -108,7 +104,8 @@ the task from step 1.
 ## Final review (when `review:` lists `final`)
 
 When every task is done, start `sj-review` with the `sj-review` skill over
-`git diff <base>...HEAD`. Send blocking and should-fix findings through the fix loop; there
+`git diff <base>...HEAD`. Tell it each task was already reviewed on its own, so it looks for
+what crosses tasks. Send blocking and should-fix findings through the fix loop; there
 is no task to close. Tell the user any finding you won't fix, and why. Then `sj-verify`.
 
 ## Rationalizations
@@ -132,4 +129,4 @@ Go back to the loop if:
 - The scenario is wrong or missing. Fix the spec first with `sj-propose`.
 - Code with no scenario (a refactor, a build script) needs an exemption line in the
   proposal; ask the user.
-<!-- specjutsu:generated f5001ac50fa3d79f -->
+<!-- specjutsu:generated d0d18cc47592ba8d -->

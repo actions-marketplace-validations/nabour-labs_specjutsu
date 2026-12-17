@@ -255,6 +255,20 @@ enum Command {
         /// List open [P] tasks in batches that share no test file.
         #[arg(long)]
         parallel: bool,
+        /// The open task with this number (e.g. 1.2) instead of the first open one.
+        #[arg(
+            long,
+            value_name = "N",
+            requires = "change",
+            conflicts_with = "parallel"
+        )]
+        task: Option<String>,
+        /// Print the task's filled-in sj-apply prompt for this stage.
+        #[arg(long, value_name = "STAGE", conflicts_with_all = ["parallel", "json"])]
+        brief: Option<BriefStage>,
+        /// With --brief review or re-review: the task's commits are <REV>..HEAD.
+        #[arg(long, value_name = "REV", requires = "brief")]
+        since: Option<String>,
         /// Base ref for changed files (default: origin/HEAD, origin/main, main, ...).
         #[arg(long)]
         base: Option<String>,
@@ -458,6 +472,27 @@ enum ImportCommand {
         #[arg(long)]
         json: bool,
     },
+}
+
+/// The `sj-apply` stages `sj next --brief` prints a prompt for.
+#[derive(Clone, Copy, Debug, clap::ValueEnum)]
+enum BriefStage {
+    Tests,
+    Implement,
+    Review,
+    ReReview,
+}
+
+impl From<BriefStage> for sj_core::agent_loop::brief::Stage {
+    fn from(s: BriefStage) -> Self {
+        use sj_core::agent_loop::brief::Stage;
+        match s {
+            BriefStage::Tests => Stage::Tests,
+            BriefStage::Implement => Stage::Implement,
+            BriefStage::Review => Stage::Review,
+            BriefStage::ReReview => Stage::ReReview,
+        }
+    }
 }
 
 /// Shells `sj completions` supports, in the order the error message lists them.
@@ -814,9 +849,15 @@ fn run() -> Result<ExitCode> {
             change,
             args,
             parallel,
+            task,
+            brief,
+            since,
             base,
             json,
-        } => next_cmd(change, &args, parallel, base, json),
+        } => match brief {
+            Some(stage) => brief_cmd(change, &args, task, stage, since, base),
+            None => next_cmd(change, &args, parallel, task, base, json),
+        },
         Command::Verify {
             change,
             args,
@@ -2459,10 +2500,35 @@ fn status_cmd(change: Option<String>, args: &SpecArgs, json: bool) -> Result<Exi
     Ok(ExitCode::SUCCESS)
 }
 
+fn brief_cmd(
+    change: Option<String>,
+    args: &SpecArgs,
+    task: Option<String>,
+    stage: BriefStage,
+    since: Option<String>,
+    base: Option<String>,
+) -> Result<ExitCode> {
+    use sj_core::agent_loop::brief;
+    let (root, spec_root) = spec_paths(args)?;
+    let out = brief::brief(
+        &root,
+        &spec_root,
+        change.as_deref(),
+        task.as_deref(),
+        stage.into(),
+        since.as_deref(),
+        base.as_deref(),
+    )?
+    .unwrap_or_else(|| "next: no open tasks\n".to_string());
+    print!("{out}");
+    Ok(ExitCode::SUCCESS)
+}
+
 fn next_cmd(
     change: Option<String>,
     args: &SpecArgs,
     parallel: bool,
+    task: Option<String>,
     base: Option<String>,
     json: bool,
 ) -> Result<ExitCode> {
@@ -2496,7 +2562,13 @@ fn next_cmd(
             }
         }
     } else {
-        match next::next(&root, &spec_root, change.as_deref(), base.as_deref())? {
+        match next::next_task(
+            &root,
+            &spec_root,
+            change.as_deref(),
+            task.as_deref(),
+            base.as_deref(),
+        )? {
             None => {
                 writeln!(out, "{}", if json { "null" } else { "next: no open tasks" })?;
                 None

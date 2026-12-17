@@ -1197,7 +1197,7 @@ fn skill_028_a_no_scenario_task_that_edits_source_goes_to_a_reviewer() {
     let reviewer = reference("task-reviewer-prompt.md");
     let re_review = reference("re-review-prompt.md");
     let implementer = reference("implementer-prompt.md");
-    let placeholder = "<scenarios from sj next, or the task line if the task has none>";
+    let placeholder = "<sj next output>";
     for (text, from, to, wants) in [
         (
             *skill,
@@ -1462,5 +1462,66 @@ fn skill_036_sj_review_reviews_a_plan() {
     }
     for want in ["APPROVED", "CHANGES_REQUESTED"] {
         assert!(section.contains(want), "plan mode lacks {want}: {section}");
+    }
+}
+
+// spec: SKILL-038
+#[test]
+fn skill_038_sj_apply_sends_the_printed_brief() {
+    let apply = stage_skill("sj-apply");
+    for want in [
+        "sj next --brief tests",
+        "sj next --brief implement",
+        "sj next --brief review",
+        "sj next --brief re-review",
+        "--task",
+        "--since",
+    ] {
+        assert!(apply.contains(want), "sj-apply lacks {want}");
+    }
+    let lower = apply.to_lowercase();
+    assert!(
+        lower.contains("unchanged"),
+        "sj-apply does not say to send the brief unchanged"
+    );
+    assert!(
+        lower.contains("crosses tasks"),
+        "sj-apply does not say the final review looks for what crosses tasks"
+    );
+    let (_, _, rereview) = sj_adapters::claude::REFERENCES
+        .iter()
+        .find(|(s, f, _)| *s == "sj-apply" && *f == "re-review-prompt.md")
+        .expect("sj-apply ships no re-review-prompt.md");
+    assert_eq!(
+        rereview.trim_end().lines().last(),
+        Some("Earlier findings, as the reviewer wrote them:"),
+        "re-review-prompt.md ends otherwise"
+    );
+}
+
+// spec: SKILL-039
+#[test]
+fn skill_039_writing_good_tests_fits_6000_bytes() {
+    let (_, _, text) = sj_adapters::claude::REFERENCES
+        .iter()
+        .find(|(s, f, _)| *s == "sj-apply" && *f == "writing-good-tests.md")
+        .expect("sj-apply ships no writing-good-tests.md");
+    // The installed copy: the reference plus the generated-file marker `sj update` appends.
+    let installed = sj_adapters::claude::generated(text);
+    assert!(
+        installed.len() <= 6000,
+        "the installed writing-good-tests.md is {} bytes, over 6,000",
+        installed.len()
+    );
+    let headings: Vec<String> = text
+        .lines()
+        .filter(|l| l.starts_with("## "))
+        .map(str::to_lowercase)
+        .collect();
+    for want in ["infrastructure", "fast"] {
+        assert!(
+            headings.iter().any(|h| h.contains(want)),
+            "writing-good-tests.md has no {want} section: {headings:?}"
+        );
     }
 }
