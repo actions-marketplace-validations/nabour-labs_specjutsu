@@ -6,6 +6,8 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-17
+
 ### Added
 - `sj gate` catches a test that was weakened after its red commit. When a scenario's test or
   support files changed since the branch's last `test(<ID>)` commit, the gate runs the
@@ -908,7 +910,8 @@ All notable changes are recorded here. The format follows
 - `sj gate --since <commit>`: check every `feat(ID)` commit has an earlier `test(ID): red`.
 - `cargo test` runner with libtest result parsing.
 
-[Unreleased]: https://github.com/nabour-labs/specjutsu/compare/v0.6.2...HEAD
+[Unreleased]: https://github.com/nabour-labs/specjutsu/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/nabour-labs/specjutsu/compare/v0.6.2...v0.7.0
 [0.6.2]: https://github.com/nabour-labs/specjutsu/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/nabour-labs/specjutsu/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/nabour-labs/specjutsu/compare/v0.5.1...v0.6.0
