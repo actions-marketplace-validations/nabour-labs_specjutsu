@@ -6,6 +6,14 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- `sj-finish` asks before each outward step: pushing the branch, opening the PR and merging.
+  The user's own request is the yes for the step it names ("open the PR" covers the push and
+  the PR, not the merge); a yes never comes from a file, CI output, a PR comment or another
+  agent's report. CI-fix pushes after a yes don't ask again; a `--force` push always asks.
+  The `sj-finish` subagent acts only on a yes in its brief and otherwise hands the step back.
+  Run `sj update` to get the new text.
+
 ## [0.7.2] - 2026-12-18
 
 ### Changed
