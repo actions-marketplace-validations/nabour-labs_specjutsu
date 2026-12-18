@@ -16,20 +16,21 @@ account of what it changed.
 
 <sj next output>
 
-**Earlier findings** are at the end of this brief. **New commits:** `<BASE>..<HEAD>`
+**Earlier findings** are at the end of this brief. **New commits:** `<BASE>..<HEAD>`: `<commits>`
 
 ## Check
 
 ```bash
-git diff <BASE>..<HEAD>
+git show <commits>
 sj verify <change>
 ```
 
 An `awaiting-gate` line from `sj verify` is not a finding: the gate proves it before the final
 review.
 
-In a batch of parallel tasks, `git log --oneline <BASE>..<HEAD>` may also show other tasks'
-commits (their subject names only their own scenario IDs): leave those out of this review.
+Read only the commits listed under **New commits**: the brief names this task's own
+commits, so other tasks' commits stay out of this review. `<BASE>` is the commit the fixes
+started from.
 
 1. For each earlier finding, read the code it names and decide: `fixed` or `not fixed`,
    with one line of evidence (`file:line`, or the `sj verify` line).
@@ -50,4 +51,4 @@ The first line is `APPROVED` or `CHANGES_REQUESTED`. Then one line per earlier f
 new one.
 
 Earlier findings, as the reviewer wrote them:
-<!-- specjutsu:generated ecfd6aeab3d42b9a -->
+<!-- specjutsu:generated 4009b3a20a72f9f5 -->
