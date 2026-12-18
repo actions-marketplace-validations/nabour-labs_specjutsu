@@ -3,6 +3,7 @@ use std::process::ExitCode;
 
 use anyhow::{Context, Result};
 use clap::{CommandFactory, Parser, Subcommand};
+use sj_core::usage;
 
 /// specjutsu — make AI coding agents prove their work.
 #[derive(Parser)]
@@ -363,6 +364,8 @@ enum Command {
         branches: Vec<String>,
         #[arg(long, default_value = ".")]
         root: PathBuf,
+        #[arg(long)]
+        json: bool,
     },
     /// Print a shell completion script to stdout, e.g. `sj completions zsh > ~/.zfunc/_sj`.
     Completions {
@@ -948,9 +951,13 @@ fn run() -> Result<ExitCode> {
             }
             gain_cmd(&root, json, since)
         }
-        Command::Usage { branches, root } => {
+        Command::Usage {
+            branches,
+            root,
+            json,
+        } => {
             sj_core::config::load(&root)?;
-            usage_cmd(&root, &branches)
+            usage_cmd(&root, &branches, json)
         }
         Command::Audit {
             base,
@@ -2028,8 +2035,8 @@ fn gain_cmd(
     Ok(ExitCode::SUCCESS)
 }
 
-fn usage_cmd(root: &Path, branches: &[String]) -> Result<ExitCode> {
-    use sj_core::usage::{self, Source};
+fn usage_cmd(root: &Path, branches: &[String], json: bool) -> Result<ExitCode> {
+    use usage::Source;
     let source = usage::claude::ClaudeCode::from_env().ok_or_else(|| {
         anyhow::anyhow!("no Claude Code folder: set CLAUDE_CONFIG_DIR or HOME (or USERPROFILE)")
     })?;
@@ -2042,13 +2049,50 @@ fn usage_cmd(root: &Path, branches: &[String]) -> Result<ExitCode> {
         );
     }
     let calls = usage::on_branches(loaded.calls, branches);
-    println!("usage  branches {}", branches.join(", "));
     let total = usage::total(&calls);
-    for (first, rows) in [
+    let tables = [
         ("stage", usage::by_stage(&calls)),
         ("model", usage::by_model(&calls)),
         ("task", usage::by_task(&calls)),
-    ] {
+    ];
+    if json {
+        let totals = |t: &usage::Totals| {
+            serde_json::json!({
+                "calls": t.calls,
+                "input": t.tokens.input,
+                "output": t.tokens.output,
+                "cache_write": t.tokens.cache_write,
+                "cache_read": t.tokens.cache_read,
+                "total": t.tokens.total(),
+            })
+        };
+        let sessions: std::collections::BTreeSet<&str> =
+            calls.iter().map(|c| c.session.as_str()).collect();
+        let mut report = serde_json::json!({
+            "v": 1,
+            "change": null,
+            "branches": branches,
+            "sessions": sessions,
+            "since": null,
+            "total": totals(&total),
+        });
+        for (first, rows) in &tables {
+            let entries: Vec<serde_json::Value> = rows
+                .iter()
+                .map(|(n, t)| {
+                    let mut v = totals(t);
+                    v[*first] = n.as_str().into();
+                    v
+                })
+                .collect();
+            report[format!("{first}s")] = entries.into();
+        }
+        report["skipped"] = loaded.skipped.into();
+        println!("{}", serde_json::to_string_pretty(&report)?);
+        return Ok(ExitCode::SUCCESS);
+    }
+    println!("usage  branches {}", branches.join(", "));
+    for (first, rows) in tables {
         println!();
         print_usage_table(first, &rows, &total);
     }
@@ -2056,12 +2100,8 @@ fn usage_cmd(root: &Path, branches: &[String]) -> Result<ExitCode> {
 }
 
 /// One usage table: a header whose first column is `first`, a row per group, then `total`.
-fn print_usage_table(
-    first: &str,
-    rows: &[(String, sj_core::usage::Totals)],
-    total: &sj_core::usage::Totals,
-) {
-    let cells = |name: &str, t: &sj_core::usage::Totals| -> [String; 7] {
+fn print_usage_table(first: &str, rows: &[(String, usage::Totals)], total: &usage::Totals) {
+    let cells = |name: &str, t: &usage::Totals| -> [String; 7] {
         [
             name.to_string(),
             t.calls.to_string(),
