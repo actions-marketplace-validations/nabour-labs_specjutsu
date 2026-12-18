@@ -124,8 +124,12 @@ unedited and the next `sj update` rewrites it with the line, printing
 
 - [A tool name Claude Code does not know, e.g. `Monitor` on an older Claude Code] → the docs
   say a subagent fails to launch only when no entry resolves; the list always has `Read`.
-  The behaviour for a partly unknown list is undocumented; the CHANGELOG names the line so a
-  user who sees a launch error knows where to look.
+  For a list with some unknown entries, the docs are silent, so the Claude Code 2.1.29 bundle
+  was read (2026-12-18): its tool resolver puts names it does not know in `invalidTools` and
+  gives the agent the ones it does know (`resolvedTools`). `invalidTools` is read only by the
+  `/agents` editor, which shows them as "Unrecognized" and refuses to save such an agent from
+  its own form; loading an agent file does not check it. So an unknown name is dropped and the
+  agent still loads. A live run was not possible (the CLI on this machine was signed out).
 - [A future stage step needs a tool not listed] → the agent reports `BLOCKED` or the call is
   refused; the fix is to add the tool to `AGENTS` and ship a release. Hand-editing is the
   stopgap.
