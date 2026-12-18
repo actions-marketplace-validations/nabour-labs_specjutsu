@@ -97,6 +97,13 @@ pub(super) fn check(
                 if is_cargo(t) {
                     // An inline test can't be restored without the code around it.
                     if cargo_target(root, &file).is_none() {
+                        let warning = format!(
+                            "test-unchecked {} {} (inline in {file}, not replayed)",
+                            m.id, t.name
+                        );
+                        if !gate.warnings.contains(&warning) {
+                            gate.warnings.push(warning);
+                        }
                         continue;
                     }
                     cargo_jobs.push((m.id.clone(), t.name.clone(), file.clone()));
