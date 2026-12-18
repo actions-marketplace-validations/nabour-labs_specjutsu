@@ -2084,7 +2084,7 @@ fn usage_cmd(
     }
     if let Some(change) = change {
         let found = usage::change_branches(&loaded, root, change);
-        if found.is_empty() && sel.branches.is_empty() {
+        if found.is_empty() && sel.branches.is_empty() && sel.sessions.is_empty() {
             eprintln!("error   no Claude Code session ran sj for change {change}; pass --branch");
             return Ok(ExitCode::from(1));
         }

@@ -235,9 +235,11 @@ fn line_branches(text: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// The words after an `sj` word in each `Bash` command an assistant line runs: the change names
-/// it may name.
+/// The words after `sj` in each `sj` step of each `Bash` command an assistant line runs: the change
+/// names it may name. A step is split on `;`, `&&`, `||`, `|` and newlines, and is an `sj` step when
+/// its first word is `sj` or a path to it; `sj usage` steps don't count.
 fn sj_words(v: &Value) -> Vec<String> {
+    static STEP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"&&|\|\||[;|\n]").unwrap());
     if v.get("type").and_then(Value::as_str) != Some("assistant") {
         return Vec::new();
     }
@@ -253,15 +255,26 @@ fn sj_words(v: &Value) -> Vec<String> {
         .filter(|b| b.get("type").and_then(Value::as_str) == Some("tool_use"))
         .filter(|b| b.get("name").and_then(Value::as_str) == Some("Bash"))
         .filter_map(|b| b.get("input")?.get("command")?.as_str())
-        .flat_map(|cmd| {
-            cmd.split(|c: char| c.is_whitespace() || c == '"' || c == '\'')
+        .flat_map(|cmd| STEP.split(cmd))
+        .flat_map(|step| {
+            let words: Vec<&str> = step
+                .split(|c: char| c.is_whitespace() || c == '"' || c == '\'')
                 .filter(|w| !w.is_empty())
-                .skip_while(|w| *w != "sj")
-                .skip(1)
-                .map(String::from)
-                .collect::<Vec<_>>()
+                .collect();
+            match words.as_slice() {
+                [first, rest @ ..] if is_sj(first) && rest.first() != Some(&"usage") => {
+                    rest.iter().map(|w| w.to_string()).collect()
+                }
+                _ => Vec::new(),
+            }
         })
         .collect()
+}
+
+/// `sj` or `sj.exe`, alone or as the last part of a path.
+fn is_sj(word: &str) -> bool {
+    let name = word.rsplit(['/', '\\']).next().unwrap_or(word);
+    name == "sj" || name == "sj.exe"
 }
 
 /// `task <N>` in a dispatch description.
@@ -287,14 +300,16 @@ impl Reader {
 
     fn read(&mut self, text: &str, session: &str, stage: &str, task: Option<&str>) {
         for line in text.lines().filter(|l| !l.trim().is_empty()) {
-            if let Ok(v) = serde_json::from_str::<Value>(line) {
-                if let Some(branch) = v.get("gitBranch").and_then(Value::as_str) {
-                    for word in sj_words(&v) {
-                        self.saw(&word, branch);
-                    }
+            let Ok(v) = serde_json::from_str::<Value>(line) else {
+                self.loaded.skipped += 1;
+                continue;
+            };
+            if let Some(branch) = v.get("gitBranch").and_then(Value::as_str) {
+                for word in sj_words(&v) {
+                    self.saw(&word, branch);
                 }
             }
-            match parse_line(line, session, stage, task) {
+            match parse_line(&v, session, stage, task) {
                 Line::Call(call) => {
                     if let Some(id) = &call.message_id {
                         if !self.seen.insert(id.clone()) {
@@ -316,10 +331,7 @@ enum Line {
     Unreadable,
 }
 
-fn parse_line(line: &str, session: &str, stage: &str, task: Option<&str>) -> Line {
-    let Ok(v) = serde_json::from_str::<Value>(line) else {
-        return Line::Unreadable;
-    };
+fn parse_line(v: &Value, session: &str, stage: &str, task: Option<&str>) -> Line {
     if v.get("type").and_then(Value::as_str) != Some("assistant") {
         return Line::Ignored;
     }
