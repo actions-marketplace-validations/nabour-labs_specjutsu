@@ -17,7 +17,8 @@ spaces). The task's commits SHALL be, when `--since <rev>` is given, the commits
 `<rev>..HEAD` less those whose subject names a scenario ID and none of the task's; otherwise
 the commits since the merge-base with the base branch whose subject names one of the task's
 scenario IDs, less `spec` commits (a subject whose type, the text before its first `(` or `:`,
-is `spec`). `<BASE>` SHALL be the parent of the first of them. A `review` of a
+is `spec`). `<BASE>` SHALL be `<rev>` when `--since <rev>` is given, and otherwise the parent of
+the first of them. A `review` of a
 task that names no scenario, and any `re-review`, SHALL need `--since`: without it `sj next`
 SHALL print `sj: --brief <stage> for task <N> needs --since <commit>` and exit 2. A review
 brief with no task commits SHALL print `sj: task <N> has no commits since <base>` and exit 2.

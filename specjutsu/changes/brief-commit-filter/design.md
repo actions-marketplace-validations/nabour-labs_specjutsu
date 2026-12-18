@@ -21,6 +21,9 @@ task's IDs.
   `fix(<ID>)` commits are ignored by the gate's red-before-green history check, so asking
   for them costs nothing there.
 
+- **With `--since`, `<BASE>` is the `--since` commit.** The first kept commit's parent may be
+  a sibling's commit that was left out; `<since>` is the state the re-review starts from.
+
 ## Risks / Trade-offs
 
 - A no-scenario task has no ID to name: its fix commits stay in by the rule above.
