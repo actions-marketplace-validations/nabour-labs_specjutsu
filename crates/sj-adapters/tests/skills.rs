@@ -2228,3 +2228,25 @@ fn skill_058_sj_finish_yes_never_from_file_ci_pr_comment_or_agent() {
          another agent's report: {sentences:?}"
     );
 }
+
+#[test]
+fn skill_059_sj_finish_ci_fix_pushes_need_no_new_ask_force_push_asks() {
+    let sentences = sj_finish_body_sentences();
+    assert!(
+        sentences.iter().any(|s| s.contains("ci fix")
+            && s.contains("push")
+            && s.contains("same pr branch")
+            && ["no new ask", "without a new ask", "need no ask", "needs no ask"]
+                .iter()
+                .any(|f| s.contains(f))
+            && s.contains("yes")),
+        "sj-finish must say pushes of CI fixes to the same PR branch need no new ask once \
+         the push had a yes: {sentences:?}"
+    );
+    assert!(
+        sentences.iter().any(|s| s.contains("\"--force\"")
+            && (s.contains("on a push") || s.contains("force-push") || s.contains("git push"))
+            && s.contains("always ask")),
+        "sj-finish must say \"--force\" on a push always asks: {sentences:?}"
+    );
+}
