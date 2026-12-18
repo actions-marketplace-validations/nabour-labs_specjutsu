@@ -40,33 +40,122 @@ pub fn encode(path: &Path) -> String {
 
 impl Source for ClaudeCode {
     fn load(&self, root: &Path) -> Result<Loaded> {
-        let root = std::fs::canonicalize(root)?;
-        let dir = self.projects.join(encode(&root));
+        let root = canon(&std::fs::canonicalize(root)?);
         let mut reader = Reader::default();
-        let mut sessions: Vec<String> = sorted_files(&dir, "jsonl")
-            .into_iter()
-            .map(|(_, s)| s)
-            .chain(subagent_sessions(&dir))
-            .collect();
-        sessions.sort();
-        sessions.dedup();
-        for session in sessions {
-            if let Ok(text) = std::fs::read_to_string(dir.join(format!("{session}.jsonl"))) {
-                reader.read(&text, &session, "main", None);
-            }
-            let subagents = dir.join(&session).join("subagents");
-            for (agent, name) in sorted_files(&subagents, "jsonl") {
-                let Ok(text) = std::fs::read_to_string(&agent) else {
-                    continue;
-                };
-                let meta = read_meta(&subagents.join(format!("{name}.meta.json")));
-                let field = |k: &str| meta.as_ref()?.get(k)?.as_str().map(String::from);
-                let stage = field("agentType").unwrap_or_else(|| "subagent".to_string());
-                let task = brief_task(&text).or_else(|| description_task(&field("description")?));
-                reader.read(&text, &session, &stage, task.as_deref());
-            }
+        for dir in self.folders(&root) {
+            read_folder(&mut reader, &dir);
         }
         Ok(reader.loaded)
+    }
+}
+
+impl ClaudeCode {
+    /// This repository's project folders: those named for the repository root or a worktree (or
+    /// starting with that name and `-`) whose first recorded `cwd` lies in the root or a worktree.
+    fn folders(&self, root: &Path) -> Vec<PathBuf> {
+        let trees = worktrees(root);
+        let prefixes: Vec<String> = trees.iter().map(|t| encode(t)).collect();
+        let Ok(entries) = std::fs::read_dir(&self.projects) else {
+            return Vec::new();
+        };
+        let mut dirs: Vec<PathBuf> = entries
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.is_dir())
+            .filter(|p| {
+                let Some(name) = p.file_name().map(|n| n.to_string_lossy().into_owned()) else {
+                    return false;
+                };
+                prefixes.iter().any(|pre| {
+                    name == *pre
+                        || name
+                            .strip_prefix(pre.as_str())
+                            .is_some_and(|rest| rest.starts_with('-'))
+                })
+            })
+            .filter(|p| {
+                first_cwd(p).is_some_and(|cwd| {
+                    let cwd = canon(&cwd);
+                    trees.iter().any(|t| cwd.starts_with(t))
+                })
+            })
+            .collect();
+        dirs.sort();
+        dirs
+    }
+}
+
+/// The repository root (the main worktree) and every worktree `git worktree list` reports, with
+/// `root` itself; just `root` when git can't list them.
+fn worktrees(root: &Path) -> Vec<PathBuf> {
+    let mut trees: Vec<PathBuf> = crate::git::Git::new(root)
+        .run(&["worktree", "list", "--porcelain"])
+        .map(|out| {
+            out.lines()
+                .filter_map(|l| l.strip_prefix("worktree "))
+                .map(|p| canon(Path::new(p)))
+                .collect()
+        })
+        .unwrap_or_default();
+    if !trees.contains(&root.to_path_buf()) {
+        trees.push(root.to_path_buf());
+    }
+    trees
+}
+
+/// `path` canonicalized where possible, without Windows' `\\?\` verbatim prefix, which Claude
+/// Code's folder names and recorded `cwd`s don't carry.
+fn canon(path: &Path) -> PathBuf {
+    let p = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    match p.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+        Some(rest) if !rest.starts_with("UNC") => PathBuf::from(rest),
+        _ => p,
+    }
+}
+
+/// The first string `cwd` the folder's transcripts record: main transcripts first, then
+/// subagents'.
+fn first_cwd(dir: &Path) -> Option<PathBuf> {
+    let mut sessions = subagent_sessions(dir);
+    sessions.sort();
+    let subagents = sessions
+        .iter()
+        .flat_map(|s| sorted_files(&dir.join(s).join("subagents"), "jsonl"));
+    sorted_files(dir, "jsonl")
+        .into_iter()
+        .chain(subagents)
+        .find_map(|(file, _)| {
+            let text = std::fs::read_to_string(file).ok()?;
+            text.lines().find_map(|l| {
+                let v = serde_json::from_str::<Value>(l).ok()?;
+                v.get("cwd")?.as_str().map(PathBuf::from)
+            })
+        })
+}
+
+/// Reads one project folder's main and subagent transcripts into `reader`.
+fn read_folder(reader: &mut Reader, dir: &Path) {
+    let mut sessions: Vec<String> = sorted_files(dir, "jsonl")
+        .into_iter()
+        .map(|(_, s)| s)
+        .chain(subagent_sessions(dir))
+        .collect();
+    sessions.sort();
+    sessions.dedup();
+    for session in sessions {
+        if let Ok(text) = std::fs::read_to_string(dir.join(format!("{session}.jsonl"))) {
+            reader.read(&text, &session, "main", None);
+        }
+        let subagents = dir.join(&session).join("subagents");
+        for (agent, name) in sorted_files(&subagents, "jsonl") {
+            let Ok(text) = std::fs::read_to_string(&agent) else {
+                continue;
+            };
+            let meta = read_meta(&subagents.join(format!("{name}.meta.json")));
+            let field = |k: &str| meta.as_ref()?.get(k)?.as_str().map(String::from);
+            let stage = field("agentType").unwrap_or_else(|| "subagent".to_string());
+            let task = brief_task(&text).or_else(|| description_task(&field("description")?));
+            reader.read(&text, &session, &stage, task.as_deref());
+        }
     }
 }
 
