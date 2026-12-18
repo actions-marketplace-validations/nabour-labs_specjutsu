@@ -2120,7 +2120,20 @@ fn usage_cmd(root: &Path, sel: &usage::Selection, json: bool) -> Result<ExitCode
         println!("no usage recorded for the selected work");
         return Ok(ExitCode::SUCCESS);
     }
-    println!("usage  branches {}", sel.branches.join(", "));
+    let mut header = vec!["usage".to_string()];
+    if !sel.branches.is_empty() {
+        header.push(format!("branches {}", sel.branches.join(", ")));
+    }
+    if !sel.sessions.is_empty() {
+        header.push(format!("sessions {}", sel.sessions.join(", ")));
+    }
+    if let Some(t) = sel.since {
+        header.push(format!(
+            "since {}",
+            t.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true)
+        ));
+    }
+    println!("{}", header.join("  "));
     for (first, rows) in tables {
         println!();
         print_usage_table(first, &rows, &total);

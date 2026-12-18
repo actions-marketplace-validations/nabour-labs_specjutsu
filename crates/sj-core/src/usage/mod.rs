@@ -93,9 +93,17 @@ pub fn select(calls: Vec<Call>, sel: &Selection) -> Vec<Call> {
         .collect()
 }
 
-/// The branch `root`'s HEAD is on; an error when HEAD is detached or git fails.
+/// The branch `root`'s HEAD is on; an error when `root` is not in a git repository (or git
+/// fails) or HEAD is detached.
 pub fn current_branch(root: &Path) -> Result<String> {
-    let out = crate::git::Git::new(root)
+    let git = crate::git::Git::new(root);
+    if !git.is_repo() {
+        anyhow::bail!(
+            "{} is not in a git repository: pass --branch or --session",
+            root.display()
+        );
+    }
+    let out = git
         .run(&["symbolic-ref", "--quiet", "--short", "HEAD"])
         .map_err(|_| anyhow::anyhow!("HEAD is not on a branch: pass --branch or --session"))?;
     Ok(out.trim().to_string())
