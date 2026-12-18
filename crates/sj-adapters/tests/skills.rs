@@ -2024,3 +2024,16 @@ fn skill_051_an_edited_test_in_the_green_commit_is_blocking() {
          commit to the `red` commit's tests a blocking finding:\n{text}"
     );
 }
+
+// spec: SKILL-052
+#[test]
+fn skill_052_the_implementer_names_the_scenario_in_a_review_fix() {
+    let (_, _, text) = sj_adapters::claude::REFERENCES
+        .iter()
+        .find(|(s, f, _)| *s == "sj-apply" && *f == "implementer-prompt.md")
+        .expect("sj-apply ships no implementer-prompt.md");
+    assert!(
+        text.contains("fix(<ID>):"),
+        "implementer-prompt.md does not tell the implementer to commit a review fix as `fix(<ID>): ...`"
+    );
+}
