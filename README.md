@@ -1746,7 +1746,9 @@ takes `--json`, except `sj task done`.
   when `per_task` is on and the change has exactly one task that names a scenario; see
   [Models per stage](#models-per-stage).
   `--parallel` lists the open tasks marked `[P]` in batches whose tests share no
-  file. `--task <N>` reports open task `<N>` instead of the first one.
+  file. `--task <N>` reports open task `<N>` instead of the first one. With `--brief` and a
+  named change it also takes a task that is done, so a reviewer can print the brief of a
+  finished task.
   A task that names a scenario also gets a `pairing:` line (`pairing` in `--json`):
   `split` or `single`, from [`[apply] pairing`](#one-subagent-or-two-per-task).
   `--brief tests|implement|single|review|re-review` prints the ready-to-send brief for

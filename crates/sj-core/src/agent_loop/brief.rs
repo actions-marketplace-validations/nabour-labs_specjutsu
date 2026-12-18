@@ -159,8 +159,8 @@ pub fn task_commits(
     })
 }
 
-/// The filled-in brief for `stage` of the open task `task` (the first open one when `None`),
-/// or `None` when no task is open.
+/// The filled-in brief for `stage` of the task `task` (the first open one when `None`; a done
+/// task is accepted when a change is named too), or `None` when no task is open.
 pub fn brief(
     root: &Path,
     spec_root: &Path,
@@ -170,7 +170,7 @@ pub fn brief(
     since: Option<&str>,
     base: Option<&str>,
 ) -> Result<Option<String>> {
-    let Some(n) = next::next_task(root, spec_root, change, task, base)? else {
+    let Some(n) = next::next_task_in(root, spec_root, change, task, base, change.is_some())? else {
         return Ok(None);
     };
     let number = task_number(&n.task).to_string();
