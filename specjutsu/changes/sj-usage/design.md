@@ -53,9 +53,13 @@ undocumented and can change.
   `master` and `HEAD` are left out, because changes are often scaffolded or checked there; pass
   `--branch main` to include it. Rejected: git refs (miss deleted branches); `--branch` only (decided
   in sj-clarify).
-- **Filters combine with AND.** Branch set (from the change, `--branch`, or the current branch when
-  neither nor `--session` is given), session set and `--since` each narrow the selection. A subagent's
-  messages belong to the session whose folder holds it.
+- **Sessions OR branches, then `--since`.** A message counts when its branch is in the branch set
+  (from the change and `--branch`, or the current branch when none of change, `--branch` and
+  `--session` is given) or its session is in the `--session` set; `--since` then narrows. The
+  orchestrator skill calls `sj usage --json --session <feature session> --branch <b1> --branch <b2>`:
+  its own conversation, on whatever branch, plus every worktree branch it dispatched to. Rejected:
+  AND, which would drop the worktree sessions. A subagent's messages belong to the session whose
+  folder holds it.
 - **Stage = agent type.** `main` for the main conversation, the meta file's `agentType` for a
   subagent (`subagent` when the meta file is missing). Order: `main`, `sj-tests`, `sj-implement`,
   `sj-single`, `sj-review`, `sj-finish`, then the rest alphabetically.

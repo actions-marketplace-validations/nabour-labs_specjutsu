@@ -30,8 +30,8 @@ any message text, and SHALL NOT report a dollar cost.
 
 ### Requirement: sj usage selects the work by change, branch, session and time
 `sj usage` SHALL count an assistant message when its own `gitBranch` is one of the selected
-branches, its session is one of the `--session` ids when any are given, and its time is at or after
-`--since` when given. The branches SHALL be the `--branch` values plus, when a change is named, every
+branches or its session is one of the `--session` ids, and its time is at or after `--since` when
+given. The branches SHALL be the `--branch` values plus, when a change is named, every
 branch on which a transcript ran an `sj` command naming that change or dispatched a subagent whose
 brief names it, except the repository's default branch, `main`, `master` and `HEAD`. With no change,
 no `--branch` and no `--session`, the branch SHALL be the current git branch. A subagent's messages
@@ -49,9 +49,9 @@ SHALL belong to the session that started it.
 - **WHEN** one session made 2 calls on branch `a` and then 3 calls on branch `b`, and the user runs `sj usage --branch b`
 - **THEN** it counts 3 calls
 
-#### Scenario: LOOP-166 Select by session
-- **WHEN** sessions `s1` and `s2` both worked on branch `a`, `s1` started an `sj-review` subagent, and the user runs `sj usage --session s1`
-- **THEN** it counts `s1`'s calls and its subagent's calls and none of `s2`'s; and `sj usage --session s1 --branch b` counts none
+#### Scenario: LOOP-166 Select by session, or'd with the branches
+- **WHEN** sessions `s1` and `s2` both worked on branch `a`, `s1` started an `sj-review` subagent, session `s3` worked on branch `b`, and the user runs `sj usage --session s1`
+- **THEN** it counts `s1`'s calls and its subagent's calls and none of `s2`'s or `s3`'s; and `sj usage --session s1 --branch b` counts `s1`'s, its subagent's and `s3`'s calls, and none of `s2`'s
 
 #### Scenario: LOOP-167 The current branch by default
 - **WHEN** the repository is on branch `feat/y`, transcripts hold calls on `feat/y` and on `main`, and the user runs `sj usage` with no change, branch or session
