@@ -358,19 +358,9 @@ enum Command {
     },
     /// Tokens the coding agent spent, per stage, from its session transcripts.
     Usage {
-        /// The change to report on.
-        change: Option<String>,
         /// Count calls made on this branch (repeatable).
-        #[arg(long = "branch")]
+        #[arg(long = "branch", required = true)]
         branches: Vec<String>,
-        /// Count calls made in this session (repeatable).
-        #[arg(long = "session")]
-        sessions: Vec<String>,
-        /// Count only calls at or after this RFC 3339 time, e.g. 2026-11-22T11:00:00Z.
-        #[arg(long, value_parser = parse_rfc3339)]
-        since: Option<chrono::DateTime<chrono::FixedOffset>>,
-        #[arg(long)]
-        json: bool,
         #[arg(long, default_value = ".")]
         root: PathBuf,
     },
@@ -958,14 +948,7 @@ fn run() -> Result<ExitCode> {
             }
             gain_cmd(&root, json, since)
         }
-        Command::Usage {
-            change: _,
-            branches,
-            sessions: _,
-            since: _,
-            json: _,
-            root,
-        } => {
+        Command::Usage { branches, root } => {
             sj_core::config::load(&root)?;
             usage_cmd(&root, &branches)
         }
@@ -2058,16 +2041,8 @@ fn usage_cmd(root: &Path, branches: &[String]) -> Result<ExitCode> {
             if loaded.skipped == 1 { "line" } else { "lines" }
         );
     }
-    let calls = if branches.is_empty() {
-        loaded.calls
-    } else {
-        usage::on_branches(loaded.calls, branches)
-    };
-    if branches.is_empty() {
-        println!("usage");
-    } else {
-        println!("usage  branches {}", branches.join(", "));
-    }
+    let calls = usage::on_branches(loaded.calls, branches);
+    println!("usage  branches {}", branches.join(", "));
     println!();
     let rows: Vec<(String, usage::Totals)> = usage::by_stage(&calls)
         .into_iter()
