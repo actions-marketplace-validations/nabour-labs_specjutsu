@@ -15,6 +15,10 @@ All notable changes are recorded here. The format follows
   finished change can print its brief without a scratch copy. Without `--brief` (or with no
   change named), `--task` still needs an open task.
 
+### Fixed
+- `sj gate` exits 2 naming `test-drift`, the scenario and the test target when the test-drift
+  replay of a module test target aborts, instead of passing silently.
+
 ## [0.7.0] - 2026-12-17
 
 ### Added
