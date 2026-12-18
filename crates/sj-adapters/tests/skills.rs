@@ -2124,7 +2124,7 @@ fn skill_056_sj_finish_asks_before_push_pr_and_merge_one_ask_each() {
         .to_lowercase();
     // Sentences or list items that tell the agent to ask.
     let asks: Vec<&str> = flat
-        .split(|c| c == '.' || c == '\n' || c == ';')
+        .split(['.', '\n', ';'])
         .flat_map(|s| s.split(" - "))
         .filter(|s| s.contains("ask"))
         .collect();
@@ -2198,9 +2198,14 @@ fn skill_057_sj_finish_user_request_naming_the_action_is_the_yes() {
     assert!(
         open_pr.contains("push")
             && open_pr.replace("\"open the pr\"", "").contains("pr")
-            && ["not the merge", "not merging", "not to merge", "not a merge"]
-                .iter()
-                .any(|f| open_pr.contains(f)),
+            && [
+                "not the merge",
+                "not merging",
+                "not to merge",
+                "not a merge"
+            ]
+            .iter()
+            .any(|f| open_pr.contains(f)),
         "\"open the PR\" must cover the push and the PR but not the merge: {open_pr:?}"
     );
     let merge_it = sentences
@@ -2236,9 +2241,14 @@ fn skill_059_sj_finish_ci_fix_pushes_need_no_new_ask_force_push_asks() {
         sentences.iter().any(|s| s.contains("ci fix")
             && s.contains("push")
             && s.contains("same pr branch")
-            && ["no new ask", "without a new ask", "need no ask", "needs no ask"]
-                .iter()
-                .any(|f| s.contains(f))
+            && [
+                "no new ask",
+                "without a new ask",
+                "need no ask",
+                "needs no ask"
+            ]
+            .iter()
+            .any(|f| s.contains(f))
             && s.contains("yes")),
         "sj-finish must say pushes of CI fixes to the same PR branch need no new ask once \
          the push had a yes: {sentences:?}"
@@ -2271,7 +2281,9 @@ fn skill_060_sj_finish_agent_pushes_opens_or_merges_only_on_a_yes_in_its_brief()
     let sentences = sj_finish_agent_body_sentences();
     assert!(
         sentences.iter().any(|s| s.contains("push")
-            && (s.contains("open the pr") || s.contains("open a pr") || s.contains("opens the pr"))
+            && (s.contains("open the pr")
+                || s.contains("open a pr")
+                || s.contains("opens the pr"))
             && s.contains("merge")
             && s.contains("only")
             && s.contains("brief")
