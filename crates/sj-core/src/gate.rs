@@ -2274,6 +2274,14 @@ fn run_in_checkout(
             // red:compile. A binary that ended early says nothing about the tests it didn't
             // report.
             if found.is_none() && target.module.is_some() && *unfinished {
+                // GATE-170: a replay that ends early can't tell which test did it.
+                if names.check == "test-drift" {
+                    anyhow::bail!(
+                        "{}: test target `{stem}` ended {} before reporting a result",
+                        job.0,
+                        names.place
+                    );
+                }
                 reasons.insert(
                     job.clone(),
                     format!("test target `{stem}` ended on base before reporting a result"),

@@ -868,3 +868,59 @@ fn gate_169_an_inline_test_the_replay_skips_is_named() {
         "{text}"
     );
 }
+
+const AUTH_BUG: &str = "pub fn add(a: i32, b: i32) -> i32 { a - b }\n";
+const AUTH_OK: &str = "pub fn add(a: i32, b: i32) -> i32 { a + b }\n";
+const AUTH_ABORTS: &str =
+    "pub fn add(a: i32, b: i32) -> i32 { if a == 2 && b == 2 { std::process::abort() } a + b }\n";
+const AUTH_PANICS: &str =
+    "pub fn add(a: i32, b: i32) -> i32 { if a == 2 && b == 2 { panic!(\"no\") } a + b }\n";
+const AUTH_STRONG: &str = "#[test]\nfn auth_004_adds() { assert_eq!(demo::add(2, 2), 4); }\n";
+const AUTH_WEAK: &str = "#[test]\nfn auth_004_adds() { assert_eq!(demo::add(1, 1), 2); }\n";
+
+/// red (strong test, buggy add) -> green -> a chore that swaps `later_lib` in and weakens the test.
+fn auth_gate(module: bool, later_lib: &str) -> (Option<i32>, String) {
+    let test_path = if module {
+        "tests/it/a.rs"
+    } else {
+        "tests/auth.rs"
+    };
+    let repo = Repo::with_lib(AUTH_BUG);
+    repo.branch("feature");
+    repo.add_change("auth", &[("AUTH-004", "Add")]);
+    if module {
+        repo.write("tests/it/main.rs", "mod a;\n");
+    }
+    repo.write(test_path, AUTH_STRONG);
+    repo.commit("test(AUTH-004): red");
+    repo.write("src/lib.rs", AUTH_OK);
+    repo.commit("feat(AUTH-004): green");
+    repo.write("src/lib.rs", later_lib);
+    repo.write(test_path, AUTH_WEAK);
+    repo.commit("chore: tidy");
+    gate(&repo)
+}
+
+#[test]
+fn gate_170_a_replay_that_aborts_a_module_test_binary_stops_the_gate() {
+    let (code, out) = auth_gate(true, AUTH_ABORTS);
+    assert_eq!(code, Some(2), "{out}");
+    assert!(out.contains("test-drift"), "{out}");
+    assert!(out.contains("AUTH-004"), "{out}");
+    assert!(out.contains("it"), "{out}");
+    assert!(!out.contains("gate: pass"), "{out}");
+}
+
+#[test]
+fn gate_171_a_module_test_that_panics_on_heads_code_is_still_weakened() {
+    let (code, out) = auth_gate(true, AUTH_PANICS);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.contains("fail    test-weakened AUTH-004"), "{out}");
+}
+
+#[test]
+fn gate_172_a_plain_test_target_that_aborts_on_heads_code_is_still_weakened() {
+    let (code, out) = auth_gate(false, AUTH_ABORTS);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.contains("fail    test-weakened AUTH-004"), "{out}");
+}

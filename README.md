@@ -594,7 +594,9 @@ runs that commit's version of the tests against head's code:
 - they fail, or crash: `fail    test-weakened TXT-002`, naming the test and the commit
 - they no longer compile or load: `fail    test-changed TXT-002`. If the change to the test
   is meant, such as a renamed function, commit it as `test(TXT-002): …`
-- they can't be run at all (no report, a failing `setup`): the gate exits 2
+- they can't be run at all (no report, a failing `setup`), or a module test binary ends before
+  reporting (an abort, so it isn't known which test did it): the gate exits 2, naming
+  `test-drift`, the scenario and the test target
 
 A `test(<ID>)` commit may change a test on purpose, for example after a review finding. When
 it edits an existing test after the scenario's `feat` commit, the gate passes and prints
