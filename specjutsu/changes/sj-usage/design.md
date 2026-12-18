@@ -63,6 +63,7 @@ undocumented and can change.
 - **Stage = agent type.** `main` for the main conversation, the meta file's `agentType` for a
   subagent (`subagent` when the meta file is missing). Order: `main`, `sj-tests`, `sj-implement`,
   `sj-single`, `sj-review`, `sj-finish`, then the rest alphabetically.
+- **Models sort by name.** The model table lists models alphabetically, a stable order for diffs; a call with no model shows as `-`, last.
 - **Task, best effort.** For a subagent, the first `<change>, task <N>` in its first prompt; every
   `sj next --brief` prompt has this phrase, so sj-apply work is attributed exactly. Otherwise
   `task <N>` in the dispatch description (sj-apply's descriptions follow "Red tests for task 2.1",
