@@ -45,6 +45,8 @@ Run `sj spec validate` afterwards. The merged specs must be clean.
 ## 3. Open the PR
 
 - Commit the remaining work following the project's commit rules.
+- Pushing, opening the PR and merging are seen by others, so each gets its own ask. Ask the
+  user before pushing the branch. Ask again before opening the PR. Ask again before merging.
 - Push the branch and open the PR against the default branch. The description says what
   changed and why, the scenario IDs it proves, and anything a reviewer should look at first
   (decisions from design.md, recorded principle deviations).
@@ -72,4 +74,4 @@ the project. Remove only the ones for this change; leave others' worktrees alone
 If the user doesn't want a PR, offer the choices: merge locally, keep the branch for later,
 or discard it. Confirm before discarding anything, and never delete a branch with unmerged
 commits without a clear yes.
-<!-- specjutsu:generated ff2ec117bf105007 -->
+<!-- specjutsu:generated 2bbcbd0cb751d586 -->
