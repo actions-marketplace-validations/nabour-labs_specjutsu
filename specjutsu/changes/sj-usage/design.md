@@ -47,8 +47,12 @@ undocumented and can change.
 - **Per-message branch.** Each message counts toward the `gitBranch` on its own line, so a session
   that switches branches splits correctly. Rejected: a session's first branch (decided in sj-clarify).
 - **Change → branches from the transcripts.** A branch belongs to change `c` when a line on it ran a
-  Bash command whose words include `sj` followed later by `c` (`sj next c`, `sj task done c 1.1`,
-  `sj spec new c`), or when a subagent on it got a brief naming `c, task N`. This works after the
+  Bash command with a step (split on `;`, `&&`, `||`, `|` and newlines) whose first word is `sj`
+  (or a path ending in `/sj`, `sj.exe`) and whose later words include `c` (`sj next c`,
+  `sj task done c 1.1`, `sj spec new c`). `sj usage` steps don't count: the orchestrator runs
+  `sj usage <change>` from its own branch, which would otherwise claim that branch. A word `sj`
+  elsewhere (`cargo build --bin sj`) doesn't count either. The unknown-change error applies only
+  when neither `--branch` nor `--session` was given; with either, the selection is used as it is. or when a subagent on it got a brief naming `c, task N`. This works after the
   branch is deleted, which git refs would miss. The default branch (`origin/HEAD`'s target), `main`,
   `master` and `HEAD` are left out, because changes are often scaffolded or checked there; pass
   `--branch main` to include it. Rejected: git refs (miss deleted branches); `--branch` only (decided

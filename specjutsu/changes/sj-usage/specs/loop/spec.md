@@ -32,14 +32,22 @@ any message text, and SHALL NOT report a dollar cost.
 `sj usage` SHALL count an assistant message when its own `gitBranch` is one of the selected
 branches or its session is one of the `--session` ids, and its time is at or after `--since` when
 given. The branches SHALL be the `--branch` values plus, when a change is named, every
-branch on which a transcript ran an `sj` command naming that change or dispatched a subagent whose
-brief names it, except the repository's default branch, `main`, `master` and `HEAD`. With no change,
+branch on which a transcript ran an `sj` command other than `sj usage` naming that change, or
+dispatched a subagent whose brief names it, except the repository's default branch, `main`, `master` and `HEAD`. With no change,
 no `--branch` and no `--session`, the branch SHALL be the current git branch. A subagent's messages
 SHALL belong to the session that started it.
 
 #### Scenario: LOOP-163 A change maps to the branches that worked on it
 - **WHEN** a session on `claude/feat-x-1` ran `sj next feat-x`, another on `claude/feat-x-2` ran `sj task done feat-x 1.1`, a session on `main` ran `sj spec new feat-x`, and the user runs `sj usage feat-x`
 - **THEN** it counts the messages on `claude/feat-x-1` and `claude/feat-x-2`, not those on `main`, and names both branches in its header
+
+#### Scenario: LOOP-173 Only sj commands, not sj usage, tie a branch to a change
+- **WHEN** a session on `claude/other` ran `sj usage feat-x` and `cargo build --bin sj && echo feat-x`, a session on `claude/feat-x-1` ran `cd app && sj next feat-x`, and the user runs `sj usage feat-x`
+- **THEN** it counts the messages on `claude/feat-x-1` and none on `claude/other`
+
+#### Scenario: LOOP-174 A subagent's brief ties its branch to the change
+- **WHEN** no Bash command on `claude/wt-7` names `feat-x`, but an `sj-implement` subagent on `claude/wt-7` got a first prompt containing `specjutsu change: feat-x, task 1.1`, and the user runs `sj usage feat-x`
+- **THEN** it counts the messages on `claude/wt-7`, the subagent's and its session's
 
 #### Scenario: LOOP-164 An unknown change is an error
 - **WHEN** no transcript of the repository ran an `sj` command naming `nope` and the user runs `sj usage nope`
