@@ -880,7 +880,11 @@ const AUTH_WEAK: &str = "#[test]\nfn auth_004_adds() { assert_eq!(demo::add(1, 1
 
 /// red (strong test, buggy add) -> green -> a chore that swaps `later_lib` in and weakens the test.
 fn auth_gate(module: bool, later_lib: &str) -> (Option<i32>, String) {
-    let test_path = if module { "tests/it/a.rs" } else { "tests/auth.rs" };
+    let test_path = if module {
+        "tests/it/a.rs"
+    } else {
+        "tests/auth.rs"
+    };
     let repo = Repo::with_lib(AUTH_BUG);
     repo.branch("feature");
     repo.add_change("auth", &[("AUTH-004", "Add")]);
