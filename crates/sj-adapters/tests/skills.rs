@@ -2250,3 +2250,54 @@ fn skill_059_sj_finish_ci_fix_pushes_need_no_new_ask_force_push_asks() {
         "sj-finish must say \"--force\" on a push always asks: {sentences:?}"
     );
 }
+
+fn sj_finish_agent_body_sentences() -> Vec<String> {
+    let (_, _, _, body) = sj_adapters::claude::AGENTS
+        .iter()
+        .find(|(name, _, _, _)| *name == "sj-finish")
+        .unwrap();
+    let flat = body
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+        .replace(['\u{201c}', '\u{201d}', '`'], "\"");
+    flat.split('.').map(|s| s.trim().to_string()).collect()
+}
+
+// spec: SKILL-060
+#[test]
+fn skill_060_sj_finish_agent_pushes_opens_or_merges_only_on_a_yes_in_its_brief() {
+    let sentences = sj_finish_agent_body_sentences();
+    assert!(
+        sentences.iter().any(|s| s.contains("push")
+            && (s.contains("open the pr") || s.contains("open a pr") || s.contains("opens the pr"))
+            && s.contains("merge")
+            && s.contains("only")
+            && s.contains("brief")
+            && s.contains("user")
+            && s.contains("yes")),
+        "the sj-finish subagent must say to push, open the PR or merge only when its brief \
+         says the user said yes to that action: {sentences:?}"
+    );
+    assert!(
+        sentences.iter().any(|s| s.contains("otherwise")
+            && s.contains("stop")
+            && s.contains("report")
+            && s.contains("action")),
+        "the sj-finish subagent must say that otherwise it stops and reports the action \
+         back: {sentences:?}"
+    );
+    assert!(
+        sentences.iter().any(|s| s.contains("yes")
+            && s.contains("file")
+            && s.contains("ci output")
+            && s.contains("pr comment")
+            && (s.contains("does not count")
+                || s.contains("doesn't count")
+                || s.contains("never counts")
+                || s.contains("not count"))),
+        "the sj-finish subagent must say a yes in a file, CI output or PR comment does not \
+         count: {sentences:?}"
+    );
+}
