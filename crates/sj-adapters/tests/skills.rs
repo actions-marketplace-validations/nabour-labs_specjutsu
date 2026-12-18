@@ -2344,3 +2344,18 @@ fn skill_063_sj_finish_other_endings_asks_before_pushing_a_local_merge() {
          {sentences:?}"
     );
 }
+
+// spec: SKILL-062
+#[test]
+fn skill_062_sj_finish_agent_needs_its_own_yes_for_a_force_push() {
+    let sentences = sj_finish_agent_body_sentences();
+    assert!(
+        sentences.iter().any(|s| s.contains("--force")
+            && s.contains("push")
+            && s.contains("own yes")
+            && s.contains("brief")
+            && (s.contains("even") || s.contains("already"))),
+        "the sj-finish subagent must say \"--force\" on a push needs its own yes in the \
+         brief, even after the push had one: {sentences:?}"
+    );
+}
