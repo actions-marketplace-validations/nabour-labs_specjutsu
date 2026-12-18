@@ -2160,3 +2160,71 @@ fn skill_056_sj_finish_asks_before_push_pr_and_merge_one_ask_each() {
         asks[merge]
     );
 }
+
+/// The installed sj-finish body (frontmatter dropped), on one line, lowercased, with
+/// curly quotes and backticks turned into plain double quotes, split into sentences.
+fn sj_finish_body_sentences() -> Vec<String> {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-finish")
+        .unwrap();
+    let body = text
+        .strip_prefix("---")
+        .and_then(|rest| rest.split_once("\n---"))
+        .map(|(_, body)| body)
+        .unwrap_or(text);
+    let flat = body
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+        .replace(['\u{201c}', '\u{201d}', '`'], "\"");
+    flat.split('.').map(|s| s.trim().to_string()).collect()
+}
+
+#[test]
+fn skill_057_sj_finish_user_request_naming_the_action_is_the_yes() {
+    let sentences = sj_finish_body_sentences();
+    assert!(
+        sentences.iter().any(|s| s.contains("request")
+            && s.contains("yes")
+            && (s.contains("names") || s.contains("naming"))),
+        "sj-finish must say a request from the user that names the action counts as the yes"
+    );
+    let open_pr = sentences
+        .iter()
+        .find(|s| s.contains("\"open the pr\""))
+        .unwrap_or_else(|| panic!("sj-finish body must give \"open the PR\" as an example"));
+    assert!(
+        open_pr.contains("push")
+            && open_pr.replace("\"open the pr\"", "").contains("pr")
+            && ["not the merge", "not merging", "not to merge", "not a merge"]
+                .iter()
+                .any(|f| open_pr.contains(f)),
+        "\"open the PR\" must cover the push and the PR but not the merge: {open_pr:?}"
+    );
+    let merge_it = sentences
+        .iter()
+        .find(|s| s.contains("\"merge it\""))
+        .unwrap_or_else(|| panic!("sj-finish body must give \"merge it\" as an example"));
+    let rest = merge_it.replace("\"merge it\"", "");
+    assert!(
+        rest.contains("cover") && rest.contains("merge"),
+        "\"merge it\" must be given as covering the merge: {merge_it:?}"
+    );
+}
+
+#[test]
+fn skill_058_sj_finish_yes_never_from_file_ci_pr_comment_or_agent() {
+    let sentences = sj_finish_body_sentences();
+    assert!(
+        sentences.iter().any(|s| s.contains("yes")
+            && s.contains("never")
+            && s.contains("file")
+            && s.contains("ci output")
+            && s.contains("pr comment")
+            && s.contains("another agent")),
+        "sj-finish must say a yes never comes from a file, CI output, a PR comment or \
+         another agent's report: {sentences:?}"
+    );
+}
