@@ -600,9 +600,11 @@ A `test(<ID>)` commit may change a test on purpose, for example after a review f
 it edits an existing test after the scenario's `feat` commit, the gate passes and prints
 `warn    test-edited TXT-002 after its code, in 1a2b3c4 test(TXT-002): accept underscores`,
 so the reviewer can read that commit. Files that changed because you merged the base branch
-in don't count. Not checked this way: a branch without `test(<ID>)` commits, a change with a
-`refactor` or `spike` exemption, `red_on_base = "skip"` suites, Rust tests inside source
-files, and a weakening folded into the red commit by rewriting history.
+in don't count. A Rust test inside a source file can't be replayed; when its file changed
+since the red commit, the gate prints
+`warn    test-unchecked TXT-002 txt_002_slugifies_a_greeting (inline in src/lib.rs, not replayed)`.
+Not checked this way: a branch without `test(<ID>)` commits, a change with a
+`refactor` or `spike` exemption, `red_on_base = "skip"` suites, and a weakening folded into the red commit by rewriting history.
 
 A **modified** scenario can keep tests that still pass on base, as long as the change
 left them alone. When a reworded scenario's behaviour only partly changes, its new or

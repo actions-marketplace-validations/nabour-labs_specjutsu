@@ -6,6 +6,10 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `sj gate` warns `test-unchecked <ID> <test> (inline in <file>, not replayed)` for a Rust
+  test inside a source file that the test-drift replay can't run.
+
 ### Fixed
 - `sj audit` and `sj gate` no longer report `weakened-test` on a helper when many test files are
   renamed in one change. A helper in a renamed file is compared with its own old file's helper,
