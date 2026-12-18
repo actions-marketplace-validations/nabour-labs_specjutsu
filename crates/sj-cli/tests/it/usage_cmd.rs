@@ -641,3 +641,168 @@ fn loop_170_only_this_repositorys_folders() {
         "the repo's and the worktree's calls, not app-bench's; stdout:\n{stdout}"
     );
 }
+
+impl Fixture {
+    /// An assistant call in `session` on `branch` at `timestamp` with the four token counts.
+    fn call(&self, session: &str, id: &str, branch: &str, timestamp: &str, t: [u64; 4]) -> String {
+        let mut v: serde_json::Value =
+            serde_json::from_str(&self.assistant(session, id, t)).unwrap();
+        v["gitBranch"] = serde_json::json!(branch);
+        v["timestamp"] = serde_json::json!(timestamp);
+        v.to_string()
+    }
+
+    /// A call on `branch` at the default time.
+    fn call_on(&self, session: &str, id: &str, branch: &str, t: [u64; 4]) -> String {
+        self.call(session, id, branch, "2026-12-01T10:00:00.000Z", t)
+    }
+
+    /// `sj usage --json` with `args`, exiting 0, parsed.
+    fn usage_json(&self, args: &[&str]) -> serde_json::Value {
+        let mut all = args.to_vec();
+        all.push("--json");
+        let out = self.usage(&all);
+        let stdout = text(&out.stdout);
+        assert_eq!(out.status.code(), Some(0), "{all:?}: {out:?}");
+        serde_json::from_str(stdout.trim())
+            .unwrap_or_else(|e| panic!("{all:?}: stdout is not one JSON object ({e}):\n{stdout}"))
+    }
+}
+
+#[test]
+fn loop_165_each_message_counts_toward_its_own_branch() {
+    let f = Fixture::new();
+    f.main_session(
+        "s1",
+        &[
+            f.user("s1", "start"),
+            f.call_on("s1", "msg_a1", "a", [1, 0, 0, 0]),
+            f.call_on("s1", "msg_a2", "a", [1, 0, 0, 0]),
+            f.call_on("s1", "msg_b1", "b", [10, 0, 0, 0]),
+            f.call_on("s1", "msg_b2", "b", [10, 0, 0, 0]),
+            f.call_on("s1", "msg_b3", "b", [10, 0, 0, 0]),
+        ],
+    );
+
+    let v = f.usage_json(&["--branch", "b"]);
+    assert_eq!(v["total"]["calls"], serde_json::json!(3), "{v}");
+    assert_eq!(v["total"]["input"], serde_json::json!(30), "{v}");
+}
+
+#[test]
+fn loop_166_select_by_session_ord_with_the_branches() {
+    let f = Fixture::new();
+    f.main_session(
+        "s1",
+        &[
+            f.user("s1", "go"),
+            f.call_on("s1", "msg_s1", "a", [1, 0, 0, 0]),
+        ],
+    );
+    f.subagent(
+        "s1",
+        "r1",
+        "sj-review",
+        &[
+            f.user("s1", "Review the diff."),
+            f.call_on("s1", "msg_s1_review", "a", [10, 0, 0, 0]),
+        ],
+    );
+    f.main_session(
+        "s2",
+        &[
+            f.user("s2", "go"),
+            f.call_on("s2", "msg_s2", "a", [100, 0, 0, 0]),
+        ],
+    );
+    f.main_session(
+        "s3",
+        &[
+            f.user("s3", "go"),
+            f.call_on("s3", "msg_s3", "b", [1000, 0, 0, 0]),
+        ],
+    );
+
+    let v = f.usage_json(&["--session", "s1"]);
+    assert_eq!(v["total"]["calls"], serde_json::json!(2), "{v}");
+    assert_eq!(
+        v["total"]["input"],
+        serde_json::json!(11),
+        "s1 and its subagent only: {v}"
+    );
+    assert_eq!(v["sessions"], serde_json::json!(["s1"]), "{v}");
+
+    let v = f.usage_json(&["--session", "s1", "--branch", "b"]);
+    assert_eq!(v["total"]["calls"], serde_json::json!(3), "{v}");
+    assert_eq!(
+        v["total"]["input"],
+        serde_json::json!(1011),
+        "s1, its subagent and s3, not s2: {v}"
+    );
+    assert_eq!(v["sessions"], serde_json::json!(["s1", "s3"]), "{v}");
+}
+
+#[test]
+fn loop_167_the_current_branch_by_default() {
+    let f = Fixture::new();
+    f.repo.git(&["checkout", "-q", "-b", "feat/y"]);
+    f.main_session(
+        "s1",
+        &[
+            f.user("s1", "go"),
+            f.call_on("s1", "msg_y1", "feat/y", [1, 0, 0, 0]),
+            f.call_on("s1", "msg_main", "main", [100, 0, 0, 0]),
+            f.call_on("s1", "msg_y2", "feat/y", [10, 0, 0, 0]),
+        ],
+    );
+
+    let v = f.usage_json(&[]);
+    assert_eq!(v["branches"], serde_json::json!(["feat/y"]), "{v}");
+    assert_eq!(v["total"]["calls"], serde_json::json!(2), "{v}");
+    assert_eq!(
+        v["total"]["input"],
+        serde_json::json!(11),
+        "only feat/y: {v}"
+    );
+}
+
+#[test]
+fn loop_168_count_from_a_time_with_since() {
+    let f = Fixture::new();
+    f.main_session(
+        "s1",
+        &[
+            f.user("s1", "go"),
+            f.call("s1", "msg_early", "a", "2026-12-01T10:00:00Z", [1, 0, 0, 0]),
+            f.call("s1", "msg_late", "a", "2026-12-01T12:00:00Z", [10, 0, 0, 0]),
+        ],
+    );
+
+    let v = f.usage_json(&["--branch", "a", "--since", "2026-12-01T11:00:00Z"]);
+    assert_eq!(v["total"]["calls"], serde_json::json!(1), "{v}");
+    assert_eq!(
+        v["total"]["input"],
+        serde_json::json!(10),
+        "the later call: {v}"
+    );
+}
+
+#[test]
+fn loop_169_nothing_selected() {
+    let f = Fixture::new();
+    f.main_session(
+        "s1",
+        &[
+            f.user("s1", "go"),
+            f.call_on("s1", "msg_a", "a", [1, 0, 0, 0]),
+        ],
+    );
+
+    let out = f.usage(&["--branch", "empty"]);
+    let stdout = text(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(
+        stdout.contains("no usage recorded for the selected work"),
+        "stdout:\n{stdout}"
+    );
+}
