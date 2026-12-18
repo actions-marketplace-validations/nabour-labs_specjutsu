@@ -15,6 +15,11 @@ All notable changes are recorded here. The format follows
   finished change can print its brief without a scratch copy. Without `--brief` (or with no
   change named), `--task` still needs an open task.
 
+### Fixed
+- `sj audit` and `sj gate` no longer report `weakened-test` on a helper when many test files are
+  renamed in one change. A helper in a renamed file is compared with its own old file's helper,
+  not with the strongest same-named helper of any file that moved.
+
 ## [0.7.0] - 2026-12-17
 
 ### Added
