@@ -277,6 +277,42 @@ fn loop_134_re_review_needs_the_commit_it_starts_after() {
     );
 }
 
+// spec: LOOP-155
+#[test]
+fn loop_155_a_spec_commit_is_not_a_tasks_commit() {
+    let repo = repo();
+    repo.write(
+        ".claude/skills/sj-apply/task-reviewer-prompt.md",
+        FIELDS_PROMPT,
+    );
+    repo.commit("project review prompt");
+    let spec = commit_file(
+        &repo,
+        "a/spec-007.txt",
+        "spec(autorun-window): AUTO-007 covers the empty window",
+    );
+    let red = commit_file(&repo, "a/red-007.txt", "test(AUTO-007): red");
+    let green = commit_file(&repo, "a/green-007.txt", "feat(AUTO-007): green");
+
+    let brief = ok_stdout(&sj(
+        &repo,
+        &[
+            "next",
+            "autorun-window",
+            "--task",
+            "1.1",
+            "--brief",
+            "review",
+        ],
+    ));
+
+    let want = format!("commits={red} {green} base={spec} head={green}");
+    assert!(
+        brief.lines().any(|l| l == want),
+        "no line {want:?}:\n{brief}"
+    );
+}
+
 // spec: LOOP-135
 #[test]
 fn loop_135_the_projects_edited_prompt_wins() {
