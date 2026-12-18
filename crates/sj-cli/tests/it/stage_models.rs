@@ -243,7 +243,10 @@ fn adapt_107_the_reviewer_gets_no_edit_tools() {
     sj(root, &["init", "--agents", "claude"]).assert().success();
     let f = front(root, ".claude/agents/sj-review.md");
     assert!(
-        has_line(&f, "tools: Read, Grep, Glob, Bash, Skill, Monitor, TaskStop"),
+        has_line(
+            &f,
+            "tools: Read, Grep, Glob, Bash, Skill, Monitor, TaskStop"
+        ),
         "{f:?}"
     );
     let tools = tools_lines(&f);
@@ -273,5 +276,44 @@ fn adapt_108_the_writers_get_edit_tools() {
             "{a}: {f:?}"
         );
         assert_eq!(tools_lines(&f).len(), 1, "{a}: {f:?}");
+    }
+}
+
+// spec: ADAPT-109
+#[test]
+fn adapt_109_no_agent_can_start_subagents_or_call_mcp_tools() {
+    let dir = project("\n[models]\nreview = { model = \"opus\", effort = \"high\" }\n");
+    let root = dir.path();
+    sj(root, &["init", "--agents", "claude"]).assert().success();
+    for a in AGENTS {
+        let f = front(root, &format!(".claude/agents/{a}.md"));
+        let tools = tools_lines(&f);
+        assert_eq!(tools.len(), 1, "{a}: {f:?}");
+        let at = f.iter().position(|l| l.starts_with("tools:")).unwrap();
+        assert!(at > 0, "{a}: {f:?}");
+        assert!(f[at - 1].starts_with("description:"), "{a}: {f:?}");
+        let names: Vec<&str> = tools[0]["tools:".len()..]
+            .split(',')
+            .map(str::trim)
+            .collect();
+        for banned in ["Agent", "Task"] {
+            assert!(!names.contains(&banned), "{a}: {banned} in {names:?}");
+        }
+        assert!(
+            !names.iter().any(|n| n.starts_with("mcp__")),
+            "{a}: mcp tool in {names:?}"
+        );
+        if a == "sj-review" {
+            assert_eq!(
+                f.get(at + 1).map(String::as_str),
+                Some("model: opus"),
+                "{f:?}"
+            );
+            assert_eq!(
+                f.get(at + 2).map(String::as_str),
+                Some("effort: high"),
+                "{f:?}"
+            );
+        }
     }
 }
