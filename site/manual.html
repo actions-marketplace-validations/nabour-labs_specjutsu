@@ -732,7 +732,7 @@ Exempt: refactor — extract token parser
 
 <span class="c-m"># or, for changes without a change folder, as a commit trailer</span>
 Specjutsu-Exempt: chore — bump dependencies</pre>
-      <p><code>sj gate --help</code> lists the kinds. An unknown kind fails the gate as <code>unknown exemption `&lt;kind&gt;` (kinds: refactor, docs, config, chore, spike)</code>.</p>
+      <p>The exemption in a proposal still counts after <code>sj spec archive</code> moves it to <code>changes/archive/</code>, as long as the branch touched the archived folder. <code>sj gate --help</code> lists the kinds. An unknown kind fails the gate as <code>unknown exemption `&lt;kind&gt;` (kinds: refactor, docs, config, chore, spike)</code>.</p>
       <div class="tbl"><table>
         <thead><tr><th>Kind</th><th>Effect</th></tr></thead>
         <tbody>

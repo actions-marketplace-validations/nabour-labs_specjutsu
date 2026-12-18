@@ -1308,16 +1308,23 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
 
     // Exemptions: proposals of touched change folders, then commit trailers.
     let mut exemptions = Vec::new();
-    let touched: BTreeSet<&str> = changed_files
+    // An archived folder counts only when the branch touched it (GATE-176, GATE-177).
+    let touched: BTreeSet<Vec<&str>> = changed_files
         .iter()
         .filter_map(|f| f.strip_prefix(&format!("{spec_root}/changes/")))
-        .filter_map(|rest| rest.split_once('/').map(|(c, _)| c))
-        .filter(|c| *c != "archive")
+        .filter_map(|rest| {
+            let mut parts = rest.split('/');
+            match (parts.next()?, parts.next()?, parts.next()) {
+                ("archive", dir, Some(_)) => Some(vec!["archive", dir]),
+                ("archive", ..) => None,
+                (c, _, _) => Some(vec![c]),
+            }
+        })
         .collect();
-    for change in touched {
-        let proposal = head_spec_root
-            .join("changes")
-            .join(change)
+    for folder in touched {
+        let proposal = folder
+            .iter()
+            .fold(head_spec_root.join("changes"), |p, part| p.join(part))
             .join("proposal.md");
         if let Ok(text) = std::fs::read_to_string(proposal) {
             exemptions.extend(parse_exemptions(&text, "Exempt:"));
