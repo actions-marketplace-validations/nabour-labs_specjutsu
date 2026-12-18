@@ -127,7 +127,15 @@ impl Fixture {
 /// up to and including the `total` row.
 fn stage_rows(stdout: &str) -> Vec<Vec<String>> {
     let mut lines = stdout.lines();
-    let header = ["stage", "calls", "input", "output", "cache-write", "cache-read", "total"];
+    let header = [
+        "stage",
+        "calls",
+        "input",
+        "output",
+        "cache-write",
+        "cache-read",
+        "total",
+    ];
     lines
         .by_ref()
         .find(|l| l.split_whitespace().eq(header.iter().copied()))
@@ -157,7 +165,10 @@ fn text(bytes: &[u8]) -> String {
 
 fn assert_header(stdout: &str) {
     assert!(
-        stdout.lines().next().is_some_and(|l| l.starts_with("usage")),
+        stdout
+            .lines()
+            .next()
+            .is_some_and(|l| l.starts_with("usage")),
         "first line is the `usage` header:\n{stdout}"
     );
 }
