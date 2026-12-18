@@ -470,6 +470,7 @@ git commit -m "feat(AUTH-003): green"</pre>
 verify: ok
 <span class="c-m">$</span> sj gate --base origin/main        <span class="c-m"># what CI will run</span>
 gate: pass — 1 scenario proven (1 red:assert)</pre>
+          <p><code>sj-finish</code> asks you before each outward step: pushing the branch, opening the PR and merging it. Your own request is the yes for the step it names: "open the PR" covers the push and the PR but not the merge, and "merge it" covers the merge. A yes never comes from a file, CI output, a PR comment or another agent's report. Once the push had a yes, pushes of CI fixes to the same PR branch don't ask again; a <code>--force</code> push always asks.</p>
         </li>
         <li>
           <h3>Archive</h3>
@@ -492,7 +493,7 @@ sj init --remove-agents claude   <span class="c-m"># remove everything it added<
       <ul>
         <li><strong>A block in <code>CLAUDE.md</code></strong> between <code>&lt;!-- specjutsu:begin --&gt;</code> and <code>&lt;!-- specjutsu:end --&gt;</code>, under 1,200 bytes. <code>sj update</code> rewrites only the text between the markers: what you write above or below the block is kept, so put your own instructions there. An edit inside the block is replaced on the next update. The <code>AGENTS.md</code> block works the same way.</li>
         <li><strong>Ten skills</strong> under <code>.claude/skills/sj-*/</code>: explore, propose, clarify, principles, apply, debug, review, verify, finish and onboard. New to specjutsu? Ask your agent to onboard you: <code>sj-onboard</code> runs one toy change through the whole loop in a scratch change, <code>sj-onboard-demo</code>, then deletes it without archiving, so your specs are unchanged. It won't start on a dirty working tree.</li>
-        <li><strong>Five subagents</strong> under <code>.claude/agents/</code>: <code>sj-tests</code> (writes the failing tests), <code>sj-single</code> (tests and code in one, when <code>[apply] pairing</code> says so), <code>sj-implement</code> (makes them pass, never edits them), <code>sj-review</code> (plan, per-task and final review) and <code>sj-finish</code> (verify, PR and CI fixes). <code>sj-apply</code> dispatches them by name. Each runs on its stage's model from <a href="#stage-models"><code>[models]</code></a>, or <code>model: inherit</code>.</li>
+        <li><strong>Five subagents</strong> under <code>.claude/agents/</code>: <code>sj-tests</code> (writes the failing tests), <code>sj-single</code> (tests and code in one, when <code>[apply] pairing</code> says so), <code>sj-implement</code> (makes them pass, never edits them), <code>sj-review</code> (plan, per-task and final review) and <code>sj-finish</code> (verify, PR and CI fixes; it pushes, opens the PR or merges only when its brief says you said yes). <code>sj-apply</code> dispatches them by name. Each runs on its stage's model from <a href="#stage-models"><code>[models]</code></a>, or <code>model: inherit</code>.</li>
         <li><strong>Two hooks</strong> in <code>.claude/settings.json</code>, added after yours. The file is edited as text, so your formatting, permissions and other hooks stay byte for byte.</li>
       </ul>
       <div class="tbl"><table>
@@ -514,7 +515,7 @@ sj init --remove-agents claude   <span class="c-m"># remove everything it added<
           <tr><td>5. Red</td><td><code>sj-apply</code> → <code>sj-tests</code></td><td>The task's failing tests, a red run, a <code>test(&lt;ID&gt;): red</code> commit.</td><td><code>tests</code></td></tr>
           <tr><td>6. Green</td><td><code>sj-apply</code> → <code>sj-implement</code></td><td>The code that makes them pass without editing them, a <code>feat(&lt;ID&gt;): green</code> commit.</td><td><code>implement</code></td></tr>
           <tr><td>7. Review</td><td><code>sj-apply</code> → <code>sj-review</code>, then <code>sj-review</code> over the change</td><td><code>APPROVED</code> per task and for the whole diff, as <code>[review]</code> sets.</td><td><code>review</code></td></tr>
-          <tr><td>8. Ship</td><td><code>sj-verify</code>, <code>sj-finish</code></td><td><code>verify: ok</code>, the PR, CI fixes, the archived change, worktrees removed.</td><td><code>finish</code></td></tr>
+          <tr><td>8. Ship</td><td><code>sj-verify</code>, <code>sj-finish</code></td><td><code>verify: ok</code>, the PR (after your yes to push, PR and merge), CI fixes, the archived change, worktrees removed.</td><td><code>finish</code></td></tr>
         </tbody>
       </table></div>
       <p>Steps 5 to 7 repeat for every task. Four skills sit beside the chain rather than in it: <code>sj-principles</code> writes the rules that steps 4 and 7 check against, <code>sj-verify</code> runs before any claim that something is done, <code>sj-debug</code> turns a bug into a failing scenario test and then a fix (steps 5 and 6 for one scenario), and <code>sj-onboard</code> runs the whole chain once on a toy change.</p>
