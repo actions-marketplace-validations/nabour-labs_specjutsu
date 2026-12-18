@@ -19,8 +19,13 @@ runs the normal chain in its own session.
   that batch, in that session. Feature sessions get those words quoted in their brief for the
   push and PR. The orchestrator does the merges itself, one at a time. Without those words it
   asks before each merge.
-- Before archiving a feature's session it records `sj usage` for the branch in the batch file,
-  then archives the session and removes the worktree and branches.
+- Feature sessions send tagged messages (`STATUS`, `QUESTION`, `BLOCKED`, `PR`, `READY`,
+  `DONE`). Questions go through the orchestrator, which answers from the specs or asks the user.
+- It merges a PR only when checks are green and the final `sj-review` approved its head commit.
+- Before archiving a feature's session it records `sj usage` for the session and every branch
+  the feature used, then archives the session and removes the worktree and branches.
+- On start it resumes from the batch record and the linked sessions. It never writes feature
+  code, pushes to the default branch or releases.
 - It keeps a batch record at `.specjutsu/orchestrate/<batch>.md` and tells the user to start a
   fresh orchestrator session for each batch.
 - `sj update` installs it for Claude Code only (`.claude/skills/`, project and global), never in
@@ -46,8 +51,9 @@ runs the normal chain in its own session.
   `agent_source`). Different functions; rebase whichever lands second.
 - `crates/sj-adapters/src/skills.rs`: the skill check also reads Claude-only skills.
 - `crates/sj-adapters/assets/claude/CLAUDE.block.md`: the `Also:` line.
-- Depends on `add-sj-usage` (`sj usage`) and `status-across-worktrees`
-  (`sj status --worktrees`); land those first. `add-orchestrate-retro` builds on this one.
+- Depends on `sj usage` (being built in the `sj-usage` session, branch
+  `claude/sj-usage-39c985`) and on `status-across-worktrees` (`sj status --worktrees`); land
+  those first. `add-orchestrate-retro` builds on this one.
 - Relies on change `finish-asks-before-outward` (PR #185): feature sessions run `sj-finish`,
   which asks before push, PR and merge unless the brief names the user's yes.
 - Docs: README (skill chain, skills table), `site/manual.html`, `site/index.html`,

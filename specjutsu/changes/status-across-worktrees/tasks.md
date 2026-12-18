@@ -2,14 +2,14 @@
 
 ## 1. Worktree board
 Files: crates/sj-core/src/git.rs, crates/sj-core/src/agent_loop/**, crates/sj-cli/src/main.rs, crates/sj-core/tests/**, crates/sj-cli/tests/**
-- [ ] 1.1 List worktrees and read each one's changes and ledger (LOOP-167)
-- [ ] 1.2 Missing worktree folder is reported (LOOP-168)
-- [ ] 1.3 `--worktrees --json` (LOOP-169)
+- [ ] 1.1 List worktrees and read each one's changes and ledger (LOOP-180)
+- [ ] 1.2 Missing worktree folder is reported (LOOP-181)
+- [ ] 1.3 `--worktrees --json` (LOOP-182)
 
 ## 2. Overlap check
 Files: crates/sj-core/src/agent_loop/**, crates/sj-core/tests/**
-- [ ] 2.1 Prefix overlap between Files globs of different worktrees (LOOP-170)
-- [ ] 2.2 Change without a Files line is named (LOOP-171)
+- [ ] 2.1 Prefix overlap between Files globs of different worktrees (LOOP-183)
+- [ ] 2.2 Change without a Files line is named (LOOP-184)
 
 ## 3. Docs
 Files: README.md, site/manual.html, CHANGELOG.md

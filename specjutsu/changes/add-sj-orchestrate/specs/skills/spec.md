@@ -14,15 +14,16 @@ only the user starts it.
 The installed `sj-orchestrate` skill SHALL start one Claude Code session per feature, each in
 its own git worktree on branch `spec/<feature>` based on a freshly pulled default branch, with
 the brief in `feature-brief.md`. That brief SHALL tell the session to run `sj-explore`,
-`sj-propose`, `sj-clarify`, `sj-apply`, `sj-review` and `sj-finish` in that order, to ask
-the user, in the feature session, the `sj-clarify` questions, and to report its state at the end
-of each turn. When starting a session is refused because the turn was started by another
+`sj-propose`, `sj-clarify`, `sj-apply`, `sj-review` and `sj-finish` in that order, to send every
+open decision to the orchestrator as a `QUESTION` and wait rather than ask the user or guess, to
+stop at a green PR and never merge, and after `MERGED` to stop its own background processes and
+send `DONE` without archiving itself. When starting a session is refused because the turn was started by another
 session's message, the skill SHALL say to offer the session as a card for the user to start
 and to tell the user, not to retry.
 
 #### Scenario: SKILL-071 The feature brief runs the whole chain in order
 - **WHEN** the installed `sj-orchestrate/feature-brief.md` is read
-- **THEN** it names `sj-explore`, `sj-propose`, `sj-clarify`, `sj-apply`, `sj-review` and `sj-finish` in that order, the worktree on `spec/<feature>`, and says the `sj-clarify` questions go to the user in that session
+- **THEN** it names `sj-explore`, `sj-propose`, `sj-clarify`, `sj-apply`, `sj-review` and `sj-finish` in that order and the worktree on `spec/<feature>`, says open decisions go to the orchestrator as `QUESTION` and never straight to the user, says never to merge, and says to send `DONE` after `MERGED` without archiving itself
 
 #### Scenario: SKILL-072 A refused start becomes a card, not a retry
 - **WHEN** the installed `sj-orchestrate/SKILL.md` is read
@@ -59,34 +60,77 @@ again. Without a yes for merging, it SHALL ask the user before each merge.
 
 ### Requirement: sj-orchestrate merges one green PR at a time
 The installed `sj-orchestrate` skill SHALL merge the feature PRs itself, one at a time, only once
-its checks are green. It SHALL merge without `--delete-branch` while the branch is checked out
-in a worktree, and after each merge ask the other feature sessions in flight to merge the new
+its checks are green and the final `sj-review` is `APPROVED` on the PR's current head commit;
+otherwise it SHALL send the PR back to the feature session with the reason. It SHALL merge
+without `--delete-branch` while the branch is checked out in a worktree, delete the remote
+branch itself when `git ls-remote --heads` still lists it, send `MERGED` to the feature session,
+and after each merge ask the other feature sessions in flight to merge the new
 `origin/main` into their branch. It SHALL check a waiting PR's checks with `gh pr checks` each
 time it wakes, since Auto-fix does not wake anyone when checks turn green, and SHALL NOT poll in
 a loop.
 
 #### Scenario: SKILL-076 Merging avoids --delete-branch and checks green on wake
 - **WHEN** the installed `sj-orchestrate/SKILL.md` is read
-- **THEN** it says to merge one PR at a time once its checks are green, without `--delete-branch` while the branch is in a worktree, to ask the other sessions to merge `origin/main` after each merge, and to run `gh pr checks` on waiting PRs each time it wakes rather than polling
+- **THEN** it says to merge one PR at a time once its checks are green and the final `sj-review` is `APPROVED` on the current head, else to send it back with the reason, to merge without `--delete-branch` while the branch is in a worktree and delete the remote branch separately, to ask the other sessions to merge `origin/main` after each merge, and to run `gh pr checks` on waiting PRs each time it wakes rather than polling
 
 ### Requirement: sj-orchestrate records usage before it archives and cleans up
-For each merged feature, the installed `sj-orchestrate` skill SHALL run
-`sj usage --branch spec/<feature> --json` and record the result in the batch file before
-archiving the feature's session, then archive the session, remove its worktree with
-`git worktree remove`, delete the local branch and the remote branch if the merge did not, and
-check `git worktree list` for leftovers.
+For each merged feature, the installed `sj-orchestrate` skill SHALL run `sj usage --json` with
+`--session` set to the feature session and `--branch` set to every branch the feature used (the
+branches its `DONE` message names, `spec/<feature>` among them), subagents included, and record
+the result in the batch record before archiving the feature's session. It SHALL then archive the
+session, and if `git worktree list` still shows the worktree, run `git worktree remove` and
+`git worktree prune`, then delete the feature's branches locally and remotely where they remain.
 
 #### Scenario: SKILL-077 Usage is recorded before the session is archived
 - **WHEN** the installed `sj-orchestrate/SKILL.md` is read
-- **THEN** `sj usage --branch spec/<feature>` appears before archiving the session, and archiving appears before `git worktree remove`, the branch deletion and `git worktree list`
+- **THEN** `sj usage` with `--session` and a `--branch` for each branch the `DONE` message names appears before archiving the session, and archiving appears before `git worktree list`, `git worktree remove`, `git worktree prune` and the branch deletion
 
 ### Requirement: sj-orchestrate keeps a batch record and a fresh session per batch
 The installed `sj-orchestrate` skill SHALL keep one batch record at
 `.specjutsu/orchestrate/<batch>.md` with each feature's dependencies, expected files, session,
-worktree, branch, PR, state and recorded usage. At the end of a batch it SHALL write the batch's
-totals there and tell the user to start a fresh orchestrator session for the next batch, since a
-long session grows costly.
+worktree, branch, PR, state and recorded usage. At the end of a batch it SHALL record its own usage with
+`sj usage --session <its own session>`, write the batch's totals and the to-dos features reported
+for the user, and tell the user to start a fresh orchestrator session for the next batch, since
+every event re-reads the whole conversation and a long session grows costly.
 
 #### Scenario: SKILL-078 The batch record and a fresh session per batch
 - **WHEN** the installed `sj-orchestrate/SKILL.md` is read
-- **THEN** it names `.specjutsu/orchestrate/<batch>.md` with dependencies, expected files, session, worktree, branch, PR, state and usage per feature, and says to start a fresh orchestrator session for each batch
+- **THEN** it names `.specjutsu/orchestrate/<batch>.md` with dependencies, expected files, session, worktree, branch, PR, state and usage per feature, says to record its own usage with `sj usage --session` at the end of the batch, and says to start a fresh orchestrator session for each batch
+
+### Requirement: Feature sessions and the orchestrator talk in tagged messages
+The installed `sj-orchestrate` skill and `feature-brief.md` SHALL define one message format: a
+feature session's message starts with `STATUS <feature> <stage>:`, `QUESTION <feature>:` (with
+options and a recommendation), `BLOCKED <feature>:` (an action only the user can take), `PR
+<feature> <url>`, `READY <feature> <url>` or `DONE <feature> <url> <branches>`, and the
+orchestrator answers with an answer, `MERGED <feature>`, or the PR sent back with a reason. On
+`QUESTION` the orchestrator SHALL answer itself only when the change's specs or the project's
+docs settle it, quoting the passage; otherwise it SHALL ask the user and send the answer back
+quoting the user's words. On `BLOCKED` it SHALL ask the user and free the feature's slot. On `PR`
+it SHALL bind the PR and turn on its monitor with Auto-fix. It SHALL tell the user one line per
+stage change, not every message.
+
+#### Scenario: SKILL-079 The message tags and how each is handled
+- **WHEN** the installed `sj-orchestrate/SKILL.md` and `feature-brief.md` are read
+- **THEN** both name `STATUS`, `QUESTION`, `BLOCKED`, `PR`, `READY`, `DONE` and `MERGED`, and the skill says a `QUESTION` is answered from specs or docs only with the passage quoted and otherwise asked of the user and sent back quoting the user's words, that `BLOCKED` frees the slot, and that `PR` turns on the PR monitor with Auto-fix
+
+### Requirement: sj-orchestrate resumes from the batch record
+When started, the installed `sj-orchestrate` skill SHALL pull the default branch, run `sj status`
+and `sj status --worktrees`, read the batch record if one exists, and list the linked sessions.
+A feature marked in flight whose session is gone SHALL go back to waiting, unless its PR merged,
+in which case the skill SHALL finish it (usage, archive, cleanup). It SHALL then report in a few
+lines what is done, in flight and next.
+
+#### Scenario: SKILL-080 A lost session goes back to waiting unless its PR merged
+- **WHEN** the installed `sj-orchestrate/SKILL.md` is read
+- **THEN** its start step names `sj status --worktrees`, the batch record and the linked sessions, and says a feature whose session is gone returns to waiting unless its PR merged, when it is finished instead
+
+### Requirement: The orchestrator writes no feature code
+The installed `sj-orchestrate` skill SHALL say that the orchestrator never edits files in a
+feature's worktree, never pushes to the default branch, never merges a PR whose checks are not
+green, and never releases or deploys. A problem outside a feature's scope (a `STATUS <feature>
+note:` line, or a broken default branch) SHALL go to the feature session that owns the area, as
+its own small PR, or to the user.
+
+#### Scenario: SKILL-081 The orchestrator does not code, push to main or release
+- **WHEN** the installed `sj-orchestrate/SKILL.md` is read
+- **THEN** it says the orchestrator never edits a feature's worktree, never pushes to the default branch, never merges a PR that is not green and never releases or deploys, and sends out-of-scope findings to the feature that owns the area or to the user

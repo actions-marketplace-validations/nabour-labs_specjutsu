@@ -7,19 +7,20 @@ archived.
 
 #### Scenario: SKILL-085 The retro comes between the merge and the usage record
 - **WHEN** the installed `sj-orchestrate/SKILL.md` is read
-- **THEN** it names `retro.md`, and the retro step appears after merging and before `sj usage --branch spec/<feature>` and archiving the session
+- **THEN** it names `retro.md`, and the retro step appears after merging and before `sj usage` and archiving the session
 
 ### Requirement: The retro reads the feature's evidence
 The installed `sj-orchestrate/retro.md` SHALL tell the agent to read, for the feature's change:
 `sj ledger` (scenarios red more than once, or green without a red), the review rounds (the
 `fix(<ID>)` commits and each `CHANGES_REQUESTED` verdict, and tasks that reached
 `max_rounds`), the subagent statuses `BLOCKED`, `NEEDS_CONTEXT` and `DONE_WITH_CONCERNS`, the
-questions `sj-clarify` asked, and the feature session's last report. It SHALL turn each finding
+questions `sj-clarify` asked, the feature's `QUESTION`, `BLOCKED` and `STATUS <feature> note:`
+messages in the batch record, and the feature session's last report. It SHALL turn each finding
 into one improvement with the evidence it rests on.
 
 #### Scenario: SKILL-086 The retro names its inputs
 - **WHEN** the installed `sj-orchestrate/retro.md` is read
-- **THEN** it names `sj ledger`, `fix(<ID>)` commits, `CHANGES_REQUESTED`, `max_rounds`, `BLOCKED`, `NEEDS_CONTEXT`, `DONE_WITH_CONCERNS`, `sj-clarify` questions and the feature session's last report, and says each proposal cites its evidence
+- **THEN** it names `sj ledger`, `fix(<ID>)` commits, `CHANGES_REQUESTED`, `max_rounds`, `BLOCKED`, `NEEDS_CONTEXT`, `DONE_WITH_CONCERNS`, `sj-clarify` questions, the `QUESTION`, `BLOCKED` and `note:` messages in the batch record and the feature session's last report, and says each proposal cites its evidence
 
 ### Requirement: Retro proposals target what the project owns
 The installed `sj-orchestrate/retro.md` SHALL send proposals only to project-owned things:

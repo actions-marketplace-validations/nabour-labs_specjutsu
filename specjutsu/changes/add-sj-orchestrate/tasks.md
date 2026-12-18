@@ -14,13 +14,15 @@ Files: crates/sj-adapters/src/skills.rs, crates/sj-adapters/tests/skills.rs
 
 ## 3. The skill
 Files: skills/sj-orchestrate/**, crates/sj-adapters/assets/skills/sj-orchestrate/**, crates/sj-adapters/tests/skills.rs
-- [ ] 3.1 `feature-brief.md`: the chain, the worktree, clarify questions to the user (SKILL-071)
-- [ ] 3.2 Starting sessions and the card fallback (SKILL-072)
-- [ ] 3.3 Dependencies, parallel limit, overlap hold (SKILL-073)
-- [ ] 3.4 The yes from start words, quoted in the brief; asking without it (SKILL-074, SKILL-075)
-- [ ] 3.5 Merging one at a time, no `--delete-branch`, `gh pr checks` on wake (SKILL-076)
-- [ ] 3.6 Usage before archive, then cleanup (SKILL-077)
-- [ ] 3.7 Batch record and a fresh session per batch (SKILL-078)
+- [ ] 3.1 `feature-brief.md`: the chain, the worktree, no merge, `DONE` after `MERGED` (SKILL-071)
+- [ ] 3.2 Start and resume: batch record, linked sessions, the card fallback (SKILL-072, SKILL-080)
+- [ ] 3.3 Message tags and how each is handled (SKILL-079)
+- [ ] 3.4 Dependencies, parallel limit, overlap hold (SKILL-073)
+- [ ] 3.5 The yes from start words, quoted in the brief; asking without it (SKILL-074, SKILL-075)
+- [ ] 3.6 Merge gate and merging one at a time, no `--delete-branch`, `gh pr checks` on wake (SKILL-076)
+- [ ] 3.7 Usage by session and branches before archive, then cleanup; check the flags against the merged `sj usage` (SKILL-077)
+- [ ] 3.8 Batch record, own usage and a fresh session per batch (SKILL-078)
+- [ ] 3.9 No feature code, no push to main, no release (SKILL-081)
 
 ## 4. Docs
 Files: README.md, site/manual.html, site/index.html, docs/skill-evals.md, CHANGELOG.md
