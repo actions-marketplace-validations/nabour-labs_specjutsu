@@ -99,7 +99,8 @@ pub struct Commits {
 }
 
 /// Task `n`'s commits: `<since>..HEAD` with `since`, else those since the merge-base with the
-/// base branch whose subject names one of `ids`.
+/// base branch whose subject names one of `ids`. Without `since`, a `spec(...)` commit is not
+/// a task's commit, even when it names an ID.
 pub fn task_commits(
     root: &Path,
     n: &str,
@@ -130,7 +131,9 @@ pub fn task_commits(
         .lines()
         .filter_map(|l| l.split_once('\0'))
         .filter(|(_, subject)| {
-            since.is_some() || blocks::task_ids(subject).iter().any(|id| ids.contains(id))
+            since.is_some()
+                || (subject.split(['(', ':']).next() != Some("spec")
+                    && blocks::task_ids(subject).iter().any(|id| ids.contains(id)))
         })
         .map(|(hash, _)| hash.to_string())
         .collect();
