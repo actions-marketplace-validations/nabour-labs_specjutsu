@@ -12,7 +12,7 @@ Files: crates/sj-core/src/usage/**, crates/sj-core/src/lib.rs, crates/sj-cli/src
 
 Files: crates/sj-core/src/usage/**, crates/sj-cli/src/main.rs, crates/sj-cli/tests/it/usage_cmd.rs
 
-- [ ] 2.1 Only this repository's project folders, from `$CLAUDE_CONFIG_DIR` or `~/.claude` (LOOP-170)
+- [x] 2.1 Only this repository's project folders, from `$CLAUDE_CONFIG_DIR` or `~/.claude` (LOOP-170)
 - [ ] 2.2 Per-message branch, `--session`, `--since`, the current branch by default, nothing selected (LOOP-165, LOOP-166, LOOP-167, LOOP-168, LOOP-169)
 - [ ] 2.3 Change to branches from the transcripts, and the unknown-change error (LOOP-163, LOOP-164)
 
