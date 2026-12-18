@@ -6,6 +6,10 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `sj gate` warns `test-unchecked <ID> <test> (inline in <file>, not replayed)` for a Rust
+  test inside a source file that the test-drift replay can't run.
+
 ## [0.7.0] - 2026-12-17
 
 ### Added
