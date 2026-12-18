@@ -157,16 +157,26 @@ pub fn pick_task(
     change: Option<&str>,
     task: Option<&str>,
 ) -> Result<Option<(Change, authoring::Task)>> {
+    pick_task_in(spec_root, change, task, false)
+}
+
+/// Like [`pick_task`]; with `include_done` a named `task` may also be a done one.
+fn pick_task_in(
+    spec_root: &Path,
+    change: Option<&str>,
+    task: Option<&str>,
+    include_done: bool,
+) -> Result<Option<(Change, authoring::Task)>> {
     let candidates = match change {
         Some(name) => vec![authoring::find_change(spec_root, name)?],
         None => authoring::open_changes(spec_root)?,
     };
     for c in candidates {
         let tasks = authoring::tasks(&c.dir.join("tasks.md"))?;
-        if let Some(t) = tasks
-            .into_iter()
-            .find(|t| !t.done && task.map_or(true, |n| super::task_number(&t.text) == n))
-        {
+        if let Some(t) = tasks.into_iter().find(|t| {
+            (include_done && task.is_some() || !t.done)
+                && task.map_or(true, |n| super::task_number(&t.text) == n)
+        }) {
             return Ok(Some((c, t)));
         }
     }
@@ -196,7 +206,19 @@ pub fn next_task(
     task: Option<&str>,
     base: Option<&str>,
 ) -> Result<Option<Next>> {
-    let Some((c, task)) = pick_task(spec_root, change, task)? else {
+    next_task_in(root, spec_root, change, task, base, false)
+}
+
+/// Like [`next_task`]; with `include_done` the named `task` may be a done one (used by `--brief`).
+pub fn next_task_in(
+    root: &Path,
+    spec_root: &Path,
+    change: Option<&str>,
+    task: Option<&str>,
+    base: Option<&str>,
+    include_done: bool,
+) -> Result<Option<Next>> {
+    let Some((c, task)) = pick_task_in(spec_root, change, task, include_done)? else {
         return Ok(None);
     };
     let mut ids: Vec<String> = Vec::new();
