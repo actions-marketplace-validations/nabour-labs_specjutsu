@@ -36,6 +36,5 @@ A test present at base and head SHALL count each helper call as one assertion on
 - **THEN** `sj audit` prints `audit: clean` and exits 0
 
 #### Scenario: AUDIT-082 A renamed file's helper is still compared with its own base helper
-- **WHEN** `tests/a.rs` has `fn answer(x: u32) { assert!(x > 0); assert!(x < 9); }` and `#[test] fn one() { answer(1); }`, `tests/b.rs` has the same `answer` and `#[test] fn two() { answer(1); }`, and the change runs `git mv tests/a.rs tests/it/a.rs`, `git mv tests/b.rs tests/it/b.rs` and deletes `assert!(x < 9);` from `answer` in `tests/it/b.rs` only
-- **THEN** `sj audit` reports exactly one finding, `weakened-test tests/it/b.rs › answer (2 → 1 assertions)`, and exits 1
-
+- **WHEN** `tests/a.rs` has `fn answer(x: u32) { assert!(x > 0); assert!(x < 9); }` and `#[test] fn one() { answer(1); }`, `tests/b.rs` has `fn answer(x: u32) { assert!(x > 0); assert!(x < 9); assert!(x != 5); }` and `#[test] fn two() { answer(1); }`, and the change runs `git mv tests/a.rs tests/it/a.rs` and `git mv tests/b.rs tests/it/b.rs` and deletes `assert!(x != 5);` from `answer` in `tests/it/b.rs` only
+- **THEN** `sj audit` reports exactly one finding, `weakened-test tests/it/b.rs › answer (3 → 2 assertions)`, and exits 1
