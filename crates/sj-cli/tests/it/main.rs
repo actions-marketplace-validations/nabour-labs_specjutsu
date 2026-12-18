@@ -23,6 +23,7 @@ mod doctor_cmd;
 mod drift_cmd;
 mod gain_cmd;
 mod gate;
+mod gate_archived_exempt;
 mod gate_assumed;
 mod gate_audit;
 mod gate_config;
