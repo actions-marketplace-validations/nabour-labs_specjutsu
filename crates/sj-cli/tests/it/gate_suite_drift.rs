@@ -143,8 +143,15 @@ fn gate(repo: &Repo) -> (Option<i32>, String) {
 #[test]
 fn gate_173_a_vitest_test_that_still_passes_on_head_passes_the_gate() {
     let repo = repo();
+    // The replay only runs once a later commit touches the test file (GATE-156), so this
+    // commit adds a comment line to both files and leaves every assertion and the fix.
     write(repo.path(), "apps/api/src/auth.ts", COMMENTED);
-    repo.commit("docs: comment auth");
+    write(
+        repo.path(),
+        "apps/api/src/auth.test.ts",
+        &format!("// expired tokens\n{TEST}"),
+    );
+    repo.commit("docs: comment auth and its test");
     let (code, out) = gate(&repo);
     assert_eq!(code, Some(0), "{out}");
     assert!(out.contains("gate: pass"), "{out}");
