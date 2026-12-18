@@ -75,7 +75,9 @@ What Claude Code accepts, from the subagent docs
   - `Agent` (and the old name `Task`): no agent body starts subagents; the writers' bodies
     forbid it. The `sj-review` skill's "Delegate" hint for a large diff no longer applies
     inside the `sj-review` agent, which reads the diff itself. The controller session still
-    can delegate when it runs `sj-review` directly.
+    can delegate when it runs `sj-review` directly. Likewise, the `sj-finish` skill's hint to
+    send mechanical CI fixes to the `sj-finish` subagent means, inside that subagent, doing
+    the fix itself. The skill texts are left as they are; they hold in the main session.
   - `NotebookEdit`: the stages edit source and test files; a project whose tests live in
     notebooks can add it by hand.
   - `WebFetch`, `WebSearch`: the brief is complete and the agents read no web page.
