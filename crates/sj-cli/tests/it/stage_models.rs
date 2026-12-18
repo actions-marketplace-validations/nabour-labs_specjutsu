@@ -317,3 +317,63 @@ fn adapt_109_no_agent_can_start_subagents_or_call_mcp_tools() {
         }
     }
 }
+
+// spec: ADAPT-110
+#[test]
+fn adapt_110_sj_update_adds_the_tools_line_and_keeps_hand_edited_agents() {
+    let dir = project("");
+    let root = dir.path();
+    sj(root, &["init", "--agents", "claude"]).assert().success();
+
+    // sj-review.md as an older sj wrote it: no tools line, a marker that matches.
+    let review = ".claude/agents/sj-review.md";
+    let text = read(root, review);
+    let body = sj_adapters::claude::strip_generated(&text);
+    assert!(body.contains("\ntools: "), "{body}");
+    let old: String = body
+        .lines()
+        .filter(|l| !l.starts_with("tools:"))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    std::fs::write(root.join(review), sj_adapters::claude::generated(&old)).unwrap();
+    assert!(!has_key(&front(root, review), "tools"));
+
+    // sj-tests.md edited by hand to add an MCP tool.
+    let tests = ".claude/agents/sj-tests.md";
+    let text = read(root, tests);
+    let line = text
+        .lines()
+        .find(|l| l.starts_with("tools:"))
+        .expect("no tools line")
+        .to_string();
+    let edited_line = format!("{line}, mcp__github__*");
+    std::fs::write(root.join(tests), text.replacen(&line, &edited_line, 1)).unwrap();
+    let edited = read(root, tests);
+
+    // A kept hand-edited file makes `sj update` exit 1 (ADAPT-004); the scenario
+    // is about the output and the files, so the exit code is not asserted here.
+    sj(root, &["update"])
+        .assert()
+        .stdout(predicate::str::contains(
+            "updated .claude/agents/sj-review.md",
+        ))
+        .stdout(predicate::str::contains(
+            "modified .claude/agents/sj-tests.md (kept; sj update --force replaces it)",
+        ));
+    let f = front(root, review);
+    assert!(
+        has_line(
+            &f,
+            "tools: Read, Grep, Glob, Bash, Skill, Monitor, TaskStop"
+        ),
+        "{f:?}"
+    );
+    assert_eq!(read(root, tests), edited);
+    assert!(has_line(&front(root, tests), &edited_line));
+
+    let before = snapshot(root);
+    sj(root, &["update"])
+        .assert()
+        .stdout(predicate::str::contains("updated").not());
+    assert_eq!(snapshot(root), before);
+}
