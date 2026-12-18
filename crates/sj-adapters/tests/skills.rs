@@ -2037,3 +2037,20 @@ fn skill_052_the_implementer_names_the_scenario_in_a_review_fix() {
         "implementer-prompt.md does not tell the implementer to commit a review fix as `fix(<ID>): ...`"
     );
 }
+
+// spec: SKILL-053
+#[test]
+fn skill_053_the_re_review_reads_the_tasks_commits() {
+    let (_, _, text) = sj_adapters::claude::REFERENCES
+        .iter()
+        .find(|(s, f, _)| *s == "sj-apply" && *f == "re-review-prompt.md")
+        .expect("sj-apply ships no re-review-prompt.md");
+    assert!(
+        text.contains("git show <commits>"),
+        "re-review-prompt.md does not name `git show <commits>`"
+    );
+    assert!(
+        !text.contains("git diff <BASE>..<HEAD>"),
+        "re-review-prompt.md still has `git diff <BASE>..<HEAD>`"
+    );
+}
