@@ -1,5 +1,6 @@
-//! Claude Code transcripts: `<projects>/<encoded root>/<session>.jsonl` for the main conversation
-//! and `<session>/subagents/agent-<id>.jsonl` with `agent-<id>.meta.json` for a subagent.
+//! Claude Code transcripts: in each of this repository's project folders (see
+//! [`ClaudeCode::folders`]), `<session>.jsonl` for the main conversation and
+//! `<session>/subagents/agent-<id>.jsonl` with `agent-<id>.meta.json` for a subagent.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -40,7 +41,8 @@ pub fn encode(path: &Path) -> String {
 
 impl Source for ClaudeCode {
     fn load(&self, root: &Path) -> Result<Loaded> {
-        let root = canon(&std::fs::canonicalize(root)?);
+        std::fs::metadata(root)?;
+        let root = canon(root);
         let mut reader = Reader::default();
         for dir in self.folders(&root) {
             read_folder(&mut reader, &dir);
@@ -279,6 +281,10 @@ fn parse_line(line: &str, session: &str, stage: &str, task: Option<&str>) -> Lin
     Line::Call(Call {
         session: session.to_string(),
         branch: v.get("gitBranch").and_then(Value::as_str).map(String::from),
+        time: v
+            .get("timestamp")
+            .and_then(Value::as_str)
+            .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok()),
         message_id: message.get("id").and_then(Value::as_str).map(String::from),
         model: message
             .get("model")

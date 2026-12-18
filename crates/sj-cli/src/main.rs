@@ -359,9 +359,16 @@ enum Command {
     },
     /// Tokens the coding agent spent, per stage, from its session transcripts.
     Usage {
-        /// Count calls made on this branch (repeatable).
-        #[arg(long = "branch", required = true)]
+        /// Count calls made on this branch (repeatable); the current branch when no branch or
+        /// session is given.
+        #[arg(long = "branch")]
         branches: Vec<String>,
+        /// Count calls of this session and its subagents (repeatable).
+        #[arg(long = "session")]
+        sessions: Vec<String>,
+        /// Count only calls at or after this RFC 3339 time, e.g. 2026-12-01T11:00:00Z.
+        #[arg(long, value_parser = parse_rfc3339)]
+        since: Option<chrono::DateTime<chrono::FixedOffset>>,
         #[arg(long, default_value = ".")]
         root: PathBuf,
         #[arg(long)]
@@ -953,11 +960,29 @@ fn run() -> Result<ExitCode> {
         }
         Command::Usage {
             branches,
+            sessions,
+            since,
             root,
             json,
         } => {
             sj_core::config::load(&root)?;
-            usage_cmd(&root, &branches, json)
+            let branches = if branches.is_empty() && sessions.is_empty() {
+                match usage::current_branch(&root) {
+                    Ok(b) => vec![b],
+                    Err(e) => {
+                        eprintln!("error   {e:#}");
+                        return Ok(ExitCode::from(1));
+                    }
+                }
+            } else {
+                branches
+            };
+            let sel = usage::Selection {
+                branches,
+                sessions,
+                since,
+            };
+            usage_cmd(&root, &sel, json)
         }
         Command::Audit {
             base,
@@ -2035,7 +2060,7 @@ fn gain_cmd(
     Ok(ExitCode::SUCCESS)
 }
 
-fn usage_cmd(root: &Path, branches: &[String], json: bool) -> Result<ExitCode> {
+fn usage_cmd(root: &Path, sel: &usage::Selection, json: bool) -> Result<ExitCode> {
     use usage::Source;
     let source = usage::claude::ClaudeCode::from_env().ok_or_else(|| {
         anyhow::anyhow!("no Claude Code folder: set CLAUDE_CONFIG_DIR or HOME (or USERPROFILE)")
@@ -2048,7 +2073,7 @@ fn usage_cmd(root: &Path, branches: &[String], json: bool) -> Result<ExitCode> {
             if loaded.skipped == 1 { "line" } else { "lines" }
         );
     }
-    let calls = usage::on_branches(loaded.calls, branches);
+    let calls = usage::select(loaded.calls, sel);
     let total = usage::total(&calls);
     let tables = [
         ("stage", usage::by_stage(&calls)),
@@ -2071,9 +2096,9 @@ fn usage_cmd(root: &Path, branches: &[String], json: bool) -> Result<ExitCode> {
         let mut report = serde_json::json!({
             "v": 1,
             "change": null,
-            "branches": branches,
+            "branches": sel.branches,
             "sessions": sessions,
-            "since": null,
+            "since": sel.since.map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true)),
             "total": totals(&total),
         });
         for (first, rows) in &tables {
@@ -2091,7 +2116,11 @@ fn usage_cmd(root: &Path, branches: &[String], json: bool) -> Result<ExitCode> {
         println!("{}", serde_json::to_string_pretty(&report)?);
         return Ok(ExitCode::SUCCESS);
     }
-    println!("usage  branches {}", branches.join(", "));
+    if calls.is_empty() {
+        println!("no usage recorded for the selected work");
+        return Ok(ExitCode::SUCCESS);
+    }
+    println!("usage  branches {}", sel.branches.join(", "));
     for (first, rows) in tables {
         println!();
         print_usage_table(first, &rows, &total);

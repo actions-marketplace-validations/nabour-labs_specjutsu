@@ -37,6 +37,8 @@ impl Tokens {
 pub struct Call {
     pub session: String,
     pub branch: Option<String>,
+    /// When the transcript recorded the call; `None` when its timestamp is missing or unreadable.
+    pub time: Option<chrono::DateTime<chrono::FixedOffset>>,
     pub message_id: Option<String>,
     pub model: Option<String>,
     pub stage: String,
@@ -71,12 +73,32 @@ impl Totals {
     }
 }
 
-/// The calls whose branch is one of `branches`.
-pub fn on_branches(calls: Vec<Call>, branches: &[String]) -> Vec<Call> {
+/// Which calls to count: those on one of `branches` or in one of `sessions`, at or after `since`.
+#[derive(Debug, Clone, Default)]
+pub struct Selection {
+    pub branches: Vec<String>,
+    pub sessions: Vec<String>,
+    pub since: Option<chrono::DateTime<chrono::FixedOffset>>,
+}
+
+/// The calls `sel` selects. With `since`, a call with no readable time is left out.
+pub fn select(calls: Vec<Call>, sel: &Selection) -> Vec<Call> {
     calls
         .into_iter()
-        .filter(|c| c.branch.as_ref().is_some_and(|b| branches.contains(b)))
+        .filter(|c| {
+            c.branch.as_ref().is_some_and(|b| sel.branches.contains(b))
+                || sel.sessions.contains(&c.session)
+        })
+        .filter(|c| sel.since.map_or(true, |s| c.time.is_some_and(|t| t >= s)))
         .collect()
+}
+
+/// The branch `root`'s HEAD is on; an error when HEAD is detached or git fails.
+pub fn current_branch(root: &Path) -> Result<String> {
+    let out = crate::git::Git::new(root)
+        .run(&["symbolic-ref", "--quiet", "--short", "HEAD"])
+        .map_err(|_| anyhow::anyhow!("HEAD is not on a branch: pass --branch or --session"))?;
+    Ok(out.trim().to_string())
 }
 
 /// Totals of all calls.
