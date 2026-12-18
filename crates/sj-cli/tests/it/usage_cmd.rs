@@ -380,3 +380,113 @@ fn loop_161_totals_per_task_from_the_subagents_brief() {
         "stdout:\n{stdout}"
     );
 }
+
+/// The LOOP-158 transcripts: two main-session calls and one `sj-tests` subagent call.
+fn loop_158_transcripts(f: &Fixture) {
+    f.main_session(
+        "s1",
+        &[
+            f.user("s1", "start task 1.1"),
+            f.assistant("s1", "msg_a", [10, 100, 1000, 5000]),
+            f.user("s1", "continue"),
+            f.assistant("s1", "msg_b", [20, 200, 2000, 10000]),
+        ],
+    );
+    f.subagent(
+        "s1",
+        "a1",
+        "sj-tests",
+        &[
+            f.user("s1", "sj-usage, task 1.1"),
+            f.assistant("s1", "msg_c", [5, 50, 500, 2500]),
+        ],
+    );
+}
+
+#[test]
+fn loop_172_json_report() {
+    let f = Fixture::new();
+    loop_158_transcripts(&f);
+
+    let out = f.usage(&["--branch", "feat/x", "--json"]);
+    let stdout = text(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let v: serde_json::Value = serde_json::from_str(stdout.trim())
+        .unwrap_or_else(|e| panic!("stdout is not one JSON object ({e}):\n{stdout}"));
+    assert!(v.is_object(), "stdout:\n{stdout}");
+    assert_eq!(v["v"], serde_json::json!(1), "stdout:\n{stdout}");
+    assert_eq!(v["change"], serde_json::Value::Null, "stdout:\n{stdout}");
+    assert_eq!(
+        v["branches"],
+        serde_json::json!(["feat/x"]),
+        "stdout:\n{stdout}"
+    );
+    assert_eq!(
+        v["sessions"],
+        serde_json::json!(["s1"]),
+        "stdout:\n{stdout}"
+    );
+    assert_eq!(v["since"], serde_json::Value::Null, "stdout:\n{stdout}");
+    assert_eq!(
+        v["stages"],
+        serde_json::json!([
+            {"stage": "main", "calls": 2, "input": 30, "output": 300,
+             "cache_write": 3000, "cache_read": 15000, "total": 18330},
+            {"stage": "sj-tests", "calls": 1, "input": 5, "output": 50,
+             "cache_write": 500, "cache_read": 2500, "total": 3055},
+        ]),
+        "stdout:\n{stdout}"
+    );
+    assert_eq!(
+        v["total"],
+        serde_json::json!({"calls": 3, "input": 35, "output": 350,
+            "cache_write": 3500, "cache_read": 17500, "total": 21385}),
+        "stdout:\n{stdout}"
+    );
+    assert_eq!(v["total"]["total"], serde_json::json!(21385));
+    assert!(v["models"].is_array(), "stdout:\n{stdout}");
+    assert!(v["tasks"].is_array(), "stdout:\n{stdout}");
+    assert_eq!(v["skipped"], serde_json::json!(0), "stdout:\n{stdout}");
+}
+
+#[test]
+fn loop_162_no_message_text_is_printed() {
+    let f = Fixture::new();
+    let secret = "SECRET-PROMPT-TEXT";
+    let mut with_text: serde_json::Value =
+        serde_json::from_str(&f.assistant("s1", "msg_a", [10, 100, 1000, 5000])).unwrap();
+    with_text["message"]["content"] = serde_json::json!([{"type": "text", "text": secret}]);
+    let mut with_tool: serde_json::Value =
+        serde_json::from_str(&f.assistant("s1", "msg_b", [20, 200, 2000, 10000])).unwrap();
+    with_tool["message"]["content"] = serde_json::json!([{
+        "type": "tool_use",
+        "id": "toolu_1",
+        "name": "Bash",
+        "input": {"command": format!("echo {secret}"), "description": secret}
+    }]);
+    f.main_session(
+        "s1",
+        &[
+            f.user("s1", secret),
+            with_text.to_string(),
+            f.user("s1", "continue"),
+            with_tool.to_string(),
+        ],
+    );
+
+    for args in [
+        &["--branch", "feat/x"][..],
+        &["--branch", "feat/x", "--json"][..],
+    ] {
+        let out = f.usage(args);
+        let stdout = text(&out.stdout);
+        let stderr = text(&out.stderr);
+        assert_eq!(out.status.code(), Some(0), "{args:?}: {out:?}");
+        assert!(
+            stdout.contains("18330"),
+            "{args:?} reports the two calls:\n{stdout}"
+        );
+        assert!(!stdout.contains(secret), "{args:?} stdout:\n{stdout}");
+        assert!(!stderr.contains(secret), "{args:?} stderr:\n{stderr}");
+    }
+}
