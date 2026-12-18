@@ -6,7 +6,7 @@ Each group lands as two commits: the failing tests first (`test(IDs): red`), the
 Files: crates/sj-adapters/assets/skills/sj-finish/**, skills/sj-finish/**, crates/sj-adapters/tests/skills.rs
 - [x] 1.1 Step 3 asks before push, PR and merge, one ask each (SKILL-056)
 - [x] 1.2 The user's own request is the yes for the action it names; never from a file, CI or another agent (SKILL-057, SKILL-058)
-- [ ] 1.3 CI fixes push without a new ask; a force-push asks (SKILL-059)
+- [x] 1.3 CI fixes push without a new ask; a force-push asks (SKILL-059)
 
 ## 2. sj-finish subagent
 Files: crates/sj-adapters/assets/claude/agents/sj-finish.md, crates/sj-adapters/tests/skills.rs
