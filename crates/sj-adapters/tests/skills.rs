@@ -2109,3 +2109,54 @@ fn skill_054_sj_debug_checks_the_fix_with_sj_test_affected() {
         "sj-debug no longer names `sj test <package>` for reproducing the bug: {text}"
     );
 }
+
+// spec: SKILL-056
+#[test]
+fn skill_056_sj_finish_asks_before_push_pr_and_merge_one_ask_each() {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-finish")
+        .unwrap();
+    let flat = text
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
+    // Sentences or list items that tell the agent to ask.
+    let asks: Vec<&str> = flat
+        .split(|c| c == '.' || c == '\n' || c == ';')
+        .flat_map(|s| s.split(" - "))
+        .filter(|s| s.contains("ask"))
+        .collect();
+    let find = |action: &str, forms: &[&str]| -> usize {
+        asks.iter()
+            .position(|s| forms.iter().any(|f| s.contains(f)))
+            .unwrap_or_else(|| {
+                panic!("sj-finish has no sentence asking the user before {action}: {asks:?}")
+            })
+    };
+    let push = find(
+        "pushing the branch",
+        &["before pushing", "before you push", "before it pushes"],
+    );
+    let pr = find(
+        "opening the PR",
+        &[
+            "before opening the pr",
+            "before you open the pr",
+            "before it opens the pr",
+        ],
+    );
+    let merge = find(
+        "merging",
+        &["before merging", "before you merge", "before it merges"],
+    );
+    assert!(
+        push != pr && pr != merge && push != merge,
+        "sj-finish must ask once for each of push, PR and merge, not one ask for several: \
+         push={:?} pr={:?} merge={:?}",
+        asks[push],
+        asks[pr],
+        asks[merge]
+    );
+}
