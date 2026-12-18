@@ -3,8 +3,8 @@
 ## 1. Brief commits
 Files: crates/sj-core/src/agent_loop/**, crates/sj-cli/tests/**
 - [x] 1.1 A spec commit is not a task's commit (LOOP-155)
-- [ ] 1.2 A re-review leaves out another task's commits (LOOP-156)
-- [ ] 1.3 The other brief scenarios still pass (LOOP-132, LOOP-133, LOOP-134, LOOP-135, LOOP-136, LOOP-153, LOOP-154)
+- [x] 1.2 A re-review leaves out another task's commits (LOOP-156)
+- [x] 1.3 The other brief scenarios still pass (LOOP-132, LOOP-133, LOOP-134, LOOP-135, LOOP-136, LOOP-153, LOOP-154)
 
 ## 2. Prompts
 Files: skills/sj-apply/**, crates/sj-adapters/**
