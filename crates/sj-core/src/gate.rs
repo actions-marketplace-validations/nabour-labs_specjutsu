@@ -1308,16 +1308,23 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
 
     // Exemptions: proposals of touched change folders, then commit trailers.
     let mut exemptions = Vec::new();
-    let touched: BTreeSet<&str> = changed_files
+    // An archived folder counts only when the branch touched it (GATE-176, GATE-177).
+    let touched: BTreeSet<Vec<&str>> = changed_files
         .iter()
         .filter_map(|f| f.strip_prefix(&format!("{spec_root}/changes/")))
-        .filter_map(|rest| rest.split_once('/').map(|(c, _)| c))
-        .filter(|c| *c != "archive")
+        .filter_map(|rest| {
+            let mut parts = rest.split('/');
+            match (parts.next()?, parts.next()?, parts.next()) {
+                ("archive", dir, Some(_)) => Some(vec!["archive", dir]),
+                ("archive", ..) => None,
+                (c, _, _) => Some(vec![c]),
+            }
+        })
         .collect();
-    for change in touched {
-        let proposal = head_spec_root
-            .join("changes")
-            .join(change)
+    for folder in touched {
+        let proposal = folder
+            .iter()
+            .fold(head_spec_root.join("changes"), |p, part| p.join(part))
             .join("proposal.md");
         if let Ok(text) = std::fs::read_to_string(proposal) {
             exemptions.extend(parse_exemptions(&text, "Exempt:"));
@@ -2112,6 +2119,7 @@ fn run_on_base(
         place: "on base",
         check: "red-on-base",
         crash: Red::Compile,
+        stop_on_unfinished: false,
     };
     run_in_checkout(git, root, config, rev, names, lay, jobs, suite_jobs)
 }
@@ -2125,6 +2133,9 @@ struct CheckoutNames {
     /// The result of a test that reported no outcome in a failed run, when its build or load
     /// didn't fail.
     crash: Red,
+    /// A module target whose binary ends before reporting makes the run an error, not
+    /// unverifiable: a replay can't tell which test ended it.
+    stop_on_unfinished: bool,
 }
 
 /// Check out `rev` in a temporary worktree, let `lay` put files over it, and run the given
@@ -2275,11 +2286,10 @@ fn run_in_checkout(
             // report.
             if found.is_none() && target.module.is_some() && *unfinished {
                 // GATE-170: a replay that ends early can't tell which test did it.
-                if names.check == "test-drift" {
+                if names.stop_on_unfinished {
                     anyhow::bail!(
-                        "{}: test target `{stem}` ended {} before reporting a result",
-                        job.0,
-                        names.place
+                        "{}: test target `{stem}` ended before reporting a result",
+                        job.0
                     );
                 }
                 reasons.insert(

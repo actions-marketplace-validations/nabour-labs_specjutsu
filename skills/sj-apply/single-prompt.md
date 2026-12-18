@@ -47,6 +47,8 @@ Anything the controller adds after this brief is context from earlier tasks.
 - Don't edit files outside this task's scope, and don't fix unrelated problems you notice.
   Mention them under concerns.
 - Read the failure excerpt `sj test` prints, not raw logs.
+- Run `sj test` one at a time. If a run moves to the background, wait for it and read its
+  output; don't start a second copy of it.
 
 ## Report
 

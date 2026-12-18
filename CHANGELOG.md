@@ -6,6 +6,17 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-18
+
+### Changed
+- The `sj-tests`, `sj-implement` and `sj-single` prompts tell the agent to run `sj test` one at a
+  time and to wait for a run that moved to the background instead of starting a second copy.
+
+### Fixed
+- `sj gate` counts the `Exempt:` line of a proposal that `sj spec archive` moved to
+  `changes/archive/`, when the branch touched that archived folder. Archived folders already on
+  the base still exempt nothing.
+
 ## [0.7.1] - 2026-12-18
 
 ### Added
@@ -933,7 +944,8 @@ All notable changes are recorded here. The format follows
 - `sj gate --since <commit>`: check every `feat(ID)` commit has an earlier `test(ID): red`.
 - `cargo test` runner with libtest result parsing.
 
-[Unreleased]: https://github.com/nabour-labs/specjutsu/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/nabour-labs/specjutsu/compare/v0.7.2...HEAD
+[0.7.2]: https://github.com/nabour-labs/specjutsu/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/nabour-labs/specjutsu/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/nabour-labs/specjutsu/compare/v0.6.2...v0.7.0
 [0.6.2]: https://github.com/nabour-labs/specjutsu/compare/v0.6.1...v0.6.2
