@@ -806,6 +806,9 @@ test that has the same body. A helper that moves to another file (a renamed file
 helper moved into another test file) is compared with the base helper of the same name
 that left its file, so `weakened-test <new file> › <helper>` reports a partial loss there
 too; a helper that loses every assertion on the way is reported on its callers instead.
+A file git sees as renamed is compared with its own old file's helper alone, so moving many
+files at once (such as `tests/*.rs` into `tests/it/`) doesn't set their same-named helpers
+against each other.
 
 The same holds in a test the [generic reader](#tests-in-other-languages) found, where a
 helper is any other declaration in the same file (see the body rule above): Go's
