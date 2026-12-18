@@ -50,7 +50,7 @@
     <img src="assets/banner.jpg" alt="The specjutsu ninja holding a glowing spec scroll marked SJ" width="2000" height="848" fetchpriority="high">
   </div>
   <div class="wrap hero-copy">
-    <span class="pill"><span class="dot"></span>v0.7.0 · open source · MIT · single binary</span>
+    <span class="pill"><span class="dot"></span>v0.7.1 · open source · MIT · single binary</span>
     <h1>Master the art<br>of the <span class="grad-text">spec.</span></h1>
     <p class="lede">The <strong>power tool for spec-driven development with AI</strong>: OpenSpec or Spec Kit on steroids, with <a href="#benchmark">less than half the token cost</a> in a public benchmark.</p>
     <p class="lede">The <strong>quality gate for AI-generated code</strong>. Every spec scenario gets a test, every test fails first, and one GitHub Action refuses the pull request until both hold.</p>
@@ -268,7 +268,7 @@ trace: <span class="c-g">3 mapped</span>, <span class="c-r">1 gaps</span>, <span
       </table>
     </div>
     <div class="legend">
-      <span><span class="tag live" style="margin:0 6px 0 0">LIVE</span>works in v0.7.0 today</span>
+      <span><span class="tag live" style="margin:0 6px 0 0">LIVE</span>works in v0.7.1 today</span>
     </div>
 
     <div class="moat">
@@ -486,6 +486,7 @@ sj migrate --from openspec --write</pre>
       <div class="milestone done"><span class="state">shipped</span><div class="v">v0.6.1</div><p><code>sj spec infer</code> drafts specs from existing tests; <code>FOR ALL</code> property scenarios with counterexamples; <code>sj watch</code> live feed.</p></div>
       <div class="milestone done"><span class="state">shipped</span><div class="v">v0.6.2</div><p><code>[assumed]</code> scenarios for unconfirmed contracts; slow tests in <code>sj test</code> and <code>sj verify</code>; red-on-base proof recorded by the gate.</p></div>
       <div class="milestone done"><span class="state">shipped</span><div class="v">v0.7.0</div><p>The gate catches tests weakened after their red commit; Rust tests in modules of one test binary; <code>sj test --affected</code>; <code>sj next --brief</code> and single-subagent pairing; a commit-message git hook; tests found in Go, Ruby, Kotlin, Java, C#, Swift and Lua.</p></div>
+      <div class="milestone done"><span class="state">shipped</span><div class="v">v0.7.1</div><p>The audit and the gate no longer flag a helper as weakened when many test files are renamed at once.</p></div>
       <div class="milestone next"><span class="state">next</span><div class="v">Beta</div><p>Opens once specjutsu has fully replaced OpenSpec and Superpowers in our own production monorepo.</p></div>
       <div class="milestone"><span class="state">planned</span><div class="v">v0.8</div><p>Custom workflow schemas; spec stores and worksets across repos.</p></div>
     </div>
