@@ -67,7 +67,7 @@ must fail the way the bug report says. Commit it: `test(FIX-001): red`.
 ### Fix the cause
 
 - Make one change, at the root cause, not where the symptom showed. Run `sj test FIX-001`
-  until it's green, then `sj test <package>` to check nothing else broke. Commit it as
+  until it's green, then `sj test --affected` to check nothing else broke. Commit it as
   `feat(FIX-001): green`: the gate's history check pairs `test(…): red` with `feat(…)`.
 - Where bad data crossed several layers to reach the bug, add a check at each layer it
   passed through, so it can't recur another way. See `defense-in-depth.md`.
@@ -107,4 +107,4 @@ Stop and go back to Phase 1 if you catch yourself:
 - saying "it's probably X" without having checked X,
 - adding a retry, a sleep or a broader `catch` to make an error go away,
 - on a fourth fix attempt.
-<!-- specjutsu:generated 48d4b36cc8738fd1 -->
+<!-- specjutsu:generated 876f4146c0fc3a11 -->

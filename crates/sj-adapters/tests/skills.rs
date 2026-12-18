@@ -2054,3 +2054,39 @@ fn skill_053_the_re_review_reads_the_tasks_commits() {
         "re-review-prompt.md still has `git diff <BASE>..<HEAD>`"
     );
 }
+
+// spec: SKILL-054
+#[test]
+fn skill_054_sj_debug_checks_the_fix_with_sj_test_affected() {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-debug")
+        .unwrap();
+    let text = sj_adapters::claude::generated(text);
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+
+    let at = flat
+        .find("nothing else broke")
+        .expect("sj-debug has no 'nothing else broke' check");
+    let mut start = at.saturating_sub(80);
+    while !flat.is_char_boundary(start) {
+        start -= 1;
+    }
+    let around = &flat[start..at];
+    assert!(
+        !around.contains("sj test <package>"),
+        "the nothing-else-broke check still says `sj test <package>`: {around}"
+    );
+    assert!(
+        !flat.contains("`sj test <package>` to check nothing else broke"),
+        "sj-debug still says `sj test <package>` to check nothing else broke"
+    );
+    assert!(
+        flat.contains("sj test --affected"),
+        "sj-debug does not name `sj test --affected`: {text}"
+    );
+    assert!(
+        flat.contains("sj test <package>"),
+        "sj-debug no longer names `sj test <package>` for reproducing the bug: {text}"
+    );
+}
