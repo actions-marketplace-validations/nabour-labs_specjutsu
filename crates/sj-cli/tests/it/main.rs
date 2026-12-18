@@ -41,6 +41,7 @@ mod gate_proof_loop;
 mod gate_property;
 mod gate_reworded;
 mod gate_setup_once;
+mod gate_suite_drift;
 mod gate_test_drift;
 mod git_hook;
 mod hook_antigravity;
