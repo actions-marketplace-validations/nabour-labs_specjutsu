@@ -1115,3 +1115,48 @@ fn audit_069_a_fn_inside_a_string_is_not_a_same_file_helper() {
     );
     assert_eq!(code, Some(1), "{out}");
 }
+
+const ANSWER_TWO: &str = "fn answer(x: u32) { assert!(x > 0); assert!(x < 9); }\n";
+const ANSWER_ONE: &str = "fn answer(x: u32) { assert!(x > 0); }\n";
+const ANSWER_THREE: &str =
+    "fn answer(x: u32) { assert!(x > 0); assert!(x < 9); assert!(x != 5); }\n";
+const ONE_RS: &str = "#[test]\nfn one() { answer(1); }\n";
+const TWO_RS: &str = "#[test]\nfn two() { answer(1); }\n";
+
+#[test]
+fn audit_081_renaming_several_files_does_not_compare_their_same_named_helpers_with_each_other() {
+    let f = Fixture::new(&[
+        ("tests/a.rs", &format!("{ANSWER_TWO}\n{ONE_RS}")),
+        ("tests/b.rs", &format!("{ANSWER_ONE}\n{TWO_RS}")),
+    ]);
+    std::fs::create_dir_all(f.path().join("tests/it")).unwrap();
+    f.git(&["mv", "tests/a.rs", "tests/it/a.rs"]);
+    f.git(&["mv", "tests/b.rs", "tests/it/b.rs"]);
+    f.commit("move both files into tests/it");
+
+    let (code, out) = f.audit(&[]);
+    assert_eq!(out.trim(), "audit: clean", "{out}");
+    assert_eq!(code, Some(0), "{out}");
+}
+
+#[test]
+fn audit_082_a_renamed_files_helper_is_still_compared_with_its_own_base_helper() {
+    let f = Fixture::new(&[
+        ("tests/a.rs", &format!("{ANSWER_TWO}\n{ONE_RS}")),
+        ("tests/b.rs", &format!("{ANSWER_THREE}\n{TWO_RS}")),
+    ]);
+    std::fs::create_dir_all(f.path().join("tests/it")).unwrap();
+    f.git(&["mv", "tests/a.rs", "tests/it/a.rs"]);
+    f.git(&["mv", "tests/b.rs", "tests/it/b.rs"]);
+    f.write("tests/it/b.rs", &format!("{ANSWER_TWO}\n{TWO_RS}"));
+    f.commit("move both files, loosen answer in b");
+
+    let (code, out) = f.audit(&[]);
+    let found = findings(&out);
+    assert_eq!(found.len(), 1, "{out}");
+    assert!(
+        found[0].ends_with("weakened-test tests/it/b.rs › answer (3 → 2 assertions)"),
+        "{out}"
+    );
+    assert_eq!(code, Some(1), "{out}");
+}

@@ -18,6 +18,9 @@ All notable changes are recorded here. The format follows
 ### Fixed
 - `sj gate` exits 2 naming `test-drift`, the scenario and the test target when the test-drift
   replay of a module test target aborts, instead of passing silently.
+- `sj audit` and `sj gate` no longer report `weakened-test` on a helper when many test files are
+  renamed in one change. A helper in a renamed file is compared with its own old file's helper,
+  not with the strongest same-named helper of any file that moved.
 
 ## [0.7.0] - 2026-12-17
 
