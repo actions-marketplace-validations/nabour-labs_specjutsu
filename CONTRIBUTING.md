@@ -16,8 +16,10 @@ The repository is set up for Claude Code, Cursor and Antigravity:
 | Cursor | `AGENTS.md` | none; the block names the `sj` commands | `.cursor/hooks.json` |
 | Antigravity | `AGENTS.md` | `.agents/skills/` | `.agents/hooks.json` |
 
-These files are generated. Don't edit them; run `sj update` after changing a skill or
-adapter, and `sj doctor` to check they're in place. To use another agent, run
+These files are generated. Don't edit them; after changing a skill or adapter, regenerate
+them with the sj built from this checkout, `cargo run -q --bin sj -- update` (a released
+`sj` would write its own, older copies), and run `sj doctor` to check they're in place. CI's
+`adapters` job fails while they differ from what the source generates. To use another agent, run
 `sj init --agents <name>` (see the README's agent table) and commit what it writes.
 
 1. **Spec it.** Behaviour changes start as a change: `sj spec new <change>` creates
@@ -40,7 +42,8 @@ Refactors, docs, config and chores don't need scenarios; say which in the PR.
 
 After editing anything in `skills/` or `adapters/claude/`, run
 `./scripts/sync-adapter-assets.sh`: the `sj-adapters` crate embeds a copy so it can be
-published, and `cargo test` fails while the copy is stale.
+published, and `cargo test` fails while the copy is stale. Then run
+`cargo run -q --bin sj -- update` so the repository's own installed copies follow.
 
 The tests for `scripts/install.ps1` run it with `pwsh`, which every GitHub-hosted runner
 has. To run them locally, install PowerShell 7 (`brew install powershell` on macOS);
