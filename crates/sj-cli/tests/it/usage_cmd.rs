@@ -1,4 +1,4 @@
-//! LOOP-158, LOOP-159, LOOP-160, LOOP-161, LOOP-170 and LOOP-171 from specjutsu/changes/sj-usage:
+//! LOOP-158, LOOP-159, LOOP-160, LOOP-161, LOOP-170, LOOP-171, LOOP-173 and LOOP-174 from specjutsu/changes/sj-usage:
 //! `sj usage` reads Claude Code transcripts and prints token totals per stage, model and task.
 //!
 //! Fixtures follow the real Claude Code layout under `$CLAUDE_CONFIG_DIR/projects/`: a folder named
@@ -914,5 +914,104 @@ fn loop_164_an_unknown_change_is_an_error() {
     assert!(
         stderr.contains("error   no Claude Code session ran sj for change nope; pass --branch"),
         "stderr:\n{stderr}"
+    );
+}
+
+impl Fixture {
+    /// A user line in `session` on `branch` with `text`.
+    fn user_on(&self, session: &str, branch: &str, text: &str) -> String {
+        let mut v: serde_json::Value = serde_json::from_str(&self.user(session, text)).unwrap();
+        v["gitBranch"] = serde_json::json!(branch);
+        v.to_string()
+    }
+}
+
+#[test]
+fn loop_173_only_sj_commands_not_sj_usage_tie_a_branch_to_a_change() {
+    let f = Fixture::new();
+    f.main_session(
+        "s1",
+        &[
+            f.user_on("s1", "claude/other", "go"),
+            f.ran(
+                "s1",
+                "msg_usage",
+                "claude/other",
+                "sj usage feat-x",
+                [100, 0, 0, 0],
+            ),
+            f.ran(
+                "s1",
+                "msg_build",
+                "claude/other",
+                "cargo build --bin sj && echo feat-x",
+                [1000, 0, 0, 0],
+            ),
+        ],
+    );
+    f.main_session(
+        "s2",
+        &[
+            f.user_on("s2", "claude/feat-x-1", "go"),
+            f.ran(
+                "s2",
+                "msg_next",
+                "claude/feat-x-1",
+                "cd app && sj next feat-x",
+                [1, 0, 0, 0],
+            ),
+            f.call_on("s2", "msg_more", "claude/feat-x-1", [10, 0, 0, 0]),
+        ],
+    );
+
+    let v = f.usage_json(&["feat-x"]);
+    assert_eq!(v["branches"], serde_json::json!(["claude/feat-x-1"]), "{v}");
+    assert_eq!(v["total"]["calls"], serde_json::json!(2), "{v}");
+    assert_eq!(
+        v["total"]["input"],
+        serde_json::json!(11),
+        "claude/feat-x-1 only, none on claude/other: {v}"
+    );
+}
+
+#[test]
+fn loop_174_a_subagents_brief_ties_its_branch_to_the_change() {
+    let f = Fixture::new();
+    f.main_session(
+        "s1",
+        &[
+            f.user_on("s1", "claude/wt-7", "go"),
+            f.call_on("s1", "msg_main", "claude/wt-7", [1, 0, 0, 0]),
+        ],
+    );
+    f.subagent_described(
+        "s1",
+        "a1",
+        "sj-implement",
+        "Implement task 1.1",
+        &[
+            f.user_on(
+                "s1",
+                "claude/wt-7",
+                "You are implementing one task of a specjutsu change: feat-x, task 1.1.",
+            ),
+            f.call_on("s1", "msg_impl", "claude/wt-7", [10, 0, 0, 0]),
+        ],
+    );
+    f.main_session(
+        "s2",
+        &[
+            f.user_on("s2", "claude/unrelated", "go"),
+            f.call_on("s2", "msg_other", "claude/unrelated", [100, 0, 0, 0]),
+        ],
+    );
+
+    let v = f.usage_json(&["feat-x"]);
+    assert_eq!(v["branches"], serde_json::json!(["claude/wt-7"]), "{v}");
+    assert_eq!(v["total"]["calls"], serde_json::json!(2), "{v}");
+    assert_eq!(
+        v["total"]["input"],
+        serde_json::json!(11),
+        "the subagent's and its session's messages on claude/wt-7: {v}"
     );
 }
