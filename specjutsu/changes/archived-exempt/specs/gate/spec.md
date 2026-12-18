@@ -2,7 +2,7 @@
 
 ### Requirement: An exemption survives archiving the change
 The gate SHALL count the `Exempt:` line of a change's `proposal.md` after `sj spec archive` moves
-the folder to `changes/archive/`, when the branch added that archived folder, and SHALL NOT count
+the folder to `changes/archive/`, when the branch touched that archived folder, and SHALL NOT count
 the `Exempt:` line of an archived proposal that the branch did not touch.
 
 #### Scenario: GATE-176 An archived proposal's exemption still counts

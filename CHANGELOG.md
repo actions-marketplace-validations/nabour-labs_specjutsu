@@ -8,7 +8,7 @@ All notable changes are recorded here. The format follows
 
 ### Fixed
 - `sj gate` counts the `Exempt:` line of a proposal that `sj spec archive` moved to
-  `changes/archive/`, when the branch added that archived folder. Archived folders already on
+  `changes/archive/`, when the branch touched that archived folder. Archived folders already on
   the base still exempt nothing.
 
 ## [0.7.1] - 2026-12-18

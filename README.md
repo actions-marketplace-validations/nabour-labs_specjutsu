@@ -451,8 +451,8 @@ globs, so a co-located `auth.test.ts` runs against the base `auth.ts`. A test th
 chores declare an exemption with a reason (`Exempt: refactor — <why>` in the
 change's `proposal.md`, or a commit trailer `Specjutsu-Exempt: refactor — <why>` for
 changes without a change folder). The exemption still counts after `sj spec archive` moves
-the proposal to `changes/archive/`, as long as the branch added that archived folder. The kinds are `refactor`, `docs`, `config`, `chore`
-and `spike`; `sj gate --help` lists them, and an unknown kind fails as
+the proposal to `changes/archive/`, as long as the branch touched that archived folder. The
+kinds are `refactor`, `docs`, `config`, `chore` and `spike`; `sj gate --help` lists them, and an unknown kind fails as
 ``unknown exemption `<kind>` (kinds: …)``. An exempted change that edits source still has to pass
 the full test suite.
 
