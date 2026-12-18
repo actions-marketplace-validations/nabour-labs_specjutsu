@@ -46,7 +46,7 @@ Answer the agent's working-loop questions (where am I, what next, am I done) fro
 - **THEN** `sj verify` prints `verify: ok` and exits 0
 
 ### Requirement: sj instructions tells an agent what to write next
-`sj instructions <change> [<artifact>]` SHALL print, for one artifact of the change (`proposal`, `specs`, `design` or `tasks`): the resolved template path, the project context, the rules for that artifact, the next free ID for every prefix in use, the project language when one is set, and the command that checks the artifact. With no `<artifact>` it SHALL pick the first of `proposal`, `specs`, `design`, `tasks` that is missing or still identical to its template, skipping `design` for a small change (LOOP-145). `--json` SHALL print the same data with the keys `change`, `artifact`, `template`, `context`, `rules`, `next_ids`, `language` and `check`. It SHALL exit 2 for an unknown change or artifact.
+`sj instructions <change> [<artifact>]` SHALL print, for one artifact of the change (`proposal`, `specs`, `design` or `tasks`): the resolved template path, the project context, the rules for that artifact, the next free ID for every prefix in use, the project language when one is set, and the command that checks the artifact. With no `<artifact>` it SHALL pick the first of `proposal`, `specs`, `design`, `tasks` that is missing or still identical to its template (for `proposal`, also the scaffold `sj spec new --bug` writes, LOOP-147), skipping `design` for a small change (LOOP-145). `--json` SHALL print the same data with the keys `change`, `artifact`, `template`, `context`, `rules`, `next_ids`, `language` and `check`. It SHALL exit 2 for an unknown change or artifact.
 
 #### Scenario: LOOP-012 Instructions pick the first unwritten artifact
 - **WHEN** change `add-oauth-login` has a written `proposal.md`, an empty `specs/` and template-only `design.md` and `tasks.md`
@@ -558,7 +558,7 @@ as a problem: with no problems `sj verify` still prints `verify: ok` and exits 0
 `final` and `max_rounds`.
 
 #### Scenario: LOOP-106 Default review settings
-- **WHEN** `specjutsu.toml` has no `[review]` table and `sj next` runs on a change with an open task
+- **WHEN** `specjutsu.toml` has no `[review]` table and `sj next` runs on a change whose only task is open and is `(no-scenario: docs)`
 - **THEN** it prints the line `review: per-task, final, 3 rounds`
 
 #### Scenario: LOOP-107 Configured review settings
