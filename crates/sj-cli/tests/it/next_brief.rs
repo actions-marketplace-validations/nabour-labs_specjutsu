@@ -354,6 +354,66 @@ fn loop_156_a_re_review_leaves_out_another_tasks_commits() {
     );
 }
 
+// spec: LOOP-157
+#[test]
+fn loop_157_a_brief_can_be_printed_for_a_done_task() {
+    let repo = repo();
+    repo.write(
+        "specjutsu/changes/autorun-window/tasks.md",
+        "# Tasks\n\n## 1. Window\n\n\
+         - [x] 1.1 Hold the window (AUTO-007)\n\
+         - [ ] 1.2 Release the window (AUTO-008)\n",
+    );
+    repo.commit("close nothing yet: task 1.1 is checked");
+    let b = short(&repo, "HEAD");
+    let red = commit_file(&repo, "a/red-007.txt", "test(AUTO-007): red");
+    let green = commit_file(&repo, "a/green-007.txt", "feat(AUTO-007): green");
+
+    let brief = ok_stdout(&sj(
+        &repo,
+        &[
+            "next",
+            "autorun-window",
+            "--task",
+            "1.1",
+            "--brief",
+            "review",
+        ],
+    ));
+
+    let first = brief.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
+    assert!(
+        first.contains("autorun-window, task 1.1"),
+        "first line {first:?}:\n{brief}"
+    );
+    for line in AUTO_007.lines() {
+        assert!(
+            brief.contains(line),
+            "missing AUTO-007 text {line:?}:\n{brief}"
+        );
+    }
+    let commits = format!("`{red} {green}`");
+    assert!(
+        brief.contains(&commits),
+        "no commits {commits} in the brief:\n{brief}"
+    );
+    let base = format!("the code before them is `{b}`");
+    assert!(
+        brief.contains(&base),
+        "no base {base:?} in the brief:\n{brief}"
+    );
+
+    let out = sj(&repo, &["next", "autorun-window", "--task", "1.1"]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(2), "stderr:\n{stderr}");
+    assert!(
+        stderr
+            .lines()
+            .any(|l| l == "sj: autorun-window has no open task 1.1"),
+        "stderr:\n{stderr}"
+    );
+}
+
 // spec: LOOP-135
 #[test]
 fn loop_135_the_projects_edited_prompt_wins() {
