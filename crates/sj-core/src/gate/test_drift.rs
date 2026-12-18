@@ -153,6 +153,7 @@ pub(super) fn check(
                 place: "on the test commit's tests",
                 check: "test-drift",
                 crash: Red::Assert,
+                stop_on_unfinished: true,
             },
             |wt| {
                 copy_working_tree(&git, root, wt)?;
