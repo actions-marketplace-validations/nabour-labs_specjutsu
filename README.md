@@ -92,7 +92,7 @@ comparison, its sources, and the change that closes each gap.
 
 ## Status
 
-**Pre-alpha, v0.7.0. Beta is next**: it opens once specjutsu has fully replaced
+**Pre-alpha, v0.7.1. Beta is next**: it opens once specjutsu has fully replaced
 OpenSpec and Superpowers in our own production monorepo. `sj trace`, `sj test` and
 `sj gate` work with Rust, vitest, Jest, Playwright and pytest, and any runner that
 writes JUnit XML; a generic reader finds the tests in Go, Ruby, Kotlin and other
@@ -118,7 +118,7 @@ powershell -ExecutionPolicy ByPass -c "irm https://nabour-labs.github.io/specjut
 
 Both download the latest release for your platform, check it against the release's
 `SHA256SUMS` and install `sj` into `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\sj`,
-added to your user `PATH`). Set `SJ_VERSION=0.7.0` to pin a release or `SJ_INSTALL_DIR`
+added to your user `PATH`). Set `SJ_VERSION=0.7.1` to pin a release or `SJ_INSTALL_DIR`
 to choose the folder. Or use a package manager:
 
 ```bash
@@ -144,7 +144,7 @@ cargo install --list | grep -A1 specjutsu   # the installed build and its source
 ```
 
 `sj --version` prints the commit after the version for a build from a git
-checkout, such as `sj 0.7.0 (f62a48b)`, and only the version for a crates.io
+checkout, such as `sj 0.7.1 (f62a48b)`, and only the version for a crates.io
 install. Open agent sessions use the new binary on their next hook call.
 
 ### Let your agent install it
@@ -2628,6 +2628,7 @@ two in step:
 | v0.6.1 | `sj spec infer` drafts `[keep]` scenarios from untraced tests; `FOR ALL` property scenarios that need a property test, with the shrunk counterexample as gate evidence; `sj watch` live feed with `Files:` scope lines and `[watch] stuck_after` |
 | v0.6.2 | `[assumed]` scenarios for unconfirmed outside contracts; slow tests in `sj test` and `sj verify` (`[test] slow_after`); `sj gate --base` records red-on-base proof in the ledger; reworded scenarios keep untouched tests green; `sj spec validate` reports archive refusals; `sj doctor` hint for removing adapters; skills cover hidden decisions in no-scenario tasks, infrastructure tests, fast tests and worktree cleanup; `sj ids` reuses a capability's existing prefix |
 | v0.7.0 | `sj gate` catches a test weakened after its red commit; Rust tests in modules of one test binary; `sj test --affected`; `sj next --brief` and `[apply] pairing`; `sj spec new --small`; a commit-message git hook; tests found in Go, Ruby, Kotlin, Java, C#, Swift and Lua; a `fix:` line on every `sj verify` problem; `sj verify` reuses a passing run |
+| v0.7.1 | `sj audit` and `sj gate` no longer flag a helper as weakened when many test files are renamed in one change |
 | Beta | Opens once specjutsu has fully replaced OpenSpec and Superpowers in our own production monorepo |
 | v0.8 | Custom workflow schemas (OpenSpec `schema.yaml` read in place); spec stores and worksets for specs kept outside the code repo |
 
