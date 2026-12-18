@@ -1548,6 +1548,25 @@ fn skill_040_the_implementer_checks_with_sj_test_affected() {
     }
 }
 
+// spec: SKILL-055
+#[test]
+fn skill_055_the_prompts_say_to_run_sj_test_one_at_a_time() {
+    for file in [
+        "test-writer-prompt.md",
+        "implementer-prompt.md",
+        "single-prompt.md",
+    ] {
+        let text = stage_reference("sj-apply", file);
+        assert!(!text.is_empty(), "sj-apply ships no {file}");
+        for want in ["one at a time", "a second copy"] {
+            assert!(
+                text.contains(want),
+                "{file} does not say \"{want}\": {text}"
+            );
+        }
+    }
+}
+
 // spec: SKILL-041
 #[test]
 fn skill_041_sj_apply_gates_once_before_the_final_review() {

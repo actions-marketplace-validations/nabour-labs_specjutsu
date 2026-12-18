@@ -6,6 +6,10 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- The `sj-tests`, `sj-implement` and `sj-single` prompts tell the agent to run `sj test` one at a
+  time and to wait for a run that moved to the background instead of starting a second copy.
+
 ### Fixed
 - `sj gate` counts the `Exempt:` line of a proposal that `sj spec archive` moved to
   `changes/archive/`, when the branch touched that archived folder. Archived folders already on

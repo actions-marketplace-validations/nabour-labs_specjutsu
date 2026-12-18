@@ -40,6 +40,8 @@ Anything the controller adds after this brief is context from earlier tasks.
 - Never run `sj task done`. Don't start subagents.
 - Don't change scenarios or tasks.md. If the scenario is wrong, report `BLOCKED`.
 - Read the failure excerpt `sj test` prints, not raw logs.
+- Run `sj test` one at a time. If a run moves to the background, wait for it and read its
+  output; don't start a second copy of it.
 
 ## Report
 
@@ -48,4 +50,4 @@ Reply with exactly one status line, then the details:
 - `DONE`: the red commit, each test's name, and the last `sj test <ID>` summary line.
 - `NEEDS_CONTEXT`: the specific question, and what you checked before asking.
 - `BLOCKED`: what stops you, what you tried, and what would unblock it.
-<!-- specjutsu:generated abdf452184276628 -->
+<!-- specjutsu:generated 7b2624229e8d1f29 -->
