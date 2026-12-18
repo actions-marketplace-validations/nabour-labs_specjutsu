@@ -2301,3 +2301,46 @@ fn skill_060_sj_finish_agent_pushes_opens_or_merges_only_on_a_yes_in_its_brief()
          count: {sentences:?}"
     );
 }
+
+// spec: SKILL-061
+#[test]
+fn skill_061_sj_finish_brief_for_the_subagent_names_each_action_the_user_said_yes_to() {
+    let sentences = sj_finish_body_sentences();
+    assert!(
+        sentences.iter().any(|s| s.contains("\"sj-finish\"")
+            && s.contains("subagent")
+            && s.contains("brief")
+            && (s.contains("names") || s.contains("name"))
+            && s.contains("action")
+            && s.contains("yes")),
+        "sj-finish must say that when work goes to the \"sj-finish\" subagent, the brief \
+         names each action the user said yes to: {sentences:?}"
+    );
+}
+
+// spec: SKILL-063
+#[test]
+fn skill_063_sj_finish_other_endings_asks_before_pushing_a_local_merge() {
+    let flat = sj_finish_body_sentences().join(". ");
+    let start = flat
+        .find("## 5. other endings")
+        .unwrap_or_else(|| panic!("sj-finish body must have a \"## 5. Other endings\" section"));
+    let section = &flat[start..];
+    let section = match section[2..].find("## ") {
+        Some(end) => &section[..end + 2],
+        None => section,
+    };
+    assert!(
+        section.contains("merge locally"),
+        "section 5 must offer to merge locally: {section:?}"
+    );
+    let sentences: Vec<&str> = section.split('.').map(str::trim).collect();
+    assert!(
+        sentences.iter().any(|s| s.contains("ask")
+            && s.contains("push")
+            && (s.contains("local merge") || s.contains("merged locally"))
+            && s.contains("default branch")),
+        "section 5 must say to ask before pushing a local merge to the default branch: \
+         {sentences:?}"
+    );
+}
