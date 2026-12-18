@@ -60,6 +60,10 @@ undocumented and can change.
   its own conversation, on whatever branch, plus every worktree branch it dispatched to. Rejected:
   AND, which would drop the worktree sessions. A subagent's messages belong to the session whose
   folder holds it.
+- **No branch to default to.** With no change, `--branch` or `--session`, a detached HEAD is an error
+  (`HEAD is not on a branch: pass --branch or --session`) and so is a root outside a git repository
+  (`<root> is not in a git repository: pass --branch or --session`), both exit 1. Rejected: counting
+  every branch, which would report a whole repository's history as one change.
 - **Stage = agent type.** `main` for the main conversation, the meta file's `agentType` for a
   subagent (`subagent` when the meta file is missing). Order: `main`, `sj-tests`, `sj-implement`,
   `sj-single`, `sj-review`, `sj-finish`, then the rest alphabetically.
