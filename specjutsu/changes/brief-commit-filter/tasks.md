@@ -13,4 +13,4 @@ Files: skills/sj-apply/**, crates/sj-adapters/**
 
 ## 3. Docs
 Files: docs/**, site/**, CHANGELOG.md
-- [ ] 3.1 Manual and CHANGELOG describe the filter (no-scenario: docs)
+- [x] 3.1 Manual and CHANGELOG describe the filter (no-scenario: docs)
