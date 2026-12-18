@@ -5,7 +5,7 @@
 
 pub mod claude;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use anyhow::Result;
@@ -47,11 +47,39 @@ pub struct Call {
     pub tokens: Tokens,
 }
 
-/// The calls a source read, deduplicated, and how many lines it could not read.
+/// The calls a source read, deduplicated, how many lines it could not read, and for each change
+/// name the branches whose sessions ran `sj` naming it.
 #[derive(Debug, Default)]
 pub struct Loaded {
     pub calls: Vec<Call>,
     pub skipped: usize,
+    pub change_branches: BTreeMap<String, BTreeSet<String>>,
+}
+
+/// The branches that worked on `change`, without `main`, `master`, `HEAD` and the default branch
+/// (`refs/remotes/origin/HEAD`'s target, when it resolves).
+pub fn change_branches(loaded: &Loaded, root: &Path, change: &str) -> BTreeSet<String> {
+    let default = crate::git::Git::new(root)
+        .run(&[
+            "symbolic-ref",
+            "--quiet",
+            "--short",
+            "refs/remotes/origin/HEAD",
+        ])
+        .ok()
+        .map(|b| {
+            let b = b.trim();
+            b.strip_prefix("origin/").unwrap_or(b).to_string()
+        });
+    loaded
+        .change_branches
+        .get(change)
+        .into_iter()
+        .flatten()
+        .filter(|b| !["main", "master", "HEAD"].contains(&b.as_str()))
+        .filter(|b| default.as_deref() != Some(b.as_str()))
+        .cloned()
+        .collect()
 }
 
 /// One coding agent's transcripts for a repository.

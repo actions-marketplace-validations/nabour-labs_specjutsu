@@ -2,7 +2,7 @@
 //! [`ClaudeCode::folders`]), `<session>.jsonl` for the main conversation and
 //! `<session>/subagents/agent-<id>.jsonl` with `agent-<id>.meta.json` for a subagent.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -155,8 +155,17 @@ fn read_folder(reader: &mut Reader, dir: &Path) {
             let meta = read_meta(&subagents.join(format!("{name}.meta.json")));
             let field = |k: &str| meta.as_ref()?.get(k)?.as_str().map(String::from);
             let stage = field("agentType").unwrap_or_else(|| "subagent".to_string());
-            let task = brief_task(&text).or_else(|| description_task(&field("description")?));
+            let brief = brief(&text);
+            let task = brief
+                .as_ref()
+                .map(|(_, t)| t.clone())
+                .or_else(|| description_task(&field("description")?));
             reader.read(&text, &session, &stage, task.as_deref());
+            if let Some((change, _)) = brief {
+                for branch in line_branches(&text) {
+                    reader.saw(&change, &branch);
+                }
+            }
         }
     }
 }
@@ -194,10 +203,11 @@ fn read_meta(meta: &Path) -> Option<Value> {
     serde_json::from_str(&std::fs::read_to_string(meta).ok()?).ok()
 }
 
-/// The first `<change>, task <N>` in the first user line's message content.
-fn brief_task(text: &str) -> Option<String> {
+/// The change and task number of the first `<change>, task <N>` in the first user line's message
+/// content.
+fn brief(text: &str) -> Option<(String, String)> {
     static RE: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"[\w.-]+, task (\d+(?:\.\d+)*)").unwrap());
+        LazyLock::new(|| Regex::new(r"([\w.-]+), task (\d+(?:\.\d+)*)").unwrap());
     let first = text
         .lines()
         .filter_map(|l| serde_json::from_str::<Value>(l).ok())
@@ -213,7 +223,45 @@ fn brief_task(text: &str) -> Option<String> {
             .join("\n"),
         _ => return None,
     };
-    Some(RE.captures(&prompt)?[1].to_string())
+    let c = RE.captures(&prompt)?;
+    Some((c[1].to_string(), c[2].to_string()))
+}
+
+/// The branches the transcript's lines record.
+fn line_branches(text: &str) -> BTreeSet<String> {
+    text.lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .filter_map(|v| v.get("gitBranch")?.as_str().map(String::from))
+        .collect()
+}
+
+/// The words after an `sj` word in each `Bash` command an assistant line runs: the change names
+/// it may name.
+fn sj_words(v: &Value) -> Vec<String> {
+    if v.get("type").and_then(Value::as_str) != Some("assistant") {
+        return Vec::new();
+    }
+    let Some(blocks) = v
+        .get("message")
+        .and_then(|m| m.get("content"))
+        .and_then(Value::as_array)
+    else {
+        return Vec::new();
+    };
+    blocks
+        .iter()
+        .filter(|b| b.get("type").and_then(Value::as_str) == Some("tool_use"))
+        .filter(|b| b.get("name").and_then(Value::as_str) == Some("Bash"))
+        .filter_map(|b| b.get("input")?.get("command")?.as_str())
+        .flat_map(|cmd| {
+            cmd.split(|c: char| c.is_whitespace() || c == '"' || c == '\'')
+                .filter(|w| !w.is_empty())
+                .skip_while(|w| *w != "sj")
+                .skip(1)
+                .map(String::from)
+                .collect::<Vec<_>>()
+        })
+        .collect()
 }
 
 /// `task <N>` in a dispatch description.
@@ -229,8 +277,23 @@ struct Reader {
 }
 
 impl Reader {
+    fn saw(&mut self, change: &str, branch: &str) {
+        self.loaded
+            .change_branches
+            .entry(change.to_string())
+            .or_default()
+            .insert(branch.to_string());
+    }
+
     fn read(&mut self, text: &str, session: &str, stage: &str, task: Option<&str>) {
         for line in text.lines().filter(|l| !l.trim().is_empty()) {
+            if let Ok(v) = serde_json::from_str::<Value>(line) {
+                if let Some(branch) = v.get("gitBranch").and_then(Value::as_str) {
+                    for word in sj_words(&v) {
+                        self.saw(&word, branch);
+                    }
+                }
+            }
             match parse_line(line, session, stage, task) {
                 Line::Call(call) => {
                     if let Some(id) = &call.message_id {
