@@ -4,7 +4,7 @@
 
 Files: crates/sj-core/src/usage/**, crates/sj-core/src/lib.rs, crates/sj-cli/src/main.rs, crates/sj-cli/tests/it/usage_cmd.rs, crates/sj-cli/tests/it/main.rs
 
-- [ ] 1.1 Claude Code transcript reader: assistant calls with dedupe by message id, stage from the meta file, skipped-line count; `sj usage --branch` prints the stage table (LOOP-158, LOOP-159, LOOP-171)
+- [x] 1.1 Claude Code transcript reader: assistant calls with dedupe by message id, stage from the meta file, skipped-line count; `sj usage --branch` prints the stage table (LOOP-158, LOOP-159, LOOP-171)
 - [ ] 1.2 Model and task tables, task from the brief or the description (LOOP-160, LOOP-161)
 - [ ] 1.3 JSON report and the no-text rule (LOOP-172, LOOP-162)
 

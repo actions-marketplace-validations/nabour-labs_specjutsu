@@ -76,7 +76,7 @@ undocumented and can change.
   removed worktree outside the repository root is no longer listed, so its folder is missed; Claude
   Code's own worktrees live inside the root and are kept.
 - **Defensive parsing.** A line that is not JSON, or an assistant line whose usage fields are not
-  non-negative integers, is skipped and counted (`skipped N unreadable transcript lines`). Lines of
+  non-negative integers, is skipped and counted (`skipped N unreadable transcript lines`, `line` for 1, as `sj gain` words it). Lines of
   other types are ignored, not skipped. Missing usage fields are 0.
 - **Text output.** A header `usage <selection>`, then the stage, model and task tables, each with
   columns `calls input output cache-write cache-read total` and a `total` row. Plain integers, as
