@@ -1,5 +1,6 @@
 //! Thin wrapper over the `git` CLI.
 
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -191,6 +192,19 @@ impl Git {
             "-z",
             base,
         ])
+    }
+
+    /// Files git sees as renamed between `base` and the working tree, as new path to old path,
+    /// relative to the root.
+    pub fn renames(&self, base: &str) -> Result<BTreeMap<String, String>> {
+        Ok(parse_renames(&self.run(&[
+            "diff",
+            "-M",
+            "--name-status",
+            "-z",
+            "--relative",
+            base,
+        ])?))
     }
 
     /// The root's folder in the repository, `/`-separated with a trailing `/`; empty when the
@@ -418,4 +432,35 @@ pub fn parse_hunks(diff: &str) -> Vec<Hunk> {
             })
         })
         .collect()
+}
+
+/// New path to old path for the `R` entries of `git diff --name-status -z`: each entry is a
+/// status then one path, or two (old, new) for a rename or copy.
+fn parse_renames(out: &str) -> BTreeMap<String, String> {
+    let mut renames = BTreeMap::new();
+    let mut parts = out.split('\0').filter(|p| !p.is_empty());
+    while let Some(status) = parts.next() {
+        if status.starts_with(['R', 'C']) {
+            if let (Some(old), Some(new)) = (parts.next(), parts.next()) {
+                if status.starts_with('R') {
+                    renames.insert(new.to_string(), old.to_string());
+                }
+            }
+        } else {
+            parts.next();
+        }
+    }
+    renames
+}
+
+#[cfg(test)]
+mod rename_tests {
+    use super::parse_renames;
+
+    #[test]
+    fn keeps_only_renames_as_new_to_old() {
+        let out = "M\0a.rs\0R100\0old/b.rs\0new/b.rs\0C75\0c.rs\0d.rs\0A\0e.rs\0";
+        let got: Vec<_> = parse_renames(out).into_iter().collect();
+        assert_eq!(got, [("new/b.rs".to_string(), "old/b.rs".to_string())]);
+    }
 }
