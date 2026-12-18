@@ -7,6 +7,8 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `sj gate` warns `test-unchecked <ID> <test> (inline in <file>, not replayed)` for a Rust
+  test inside a source file that the test-drift replay can't run.
 - `sj next <change> --task <N> --brief <stage>` accepts a task that is done, so a reviewer of a
   finished change can print its brief without a scratch copy. Without `--brief` (or with no
   change named), `--task` still needs an open task.

@@ -840,3 +840,31 @@ fn txt_002_slugifies_a_title_with_a_colon() {
     let (_, out) = gate(&repo);
     assert!(!out.contains("test-edited TXT-002"), "{out}");
 }
+
+#[test]
+fn gate_169_an_inline_test_the_replay_skips_is_named() {
+    let inline = format!(
+        "{STUB}\n#[cfg(test)]\nmod tests {{\n    use super::*;\n\n    #[test]\n    fn {NAME}() {{\n        assert_eq!(slugify(\"  Hello,  World! \"), \"hello-world\");\n    }}\n}}\n"
+    );
+    let repo = red(&[("src/lib.rs", &inline)]);
+    let green = inline.replace(STUB, CORRECT);
+    commit(&repo, "feat(TXT-002): green", &[("src/lib.rs", &green)]);
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .arg("gate")
+        .arg("--root")
+        .arg(repo.path())
+        .args(["--base", "main", "--allow-unverifiable"])
+        .output()
+        .unwrap();
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        text.lines().any(|l| l
+            == "warn    test-unchecked TXT-002 txt_002_slugifies_a_greeting (inline in src/lib.rs, not replayed)"),
+        "{text}"
+    );
+}
