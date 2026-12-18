@@ -49,7 +49,8 @@ All notable changes are recorded here. The format follows
   for a root `Cargo.toml`, `Cargo.lock`, toolchain or `.cargo/` change), and any other suite
   whose package changed. It prints `affected: <names>` (`affected` in `--json`), and
   `test: nothing affected since <base>` with exit 0 when nothing is. `--base` sets the base.
-  The implementer prompt and `writing-good-tests.md` use it instead of the package's tests.
+  The implementer prompt, `writing-good-tests.md` and `sj-debug` use it instead of the
+  package's tests (`sj-debug` still reproduces a bug with `sj test <package>`).
 - `sj next --task <N>` reports a named open task, and `sj next --brief
   tests|implement|review|re-review` prints the ready-to-send brief for that `sj-apply`
   subagent: the stage's prompt with the change, task, `sj next` output, spec root and, for
