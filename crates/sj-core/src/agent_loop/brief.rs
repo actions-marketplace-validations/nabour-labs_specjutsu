@@ -98,9 +98,11 @@ pub struct Commits {
     pub commits: Vec<String>,
 }
 
-/// Task `n`'s commits: `<since>..HEAD` with `since`, else those since the merge-base with the
-/// base branch whose subject names one of `ids`. Without `since`, a `spec(...)` commit is not
-/// a task's commit, even when it names an ID.
+/// Task `n`'s commits. With `since`: `<since>..HEAD` less commits that name a scenario ID and
+/// none of `ids` (another task's); commits naming no ID stay, and `BASE` is `since` itself.
+/// Without it: those since the merge-base with the base branch whose subject names one of
+/// `ids`, where a `spec(...)` commit is not a task's commit even when it names an ID, and
+/// `BASE` is the parent of the first.
 pub fn task_commits(
     root: &Path,
     n: &str,
@@ -131,9 +133,13 @@ pub fn task_commits(
         .lines()
         .filter_map(|l| l.split_once('\0'))
         .filter(|(_, subject)| {
-            since.is_some()
-                || (subject.split(['(', ':']).next() != Some("spec")
-                    && blocks::task_ids(subject).iter().any(|id| ids.contains(id)))
+            let named = blocks::task_ids(subject);
+            if since.is_some() {
+                named.is_empty() || named.iter().any(|id| ids.contains(id))
+            } else {
+                subject.split(['(', ':']).next() != Some("spec")
+                    && named.iter().any(|id| ids.contains(id))
+            }
         })
         .map(|(hash, _)| hash.to_string())
         .collect();
@@ -144,7 +150,10 @@ pub fn task_commits(
         Ok(git.run(&["rev-parse", "--short", rev])?.trim().to_string())
     };
     Ok(Commits {
-        base: short(&format!("{first}^"))?,
+        base: match since {
+            Some(_) => short(&from)?,
+            None => short(&format!("{first}^"))?,
+        },
         head: short("HEAD")?,
         commits,
     })
