@@ -10,7 +10,7 @@ Files: crates/sj-adapters/assets/skills/sj-finish/**, skills/sj-finish/**, crate
 
 ## 2. sj-finish subagent
 Files: crates/sj-adapters/assets/claude/agents/sj-finish.md, crates/sj-adapters/tests/skills.rs
-- [ ] 2.1 The subagent pushes, opens or merges only on a yes in its brief, otherwise reports the action back (SKILL-060)
+- [x] 2.1 The subagent pushes, opens or merges only on a yes in its brief, otherwise reports the action back (SKILL-060)
 
 ## 3. Docs
 Files: README.md, site/manual.html, site/index.html, docs/skill-evals.md, CHANGELOG.md
