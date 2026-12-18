@@ -2073,7 +2073,8 @@ The `specjutsu` setup skill runs the same commands (see
   to use them, so "let's brainstorm" reaches `sj-explore` and "open the PR" reaches
   `sj-finish` without the user naming a skill.
 - **The subagents** in `.claude/agents/` (`sj-tests`, `sj-single`, `sj-implement`, `sj-review`,
-  `sj-finish`) are dispatched by name from `sj-apply`, each on its stage's model.
+  `sj-finish`) are dispatched by name from `sj-apply`, each on its stage's model and with
+  only the tools its stage uses (see [The subagents' tools](#the-subagents-tools)).
 - **`sj status` and `sj next`** tell the agent where the change is and what to do next: the
   task, its scenarios, its test command and the `review:` line. The agent doesn't have to
   remember the chain; specjutsu tells it the next step. Claude Code's session-start hook
@@ -2119,6 +2120,25 @@ anything else is a config error. The `.agents/skills/` copy read by Codex, Gemin
 Antigravity carries no model fields: those tools have no per-skill model. Claude Code
 applies a skill's model when you run it yourself (`/sj-explore`); when the agent loads the
 skill on its own, the session keeps its model.
+
+#### The subagents' tools
+
+Each subagent also gets a `tools:` line, so Claude Code gives it only the tools its stage
+uses instead of every tool in the session:
+
+| Agent | `tools:` |
+|---|---|
+| `sj-tests`, `sj-single`, `sj-implement`, `sj-finish` | `Read, Grep, Glob, Edit, Write, Bash, Skill, Monitor, TaskStop` |
+| `sj-review` | `Read, Grep, Glob, Bash, Skill, Monitor, TaskStop` |
+
+The reviewer has no Edit, Write or NotebookEdit, so "don't edit files" is held by Claude
+Code, not only by its prompt. It keeps Bash for `sj verify`, `sj next --brief` and
+`git diff`, so it is not fully read-only: a shell command could still write a file. No
+subagent gets `Agent` (starting subagents of its own), web tools or MCP tools. The lists
+are not set in `specjutsu.toml`: to give a subagent another tool, such as an MCP server's
+`mcp__<server>__*`, add it to the `tools:` line of its file in `.claude/agents/`. `sj update`
+keeps an edited file and prints `modified <path> (kept; sj update --force replaces it)`;
+`--force` puts the generated file back.
 
 #### One subagent or two per task
 
