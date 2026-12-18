@@ -1,4 +1,4 @@
-//! LOOP-158, LOOP-159, LOOP-160, LOOP-161 and LOOP-171 from specjutsu/changes/sj-usage:
+//! LOOP-158, LOOP-159, LOOP-160, LOOP-161, LOOP-170 and LOOP-171 from specjutsu/changes/sj-usage:
 //! `sj usage` reads Claude Code transcripts and prints token totals per stage, model and task.
 //!
 //! Fixtures follow the real Claude Code layout under `$CLAUDE_CONFIG_DIR/projects/`: a folder named
@@ -489,4 +489,155 @@ fn loop_162_no_message_text_is_printed() {
         assert!(!stdout.contains(secret), "{args:?} stdout:\n{stdout}");
         assert!(!stderr.contains(secret), "{args:?} stderr:\n{stderr}");
     }
+}
+
+/// Runs git in `dir` with a fixture identity, panicking on failure.
+fn git_in(dir: &std::path::Path, args: &[&str]) {
+    let out = std::process::Command::new("git")
+        .args([
+            "-c",
+            "user.name=fixture",
+            "-c",
+            "user.email=fixture@example.com",
+        ])
+        .args(["-c", "commit.gpgsign=false"])
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+/// Claude Code's folder name for `path`: every char that is not an ASCII letter or digit is `-`.
+fn encode(path: &std::path::Path) -> String {
+    path.to_string_lossy()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect()
+}
+
+/// One main-session transcript in `projects/<encoded folder>`: a user line and one assistant
+/// call on branch `a`, both recording `cwd`.
+fn transcript_for(
+    claude: &std::path::Path,
+    folder: &std::path::Path,
+    cwd: &std::path::Path,
+    session: &str,
+    id: &str,
+    t: [u64; 4],
+) {
+    let user = serde_json::json!({
+        "type": "user",
+        "sessionId": session,
+        "cwd": cwd.to_string_lossy(),
+        "gitBranch": "a",
+        "timestamp": "2026-12-01T09:59:00.000Z",
+        "message": {"role": "user", "content": "hello"}
+    });
+    let assistant = serde_json::json!({
+        "type": "assistant",
+        "sessionId": session,
+        "cwd": cwd.to_string_lossy(),
+        "gitBranch": "a",
+        "timestamp": "2026-12-01T10:00:00.000Z",
+        "message": {
+            "id": id,
+            "model": "claude-opus-5-5",
+            "role": "assistant",
+            "content": [{"type": "text", "text": "working"}],
+            "usage": {
+                "input_tokens": t[0],
+                "output_tokens": t[1],
+                "cache_creation_input_tokens": t[2],
+                "cache_read_input_tokens": t[3],
+            }
+        }
+    });
+    let dir = claude.join("projects").join(encode(folder));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join(format!("{session}.jsonl")),
+        format!("{user}\n{assistant}\n"),
+    )
+    .unwrap();
+}
+
+#[test]
+fn loop_170_only_this_repositorys_folders() {
+    let tmp = tempfile::tempdir().unwrap();
+    let base = std::fs::canonicalize(tmp.path()).unwrap();
+    let app = base.join("app");
+    let worktree = app.join(".claude/worktrees/t1");
+    let bench = base.join("app-bench");
+    std::fs::create_dir_all(&app).unwrap();
+    std::fs::create_dir_all(&bench).unwrap();
+    git_in(&app, &["init", "-q", "-b", "main"]);
+    std::fs::write(app.join("specjutsu.toml"), "schema = 1\n").unwrap();
+    std::fs::create_dir_all(app.join("openspec/specs")).unwrap();
+    std::fs::write(app.join("openspec/specs/.gitkeep"), "").unwrap();
+    git_in(&app, &["add", "-A"]);
+    git_in(&app, &["commit", "-q", "-m", "base"]);
+    git_in(
+        &app,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "t1",
+            &worktree.to_string_lossy(),
+        ],
+    );
+    assert!(
+        encode(&bench).starts_with(&encode(&app)),
+        "the sibling's folder name starts with the repo's"
+    );
+
+    let claude = tempfile::tempdir().unwrap();
+    transcript_for(
+        claude.path(),
+        &app,
+        &app,
+        "s-app",
+        "msg_app",
+        [1, 10, 100, 1000],
+    );
+    transcript_for(
+        claude.path(),
+        &worktree,
+        &worktree,
+        "s-wt",
+        "msg_wt",
+        [2, 20, 200, 2000],
+    );
+    transcript_for(
+        claude.path(),
+        &bench,
+        &bench,
+        "s-bench",
+        "msg_bench",
+        [4, 40, 400, 4000],
+    );
+
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .args(["usage", "--branch", "a", "--root"])
+        .arg(&app)
+        .env("CLAUDE_CONFIG_DIR", claude.path())
+        .output()
+        .unwrap();
+    let stdout = text(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert_eq!(
+        stage_rows(&stdout),
+        vec![
+            row(&["main", "2", "3", "30", "300", "3000", "3333"]),
+            row(&["total", "2", "3", "30", "300", "3000", "3333"]),
+        ],
+        "the repo's and the worktree's calls, not app-bench's; stdout:\n{stdout}"
+    );
 }
