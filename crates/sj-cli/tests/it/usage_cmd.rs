@@ -1,5 +1,5 @@
-//! LOOP-158, LOOP-159 and LOOP-171 from specjutsu/changes/sj-usage: `sj usage` reads Claude Code
-//! transcripts and prints token totals per stage.
+//! LOOP-158, LOOP-159, LOOP-160, LOOP-161 and LOOP-171 from specjutsu/changes/sj-usage:
+//! `sj usage` reads Claude Code transcripts and prints token totals per stage, model and task.
 //!
 //! Fixtures follow the real Claude Code layout under `$CLAUDE_CONFIG_DIR/projects/`: a folder named
 //! after the repo root's path (every char that is not an ASCII letter or digit replaced by `-`),
@@ -62,14 +62,25 @@ impl Fixture {
     }
 
     fn subagent(&self, session: &str, agent: &str, agent_type: &str, lines: &[String]) {
+        self.subagent_described(session, agent, agent_type, "Red tests for task 1.1", lines);
+    }
+
+    /// A subagent dispatched with the given `description` in its meta file.
+    fn subagent_described(
+        &self,
+        session: &str,
+        agent: &str,
+        agent_type: &str,
+        description: &str,
+        lines: &[String],
+    ) {
         self.put(
             &format!("{session}/subagents/agent-{agent}.jsonl"),
             &(lines.join("\n") + "\n"),
         );
         self.put(
             &format!("{session}/subagents/agent-{agent}.meta.json"),
-            &serde_json::json!({"agentType": agent_type, "description": "Red tests for task 1.1"})
-                .to_string(),
+            &serde_json::json!({"agentType": agent_type, "description": description}).to_string(),
         );
     }
 
@@ -87,6 +98,11 @@ impl Fixture {
 
     /// An assistant line on `feat/x` with the four token counts.
     fn assistant(&self, session: &str, id: &str, t: [u64; 4]) -> String {
+        self.assistant_on("claude-opus-5-5", session, id, t)
+    }
+
+    /// An assistant line on `feat/x` from `model` with the four token counts.
+    fn assistant_on(&self, model: &str, session: &str, id: &str, t: [u64; 4]) -> String {
         serde_json::json!({
             "type": "assistant",
             "sessionId": session,
@@ -95,7 +111,7 @@ impl Fixture {
             "timestamp": "2026-12-01T10:00:00.000Z",
             "message": {
                 "id": id,
-                "model": "claude-opus-5-5",
+                "model": model,
                 "role": "assistant",
                 "content": [{"type": "text", "text": "working"}],
                 "usage": {
@@ -123,12 +139,13 @@ impl Fixture {
     }
 }
 
-/// The stage table's rows as whitespace-split fields: the lines after the `stage ...` header,
-/// up to and including the `total` row.
-fn stage_rows(stdout: &str) -> Vec<Vec<String>> {
+/// A table's rows as whitespace-split fields: the lines after the header whose first field is
+/// `first` (then `calls input output cache-write cache-read total`), up to and including the
+/// `total` row.
+fn table_rows(stdout: &str, first: &str) -> Vec<Vec<String>> {
     let mut lines = stdout.lines();
     let header = [
-        "stage",
+        first,
         "calls",
         "input",
         "output",
@@ -139,7 +156,7 @@ fn stage_rows(stdout: &str) -> Vec<Vec<String>> {
     lines
         .by_ref()
         .find(|l| l.split_whitespace().eq(header.iter().copied()))
-        .unwrap_or_else(|| panic!("no stage table header in:\n{stdout}"));
+        .unwrap_or_else(|| panic!("no {first} table header in:\n{stdout}"));
     let mut rows = Vec::new();
     for line in lines {
         let fields: Vec<String> = line.split_whitespace().map(String::from).collect();
@@ -153,6 +170,10 @@ fn stage_rows(stdout: &str) -> Vec<Vec<String>> {
         }
     }
     rows
+}
+
+fn stage_rows(stdout: &str) -> Vec<Vec<String>> {
+    table_rows(stdout, "stage")
 }
 
 fn row(fields: &[&str]) -> Vec<String> {
@@ -271,5 +292,91 @@ fn loop_171_unreadable_line_does_not_block_the_report() {
     assert!(
         stderr.contains("skipped 2 unreadable transcript lines"),
         "stderr:\n{stderr}"
+    );
+}
+
+#[test]
+fn loop_160_totals_per_model() {
+    let f = Fixture::new();
+    f.main_session(
+        "s1",
+        &[
+            f.user("s1", "hello"),
+            f.assistant_on("claude-opus-5-5", "s1", "msg_a", [10, 100, 1000, 5000]),
+            f.user("s1", "continue"),
+            f.assistant_on("claude-haiku-5-5", "s1", "msg_b", [1, 2, 3, 4]),
+            f.user("s1", "more"),
+            f.assistant_on("claude-opus-5-5", "s1", "msg_c", [20, 200, 2000, 10000]),
+        ],
+    );
+
+    let out = f.usage(&["--branch", "feat/x"]);
+    let stdout = text(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert_eq!(
+        table_rows(&stdout, "model"),
+        vec![
+            row(&["claude-haiku-5-5", "1", "1", "2", "3", "4", "10"]),
+            row(&[
+                "claude-opus-5-5",
+                "2",
+                "30",
+                "300",
+                "3000",
+                "15000",
+                "18330"
+            ]),
+            row(&["total", "3", "31", "302", "3003", "15004", "18340"]),
+        ],
+        "stdout:\n{stdout}"
+    );
+}
+
+#[test]
+fn loop_161_totals_per_task_from_the_subagents_brief() {
+    let f = Fixture::new();
+    f.main_session(
+        "s1",
+        &[
+            f.user("s1", "work on feat-x"),
+            f.assistant("s1", "msg_main", [1, 10, 100, 1000]),
+        ],
+    );
+    f.subagent_described(
+        "s1",
+        "a1",
+        "sj-tests",
+        "Write the failing tests",
+        &[
+            f.user(
+                "s1",
+                "You are writing the failing tests for one task of a specjutsu change: feat-x, task 2.1.",
+            ),
+            f.assistant("s1", "msg_tests", [2, 20, 200, 2000]),
+        ],
+    );
+    f.subagent_described(
+        "s1",
+        "a2",
+        "sj-review",
+        "Review task 1.3",
+        &[
+            f.user("s1", "Review the diff against its scenarios."),
+            f.assistant("s1", "msg_review", [3, 30, 300, 3000]),
+        ],
+    );
+
+    let out = f.usage(&["--branch", "feat/x"]);
+    let stdout = text(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert_eq!(
+        table_rows(&stdout, "task"),
+        vec![
+            row(&["1.3", "1", "3", "30", "300", "3000", "3333"]),
+            row(&["2.1", "1", "2", "20", "200", "2000", "2222"]),
+            row(&["-", "1", "1", "10", "100", "1000", "1111"]),
+            row(&["total", "3", "6", "60", "600", "6000", "6666"]),
+        ],
+        "stdout:\n{stdout}"
     );
 }
