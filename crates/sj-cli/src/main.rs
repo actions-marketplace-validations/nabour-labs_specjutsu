@@ -356,6 +356,24 @@ enum Command {
         #[arg(long, conflicts_with_all = ["since", "json"])]
         reset: bool,
     },
+    /// Tokens the coding agent spent, per stage, from its session transcripts.
+    Usage {
+        /// The change to report on.
+        change: Option<String>,
+        /// Count calls made on this branch (repeatable).
+        #[arg(long = "branch")]
+        branches: Vec<String>,
+        /// Count calls made in this session (repeatable).
+        #[arg(long = "session")]
+        sessions: Vec<String>,
+        /// Count only calls at or after this RFC 3339 time, e.g. 2026-11-22T11:00:00Z.
+        #[arg(long, value_parser = parse_rfc3339)]
+        since: Option<chrono::DateTime<chrono::FixedOffset>>,
+        #[arg(long)]
+        json: bool,
+        #[arg(long, default_value = ".")]
+        root: PathBuf,
+    },
     /// Print a shell completion script to stdout, e.g. `sj completions zsh > ~/.zfunc/_sj`.
     Completions {
         #[arg(value_enum)]
@@ -939,6 +957,17 @@ fn run() -> Result<ExitCode> {
                 return Ok(ExitCode::SUCCESS);
             }
             gain_cmd(&root, json, since)
+        }
+        Command::Usage {
+            change: _,
+            branches,
+            sessions: _,
+            since: _,
+            json: _,
+            root,
+        } => {
+            sj_core::config::load(&root)?;
+            usage_cmd(&root, &branches)
         }
         Command::Audit {
             base,
@@ -2010,6 +2039,71 @@ fn gain_cmd(
         );
         if i == rows.len() - 1 {
             line.push_str(&format!("  ~{} tokens saved", t.tokens_saved()));
+        }
+        println!("{line}");
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn usage_cmd(root: &Path, branches: &[String]) -> Result<ExitCode> {
+    use sj_core::usage::{self, Source};
+    let source = usage::claude::ClaudeCode::from_env().ok_or_else(|| {
+        anyhow::anyhow!("no Claude Code folder: set CLAUDE_CONFIG_DIR or HOME (or USERPROFILE)")
+    })?;
+    let loaded = source.load(root)?;
+    if loaded.skipped > 0 {
+        eprintln!(
+            "warn    skipped {} unreadable transcript {}",
+            loaded.skipped,
+            if loaded.skipped == 1 { "line" } else { "lines" }
+        );
+    }
+    let calls = if branches.is_empty() {
+        loaded.calls
+    } else {
+        usage::on_branches(loaded.calls, branches)
+    };
+    if branches.is_empty() {
+        println!("usage");
+    } else {
+        println!("usage  branches {}", branches.join(", "));
+    }
+    println!();
+    let rows: Vec<(String, usage::Totals)> = usage::by_stage(&calls)
+        .into_iter()
+        .chain([("total".to_string(), usage::total(&calls))])
+        .collect();
+    let cells = |name: &str, t: &usage::Totals| -> [String; 7] {
+        [
+            name.to_string(),
+            t.calls.to_string(),
+            t.tokens.input.to_string(),
+            t.tokens.output.to_string(),
+            t.tokens.cache_write.to_string(),
+            t.tokens.cache_read.to_string(),
+            t.tokens.total().to_string(),
+        ]
+    };
+    let header = [
+        "stage",
+        "calls",
+        "input",
+        "output",
+        "cache-write",
+        "cache-read",
+        "total",
+    ]
+    .map(String::from);
+    let table: Vec<[String; 7]> = std::iter::once(header)
+        .chain(rows.iter().map(|(n, t)| cells(n, t)))
+        .collect();
+    let widths: Vec<usize> = (0..7)
+        .map(|i| table.iter().map(|r| r[i].len()).max().unwrap_or(0))
+        .collect();
+    for r in &table {
+        let mut line = format!("{:<w$}", r[0], w = widths[0]);
+        for i in 1..7 {
+            line.push_str(&format!("  {:>w$}", r[i], w = widths[i]));
         }
         println!("{line}");
     }
