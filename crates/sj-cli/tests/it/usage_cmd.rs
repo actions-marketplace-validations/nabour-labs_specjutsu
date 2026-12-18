@@ -806,3 +806,113 @@ fn loop_169_nothing_selected() {
         "stdout:\n{stdout}"
     );
 }
+
+impl Fixture {
+    /// An assistant call in `session` on `branch` whose content is a Bash `tool_use` running
+    /// `command`, with the four token counts.
+    fn ran(&self, session: &str, id: &str, branch: &str, command: &str, t: [u64; 4]) -> String {
+        let mut v: serde_json::Value =
+            serde_json::from_str(&self.call_on(session, id, branch, t)).unwrap();
+        v["message"]["content"] = serde_json::json!([{
+            "type": "tool_use",
+            "id": format!("toolu_{id}"),
+            "name": "Bash",
+            "input": {"command": command, "description": "run sj"}
+        }]);
+        v.to_string()
+    }
+}
+
+#[test]
+fn loop_163_a_change_maps_to_the_branches_that_worked_on_it() {
+    let f = Fixture::new();
+    f.main_session(
+        "s1",
+        &[
+            f.user("s1", "go"),
+            f.ran(
+                "s1",
+                "msg_x1",
+                "claude/feat-x-1",
+                "sj next feat-x",
+                [1, 0, 0, 0],
+            ),
+        ],
+    );
+    f.main_session(
+        "s2",
+        &[
+            f.user("s2", "go"),
+            f.ran(
+                "s2",
+                "msg_x2",
+                "claude/feat-x-2",
+                "sj task done feat-x 1.1",
+                [10, 0, 0, 0],
+            ),
+        ],
+    );
+    f.main_session(
+        "s3",
+        &[
+            f.user("s3", "go"),
+            f.ran(
+                "s3",
+                "msg_main",
+                "main",
+                "sj spec new feat-x",
+                [100, 0, 0, 0],
+            ),
+        ],
+    );
+
+    let v = f.usage_json(&["feat-x"]);
+    assert_eq!(v["change"], serde_json::json!("feat-x"), "{v}");
+    assert_eq!(
+        v["branches"],
+        serde_json::json!(["claude/feat-x-1", "claude/feat-x-2"]),
+        "{v}"
+    );
+    assert_eq!(v["total"]["calls"], serde_json::json!(2), "{v}");
+    assert_eq!(
+        v["total"]["input"],
+        serde_json::json!(11),
+        "claude/feat-x-1 and claude/feat-x-2, not main: {v}"
+    );
+
+    let out = f.usage(&["feat-x"]);
+    let stdout = text(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let header = stdout.lines().next().unwrap_or_default();
+    assert!(header.starts_with("usage"), "stdout:\n{stdout}");
+    assert!(
+        header.contains("claude/feat-x-1") && header.contains("claude/feat-x-2"),
+        "the header names both branches:\n{stdout}"
+    );
+}
+
+#[test]
+fn loop_164_an_unknown_change_is_an_error() {
+    let f = Fixture::new();
+    f.main_session(
+        "s1",
+        &[
+            f.user("s1", "go"),
+            f.ran(
+                "s1",
+                "msg_x1",
+                "claude/feat-x-1",
+                "sj next feat-x",
+                [1, 0, 0, 0],
+            ),
+        ],
+    );
+
+    let out = f.usage(&["nope"]);
+    let stderr = text(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(
+        stderr.contains("error   no Claude Code session ran sj for change nope; pass --branch"),
+        "stderr:\n{stderr}"
+    );
+}
