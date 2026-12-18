@@ -8,8 +8,8 @@ Files: crates/sj-core/src/agent_loop/**, crates/sj-cli/tests/**
 
 ## 2. Prompts
 Files: skills/sj-apply/**, crates/sj-adapters/**
-- [ ] 2.1 The implementer prompt asks for `fix(<ID>)` on review fixes (SKILL-052)
-- [ ] 2.2 The re-review prompt reads `git show <commits>` (SKILL-053)
+- [x] 2.1 The implementer prompt asks for `fix(<ID>)` on review fixes (SKILL-052)
+- [x] 2.2 The re-review prompt reads `git show <commits>` (SKILL-053)
 
 ## 3. Docs
 Files: docs/**, site/**, CHANGELOG.md
