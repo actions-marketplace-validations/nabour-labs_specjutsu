@@ -21,4 +21,4 @@ Files: README.md, site/manual.html, site/index.html, docs/skill-evals.md, CHANGE
 ## 4. Final-review fixes
 Files: crates/sj-adapters/assets/skills/sj-finish/**, skills/sj-finish/**, crates/sj-adapters/assets/claude/agents/sj-finish.md, adapters/claude/agents/sj-finish.md, crates/sj-adapters/tests/skills.rs
 - [x] 4.1 sj-finish names the user's yes in the subagent's brief, and a local merge's push asks (SKILL-061, SKILL-063)
-- [ ] 4.2 The subagent needs its own yes for `--force` (SKILL-062)
+- [x] 4.2 The subagent needs its own yes for `--force` (SKILL-062)
