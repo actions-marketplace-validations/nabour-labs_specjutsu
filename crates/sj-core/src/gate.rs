@@ -2119,6 +2119,7 @@ fn run_on_base(
         place: "on base",
         check: "red-on-base",
         crash: Red::Compile,
+        stop_on_unfinished: false,
     };
     run_in_checkout(git, root, config, rev, names, lay, jobs, suite_jobs)
 }
@@ -2132,6 +2133,9 @@ struct CheckoutNames {
     /// The result of a test that reported no outcome in a failed run, when its build or load
     /// didn't fail.
     crash: Red,
+    /// A module target whose binary ends before reporting makes the run an error, not
+    /// unverifiable: a replay can't tell which test ended it.
+    stop_on_unfinished: bool,
 }
 
 /// Check out `rev` in a temporary worktree, let `lay` put files over it, and run the given
@@ -2282,11 +2286,10 @@ fn run_in_checkout(
             // report.
             if found.is_none() && target.module.is_some() && *unfinished {
                 // GATE-170: a replay that ends early can't tell which test did it.
-                if names.check == "test-drift" {
+                if names.stop_on_unfinished {
                     anyhow::bail!(
-                        "{}: test target `{stem}` ended {} before reporting a result",
-                        job.0,
-                        names.place
+                        "{}: test target `{stem}` ended before reporting a result",
+                        job.0
                     );
                 }
                 reasons.insert(
