@@ -22,6 +22,8 @@ Anything the controller adds after this brief is context from earlier tasks.
    interface: the names, arguments and results they use are the ones to build.
 3. **Make it pass.** Write the least code that makes the tests pass. Run `sj test <ID>`.
    Then run `sj test --affected` to check nothing else broke. Commit: `feat(<ID>): green`.
+   When the controller sends review findings, fix them and commit `fix(<ID>): ...` with this
+   task's scenario ID, not `feat`.
 4. **Refactor** while green, running `sj test <ID>` after each step.
 5. **Check yourself.** Read your own diff once: does every line serve the scenario? Remove
    what doesn't.
@@ -60,4 +62,4 @@ Reply with exactly one status line, then the details:
 - `BLOCKED`: what stops you, what you tried, and what would unblock it.
 
 Keep the report short. The reviewer reads the code, not your report.
-<!-- specjutsu:generated c64fa51294d112e2 -->
+<!-- specjutsu:generated bc6605e449b8aadb -->

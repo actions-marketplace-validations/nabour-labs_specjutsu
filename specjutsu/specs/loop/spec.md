@@ -698,9 +698,12 @@ controller: any `notice:` line, the `files` list of files changed since the merg
 `review:` and `pairing:` lines), and
 `<spec_root>`; for `review` and `re-review` also `<BASE>`, `<HEAD>` (the commit `HEAD`
 names) and `<commits>` (the task's commits, oldest first, as short hashes separated by
-spaces). The task's commits SHALL be `<rev>..HEAD` when `--since <rev>` is given, and
-otherwise the commits since the merge-base with the base branch whose subject names one of
-the task's scenario IDs. `<BASE>` SHALL be the parent of the first of them. A `review` of a
+spaces). The task's commits SHALL be, when `--since <rev>` is given, the commits in
+`<rev>..HEAD` less those whose subject names a scenario ID and none of the task's; otherwise
+the commits since the merge-base with the base branch whose subject names one of the task's
+scenario IDs, less `spec` commits (a subject whose type, the text before its first `(` or `:`,
+is `spec`). `<BASE>` SHALL be `<rev>` when `--since <rev>` is given, and otherwise the parent of
+the first of them. A `review` of a
 task that names no scenario, and any `re-review`, SHALL need `--since`: without it `sj next`
 SHALL print `sj: --brief <stage> for task <N> needs --since <commit>` and exit 2. A review
 brief with no task commits SHALL print `sj: task <N> has no commits since <base>` and exit 2.
@@ -734,6 +737,14 @@ A `single` brief for a task that names no scenario SHALL print
 #### Scenario: LOOP-154 A task with no scenario has no single brief
 - **WHEN** the change's open task is `- [ ] 1.1 Update the README (no-scenario: docs)` and `sj next autorun-window --brief single` runs
 - **THEN** it prints `sj: --brief single for task 1.1 needs a task that names a scenario` and exits 2
+
+#### Scenario: LOOP-155 A spec commit is not a task's commit
+- **WHEN** after commit `B`, the branch has `spec(autorun-window): AUTO-007 covers the empty window`, then `test(AUTO-007): red`, then `feat(AUTO-007): green`, and `sj next autorun-window --task 1.1 --brief review` runs
+- **THEN** the brief's `<commits>` are the short hashes of the red and green commits only, and `<BASE>` is the short hash of the spec commit
+
+#### Scenario: LOOP-156 A re-review leaves out another task's commits
+- **WHEN** task 1.1 (AUTO-007) has a green commit `R`, and after it come `fix(AUTO-008): trim the window` for another task, `fix(AUTO-007): clamp the window`, `style: rustfmt` naming no ID and `fix(AUTO-007, AUTO-008): share the clamp`, and `sj next autorun-window --task 1.1 --brief re-review --since <R>` runs
+- **THEN** the brief's `<commits>` are the short hashes of the `fix(AUTO-007)`, `style` and `fix(AUTO-007, AUTO-008)` commits in that order and not the `fix(AUTO-008)` one, and `<BASE>` is `<R>`'s
 
 ### Requirement: A red run after the source changed waits for the gate mid-change
 A change is mid-change for this rule when its `tasks.md` has at least one checked task naming
