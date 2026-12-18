@@ -49,6 +49,8 @@ and name it.
 - Don't edit files outside this task's scope, and don't fix unrelated problems you notice.
   Mention them under concerns.
 - Read the failure excerpt `sj test` prints, not raw logs.
+- Run `sj test` one at a time. If a run moves to the background, wait for it and read its
+  output; don't start a second copy of it.
 
 ## Report
 
@@ -62,4 +64,4 @@ Reply with exactly one status line, then the details:
 - `BLOCKED`: what stops you, what you tried, and what would unblock it.
 
 Keep the report short. The reviewer reads the code, not your report.
-<!-- specjutsu:generated bc6605e449b8aadb -->
+<!-- specjutsu:generated 1995ef6dea1bbcdc -->
