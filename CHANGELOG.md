@@ -9,6 +9,8 @@ All notable changes are recorded here. The format follows
 ### Added
 - `sj gate` warns `test-unchecked <ID> <test> (inline in <file>, not replayed)` for a Rust
   test inside a source file that the test-drift replay can't run.
+- `sj-debug` checks a fix with `sj test --affected` instead of the package's tests. It still
+  reproduces a bug with `sj test <package>`.
 
 ## [0.7.0] - 2026-12-17
 
@@ -53,8 +55,7 @@ All notable changes are recorded here. The format follows
   for a root `Cargo.toml`, `Cargo.lock`, toolchain or `.cargo/` change), and any other suite
   whose package changed. It prints `affected: <names>` (`affected` in `--json`), and
   `test: nothing affected since <base>` with exit 0 when nothing is. `--base` sets the base.
-  The implementer prompt, `writing-good-tests.md` and `sj-debug` use it instead of the
-  package's tests (`sj-debug` still reproduces a bug with `sj test <package>`).
+  The implementer prompt and `writing-good-tests.md` use it instead of the package's tests.
 - `sj next --task <N>` reports a named open task, and `sj next --brief
   tests|implement|review|re-review` prints the ready-to-send brief for that `sj-apply`
   subagent: the stage's prompt with the change, task, `sj next` output, spec root and, for
