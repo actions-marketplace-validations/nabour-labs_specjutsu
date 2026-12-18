@@ -312,7 +312,7 @@ fn is_comment(line: &str) -> bool {
 
 /// The lines directly above the declaration on line index `start`, nearest first: attributes,
 /// decorators and comments, including attributes and decorators that span several lines.
-fn attributes_above<'a>(lines: &[&'a str], start: usize) -> Vec<&'a str> {
+pub(crate) fn attributes_above<'a>(lines: &[&'a str], start: usize) -> Vec<&'a str> {
     let opens = |l: &str| l.chars().filter(|c| matches!(c, '(' | '[')).count() as isize;
     let closes = |l: &str| l.chars().filter(|c| matches!(c, ')' | ']')).count() as isize;
     let starts_attribute = |l: &str| {
@@ -991,12 +991,21 @@ pub fn check_tests(base: &[AuditTest], head: &[AuditTest], source_changed: bool)
 /// A helper whose own count dropped since base, as one `weakened-test` under its head file
 /// (design decisions 3 and 4). A head helper is compared with the base helper of its name in
 /// its own file; with none there, with the most-asserting base helper of that name in another
-/// file that no longer defines it at head, so a moved helper is still compared. A helper is
-/// never an assertion-free or removed test.
-fn check_helpers(base: &HelperCounts, head: &HelperCounts) -> Vec<Finding> {
+/// file that no longer defines it at head, so a moved helper is still compared. A head file
+/// that git sees as a rename (`renames`, new path to old path) is compared with its old file's
+/// helper of that name alone, so renamed files never swap their same-named helpers. A helper
+/// is never an assertion-free or removed test.
+fn check_helpers(
+    base: &HelperCounts,
+    head: &HelperCounts,
+    renames: &BTreeMap<String, String>,
+) -> Vec<Finding> {
     head.iter()
         .filter_map(|((file, name), &h)| {
-            let b = match base.get(&(file.clone(), name.clone())) {
+            let renamed = renames
+                .get(file)
+                .and_then(|old| base.get(&(old.clone(), name.clone())));
+            let b = match base.get(&(file.clone(), name.clone())).or(renamed) {
                 Some(&b) => b,
                 None => base
                     .iter()
@@ -1106,7 +1115,11 @@ pub fn run(opts: &Options) -> Result<AuditReport> {
         .iter()
         .any(|f| !test_files.contains(f.as_str()) && classifier.is_impl(f));
     let mut findings = check_tests(&base, &head, source_changed);
-    findings.extend(check_helpers(&base_helpers, &head_helpers));
+    findings.extend(check_helpers(
+        &base_helpers,
+        &head_helpers,
+        &git.renames(&mb)?,
+    ));
     if opts.registry {
         let mut added = BTreeSet::new();
         for rel in &changed {
@@ -1286,7 +1299,10 @@ mod tests {
             side("tests/a.rs", &with("let _ = (g, w);")),
         );
         let [(_, b), (_, h)] = scan_sides(&base, &head, &[]);
-        let lines: Vec<String> = check_helpers(&b, &h).iter().map(Finding::line).collect();
+        let lines: Vec<String> = check_helpers(&b, &h, &BTreeMap::new())
+            .iter()
+            .map(Finding::line)
+            .collect();
         assert_eq!(
             lines,
             ["weakened-test tests/a.rs › check (1 → 0 assertions)"]

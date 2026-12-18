@@ -7,6 +7,7 @@ use std::sync::OnceLock;
 use anyhow::Result;
 use regex::Regex;
 use serde::Serialize;
+use sj_adapters::stages::Pairing;
 
 use super::default_base;
 use crate::authoring::{self, blocks, Change};
@@ -41,6 +42,28 @@ pub struct Next {
     pub commands: Vec<String>,
     /// `[review]` from the project file, for the `sj-apply` controller.
     pub review: ReviewSettings,
+    /// `[apply] pairing` resolved for this task: `split` or `single`; `None` with no scenario.
+    pub pairing: Option<&'static str>,
+}
+
+/// The pairing of a task naming `scenarios`: `auto` is `single` only for one scenario that can
+/// be read and has no `FOR ALL` step.
+fn resolve_pairing(setting: Pairing, scenarios: &[ScenarioText]) -> Option<&'static str> {
+    if scenarios.is_empty() {
+        return None;
+    }
+    let resolved = match (setting, scenarios) {
+        (Pairing::Auto, [ScenarioText { text: Some(t), .. }])
+            if !t
+                .lines()
+                .any(|l| crate::spec::step_keyword(l) == Some(crate::spec::Step::ForAll)) =>
+        {
+            Pairing::Single
+        }
+        (Pairing::Auto, _) => Pairing::Split,
+        (p, _) => p,
+    };
+    Some(resolved.as_str())
 }
 
 /// The review settings `sj next` reports.
@@ -134,16 +157,26 @@ pub fn pick_task(
     change: Option<&str>,
     task: Option<&str>,
 ) -> Result<Option<(Change, authoring::Task)>> {
+    pick_task_in(spec_root, change, task, false)
+}
+
+/// Like [`pick_task`]; with `include_done` a named `task` may also be a done one.
+fn pick_task_in(
+    spec_root: &Path,
+    change: Option<&str>,
+    task: Option<&str>,
+    include_done: bool,
+) -> Result<Option<(Change, authoring::Task)>> {
     let candidates = match change {
         Some(name) => vec![authoring::find_change(spec_root, name)?],
         None => authoring::open_changes(spec_root)?,
     };
     for c in candidates {
         let tasks = authoring::tasks(&c.dir.join("tasks.md"))?;
-        if let Some(t) = tasks
-            .into_iter()
-            .find(|t| !t.done && task.map_or(true, |n| super::task_number(&t.text) == n))
-        {
+        if let Some(t) = tasks.into_iter().find(|t| {
+            (include_done && task.is_some() || !t.done)
+                && task.map_or(true, |n| super::task_number(&t.text) == n)
+        }) {
             return Ok(Some((c, t)));
         }
     }
@@ -173,7 +206,19 @@ pub fn next_task(
     task: Option<&str>,
     base: Option<&str>,
 ) -> Result<Option<Next>> {
-    let Some((c, task)) = pick_task(spec_root, change, task)? else {
+    next_task_in(root, spec_root, change, task, base, false)
+}
+
+/// Like [`next_task`]; with `include_done` the named `task` may be a done one (used by `--brief`).
+pub fn next_task_in(
+    root: &Path,
+    spec_root: &Path,
+    change: Option<&str>,
+    task: Option<&str>,
+    base: Option<&str>,
+    include_done: bool,
+) -> Result<Option<Next>> {
+    let Some((c, task)) = pick_task_in(spec_root, change, task, include_done)? else {
         return Ok(None);
     };
     let mut ids: Vec<String> = Vec::new();
@@ -194,7 +239,8 @@ pub fn next_task(
         .map(|g| g.files.clone())
         .unwrap_or_default();
     let principles = spec_root.join("principles.md");
-    let mut review = ReviewSettings::from(&crate::config::load(root)?.stages.review);
+    let stages = crate::config::load(root)?.stages;
+    let mut review = ReviewSettings::from(&stages.review);
     // A one-task change's task review already reads the whole diff (LOOP-144).
     if review.per_task
         && !ids.is_empty()
@@ -207,6 +253,9 @@ pub fn next_task(
         change: c.name.clone(),
         task: task.text.clone(),
         task_files,
+        pairing: (!task.text.contains("(no-scenario:"))
+            .then(|| resolve_pairing(stages.pairing, &scenarios))
+            .flatten(),
         scenarios,
         files: None,
         files_omitted: 0,
@@ -247,8 +296,8 @@ pub fn render(n: &Next) -> String {
     render_with(n, true)
 }
 
-/// [`render`] for a subagent's brief: without the changed-files list and the `review:` line,
-/// which are for the controller.
+/// [`render`] for a subagent's brief: without the changed-files list and the `review:` and
+/// `pairing:` lines, which are for the controller.
 pub fn render_brief(n: &Next) -> String {
     render_with(n, false)
 }
@@ -280,6 +329,9 @@ fn render_with(n: &Next, controller: bool) -> String {
     if controller {
         out.push_str(&n.review.line());
         out.push('\n');
+        if let Some(p) = n.pairing {
+            out.push_str(&format!("pairing: {p}\n"));
+        }
     }
     if let Some(p) = &n.principles {
         out.push_str(&format!("principles {p}\n"));

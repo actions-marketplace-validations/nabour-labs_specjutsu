@@ -46,7 +46,7 @@ Answer the agent's working-loop questions (where am I, what next, am I done) fro
 - **THEN** `sj verify` prints `verify: ok` and exits 0
 
 ### Requirement: sj instructions tells an agent what to write next
-`sj instructions <change> [<artifact>]` SHALL print, for one artifact of the change (`proposal`, `specs`, `design` or `tasks`): the resolved template path, the project context, the rules for that artifact, the next free ID for every prefix in use, the project language when one is set, and the command that checks the artifact. With no `<artifact>` it SHALL pick the first of `proposal`, `specs`, `design`, `tasks` that is missing or still identical to its template, skipping `design` for a small change (LOOP-145). `--json` SHALL print the same data with the keys `change`, `artifact`, `template`, `context`, `rules`, `next_ids`, `language` and `check`. It SHALL exit 2 for an unknown change or artifact.
+`sj instructions <change> [<artifact>]` SHALL print, for one artifact of the change (`proposal`, `specs`, `design` or `tasks`): the resolved template path, the project context, the rules for that artifact, the next free ID for every prefix in use, the project language when one is set, and the command that checks the artifact. With no `<artifact>` it SHALL pick the first of `proposal`, `specs`, `design`, `tasks` that is missing or still identical to its template (for `proposal`, also the scaffold `sj spec new --bug` writes, LOOP-147), skipping `design` for a small change (LOOP-145). `--json` SHALL print the same data with the keys `change`, `artifact`, `template`, `context`, `rules`, `next_ids`, `language` and `check`. It SHALL exit 2 for an unknown change or artifact.
 
 #### Scenario: LOOP-012 Instructions pick the first unwritten artifact
 - **WHEN** change `add-oauth-login` has a written `proposal.md`, an empty `specs/` and template-only `design.md` and `tasks.md`
@@ -558,7 +558,7 @@ as a problem: with no problems `sj verify` still prints `verify: ok` and exits 0
 `final` and `max_rounds`.
 
 #### Scenario: LOOP-106 Default review settings
-- **WHEN** `specjutsu.toml` has no `[review]` table and `sj next` runs on a change with an open task
+- **WHEN** `specjutsu.toml` has no `[review]` table and `sj next` runs on a change whose only task is open and is `(no-scenario: docs)`
 - **THEN** it prints the line `review: per-task, final, 3 rounds`
 
 #### Scenario: LOOP-107 Configured review settings
@@ -679,35 +679,45 @@ kinds that print one today. The fixes SHALL be:
 ### Requirement: sj next reports a named task
 `sj next <change> --task <N>` SHALL report open task `<N>` of the change, in the same form as
 the first open task. When the change has no open task `<N>`, it SHALL print
-`sj: <change> has no open task <N>` and exit 2.
+`sj: <change> has no open task <N>` and exit 2. With `--brief <stage>` and a named change, it
+SHALL also accept a task `<N>` that is done, so a brief can be printed for a finished task.
 
 #### Scenario: LOOP-131 sj next --task picks the task
 - **WHEN** change `autorun-window` has open tasks 1.1 (AUTO-007) and 1.2 (AUTO-008), and `sj next autorun-window --task 1.2` and `sj next autorun-window --task 9.9` run
 - **THEN** the first prints a line starting `task 1.2 ` with the text of AUTO-008 and nothing of AUTO-007, and the second prints `sj: autorun-window has no open task 9.9` and exits 2
 
+#### Scenario: LOOP-157 A brief can be printed for a done task
+- **WHEN** change `autorun-window` has task 1.1 (AUTO-007) done and task 1.2 (AUTO-008) open, after commit `B` the branch has `test(AUTO-007): red` and `feat(AUTO-007): green`, and `sj next autorun-window --task 1.1 --brief review` and `sj next autorun-window --task 1.1` run
+- **THEN** the first prints a brief with `autorun-window, task 1.1` in its first line, AUTO-007's text, the short hashes of the red and green commits as `<commits>` and `B`'s short hash as `<BASE>`, and the second prints `sj: autorun-window has no open task 1.1` and exits 2
+
 ### Requirement: sj next prints a subagent's brief
-`sj next [<change> [--task <N>]] --brief <stage>`, where `<stage>` is `tests`, `implement`,
+`sj next [<change> [--task <N>]] --brief <stage>`, where `<stage>` is `tests`, `implement`, `single`,
 `review` or `re-review`, SHALL print the stage's prompt (`test-writer-prompt.md`,
-`implementer-prompt.md`, `task-reviewer-prompt.md` or `re-review-prompt.md`) from the
+`implementer-prompt.md`, `single-prompt.md`, `task-reviewer-prompt.md` or `re-review-prompt.md`) from the
 project's `sj-apply` skill, read from `.claude/skills/sj-apply/`, then
 `.agents/skills/sj-apply/`, else the copy built into `sj`. It SHALL print the text after the
 prompt's first line that is exactly `---`, less a last line that is the generated-file
 marker `sj update` adds to an installed copy, with these fields filled in: `<change>`, `<N>` (the
 task number), `<sj next output>` (what `sj next <change> --task <N>` prints, less the lines that are for the
 controller: any `notice:` line, the `files` list of files changed since the merge-base, and the
-`review:` line), and
+`review:` and `pairing:` lines), and
 `<spec_root>`; for `review` and `re-review` also `<BASE>`, `<HEAD>` (the commit `HEAD`
 names) and `<commits>` (the task's commits, oldest first, as short hashes separated by
-spaces). The task's commits SHALL be `<rev>..HEAD` when `--since <rev>` is given, and
-otherwise the commits since the merge-base with the base branch whose subject names one of
-the task's scenario IDs. `<BASE>` SHALL be the parent of the first of them. A `review` of a
+spaces). The task's commits SHALL be, when `--since <rev>` is given, the commits in
+`<rev>..HEAD` less those whose subject names a scenario ID and none of the task's; otherwise
+the commits since the merge-base with the base branch whose subject names one of the task's
+scenario IDs, less `spec` commits (a subject whose type, the text before its first `(` or `:`,
+is `spec`). `<BASE>` SHALL be `<rev>` when `--since <rev>` is given, and otherwise the parent of
+the first of them. A `review` of a
 task that names no scenario, and any `re-review`, SHALL need `--since`: without it `sj next`
 SHALL print `sj: --brief <stage> for task <N> needs --since <commit>` and exit 2. A review
 brief with no task commits SHALL print `sj: task <N> has no commits since <base>` and exit 2.
+A `single` brief for a task that names no scenario SHALL print
+`sj: --brief single for task <N> needs a task that names a scenario` and exit 2.
 
 #### Scenario: LOOP-132 The tests brief is the filled-in prompt
 - **WHEN** change `autorun-window` has open task 1.1 (AUTO-007) and `sj next autorun-window --brief tests` runs
-- **THEN** it prints the shipped `test-writer-prompt.md` from after its `---` line, with `autorun-window, task 1.1` in its first line, the output of `sj next autorun-window --task 1.1`, less its `notice:`, `files` and `review:` lines, in it, and none of `<change>`, `<N>`, `<sj next output>` or `<spec_root>` left
+- **THEN** it prints the shipped `test-writer-prompt.md` from after its `---` line, with `autorun-window, task 1.1` in its first line, the output of `sj next autorun-window --task 1.1`, less its `notice:`, `files`, `review:` and `pairing:` lines, in it, and none of `<change>`, `<N>`, `<sj next output>` or `<spec_root>` left
 
 #### Scenario: LOOP-133 The review brief names only the task's commits
 - **WHEN** after commit `B`, the branch has `test(AUTO-007): red`, then `test(AUTO-008): red` for another task, then `feat(AUTO-007): green`, and `sj next autorun-window --task 1.1 --brief review` runs
@@ -724,6 +734,22 @@ brief with no task commits SHALL print `sj: task <N> has no commits since <base>
 #### Scenario: LOOP-135 The project's edited prompt wins
 - **WHEN** `.claude/skills/sj-apply/test-writer-prompt.md` is `# Mine\n\n---\n\nTests for <change>, task <N>.\n` and `sj next autorun-window --brief tests` runs
 - **THEN** it prints `Tests for autorun-window, task 1.1.` and nothing from the shipped prompt; with the line `<!-- specjutsu:generated 0123456789abcdef -->` added at the end of that file, it prints the same
+
+#### Scenario: LOOP-153 The single brief is the filled-in prompt
+- **WHEN** change `autorun-window` has open task 1.1 (AUTO-007) and `sj next autorun-window --brief single` runs
+- **THEN** it prints the shipped `single-prompt.md` from after its `---` line, with `autorun-window, task 1.1` in its first line, AUTO-007's text and `sj test AUTO-007` in it, and no line starting `review:` or `pairing:`
+
+#### Scenario: LOOP-154 A task with no scenario has no single brief
+- **WHEN** the change's open task is `- [ ] 1.1 Update the README (no-scenario: docs)` and `sj next autorun-window --brief single` runs
+- **THEN** it prints `sj: --brief single for task 1.1 needs a task that names a scenario` and exits 2
+
+#### Scenario: LOOP-155 A spec commit is not a task's commit
+- **WHEN** after commit `B`, the branch has `spec(autorun-window): AUTO-007 covers the empty window`, then `test(AUTO-007): red`, then `feat(AUTO-007): green`, and `sj next autorun-window --task 1.1 --brief review` runs
+- **THEN** the brief's `<commits>` are the short hashes of the red and green commits only, and `<BASE>` is the short hash of the spec commit
+
+#### Scenario: LOOP-156 A re-review leaves out another task's commits
+- **WHEN** task 1.1 (AUTO-007) has a green commit `R`, and after it come `fix(AUTO-008): trim the window` for another task, `fix(AUTO-007): clamp the window`, `style: rustfmt` naming no ID and `fix(AUTO-007, AUTO-008): share the clamp`, and `sj next autorun-window --task 1.1 --brief re-review --since <R>` runs
+- **THEN** the brief's `<commits>` are the short hashes of the `fix(AUTO-007)`, `style` and `fix(AUTO-007, AUTO-008)` commits in that order and not the `fix(AUTO-008)` one, and `<BASE>` is `<R>`'s
 
 ### Requirement: A red run after the source changed waits for the gate mid-change
 A change is mid-change for this rule when its `tasks.md` has at least one checked task naming
@@ -798,3 +824,27 @@ With no `<artifact>`, `sj instructions <change>` SHALL treat a `proposal.md` tha
 #### Scenario: LOOP-148 An edited bug proposal counts as written
 - **WHEN** a line is added to the `proposal.md` of `sj spec new d --bug`, then `sj instructions d` runs
 - **THEN** it prints `artifact specs`
+
+### Requirement: sj next says how many subagents a task gets
+For a task that names a scenario and is not marked `(no-scenario: …)`, `sj next` SHALL print
+the line `pairing: split` or `pairing: single`, and `--json` SHALL carry the same word under
+`pairing`. For any other task it SHALL print no such line and `pairing` SHALL be null. The
+value SHALL come from `[apply] pairing`, `split` when unset. `auto` SHALL resolve to `single`
+when the task names exactly one scenario, that scenario's text is found and it has no
+`**FOR ALL**` step, and to `split` otherwise.
+
+#### Scenario: LOOP-149 Pairing is split unless configured
+- **WHEN** `specjutsu.toml` has no `[apply]` table, the next task is `- [ ] 1.1 Refresh tokens (AUTH-005)`, and `sj next` and `sj next --json` run
+- **THEN** the text output has the line `pairing: split` and the JSON has `"pairing": "split"`
+
+#### Scenario: LOOP-150 A task with no scenario has no pairing
+- **WHEN** `specjutsu.toml` has `[apply]` with `pairing = "single"`, and `sj next` runs with the next task `- [ ] 1.1 Refresh tokens (AUTH-005)` and then with `- [ ] 1.1 Update the README (no-scenario: docs)`
+- **THEN** the first prints `pairing: single`, the second prints no line starting `pairing:`, and its `--json` has `"pairing": null`
+
+#### Scenario: LOOP-151 Auto picks single only for one plain scenario
+- **WHEN** `specjutsu.toml` has `[apply]` with `pairing = "auto"`, AUTH-005 and AUTH-006 have only WHEN and THEN steps, and PAY-020 has a `**FOR ALL**` step
+- **THEN** a next task naming `(AUTH-005)` prints `pairing: single`, one naming `(AUTH-005, AUTH-006)` prints `pairing: split`, and one naming `(PAY-020)` prints `pairing: split`
+
+#### Scenario: LOOP-152 Auto picks split when it cannot read the scenario
+- **WHEN** `specjutsu.toml` has `[apply]` with `pairing = "auto"` and the next task names `(AUTH-099)`, which no spec defines
+- **THEN** `sj next` prints `pairing: split`

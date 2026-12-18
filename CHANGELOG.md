@@ -7,11 +7,39 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `sj gate` warns `test-unchecked <ID> <test> (inline in <file>, not replayed)` for a Rust
+  test inside a source file that the test-drift replay can't run.
+- `sj-debug` checks a fix with `sj test --affected` instead of the package's tests. It still
+  reproduces a bug with `sj test <package>`.
+- `sj next <change> --task <N> --brief <stage>` accepts a task that is done, so a reviewer of a
+  finished change can print its brief without a scratch copy. Without `--brief` (or with no
+  change named), `--task` still needs an open task.
+
+### Fixed
+- `sj gate` exits 2 naming `test-drift`, the scenario and the test target when the test-drift
+  replay of a module test target aborts, instead of passing silently.
+- `sj audit` and `sj gate` no longer report `weakened-test` on a helper when many test files are
+  renamed in one change. A helper in a renamed file is compared with its own old file's helper,
+  not with the strongest same-named helper of any file that moved.
+
+## [0.7.0] - 2026-12-17
+
+### Added
+- `sj gate` catches a test that was weakened after its red commit. When a scenario's test or
+  support files changed since the branch's last `test(<ID>)` commit, the gate runs the
+  committed tests against head's code and fails as `test-weakened` if they don't pass, or as
+  `test-changed` if they no longer compile or load. A `test(<ID>)` commit that edits a test
+  after its code is listed as `test-edited`.
 - Rust tests can live in modules of one test binary: a test in `tests/it/auth.rs` under
   `tests/it/main.rs` runs with `--test it`, in `sj test <ID>` and on base in `sj gate`, which
   used to report it as an inline test. A module that doesn't compile on base is `red:compile`
   only for its own tests; a test that stops compiling because of another module or a shared
   helper is `unverifiable`.
+- `[apply] pairing = "split" | "single" | "auto"` in `specjutsu.toml` chooses whether a task's
+  tests and code are written by two subagents (the default) or one. `sj next` prints a
+  `pairing:` line, `sj next --brief single` prints the one subagent's prompt, and the Claude
+  Code adapter writes a `sj-single` agent on the `tests` model. A `single` task is always
+  reviewed, and the task reviewer blocks a `feat` commit that edits the task's tests.
 - `sj spec new --small` scaffolds a change without `design.md`, with a `Size: small` line in
   `proposal.md`; `sj instructions` skips the design while the line is there. It combines with
   `--bug`. `sj-explore`, `sj-propose` and `sj-clarify` describe when to use it, and the
@@ -44,6 +72,11 @@ All notable changes are recorded here. The format follows
   reviewers, the task's own commits filled in. `--since <commit>` sets the commits for a
   re-review or a task with no scenario. `sj-apply` dispatches with it, so the controller no
   longer assembles prompts or works out commit ranges.
+- A review brief no longer counts a `spec(...)` commit as the task's, which could move
+  `<BASE>` before the task's work. A re-review brief leaves out the commits of other
+  `[P]` tasks (those naming only other scenario IDs), takes `--since` as `<BASE>`, and the
+  re-review prompt reads `git show <commits>` instead of a combined diff. The implementer
+  prompt asks for `fix(<ID>): …` on review fixes.
 - `sj verify` reuses a scenario's latest run when it passed, ran every linked test, and was
   recorded on the same work tree or one that differs only in spec Markdown (a ticked task,
   an edited scenario), and prints `info    cached <IDs> (same tree as their last
@@ -898,7 +931,8 @@ All notable changes are recorded here. The format follows
 - `sj gate --since <commit>`: check every `feat(ID)` commit has an earlier `test(ID): red`.
 - `cargo test` runner with libtest result parsing.
 
-[Unreleased]: https://github.com/nabour-labs/specjutsu/compare/v0.6.2...HEAD
+[Unreleased]: https://github.com/nabour-labs/specjutsu/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/nabour-labs/specjutsu/compare/v0.6.2...v0.7.0
 [0.6.2]: https://github.com/nabour-labs/specjutsu/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/nabour-labs/specjutsu/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/nabour-labs/specjutsu/compare/v0.5.1...v0.6.0

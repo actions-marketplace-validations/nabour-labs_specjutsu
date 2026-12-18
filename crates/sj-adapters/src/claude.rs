@@ -60,7 +60,7 @@ pub const SKILLS: [(&str, &str); 10] = [
 ];
 
 /// Reference files shipped next to a skill's `SKILL.md`, as (skill, file name, source text).
-pub const REFERENCES: [(&str, &str, &str); 9] = [
+pub const REFERENCES: [(&str, &str, &str); 10] = [
     (
         "sj-apply",
         "test-writer-prompt.md",
@@ -70,6 +70,11 @@ pub const REFERENCES: [(&str, &str, &str); 9] = [
         "sj-apply",
         "implementer-prompt.md",
         include_str!("../assets/skills/sj-apply/implementer-prompt.md"),
+    ),
+    (
+        "sj-apply",
+        "single-prompt.md",
+        include_str!("../assets/skills/sj-apply/single-prompt.md"),
     ),
     (
         "sj-apply",
@@ -764,7 +769,7 @@ pub fn skills_remove(root: &Path, skills: &Path) -> Result<Vec<Change>> {
 // Stage agents
 
 /// The subagents `sj-apply` and `sj-finish` dispatch, as (name, stage, description, body).
-pub const AGENTS: [(&str, Stage, &str, &str); 4] = [
+pub const AGENTS: [(&str, Stage, &str, &str); 5] = [
     (
         "sj-tests",
         Stage::Tests,
@@ -776,6 +781,12 @@ pub const AGENTS: [(&str, Stage, &str, &str); 4] = [
         Stage::Implement,
         "specjutsu implementer. Makes one task's red tests pass without editing them and commits feat(<ID>): green. Dispatched by sj-apply.",
         include_str!("../assets/claude/agents/sj-implement.md"),
+    ),
+    (
+        "sj-single",
+        Stage::Tests,
+        "specjutsu single worker. Writes one task's failing tests and then makes them pass, committing test(<ID>): red and feat(<ID>): green. Dispatched by sj-apply.",
+        include_str!("../assets/claude/agents/sj-single.md"),
     ),
     (
         "sj-review",

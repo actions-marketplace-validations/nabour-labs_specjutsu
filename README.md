@@ -92,7 +92,7 @@ comparison, its sources, and the change that closes each gap.
 
 ## Status
 
-**Pre-alpha, v0.6.2. Beta is next**: it opens once specjutsu has fully replaced
+**Pre-alpha, v0.7.0. Beta is next**: it opens once specjutsu has fully replaced
 OpenSpec and Superpowers in our own production monorepo. `sj trace`, `sj test` and
 `sj gate` work with Rust, vitest, Jest, Playwright and pytest, and any runner that
 writes JUnit XML; a generic reader finds the tests in Go, Ruby, Kotlin and other
@@ -118,7 +118,7 @@ powershell -ExecutionPolicy ByPass -c "irm https://nabour-labs.github.io/specjut
 
 Both download the latest release for your platform, check it against the release's
 `SHA256SUMS` and install `sj` into `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\sj`,
-added to your user `PATH`). Set `SJ_VERSION=0.6.2` to pin a release or `SJ_INSTALL_DIR`
+added to your user `PATH`). Set `SJ_VERSION=0.7.0` to pin a release or `SJ_INSTALL_DIR`
 to choose the folder. Or use a package manager:
 
 ```bash
@@ -144,7 +144,7 @@ cargo install --list | grep -A1 specjutsu   # the installed build and its source
 ```
 
 `sj --version` prints the commit after the version for a build from a git
-checkout, such as `sj 0.6.2 (f62a48b)`, and only the version for a crates.io
+checkout, such as `sj 0.7.0 (f62a48b)`, and only the version for a crates.io
 install. Open agent sessions use the new binary on their next hook call.
 
 ### Let your agent install it
@@ -585,6 +585,29 @@ change, even when a test then fails at head, so a change that also edits source 
 needs a scenario that is red on base, or an exemption, or it fails as
 `unspecified change`.
 
+A test must also **keep proving what it proved when it was committed**. For each added
+or modified scenario, the gate finds the last commit on the branch whose subject is
+`test(<IDs>)` naming it. If the scenario's test or support files have changed since, it
+runs that commit's version of the tests against head's code:
+
+- they pass: nothing to report, so renames, formatting and added assertions are fine
+- they fail, or crash: `fail    test-weakened TXT-002`, naming the test and the commit
+- they no longer compile or load: `fail    test-changed TXT-002`. If the change to the test
+  is meant, such as a renamed function, commit it as `test(TXT-002): …`
+- they can't be run at all (no report, a failing `setup`), or a module test binary ends before
+  reporting (an abort, so it isn't known which test did it): the gate exits 2, naming
+  `test-drift`, the scenario and the test target
+
+A `test(<ID>)` commit may change a test on purpose, for example after a review finding. When
+it edits an existing test after the scenario's `feat` commit, the gate passes and prints
+`warn    test-edited TXT-002 after its code, in 1a2b3c4 test(TXT-002): accept underscores`,
+so the reviewer can read that commit. Files that changed because you merged the base branch
+in don't count. A Rust test inside a source file can't be replayed; when its file changed
+since the red commit, the gate prints
+`warn    test-unchecked TXT-002 txt_002_slugifies_a_greeting (inline in src/lib.rs, not replayed)`.
+Not checked this way: a branch without `test(<ID>)` commits, a change with a
+`refactor` or `spike` exemption, `red_on_base = "skip"` suites, and a weakening folded into the red commit by rewriting history.
+
 A **modified** scenario can keep tests that still pass on base, as long as the change
 left them alone. When a reworded scenario's behaviour only partly changes, its new or
 edited test fails on base and its old tests may still pass there. The gate accepts such
@@ -787,6 +810,9 @@ test that has the same body. A helper that moves to another file (a renamed file
 helper moved into another test file) is compared with the base helper of the same name
 that left its file, so `weakened-test <new file> › <helper>` reports a partial loss there
 too; a helper that loses every assertion on the way is reported on its callers instead.
+A file git sees as renamed is compared with its own old file's helper alone, so moving many
+files at once (such as `tests/*.rs` into `tests/it/`) doesn't set their same-named helpers
+against each other.
 
 The same holds in a test the [generic reader](#tests-in-other-languages) found, where a
 helper is any other declaration in the same file (see the body rule above): Go's
@@ -1722,13 +1748,20 @@ takes `--json`, except `sj task done`.
   when `per_task` is on and the change has exactly one task that names a scenario; see
   [Models per stage](#models-per-stage).
   `--parallel` lists the open tasks marked `[P]` in batches whose tests share no
-  file. `--task <N>` reports open task `<N>` instead of the first one.
-  `--brief tests|implement|review|re-review` prints the ready-to-send brief for
+  file. `--task <N>` reports open task `<N>` instead of the first one. With `--brief` and a
+  named change it also takes a task that is done, so a reviewer can print the brief of a
+  finished task.
+  A task that names a scenario also gets a `pairing:` line (`pairing` in `--json`):
+  `split` or `single`, from [`[apply] pairing`](#one-subagent-or-two-per-task).
+  `--brief tests|implement|single|review|re-review` prints the ready-to-send brief for
   that `sj-apply` subagent: the stage's prompt from the project's `sj-apply` skill
   with the change, task, `sj next` output, spec root and (for reviewers) the task's
   commits filled in. The commits are those whose subject names the task's
-  scenario IDs; `--since <commit>` takes the commits after it instead, and a
-  re-review or a no-scenario task's review needs it.
+  scenario IDs, leaving out `spec(...)` commits; `--since <commit>` takes the commits
+  after it instead, leaving out those that name only other tasks' scenario IDs (a commit
+  that names no ID stays in), with that commit as `<BASE>`. A re-review or a no-scenario
+  task's review needs `--since`. The `sj-apply` implementer commits a fix for review
+  findings as `fix(<ID>): …`, so a re-review of a `[P]` task can tell it from its siblings'.
 - **`sj task done <change> <task>...`** checks each named task's box and changes
   no other byte. It takes several numbers (`1.1 2.3`), ranges in file order
   (`1.1-1.7`) and `all` (every open task), and checks each one in file order as if
@@ -1960,7 +1993,8 @@ others' reports, checks the scenario, the diff and `sj verify`, and answers `APP
 before the user decides. Only the main agent runs `sj task done`, and the change ends with
 a whole-change `sj-review` in a fresh subagent. The `review:` line of `sj next` says which
 reviews run; see [Models per stage](#models-per-stage). Tools without named subagents run
-the same prompts in general ones.
+the same prompts in general ones. With [`[apply] pairing`](#one-subagent-or-two-per-task)
+set, one subagent can write both the tests and the code.
 
 The gate doesn't run between tasks. `sj-apply` runs `sj gate --base <default branch>` once,
 after the last task and before the final review, and again only if a later fix changes a
@@ -1976,7 +2010,7 @@ only at the step that needs it:
 
 | Skill | Reference files |
 | --- | --- |
-| `sj-apply` | `test-writer-prompt.md`, `implementer-prompt.md`, `task-reviewer-prompt.md`, `re-review-prompt.md`, `writing-good-tests.md` |
+| `sj-apply` | `test-writer-prompt.md`, `implementer-prompt.md`, `single-prompt.md`, `task-reviewer-prompt.md`, `re-review-prompt.md`, `writing-good-tests.md` |
 | `sj-debug` | `root-cause-tracing.md`, `defense-in-depth.md`, `condition-based-waiting.md` |
 | `sj-explore` | `brainstorming.md` |
 
@@ -2037,7 +2071,7 @@ The `specjutsu` setup skill runs the same commands (see
 - **The skills** in `.claude/skills/` and `.agents/skills/` each say in their description when
   to use them, so "let's brainstorm" reaches `sj-explore` and "open the PR" reaches
   `sj-finish` without the user naming a skill.
-- **The subagents** in `.claude/agents/` (`sj-tests`, `sj-implement`, `sj-review`,
+- **The subagents** in `.claude/agents/` (`sj-tests`, `sj-single`, `sj-implement`, `sj-review`,
   `sj-finish`) are dispatched by name from `sj-apply`, each on its stage's model.
 - **`sj status` and `sj next`** tell the agent where the change is and what to do next: the
   task, its scenarios, its test command and the `review:` line. The agent doesn't have to
@@ -2073,9 +2107,9 @@ final      = true   # one sj-review over the whole diff at the end
 max_rounds = 3      # fix rounds before the user decides, 1 to 10
 ```
 
-The Claude Code adapter writes four subagents, `.claude/agents/sj-tests.md`,
-`sj-implement.md`, `sj-review.md` and `sj-finish.md`, each with its stage's `model` (or
-`inherit`) and `effort`, and adds `model:` and `effort:` to the Claude Code copy of
+The Claude Code adapter writes five subagents, `.claude/agents/sj-tests.md`,
+`sj-single.md`, `sj-implement.md`, `sj-review.md` and `sj-finish.md`, each with its stage's
+`model` (or `inherit`) and `effort` (`sj-single` uses the `tests` stage), and adds `model:` and `effort:` to the Claude Code copy of
 `sj-explore`, `sj-propose` and `sj-clarify` (explore), `sj-review` (review), and
 `sj-verify` and `sj-finish` (finish). A stage left out inherits the session's model, so a
 project without `[models]` behaves as before. `model` is an alias (`opus`, `sonnet`,
@@ -2085,11 +2119,34 @@ Antigravity carries no model fields: those tools have no per-skill model. Claude
 applies a skill's model when you run it yourself (`/sj-explore`); when the agent loads the
 skill on its own, the session keeps its model.
 
+#### One subagent or two per task
+
+By default a test-writer writes a task's failing tests and an implementer makes them pass.
+`[apply] pairing` in `specjutsu.toml` changes that:
+
+```toml
+[apply]
+pairing = "auto"   # split (default), single or auto
+```
+
+- `split`: `sj-tests`, then `sj-implement`.
+- `single`: one `sj-single` subagent writes the failing test, commits `test(<ID>): red`,
+  then writes the code and commits `feat(<ID>): green`. It saves a handover, but the agent
+  writing the code also wrote its test, so a `single` task is always reviewed, even with
+  `per_task = false`. Review findings still go to `sj-tests` or `sj-implement`.
+- `auto`: `single` for a task naming exactly one scenario with no `FOR ALL` step, otherwise
+  `split`.
+
+`sj next` prints the result for each task as `pairing: split` or `pairing: single`, and
+`sj-apply` follows it. In both, the reviewer blocks a `feat` commit that edits the task's
+tests. An older `sj` refuses a `specjutsu.toml` that has `[apply]`, so upgrade everyone
+before committing the setting.
+
 `[review]` reaches the `sj-apply` controller through `sj next`, which prints
 `review: per-task, final, 3 rounds` (or `plan`, and fewer parts, as configured). With
 `per_task = false` a task closes on `sj verify` evidence alone and the final review covers
-the whole diff; a `(no-scenario: …)` task that edits source files and a task reported
-`DONE_WITH_CONCERNS` are always reviewed. `per_task = false` with `final = false` is
+the whole diff; a `(no-scenario: …)` task that edits source files, a task with
+`pairing: single` and a task reported `DONE_WITH_CONCERNS` are always reviewed. `per_task = false` with `final = false` is
 refused, so some review always runs. A change whose only task names a scenario gets no
 final review while `per_task` is on, since it would read the same diff twice; a fix made
 after that task's review gets a fresh reviewer instead. When both run, the final review
@@ -2284,7 +2341,7 @@ Antigravity gets less than Claude Code, and its hook speaks a different protocol
 | --- | --- | --- |
 | Instructions | `CLAUDE.md` block | `AGENTS.md` block |
 | Skills | `.claude/skills/`, with model lines when `[models]` sets them | `.agents/skills/`, no model fields |
-| Subagents | `sj-tests`, `sj-implement`, `sj-review`, `sj-finish` in `.claude/agents/` | none: `sj-apply` falls back to a general subagent or does the steps itself |
+| Subagents | `sj-tests`, `sj-single`, `sj-implement`, `sj-review`, `sj-finish` in `.claude/agents/` | none: `sj-apply` falls back to a general subagent or does the steps itself |
 | Hooks | `PreToolUse` and `SessionStart` in `.claude/settings.json` | `PreToolUse` only, as a `specjutsu` hook in `.agents/hooks.json` |
 | Tools the hook sees | `Edit`, `Write`, `MultiEdit`, `NotebookEdit` | `write_to_file`, `replace_file_content`, `multi_replace_file_content` |
 | Path of the edit | `tool_input.file_path` (or `notebook_path`) | `toolCall.args`: `TargetFile`, else `file_path`, else `path` |
@@ -2572,8 +2629,9 @@ two in step:
 | v0.6 | Public token benchmark against the tools specjutsu replaces (`sj gain` is its local half: byte counts on your machine; the benchmark's agent runs and headline numbers live in a separate repo); `red_on_base = "assert"` and `green:linked` in the gate; `sj ids` for selected capabilities; brainstorming in `sj-explore` |
 | v0.6.1 | `sj spec infer` drafts `[keep]` scenarios from untraced tests; `FOR ALL` property scenarios that need a property test, with the shrunk counterexample as gate evidence; `sj watch` live feed with `Files:` scope lines and `[watch] stuck_after` |
 | v0.6.2 | `[assumed]` scenarios for unconfirmed outside contracts; slow tests in `sj test` and `sj verify` (`[test] slow_after`); `sj gate --base` records red-on-base proof in the ledger; reworded scenarios keep untouched tests green; `sj spec validate` reports archive refusals; `sj doctor` hint for removing adapters; skills cover hidden decisions in no-scenario tasks, infrastructure tests, fast tests and worktree cleanup; `sj ids` reuses a capability's existing prefix |
+| v0.7.0 | `sj gate` catches a test weakened after its red commit; Rust tests in modules of one test binary; `sj test --affected`; `sj next --brief` and `[apply] pairing`; `sj spec new --small`; a commit-message git hook; tests found in Go, Ruby, Kotlin, Java, C#, Swift and Lua; a `fix:` line on every `sj verify` problem; `sj verify` reuses a passing run |
 | Beta | Opens once specjutsu has fully replaced OpenSpec and Superpowers in our own production monorepo |
-| v0.7 | Custom workflow schemas (OpenSpec `schema.yaml` read in place); spec stores and worksets for specs kept outside the code repo |
+| v0.8 | Custom workflow schemas (OpenSpec `schema.yaml` read in place); spec stores and worksets for specs kept outside the code repo |
 
 ## Contributing
 
