@@ -287,47 +287,57 @@ fn list_edits(
     let edits = |id: &str, from: &str, to: &str| -> Result<bool> {
         let diff = git.run(&[
             "diff",
-            "--name-only",
+            "--name-status",
             "--no-renames",
             "--relative",
             "-z",
             from,
             to,
         ])?;
-        let diff: BTreeSet<&str> = diff.split('\0').filter(|p| !p.is_empty()).collect();
-        let keys_at = |rev: &str| -> Result<(BTreeSet<String>, BTreeSet<String>)> {
-            let mut paths = git.ls_tree(rev)?;
-            paths.retain(|p| diff.contains(p.as_str()));
-            let mut contents: BTreeMap<String, String> = BTreeMap::new();
-            let tests = testscan::scan_listed(root, config, &paths, |p| {
-                let text = git.show(rev, p)?;
-                contents.insert(p.to_string(), text.clone());
-                Ok(text)
-            })?;
-            let mut keys = BTreeSet::new();
-            for m in trace::build_report(scenarios, &tests).mapped {
-                if m.id != id {
-                    continue;
-                }
-                for t in &m.tests {
-                    if let (Some(full), Some(text)) =
-                        (scanned(&tests, t), contents.get(&test_key(t).0))
-                    {
-                        keys.insert(crate::audit::untouched_key(full, text));
+        // `-z` prints `STATUS\0path\0`; an added path exists only in `to`, a deleted one only
+        // in `from`, any other change in both.
+        let mut fields = diff.split('\0');
+        let (mut in_from, mut in_to): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
+        while let (Some(status), Some(path)) = (fields.next(), fields.next()) {
+            if status != "A" {
+                in_from.push(path.to_string());
+            }
+            if status != "D" {
+                in_to.push(path.to_string());
+            }
+        }
+        let keys_at =
+            |paths: Vec<String>, rev: &str| -> Result<(BTreeSet<String>, BTreeSet<String>)> {
+                let mut contents: BTreeMap<String, String> = BTreeMap::new();
+                let tests = testscan::scan_listed(root, config, &paths, |p| {
+                    let text = git.show(rev, p)?;
+                    contents.insert(p.to_string(), text.clone());
+                    Ok(text)
+                })?;
+                let mut keys = BTreeSet::new();
+                for m in trace::build_report(scenarios, &tests).mapped {
+                    if m.id != id {
+                        continue;
+                    }
+                    for t in &m.tests {
+                        if let (Some(full), Some(text)) =
+                            (scanned(&tests, t), contents.get(&test_key(t).0))
+                        {
+                            keys.insert(crate::audit::untouched_key(full, text));
+                        }
                     }
                 }
-            }
-            let holds: BTreeSet<String> = tests
-                .iter()
-                .map(|t| t.file.to_string_lossy().replace('\\', "/"))
-                .collect();
-            let support = paths
-                .into_iter()
-                .filter(|p| is_support(p) && !holds.contains(p))
-                .collect();
-            Ok((keys, support))
-        };
-        let ((had, support), (has, _)) = (keys_at(from)?, keys_at(to)?);
+                let holds: BTreeSet<String> = tests
+                    .iter()
+                    .map(|t| t.file.to_string_lossy().replace('\\', "/"))
+                    .collect();
+                let support = paths
+                    .into_iter()
+                    .filter(|p| is_support(p) && !holds.contains(p))
+                    .collect();
+                Ok((keys, support))
+            };
+        let ((had, support), (has, _)) = (keys_at(in_from, from)?, keys_at(in_to, to)?);
         // A support file in the diff that `from` has was changed or deleted.
         Ok(!had.is_subset(&has) || !support.is_empty())
     };

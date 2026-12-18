@@ -45,6 +45,25 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace
 
+  # Dogfooding: the skills, agents, hooks and instruction blocks installed in this repository
+  # must be exactly what this commit's sj generates. Built from source on purpose: it only
+  # compares generated files with their sources, it approves no tests.
+  adapters:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked --bin sj
+      - name: Installed adapters match the source
+        run: |
+          plan=$(./target/debug/sj update --dry-run --json)
+          if [ "$(jq '.files | length' <<<"$plan")" != 0 ]; then
+            echo "$plan"
+            echo "::error::The installed agent adapters are stale. Run: cargo run -q --bin sj -- update"
+            exit 1
+          fi
+
   # Spec-to-test report on every push, using the pinned release.
   trace:
     runs-on: ubuntu-latest
