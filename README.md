@@ -1748,8 +1748,11 @@ takes `--json`, except `sj task done`.
   that `sj-apply` subagent: the stage's prompt from the project's `sj-apply` skill
   with the change, task, `sj next` output, spec root and (for reviewers) the task's
   commits filled in. The commits are those whose subject names the task's
-  scenario IDs; `--since <commit>` takes the commits after it instead, and a
-  re-review or a no-scenario task's review needs it.
+  scenario IDs, leaving out `spec(...)` commits; `--since <commit>` takes the commits
+  after it instead, leaving out those that name only other tasks' scenario IDs (a commit
+  that names no ID stays in), with that commit as `<BASE>`. A re-review or a no-scenario
+  task's review needs `--since`. The `sj-apply` implementer commits a fix for review
+  findings as `fix(<ID>): …`, so a re-review of a `[P]` task can tell it from its siblings'.
 - **`sj task done <change> <task>...`** checks each named task's box and changes
   no other byte. It takes several numbers (`1.1 2.3`), ranges in file order
   (`1.1-1.7`) and `all` (every open task), and checks each one in file order as if
