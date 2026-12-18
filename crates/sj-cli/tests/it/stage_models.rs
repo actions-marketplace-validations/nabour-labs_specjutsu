@@ -229,3 +229,49 @@ fn adapt_085_an_invalid_config_stops_sj_update() {
         ));
     assert_eq!(snapshot(&root.join(".claude")), before);
 }
+
+/// The `tools:` lines in a frontmatter.
+fn tools_lines(lines: &[String]) -> Vec<&String> {
+    lines.iter().filter(|l| l.starts_with("tools:")).collect()
+}
+
+// spec: ADAPT-107
+#[test]
+fn adapt_107_the_reviewer_gets_no_edit_tools() {
+    let dir = project("");
+    let root = dir.path();
+    sj(root, &["init", "--agents", "claude"]).assert().success();
+    let f = front(root, ".claude/agents/sj-review.md");
+    assert!(
+        has_line(&f, "tools: Read, Grep, Glob, Bash, Skill, Monitor, TaskStop"),
+        "{f:?}"
+    );
+    let tools = tools_lines(&f);
+    assert_eq!(tools.len(), 1, "{f:?}");
+    let names: Vec<&str> = tools[0]["tools:".len()..]
+        .split(',')
+        .map(str::trim)
+        .collect();
+    for banned in ["Edit", "Write", "NotebookEdit"] {
+        assert!(!names.contains(&banned), "{banned} in {names:?}");
+    }
+}
+
+// spec: ADAPT-108
+#[test]
+fn adapt_108_the_writers_get_edit_tools() {
+    let dir = project("");
+    let root = dir.path();
+    sj(root, &["init", "--agents", "claude"]).assert().success();
+    for a in ["sj-tests", "sj-single", "sj-implement", "sj-finish"] {
+        let f = front(root, &format!(".claude/agents/{a}.md"));
+        assert!(
+            has_line(
+                &f,
+                "tools: Read, Grep, Glob, Edit, Write, Bash, Skill, Monitor, TaskStop"
+            ),
+            "{a}: {f:?}"
+        );
+        assert_eq!(tools_lines(&f).len(), 1, "{a}: {f:?}");
+    }
+}
