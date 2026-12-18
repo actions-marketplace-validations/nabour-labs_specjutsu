@@ -16,8 +16,8 @@ sj verify <change>     # what CI would fail on, minus red-on-base
 git diff <base>...HEAD --stat
 ```
 
-Read the change's proposal.md and design.md, the scenarios it adds or modifies (`sj next`
-shows them per task), and the diff. If `<spec_root>/principles.md` exists, read it.
+Read the change's proposal.md, its design.md if it has one (a small change doesn't), the
+scenarios it adds or modifies (`sj next` shows them per task), and the diff. If `<spec_root>/principles.md` exists, read it.
 
 ## 2. Check
 
@@ -45,7 +45,7 @@ the fix. Lead with blocking findings. Say plainly when there are none.
 ## Plan mode
 
 Before any test or code exists (`sj-apply` runs this when `sj next` prints `plan` in its
-`review:` line), review the plan instead of a diff. Read proposal.md, design.md, the delta
+`review:` line), review the plan instead of a diff. Read proposal.md, design.md (if any), the delta
 specs and tasks.md, and `sj spec check <change>`. Check:
 
 - **Scenarios:** each is concrete and testable, with values in its WHEN and THEN, and says
