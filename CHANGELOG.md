@@ -56,6 +56,11 @@ All notable changes are recorded here. The format follows
   reviewers, the task's own commits filled in. `--since <commit>` sets the commits for a
   re-review or a task with no scenario. `sj-apply` dispatches with it, so the controller no
   longer assembles prompts or works out commit ranges.
+- A review brief no longer counts a `spec(...)` commit as the task's, which could move
+  `<BASE>` before the task's work. A re-review brief leaves out the commits of other
+  `[P]` tasks (those naming only other scenario IDs), takes `--since` as `<BASE>`, and the
+  re-review prompt reads `git show <commits>` instead of a combined diff. The implementer
+  prompt asks for `fix(<ID>): …` on review fixes.
 - `sj verify` reuses a scenario's latest run when it passed, ran every linked test, and was
   recorded on the same work tree or one that differs only in spec Markdown (a ticked task,
   an edited scenario), and prints `info    cached <IDs> (same tree as their last
