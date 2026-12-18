@@ -3,8 +3,10 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 use anyhow::Result;
+use regex::Regex;
 use serde_json::Value;
 
 use super::{Call, Loaded, Source, Tokens};
@@ -49,12 +51,19 @@ impl Source for ClaudeCode {
         sessions.sort();
         sessions.dedup();
         for session in sessions {
-            reader.read_file(&dir.join(format!("{session}.jsonl")), &session, "main");
+            if let Ok(text) = std::fs::read_to_string(dir.join(format!("{session}.jsonl"))) {
+                reader.read(&text, &session, "main", None);
+            }
             let subagents = dir.join(&session).join("subagents");
             for (agent, name) in sorted_files(&subagents, "jsonl") {
-                let stage = agent_type(&subagents.join(format!("{name}.meta.json")))
-                    .unwrap_or_else(|| "subagent".to_string());
-                reader.read_file(&agent, &session, &stage);
+                let Ok(text) = std::fs::read_to_string(&agent) else {
+                    continue;
+                };
+                let meta = read_meta(&subagents.join(format!("{name}.meta.json")));
+                let field = |k: &str| meta.as_ref()?.get(k)?.as_str().map(String::from);
+                let stage = field("agentType").unwrap_or_else(|| "subagent".to_string());
+                let task = brief_task(&text).or_else(|| description_task(&field("description")?));
+                reader.read(&text, &session, &stage, task.as_deref());
             }
         }
         Ok(reader.loaded)
@@ -90,9 +99,36 @@ fn subagent_sessions(dir: &Path) -> Vec<String> {
         .collect()
 }
 
-fn agent_type(meta: &Path) -> Option<String> {
-    let v: Value = serde_json::from_str(&std::fs::read_to_string(meta).ok()?).ok()?;
-    v.get("agentType")?.as_str().map(String::from)
+fn read_meta(meta: &Path) -> Option<Value> {
+    serde_json::from_str(&std::fs::read_to_string(meta).ok()?).ok()
+}
+
+/// The first `<change>, task <N>` in the first user line's message content.
+fn brief_task(text: &str) -> Option<String> {
+    static RE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"[\w.-]+, task (\d+(?:\.\d+)*)").unwrap());
+    let first = text
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .find(|v| v.get("type").and_then(Value::as_str) == Some("user"))?;
+    let content = first.get("message")?.get("content")?;
+    let prompt = match content {
+        Value::String(s) => s.clone(),
+        Value::Array(blocks) => blocks
+            .iter()
+            .filter(|b| b.get("type").and_then(Value::as_str) == Some("text"))
+            .filter_map(|b| b.get("text")?.as_str())
+            .collect::<Vec<_>>()
+            .join("\n"),
+        _ => return None,
+    };
+    Some(RE.captures(&prompt)?[1].to_string())
+}
+
+/// `task <N>` in a dispatch description.
+fn description_task(description: &str) -> Option<String> {
+    static RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\btask (\d+(?:\.\d+)*)").unwrap());
+    Some(RE.captures(description)?[1].to_string())
 }
 
 #[derive(Default)]
@@ -102,12 +138,9 @@ struct Reader {
 }
 
 impl Reader {
-    fn read_file(&mut self, path: &Path, session: &str, stage: &str) {
-        let Ok(text) = std::fs::read_to_string(path) else {
-            return;
-        };
+    fn read(&mut self, text: &str, session: &str, stage: &str, task: Option<&str>) {
         for line in text.lines().filter(|l| !l.trim().is_empty()) {
-            match parse_line(line, session, stage) {
+            match parse_line(line, session, stage, task) {
                 Line::Call(call) => {
                     if let Some(id) = &call.message_id {
                         if !self.seen.insert(id.clone()) {
@@ -129,7 +162,7 @@ enum Line {
     Unreadable,
 }
 
-fn parse_line(line: &str, session: &str, stage: &str) -> Line {
+fn parse_line(line: &str, session: &str, stage: &str, task: Option<&str>) -> Line {
     let Ok(v) = serde_json::from_str::<Value>(line) else {
         return Line::Unreadable;
     };
@@ -158,7 +191,12 @@ fn parse_line(line: &str, session: &str, stage: &str) -> Line {
         session: session.to_string(),
         branch: v.get("gitBranch").and_then(Value::as_str).map(String::from),
         message_id: message.get("id").and_then(Value::as_str).map(String::from),
+        model: message
+            .get("model")
+            .and_then(Value::as_str)
+            .map(String::from),
         stage: stage.to_string(),
+        task: task.map(String::from),
         tokens: Tokens {
             input,
             output,

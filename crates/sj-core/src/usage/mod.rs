@@ -1,4 +1,4 @@
-//! `sj usage`: token totals from coding-agent transcripts, per stage.
+//! `sj usage`: token totals from coding-agent transcripts, per stage, model and task.
 //!
 //! A [`Source`] reads one agent's transcripts into [`Call`] records; selection and totals are pure
 //! functions over those records.
@@ -38,7 +38,10 @@ pub struct Call {
     pub session: String,
     pub branch: Option<String>,
     pub message_id: Option<String>,
+    pub model: Option<String>,
     pub stage: String,
+    /// The task number a subagent's brief or description names; `None` for the main conversation.
+    pub task: Option<String>,
     pub tokens: Tokens,
 }
 
@@ -109,4 +112,34 @@ pub fn by_stage(calls: &[Call]) -> Vec<(String, Totals)> {
         )
     });
     rows
+}
+
+/// Totals per model, alphabetically; a call with no model is `-`, last.
+pub fn by_model(calls: &[Call]) -> Vec<(String, Totals)> {
+    let mut groups: BTreeMap<String, Totals> = BTreeMap::new();
+    for c in calls {
+        groups
+            .entry(c.model.clone().unwrap_or_else(|| "-".to_string()))
+            .or_default()
+            .add(c);
+    }
+    let mut rows: Vec<(String, Totals)> = groups.into_iter().collect();
+    rows.sort_by_key(|(m, _)| (m == "-", m.clone()));
+    rows
+}
+
+/// Totals per task, numerically by dotted part; calls with no task are `-`, last.
+pub fn by_task(calls: &[Call]) -> Vec<(String, Totals)> {
+    // Key: (no task, dotted parts, name), so `-` sorts last and tasks sort numerically.
+    let mut groups: BTreeMap<(bool, Vec<u64>, String), Totals> = BTreeMap::new();
+    for c in calls {
+        let parts = c.task.iter().flat_map(|t| t.split('.'));
+        let key = (
+            c.task.is_none(),
+            parts.map(|p| p.parse().unwrap_or(u64::MAX)).collect(),
+            c.task.clone().unwrap_or_else(|| "-".to_string()),
+        );
+        groups.entry(key).or_default().add(c);
+    }
+    groups.into_iter().map(|((_, _, n), t)| (n, t)).collect()
 }

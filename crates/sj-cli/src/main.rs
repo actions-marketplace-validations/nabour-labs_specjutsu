@@ -2043,12 +2043,25 @@ fn usage_cmd(root: &Path, branches: &[String]) -> Result<ExitCode> {
     }
     let calls = usage::on_branches(loaded.calls, branches);
     println!("usage  branches {}", branches.join(", "));
-    println!();
-    let rows: Vec<(String, usage::Totals)> = usage::by_stage(&calls)
-        .into_iter()
-        .chain([("total".to_string(), usage::total(&calls))])
-        .collect();
-    let cells = |name: &str, t: &usage::Totals| -> [String; 7] {
+    let total = usage::total(&calls);
+    for (first, rows) in [
+        ("stage", usage::by_stage(&calls)),
+        ("model", usage::by_model(&calls)),
+        ("task", usage::by_task(&calls)),
+    ] {
+        println!();
+        print_usage_table(first, &rows, &total);
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// One usage table: a header whose first column is `first`, a row per group, then `total`.
+fn print_usage_table(
+    first: &str,
+    rows: &[(String, sj_core::usage::Totals)],
+    total: &sj_core::usage::Totals,
+) {
+    let cells = |name: &str, t: &sj_core::usage::Totals| -> [String; 7] {
         [
             name.to_string(),
             t.calls.to_string(),
@@ -2060,7 +2073,7 @@ fn usage_cmd(root: &Path, branches: &[String]) -> Result<ExitCode> {
         ]
     };
     let header = [
-        "stage",
+        first,
         "calls",
         "input",
         "output",
@@ -2071,6 +2084,7 @@ fn usage_cmd(root: &Path, branches: &[String]) -> Result<ExitCode> {
     .map(String::from);
     let table: Vec<[String; 7]> = std::iter::once(header)
         .chain(rows.iter().map(|(n, t)| cells(n, t)))
+        .chain([cells("total", total)])
         .collect();
     let widths: Vec<usize> = (0..7)
         .map(|i| table.iter().map(|r| r[i].len()).max().unwrap_or(0))
@@ -2082,7 +2096,6 @@ fn usage_cmd(root: &Path, branches: &[String]) -> Result<ExitCode> {
         }
         println!("{line}");
     }
-    Ok(ExitCode::SUCCESS)
 }
 
 fn spec_paths(args: &SpecArgs) -> Result<(PathBuf, PathBuf)> {
