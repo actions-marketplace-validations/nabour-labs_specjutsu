@@ -28,3 +28,6 @@ task's IDs.
 
 - A no-scenario task has no ID to name: its fix commits stay in by the rule above.
 - A fix that names only a sibling's ID by mistake is left out of the re-review.
+- Any `[A-Z][A-Z0-9]*-[0-9]+` token in a subject counts as an ID (`task_ids`), so a fix
+  that names no scenario but says `UTF-8` or `SHA-256` is left out of a re-review. A fix that
+  names the task's own ID (the `fix(<ID>)` the implementer prompt asks for) is kept.
