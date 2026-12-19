@@ -1,4 +1,4 @@
-//! LOOP-205..LOOP-211 (specjutsu/changes/spec-approval): `sj verify` reports a change whose
+//! LOOP-205..LOOP-212 (specjutsu/changes/spec-approval): `sj verify` reports a change whose
 //! scenarios differ from its approval, or that has no approval, by the project's mode, and
 //! `sj status` shows the approval state.
 
@@ -385,4 +385,29 @@ fn loop_211_status_shows_a_changed_approval() {
         .find(|c| c["name"] == "add-oauth-login")
         .unwrap_or_else(|| panic!("no add-oauth-login in {json}"));
     assert_eq!(change["approval"], "changed", "{json}");
+}
+
+#[test]
+fn loop_212_next_warns_before_the_task_when_the_specs_changed() {
+    const LINE: &str = "⚠ specs changed since approval: modified AUTH-006 \
+                        (ask the user, then sj spec approve add-oauth-login)";
+    let repo = edited_after_approval("guided");
+
+    let out = run(repo.path(), &["next"]);
+    assert_eq!(out.code, Some(0), "{}", out.all);
+    let lines: Vec<&str> = out.stdout.lines().collect();
+    assert_eq!(lines.first().copied(), Some(LINE), "{}", out.all);
+    assert_eq!(
+        lines.get(1).copied(),
+        Some("change add-oauth-login"),
+        "{}",
+        out.all
+    );
+    assert!(
+        lines
+            .get(2)
+            .is_some_and(|l| l.starts_with("task 1.1 OAuth login")),
+        "no task line after the warning:\n{}",
+        out.all
+    );
 }
