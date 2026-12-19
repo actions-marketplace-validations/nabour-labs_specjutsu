@@ -2448,6 +2448,7 @@ fn skill_065_the_worktree_starts_from_the_latest_default_branch() {
     for want in [
         "git fetch origin",
         "git pull --ff-only",
+        "git fetch origin <default>:<default>",
         "git worktree add ../<repo>-<change> -b spec/<change> origin/<default>",
     ] {
         assert!(
@@ -2455,8 +2456,15 @@ fn skill_065_the_worktree_starts_from_the_latest_default_branch() {
             "the branch-per-change section lacks {want:?}: {section}"
         );
     }
+    let sentences = sentences_of(&section);
     assert!(
-        sentences_of(&section).iter().any(|s| s.contains("pull")
+        sentences.iter().any(|s| s.contains("<default>:<default>")
+            && (s.contains("another branch") || s.contains("not on the default branch"))),
+        "the branch-per-change section must use git fetch origin <default>:<default> when the \
+         main checkout is on another branch: {section}"
+    );
+    assert!(
+        sentences.iter().any(|s| s.contains("pull")
             && s.contains("fail")
             && s.contains("stop")
             && s.contains("tell the user")),
@@ -2467,33 +2475,70 @@ fn skill_065_the_worktree_starts_from_the_latest_default_branch() {
 
 // spec: SKILL-066
 #[test]
-fn skill_066_the_branch_merges_the_latest_default_branch_before_the_pr() {
-    let section = sj_finish_section("3. open the pr");
+fn skill_066_the_branch_merges_the_latest_default_branch_before_verify() {
+    let section = sj_finish_section("1. verify");
+    let fetch = section
+        .find("git fetch origin")
+        .unwrap_or_else(|| panic!("the verify section must name git fetch origin: {section}"));
     let merge = section
         .find("git merge origin/<default>")
         .unwrap_or_else(|| {
-            panic!("the PR section must name git merge origin/<default>: {section}")
+            panic!("the verify section must name git merge origin/<default>: {section}")
         });
-    let fetch = section
-        .find("git fetch origin")
-        .unwrap_or_else(|| panic!("the PR section must name git fetch origin: {section}"));
-    assert!(fetch < merge, "fetch must come before the merge: {section}");
+    let verify = section
+        .find("sj verify <change>")
+        .unwrap_or_else(|| panic!("the verify section must name sj verify <change>: {section}"));
     assert!(
-        section[merge..].contains("sj verify <change>"),
-        "the PR section must run sj verify <change> after the merge: {section}"
+        fetch < merge && merge < verify,
+        "fetch, then merge, then sj verify <change>: {section}"
     );
     let sentences = sentences_of(&section);
     assert!(
+        sentences.iter().any(|s| s.contains("conflict")
+            && (s.contains("scenario") || s.contains("id"))
+            && s.contains("sj-propose")),
+        "a scenario or ID conflict must go back through sj-propose: {section}"
+    );
+    assert!(
         sentences
             .iter()
-            .any(|s| s.contains("verify: ok") && s.contains("push")),
-        "the PR section must say only verify: ok goes on to the push: {section}"
+            .any(|s| s.contains("conflict") && s.contains("ask") && !s.contains("sj-propose")),
+        "a conflict the merge cannot settle must be asked about: {section}"
     );
     assert!(
         sentences
             .iter()
             .any(|s| s.contains("merge") && s.contains("rather than rebase")),
-        "the PR section must say to merge rather than rebase: {section}"
+        "the verify section must say to merge rather than rebase: {section}"
+    );
+}
+
+// spec: SKILL-068
+#[test]
+fn skill_068_the_default_branch_is_fetched_again_before_the_push() {
+    let section = sj_finish_section("3. open the pr");
+    let push = section
+        .find("push the branch and open the pr")
+        .unwrap_or_else(|| {
+            panic!("the PR section must push the branch and open the PR: {section}")
+        });
+    let before = &section[..push];
+    for want in [
+        "git fetch origin",
+        "git merge origin/<default>",
+        "sj spec validate",
+        "sj gate --base origin/<default>",
+    ] {
+        assert!(
+            before.contains(want),
+            "the PR section must name {want:?} before the push: {section}"
+        );
+    }
+    assert!(
+        sentences_of(before)
+            .iter()
+            .any(|s| s.contains("push") && s.contains("both pass")),
+        "the PR section must say to push only when both pass: {section}"
     );
 }
 
@@ -2510,10 +2555,12 @@ fn skill_067_the_sj_finish_subagent_updates_the_branch_before_it_opens_a_pr() {
         sentences.iter().any(|s| s.contains("before")
             && s.contains("pr")
             && s.contains("git fetch origin")
+            && s.contains("merge")
             && s.contains("origin/<default>")
-            && s.contains("sj verify")),
-        "the sj-finish subagent must fetch, merge origin/<default> and run sj verify before \
-         it opens a PR: {flat}"
+            && s.contains("sj spec validate")
+            && s.contains("sj gate --base origin/<default>")),
+        "the sj-finish subagent must fetch, merge origin/<default> and run sj spec validate \
+         and sj gate before it opens a PR: {flat}"
     );
     assert!(
         sentences.iter().any(|s| s.contains("conflict")

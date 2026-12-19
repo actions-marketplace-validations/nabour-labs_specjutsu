@@ -13,13 +13,16 @@ the worktree, and fetch and merge it into the branch before opening the PR.
 ## What Changes
 
 - `sj-finish`, before creating a worktree: `git fetch origin`, `git pull --ff-only` on the default
-  branch in the main checkout, and branch from `origin/<default>`. When the pull fails (local
+  branch in the main checkout when it is checked out there (otherwise
+  `git fetch origin <default>:<default>`), and branch from `origin/<default>`. When the pull fails (local
   changes, diverged history), stop and tell the user rather than forcing it.
-- `sj-finish`, before pushing and opening the PR: `git fetch origin`, merge `origin/<default>`
-  into the change's branch, settle any conflict, and run `sj verify <change>` again; only
-  `verify: ok` goes on to the push. Merge rather than rebase, so the pushed branch never needs
-  `--force`.
-- The `sj-finish` subagent does the same before it opens a PR, and stops and reports a conflict it
+- `sj-finish` step 1: `git fetch origin` and merge `origin/<default>` into the change's branch
+  before `sj verify <change>`, so verify checks the merged result while the change is still open
+  (it is archived in step 2). Scenario or ID conflicts go back through `sj-propose`; others the
+  merge cannot settle are asked about. Merge rather than rebase, so no `--force` is needed.
+- `sj-finish`, right before the push: fetch again; when the default branch moved, merge it and run
+  `sj spec validate` and `sj gate --base origin/<default>` (both work after the archive).
+- The `sj-finish` subagent fetches, merges and runs `sj spec validate` and `sj gate` before it opens a PR, and stops and reports a conflict it
   cannot settle without changing behaviour.
 - README, `site/manual.html` and CHANGELOG describe the steps.
 
