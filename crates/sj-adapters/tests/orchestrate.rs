@@ -195,3 +195,49 @@ fn adapt_118_a_hand_edited_sj_orchestrate_is_kept_an_unedited_one_removed() {
         "the unedited feature-brief.md was not removed"
     );
 }
+
+/// The specjutsu block in `text`, markers included.
+fn block_in(text: &str) -> &str {
+    let b = text.find(claude::BEGIN).expect("no specjutsu block");
+    let e = text[b..]
+        .find(claude::END)
+        .expect("unterminated specjutsu block")
+        + b;
+    &text[b..e + claude::END.len()]
+}
+
+// spec: ADAPT-119
+#[test]
+fn adapt_119_only_the_claude_md_block_names_sj_orchestrate() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let agents: Vec<String> = ["claude", "agents-md"].map(String::from).to_vec();
+    // The first run installs the adapters; the second is `sj update`.
+    for _ in 0..2 {
+        let steps = sj_adapters::agents::plan(root, &agents, false).unwrap();
+        sj_adapters::plan::apply(steps).unwrap();
+    }
+
+    let claude_md = std::fs::read_to_string(root.join("CLAUDE.md")).unwrap();
+    let also: Vec<&str> = block_in(&claude_md)
+        .lines()
+        .filter(|l| l.trim_start_matches("- ").starts_with("Also:"))
+        .collect();
+    assert_eq!(
+        also.len(),
+        1,
+        "the CLAUDE.md block has one Also: line: {also:?}"
+    );
+    assert!(
+        also[0].contains("sj-orchestrate"),
+        "the CLAUDE.md block's Also: line does not name sj-orchestrate: {}",
+        also[0]
+    );
+
+    let agents_md = std::fs::read_to_string(root.join("AGENTS.md")).unwrap();
+    let block = block_in(&agents_md);
+    assert!(
+        !block.contains("sj-orchestrate"),
+        "the AGENTS.md block names sj-orchestrate:\n{block}"
+    );
+}
