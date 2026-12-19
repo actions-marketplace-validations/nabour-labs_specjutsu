@@ -204,6 +204,7 @@ sj test GATE-004    # run only the tests mapped to one scenario (or pass a packa
 sj test --affected  # only what the branch's changes could break
 sj ledger           # per scenario: latest result, red-before-green proven or not
 sj gain             # bytes sj printed vs the raw output it replaced, per command
+sj usage my-change  # tokens a change cost, from Claude Code transcripts: per stage, model, task
 sj init             # new project: write specjutsu.toml, create specjutsu/specs and changes
 sj adopt --dry-run  # existing project: detect packages, runners and infra files, print the config
 sj doctor           # check the config, runner executables and spec folders
@@ -1949,6 +1950,52 @@ sj gain --json                          # {"commands": [...], "total": {...}, "s
 sj gain --since 2026-11-22T09:00:00Z    # only records at or after a time: one session
 sj gain --reset                         # delete the records: removed N gain records
 ```
+
+### Usage: tokens a change cost
+
+`sj usage` reads the Claude Code session transcripts that already sit under
+`~/.claude/projects/` (or `$CLAUDE_CONFIG_DIR/projects/`) and totals the tokens
+the selected work used: API calls, input, output, cache-write and cache-read
+tokens, and their sum. It reads only the folders of sessions that ran in this
+repository or one of its worktrees, prints totals and never message text, and
+writes nothing. specjutsu still never calls a model. It reports tokens, not
+dollars.
+
+```
+usage  branches claude/my-change-1a2b3c
+stage         calls  input  output  cache-write  cache-read    total
+main              2     30     300         3000       15000    18330
+sj-tests          1      5      50          500        2500     3055
+total             3     35     350         3500       17500    21385
+```
+
+The stage table is followed by the same columns per model and per task. A stage
+is `main` for the main conversation, or the subagent's type (`sj-tests`,
+`sj-implement`, `sj-single`, `sj-review`, `sj-finish`, …). A subagent's task
+comes from the `<change>, task <N>` line every `sj next --brief` prompt carries,
+or else from `task <N>` in its dispatch description; anything else is `-`. The
+main conversation's own tokens are not split across tasks.
+
+Each message counts toward the git branch recorded on its own line, so a
+session that switches branches splits correctly. A subagent's messages belong
+to the session that started it.
+
+```bash
+sj usage my-change                      # the branches whose sessions ran sj for my-change (not main/master)
+sj usage --branch feat/a --branch feat/b  # named branches
+sj usage --session 3a0d9036-…           # one session and its subagents, on any branch
+sj usage --session S --branch B         # either: S's calls plus everything on B
+sj usage --since 2026-12-18T09:00:00Z   # only calls at or after a time
+sj usage                                # the current branch
+sj usage my-change --json               # {"v": 1, "change", "branches", "sessions", "since", "total", "stages", "models", "tasks", "skipped"}
+```
+
+`--json` is a stable record for scripts: each totals object holds `calls`,
+`input`, `output`, `cache_write`, `cache_read` and `total`, and entries in
+`stages`, `models` and `tasks` add `stage`, `model` or `task`. Unreadable
+transcript lines are skipped with a warning on stderr (`skipped N unreadable
+transcript lines`). The transcript format is Claude Code's own and undocumented,
+so lines `sj usage` doesn't recognise are ignored. Other agents aren't read yet.
 
 ## Skills
 

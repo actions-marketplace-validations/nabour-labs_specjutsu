@@ -6,6 +6,14 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `sj usage [<change>]` reports the tokens a change cost, read from Claude Code's session
+  transcripts for this repository and its worktrees: API calls and input, output, cache-write and
+  cache-read tokens, per stage (`main`, `sj-tests`, `sj-implement`, `sj-review`, …), per model and
+  per task. Select by change, `--branch` (repeatable), `--session` (repeatable, or'd with the
+  branches) and `--since`; with none, the current branch. `--json` prints a stable `v: 1` record.
+  Tokens only, no dollars; message text is never printed.
+
 ## [0.7.2] - 2026-12-18
 
 ### Changed
