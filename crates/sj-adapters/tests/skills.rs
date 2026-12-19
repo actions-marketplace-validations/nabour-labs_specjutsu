@@ -2834,3 +2834,23 @@ fn skill_078_the_batch_record_and_a_fresh_session_per_batch() {
         "sj-orchestrate lacks {missing:?}:\n{text}"
     );
 }
+
+// spec: SKILL-081
+#[test]
+fn skill_081_the_orchestrator_does_not_code_push_to_main_or_release() {
+    const PHRASES: [&str; 7] = [
+        "never edit a feature's worktree",
+        "never push to the default branch",
+        "never merge a pr that is not green",
+        "never release or deploy",
+        "out-of-scope",
+        "the feature that owns the area",
+        "or to the user",
+    ];
+    let text = orchestrate_skill();
+    let missing = lacks(text, &PHRASES);
+    assert!(
+        missing.is_empty(),
+        "sj-orchestrate lacks {missing:?}:\n{text}"
+    );
+}
