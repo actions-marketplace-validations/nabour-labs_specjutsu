@@ -293,7 +293,7 @@ pub struct Orchestrate {
     pub usage: bool,
     /// Tokens per feature, at least 1; only with `usage` (CONF-077, CONF-078).
     pub token_budget: Option<u64>,
-    /// Forward-slash path relative to the repository root.
+    /// A path relative to the repository root; only its type is checked.
     pub backlog: Option<String>,
     /// A non-empty GitHub label (CONF-079).
     pub issue_label: Option<String>,
@@ -320,7 +320,6 @@ impl Orchestrate {
                     let b = v
                         .as_str()
                         .ok_or_else(|| format!("orchestrate.backlog must be a path, got {v}"))?;
-                    check_path(b, false).map_err(|why| format!("orchestrate.backlog {why}"))?;
                     o.backlog = Some(b.to_owned());
                 }
                 "issue_label" => match v.as_str() {
