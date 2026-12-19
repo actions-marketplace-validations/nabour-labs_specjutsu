@@ -13,8 +13,30 @@ All notable changes are recorded here. The format follows
   per task. Select by change, `--branch` (repeatable), `--session` (repeatable, or'd with the
   branches) and `--since`; with none, the current branch. `--json` prints a stable `v: 1` record.
   Tokens only, no dollars; message text is never printed.
+- `sj ids rebase --base <ref>` renumbers the scenario IDs the branch took that `<ref>` also took,
+  by the gate's `id-taken` and `duplicate-id` rules (the same text on both sides is no clash).
+  Only the branch's scenario moves, to the next free ID, with distinct numbers for several
+  clashes; a MODIFIED copy keeps its original's ID. It rewrites the delta heading, the change's
+  `tasks.md` (splitting a range: `MATH-002..004` → `MATH-005, MATH-003..004`), and the linked
+  tests' spec comments, names, JS/TS `describe` titles and Python markers, in tests the base
+  doesn't link to that ID; a link it leaves is listed as `not renumbered: <file>:<line> <test>`.
+  `--dry-run` prints `would renumber …`, writes nothing and exits 1 on a clash. An unknown base,
+  or a clash already archived into `specs/`, exits 2 with nothing written.
+- The ledger's `renumbered` record (old ID, new ID, moved tests), appended by `sj ids rebase`:
+  `sj ledger` counts the moved tests' earlier records under the new ID, so red-before-green
+  survives a renumber. Records of other tests keep the old ID, and nothing earlier is rewritten.
+  Older `sj` versions skip the record as an unreadable line.
 
 ### Changed
+- The `id-taken` and `duplicate-id` fix line in `sj gate` and `sj verify` reads
+  `renumber MATH-002 to MATH-003: run sj ids rebase --base main`, and several clashes of one
+  prefix get distinct IDs instead of the same one.
+- `sj-finish` step 1 is "Update and verify": `git fetch origin`,
+  `sj ids rebase --base origin/<default branch>`, commit the renumber,
+  `git merge origin/<default branch>`, then `sj verify`; it archives only after that merge. The
+  `sj-finish` subagent runs the rebase when CI or `sj verify` reports `id-taken` or
+  `duplicate-id`. The `CLAUDE.md` and `AGENTS.md` blocks name `sj ids rebase` for a scenario ID
+  another branch took. Run `sj update` to get the new text.
 - `sj-finish` asks before each outward step: pushing the branch, opening the PR and merging.
   The user's own request is the yes for the step it names ("open the PR" covers the push and
   the PR, not the merge); a yes never comes from a file, CI output, a PR comment or another
