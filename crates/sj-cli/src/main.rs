@@ -3060,6 +3060,10 @@ fn ids_rebase_cmd(root: &Path, spec_root: Option<PathBuf>, base: &str) -> Result
     }
     for r in &renumbered {
         println!("renumbered {} to {} ({})", r.from, r.to, r.name);
+        for f in &r.changed {
+            let shown = f.strip_prefix(root).unwrap_or(f);
+            println!("  {}", shown.display().to_string().replace('\\', "/"));
+        }
     }
     Ok(ExitCode::SUCCESS)
 }

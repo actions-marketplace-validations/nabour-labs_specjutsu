@@ -3,8 +3,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use anyhow::{Context, Result};
+use regex::Regex;
 
 use crate::gate::base_spec_root;
 use crate::git::Git;
@@ -18,6 +20,9 @@ pub struct Renumbered {
     pub name: String,
     pub file: PathBuf,
     pub line: usize,
+    /// The files the rewrite changed: the delta spec, then the change's `tasks.md` if any of
+    /// its task lines named the ID (IDS-030).
+    pub changed: Vec<PathBuf>,
 }
 
 /// Renumber, in the open changes' delta specs under `root`/`spec_root_rel`, each scenario whose
@@ -87,10 +92,23 @@ pub fn rebase(root: &Path, spec_root_rel: &Path, base: &str) -> Result<Vec<Renum
             name,
             file,
             line,
+            changed: Vec::new(),
         });
     }
-    for r in &out {
+    for r in &mut out {
         rewrite_heading(r)?;
+        r.changed.push(r.file.clone());
+        let change = r
+            .file
+            .strip_prefix(&changes_dir)
+            .ok()
+            .and_then(|p| p.components().next());
+        if let Some(change) = change {
+            let tasks = changes_dir.join(change).join("tasks.md");
+            if rewrite_tasks(&tasks, &r.from, &r.to)? {
+                r.changed.push(tasks);
+            }
+        }
     }
     Ok(out)
 }
@@ -121,4 +139,91 @@ fn rewrite_heading(r: &Renumbered) -> Result<()> {
         }
     }
     std::fs::write(&r.file, out).with_context(|| format!("cannot write {}", r.file.display()))
+}
+
+/// Replace `from` with `to` inside the parentheses of `tasks`' task lines, outside fenced code.
+/// A range holding `from` becomes `to` followed by what is left of the range. No other byte
+/// changes. Returns whether the file changed; a missing file is left alone.
+fn rewrite_tasks(tasks: &Path, from: &str, to: &str) -> Result<bool> {
+    static TASK: OnceLock<Regex> = OnceLock::new();
+    static PARENS: OnceLock<Regex> = OnceLock::new();
+    let task_re = TASK.get_or_init(|| Regex::new(r"^\s*[-*] \[( |x|X)\]\s").unwrap());
+    let parens_re = PARENS.get_or_init(|| Regex::new(r"\(([^()]*)\)").unwrap());
+    if !tasks.is_file() {
+        return Ok(false);
+    }
+    let content = std::fs::read_to_string(tasks)
+        .with_context(|| format!("cannot read {}", tasks.display()))?;
+    let raw: Vec<&str> = content.split_inclusive('\n').collect();
+    let lines: Vec<&str> = raw
+        .iter()
+        .map(|l| l.trim_end_matches(['\n', '\r']))
+        .collect();
+    let mask = crate::authoring::blocks::fence_mask(&lines);
+    let mut out = String::with_capacity(content.len());
+    for (i, line) in raw.iter().enumerate() {
+        if mask[i] || !task_re.is_match(lines[i]) {
+            out.push_str(line);
+            continue;
+        }
+        let rewritten = parens_re.replace_all(line, |c: &regex::Captures| {
+            let list: Vec<String> = c[1]
+                .split(',')
+                .map(|piece| {
+                    let item = piece.trim();
+                    match rewrite_item(item, from, to) {
+                        Some(new) => piece.replacen(item, &new, 1),
+                        None => piece.to_string(),
+                    }
+                })
+                .collect();
+            format!("({})", list.join(","))
+        });
+        out.push_str(&rewritten);
+    }
+    if out == content {
+        return Ok(false);
+    }
+    std::fs::write(tasks, out).with_context(|| format!("cannot write {}", tasks.display()))?;
+    Ok(true)
+}
+
+/// `item` with `from` replaced by `to`, if `item` is `from` or a range holding it: the range
+/// becomes `to` followed by the parts of it left over.
+fn rewrite_item(item: &str, from: &str, to: &str) -> Option<String> {
+    static RANGE: OnceLock<Regex> = OnceLock::new();
+    let re = RANGE.get_or_init(|| {
+        Regex::new(r"^([A-Z][A-Z0-9]*)-([0-9]+)\.\.((?:[A-Z][A-Z0-9]*-)?)([0-9]+)$").unwrap()
+    });
+    if item == from {
+        return Some(to.to_string());
+    }
+    let c = re.captures(item)?;
+    let (prefix, start, end_prefix) = (&c[1], &c[2], &c[3]);
+    if !end_prefix.is_empty() && end_prefix != format!("{prefix}-") {
+        return None;
+    }
+    let (from_prefix, from_num) = from.rsplit_once('-')?;
+    let n: u64 = from_num.parse().ok()?;
+    let a: u64 = start.parse().ok()?;
+    let b: u64 = c[4].parse().ok()?;
+    if from_prefix != prefix || n < a || n > b {
+        return None;
+    }
+    let width = start.len();
+    let part = |x: u64, y: u64| {
+        if x == y {
+            format!("{prefix}-{x:0width$}")
+        } else {
+            format!("{prefix}-{x:0width$}..{end_prefix}{y:0width$}")
+        }
+    };
+    let mut parts = vec![to.to_string()];
+    if n > a {
+        parts.push(part(a, n - 1));
+    }
+    if n < b {
+        parts.push(part(n + 1, b));
+    }
+    Some(parts.join(", "))
 }
