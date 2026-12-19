@@ -92,6 +92,8 @@ pub struct WorktreeStatus {
     pub branch: Option<String>,
     /// Whether this is the worktree the command runs in.
     pub current: bool,
+    /// Whether git still lists the worktree but its folder is gone (LOOP-181).
+    pub missing: bool,
     pub changes: Vec<Status>,
 }
 
@@ -108,6 +110,15 @@ pub fn worktrees(root: &Path, spec_root: Option<&Path>) -> Result<Vec<WorktreeSt
         .map(|w| {
             let project = w.path.join(&prefix);
             let project = project.canonicalize().unwrap_or(project);
+            if !w.path.exists() {
+                return Ok(WorktreeStatus {
+                    path: relative(&project, &here),
+                    branch: w.branch,
+                    current: false,
+                    missing: true,
+                    changes: Vec::new(),
+                });
+            }
             let spec_root = match spec_root {
                 Some(s) => project.join(s),
                 None => project.join(crate::config::load(&project)?.spec_root),
@@ -116,6 +127,7 @@ pub fn worktrees(root: &Path, spec_root: Option<&Path>) -> Result<Vec<WorktreeSt
                 path: relative(&project, &here),
                 branch: w.branch,
                 current: project == here,
+                missing: false,
                 changes: status(&project, &spec_root, None)?,
             })
         })
@@ -150,7 +162,9 @@ pub fn render_worktree(w: &WorktreeStatus) -> Vec<String> {
         head.push_str("  current");
     }
     let mut out = vec![head];
-    if w.changes.is_empty() {
+    if w.missing {
+        out.push("  missing (git worktree prune removes it)".to_string());
+    } else if w.changes.is_empty() {
         out.push("  no open changes".to_string());
     }
     for s in &w.changes {
