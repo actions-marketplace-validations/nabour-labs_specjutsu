@@ -1,4 +1,4 @@
-//! IDS-029 to IDS-036 (specjutsu/changes/ids-rebase): `sj ids rebase --base <ref>` renumbers
+//! IDS-029 to IDS-041 (specjutsu/changes/ids-rebase): `sj ids rebase --base <ref>` renumbers
 //! the IDs an open change took that the base branch also took.
 
 use crate::gate_id_clash::{failures, forked, gate_json, math_spec, on_main, MAIN_SPEC};
@@ -329,4 +329,95 @@ fn ids_031_tests_linked_to_the_branchs_scenario_follow_the_new_id() {
     assert!(mult_after.contains("// spec: MATH-003"), "{mult_after}");
 
     assert_eq!(read(&repo, sub_tests), sub_before, "{out}");
+}
+
+/// A vitest suite and a pytest suite over `tests/`, so the trace matcher links JS/TS and
+/// Python tests in the fixture.
+const JS_PY_CONFIG: &str = "schema = 1\n\n[[package]]\npath = \".\"\nsources = [\"src/**\"]\n\n\
+                            [[package.suite]]\nrunner = \"vitest\"\ntests = [\"tests/**/*.test.ts\"]\n\n\
+                            [[package.suite]]\nrunner = \"pytest\"\ntests = [\"tests/**/test_*.py\"]\n";
+
+/// The IDS-029 setup with the vitest and pytest suites and `files` written on `feature`, then
+/// `main`'s MATH-002 Subtracts merged into `feature`, then `sj ids rebase --base main`.
+fn rebase_with_tests(repo: &Repo, files: &[(&str, &str)]) -> String {
+    repo.add_change("mult", &[("MATH-002", "Multiplies")]);
+    repo.write("specjutsu.toml", JS_PY_CONFIG);
+    for (rel, content) in files {
+        repo.write(rel, content);
+    }
+    repo.commit("spec: propose mult");
+    on_main(repo, |r| {
+        r.write(
+            MAIN_SPEC,
+            &math_spec(&[("MATH-001", "Adds"), ("MATH-002", "Subtracts")]),
+        );
+    });
+    repo.git(&["merge", "-q", "--no-edit", "main"]);
+
+    let (code, out) = rebase(repo);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        stdout_lines(&out).contains(&"renumbered MATH-002 to MATH-003 (Multiplies)"),
+        "{out}"
+    );
+    out
+}
+
+#[test]
+fn ids_040_a_test_linked_through_its_group_follows_the_new_id() {
+    let repo = forked();
+    let ts = "tests/mult.test.ts";
+    let ts_before = "import { describe, it, expect } from \"vitest\";\n\n\
+                     describe(\"MATH-002 Multiplies\", () => {\n  it(\"by one\", () => {\n    \
+                     expect(7 * 1).toBe(7);\n  });\n});\n";
+    let py = "tests/test_mult.py";
+    let py_before = "import pytest\n\n\n@pytest.mark.spec(\"MATH-002\")\nclass TestMult:\n    \
+                     def test_by_one(self):\n        assert 7 * 1 == 7\n";
+    let out = rebase_with_tests(&repo, &[(ts, ts_before), (py, py_before)]);
+
+    let ts_after = read(&repo, ts);
+    assert!(
+        ts_after.contains("describe(\"MATH-003 Multiplies\""),
+        "{ts_after}\n{out}"
+    );
+    assert_eq!(
+        ts_after,
+        ts_before.replace(
+            "describe(\"MATH-002 Multiplies\"",
+            "describe(\"MATH-003 Multiplies\""
+        ),
+        "{out}"
+    );
+
+    let py_after = read(&repo, py);
+    assert!(
+        py_after.contains("@pytest.mark.spec(\"MATH-003\")"),
+        "{py_after}\n{out}"
+    );
+    assert_eq!(
+        py_after,
+        py_before.replace(
+            "@pytest.mark.spec(\"MATH-002\")",
+            "@pytest.mark.spec(\"MATH-003\")"
+        ),
+        "{out}"
+    );
+}
+
+#[test]
+fn ids_041_a_spec_comment_above_a_doc_block_follows_the_new_id() {
+    let repo = forked();
+    let ts = "tests/mult.test.ts";
+    let before = "import { it, expect } from \"vitest\";\n\n// spec: MATH-002\n\
+                  /** Multiplies by one. */\nit(\"multiplies\", () => {\n  \
+                  expect(7 * 1).toBe(7);\n});\n";
+    let out = rebase_with_tests(&repo, &[(ts, before)]);
+
+    let after = read(&repo, ts);
+    assert!(after.contains("// spec: MATH-003"), "{after}\n{out}");
+    assert_eq!(
+        after,
+        before.replace("// spec: MATH-002", "// spec: MATH-003"),
+        "{out}"
+    );
 }
