@@ -497,6 +497,8 @@ enum IdsCommand {
         prefix: String,
         n: u64,
     },
+    /// Release every number reserved for <change>.
+    Release { change: String },
 }
 
 #[derive(Subcommand)]
@@ -889,6 +891,15 @@ fn run() -> Result<ExitCode> {
                 "reserved {}-{:03}..{:03} for {}",
                 r.prefix, r.from, r.to, r.change
             );
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Ids {
+            command: Some(IdsCommand::Release { change }),
+            root,
+            ..
+        } => {
+            let n = sj_core::ids::reserve::release(&root, &change)?;
+            println!("released {n} reserved IDs for {change}");
             Ok(ExitCode::SUCCESS)
         }
         Command::Ids {
@@ -2475,6 +2486,7 @@ fn spec_cmd(command: SpecCommand) -> Result<ExitCode> {
                 archive::Planned::Ready(plan) => {
                     for a in archive::apply(plan)? {
                         print_archived(&a, &root);
+                        sj_core::ids::reserve::release_archived(&root, &a.change)?;
                     }
                     Ok(ExitCode::SUCCESS)
                 }

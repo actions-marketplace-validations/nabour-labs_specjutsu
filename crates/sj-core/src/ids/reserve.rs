@@ -74,6 +74,42 @@ pub fn reserve(
     Ok(r)
 }
 
+/// Drop every reservation `change` holds and return how many numbers they held (IDS-035).
+pub fn release(project_root: &Path, change: &str) -> Result<u64> {
+    let dir = crate::local::dir(project_root)?;
+    release_in(&dir, change)
+}
+
+/// Release `change`'s reservations after it is archived (IDS-036). Outside a git repository,
+/// or with no `ids.json`, there is nothing to release and nothing is written.
+pub fn release_archived(project_root: &Path, change: &str) -> Result<u64> {
+    let Ok(dir) = crate::local::path(project_root) else {
+        return Ok(0);
+    };
+    if !dir.join("ids.json").exists() {
+        return Ok(0);
+    }
+    release_in(&dir, change)
+}
+
+fn release_in(dir: &Path, change: &str) -> Result<u64> {
+    let lock = Lock::take(dir)?;
+    let path = dir.join("ids.json");
+    let mut all = read(&path)?;
+    let (gone, kept): (Vec<_>, Vec<_>) = all
+        .reservations
+        .into_iter()
+        .partition(|r| r.change == change);
+    all.reservations = kept;
+    let n = gone.iter().map(|r| r.to - r.from + 1).sum();
+    if !gone.is_empty() {
+        all.v = 1;
+        lock.check()?;
+        write(dir, &path, &all)?;
+    }
+    Ok(n)
+}
+
 fn read(path: &Path) -> Result<Reservations> {
     match std::fs::read_to_string(path) {
         Ok(text) => {
@@ -162,7 +198,7 @@ impl Lock {
     fn check(&self) -> Result<()> {
         if !self.ours() {
             bail!(
-                "{} was taken over by another sj run; nothing was reserved, try again",
+                "{} was taken over by another sj run; nothing was changed, try again",
                 self.path.display()
             );
         }
