@@ -890,8 +890,13 @@ runs that commit's version of the tests against head's code:
 A `test(<ID>)` commit may change a test on purpose, for example after a review finding. When
 it edits an existing test after the scenario's `feat` commit, the gate passes and prints
 `warn    test-edited TXT-002 after its code, in 1a2b3c4 test(TXT-002): accept underscores`,
-so the reviewer can read that commit. Files that changed because you merged the base branch
-in don't count. A Rust test inside a source file can't be replayed; when its file changed
+so the reviewer can read that commit. Changes that came in by merging the base branch don't
+count: the gate replays the `test(<ID>)` commit's files with the base's later changes to them
+merged in, byte for byte, so a test file the base also edited (a renamed helper, say) is replayed
+as merged, and a file that then matches head's doesn't count as changed. If that merge conflicts,
+or the file is a link, a submodule or a binary file both sides changed differently, the commit's
+file is replayed as it is. A merged file is written in working-tree form, with `.gitattributes`
+line endings and filters applied. A Rust test inside a source file can't be replayed; when its file changed
 since the red commit, the gate prints
 `warn    test-unchecked TXT-002 txt_002_slugifies_a_greeting (inline in src/lib.rs, not replayed)`.
 Not checked this way: a branch without `test(<ID>)` commits, a change with a

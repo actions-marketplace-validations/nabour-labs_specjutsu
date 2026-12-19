@@ -311,6 +311,76 @@ impl Git {
         self.run(&["show", &format!("{rev}:./{path}")])
     }
 
+    /// The object id and raw bytes of `path`, relative to the root, at `rev`, when it is a
+    /// regular file there; `None` when `rev` has no such file, or has a link or a submodule.
+    pub fn show_blob(&self, rev: &str, path: &str) -> Result<Option<(String, Vec<u8>)>> {
+        // Paths after `--` are read from the folder git runs in, as `rev:./path` is.
+        let entry = self.run(&["ls-tree", "-z", rev, "--", path])?;
+        let Some((meta, _)) = entry.split('\0').next().and_then(|e| e.split_once('\t')) else {
+            return Ok(None);
+        };
+        let mut fields = meta.split(' ');
+        let (Some(mode), Some("blob"), Some(id)) = (fields.next(), fields.next(), fields.next())
+        else {
+            return Ok(None);
+        };
+        if mode != "100644" && mode != "100755" {
+            return Ok(None);
+        }
+        let out = Command::new("git")
+            .args(["cat-file", "blob", id])
+            .current_dir(&self.root)
+            .output()
+            .context("running git (is it installed and on PATH?)")?;
+        if !out.status.success() {
+            bail!(
+                "git cat-file blob {id} ({rev}:{path}) failed: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            );
+        }
+        Ok(Some((id.to_string(), out.stdout)))
+    }
+
+    /// Blob `id` as a checkout writes it at `path`, relative to the root: with the line-ending
+    /// and filter attributes for `path` applied (GATE-184/185).
+    pub fn blob_for_checkout(&self, id: &str, path: &str) -> Result<Vec<u8>> {
+        // `--path` is read from the repository's top, not from the folder git runs in.
+        let full = format!("{}{path}", self.prefix()?);
+        let out = Command::new("git")
+            .args(["cat-file", "--filters", &format!("--path={full}"), id])
+            .current_dir(&self.root)
+            .output()
+            .context("running git (is it installed and on PATH?)")?;
+        if !out.status.success() {
+            bail!(
+                "git cat-file --filters {id} ({path}) failed: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            );
+        }
+        Ok(out.stdout)
+    }
+
+    /// The three-way merge of `ours`, `base` and `theirs` (`git merge-file`); `None` when it
+    /// conflicts.
+    pub fn merge_file(&self, ours: &Path, base: &Path, theirs: &Path) -> Result<Option<Vec<u8>>> {
+        let out = Command::new("git")
+            .arg("merge-file")
+            .arg("-p")
+            .args([ours, base, theirs])
+            .current_dir(&self.root)
+            .output()
+            .context("running git (is it installed and on PATH?)")?;
+        match out.status.code() {
+            Some(0) => Ok(Some(out.stdout)),
+            // The exit code counts the conflicts, up to 127; an error is negative.
+            Some(1..=127) => Ok(None),
+            _ => bail!(
+                "git merge-file failed: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            ),
+        }
+    }
+
     /// Commits in `range`, oldest first.
     pub fn log(&self, range: &str) -> Result<Vec<Commit>> {
         let raw = self.run(&["log", "--reverse", "--format=%s%x00%b%x1e", range])?;
