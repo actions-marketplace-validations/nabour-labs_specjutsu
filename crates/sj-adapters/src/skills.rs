@@ -23,10 +23,6 @@ pub const SKILLS: [&str; 10] = [
     "sj-onboard",
 ];
 
-/// The skills only Claude Code's own copy ships (`claude::CLAUDE_SKILLS`), checked after
-/// [`SKILLS`].
-pub const CLAUDE_SKILLS: [&str; 1] = ["sj-orchestrate"];
-
 /// Frontmatter fields a skill must set, as (skill, [(field, value)]).
 const REQUIRED_FIELDS: [(&str, &[(&str, &str)]); 1] =
     [("sj-orchestrate", &[("disable-model-invocation", "true")])];
@@ -660,14 +656,15 @@ fn check_coverage(dir: &Path, out: &mut Vec<Problem>) -> Result<()> {
     Ok(())
 }
 
-/// Every problem in `skills_dir`, skills in [`SKILLS`] order, then each [`CLAUDE_SKILLS`]
-/// skill the folder holds, then coverage.
+/// Every problem in `skills_dir`, skills in [`SKILLS`] order, then each
+/// [`crate::claude::CLAUDE_SKILLS`] skill the folder holds, then coverage.
 pub fn check(skills_dir: &Path) -> Result<Vec<Problem>> {
     let mut out = Vec::new();
     for name in SKILLS {
         check_skill(skills_dir, name, &mut out)?;
     }
-    for name in CLAUDE_SKILLS {
+    for (name, _) in crate::claude::CLAUDE_SKILLS {
+        // Only Claude Code's own copy holds these; a shared or other copy may lack them.
         if skills_dir.join(name).join("SKILL.md").is_file() {
             check_skill(skills_dir, name, &mut out)?;
         }
