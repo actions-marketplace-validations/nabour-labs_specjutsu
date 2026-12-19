@@ -93,6 +93,15 @@ pub fn release_archived(project_root: &Path, change: &str) -> Result<u64> {
     release_in(&dir, change)
 }
 
+/// Every reservation in the main worktree's `ids.json`, read without creating `.specjutsu/`;
+/// none outside a git repository or with no `ids.json` (IDS-034).
+pub fn held(project_root: &Path) -> Result<Vec<Reservation>> {
+    let Ok(dir) = crate::local::path(project_root) else {
+        return Ok(Vec::new());
+    };
+    Ok(read(&dir.join("ids.json"))?.reservations)
+}
+
 fn release_in(dir: &Path, change: &str) -> Result<u64> {
     let lock = Lock::take(dir)?;
     let path = dir.join("ids.json");
