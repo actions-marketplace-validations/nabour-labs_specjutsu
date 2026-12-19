@@ -473,3 +473,51 @@ fn ids_034_a_changes_own_reservation_is_offered_first() {
         vec!["next AUTH-010".to_string()]
     );
 }
+
+// spec: SPEC-105
+#[test]
+fn spec_105_a_name_open_in_another_worktree_is_refused() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = repo(&tmp);
+
+    git(
+        &main,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "../app-login",
+            "-b",
+            "spec/add-login",
+        ],
+    );
+    let linked = tmp.join("app-login");
+    // The linked worktree's open change `add-login`, committed on its own branch only.
+    put(
+        &linked,
+        "openspec/changes/add-login/specs/auth/spec.md",
+        "## ADDED Requirements\n\n### Requirement: Remember\nThe system SHALL remember users.\n\n\
+#### Scenario: AUTH-005 Five\n- **WHEN** five\n- **THEN** five holds\n",
+    );
+    put(
+        &linked,
+        "openspec/changes/add-login/tasks.md",
+        "# Tasks\n\n- [ ] 1.1 Remember (AUTH-005)\n",
+    );
+    git(&linked, &["add", "-A"]);
+    git(&linked, &["commit", "-q", "-m", "add-login"]);
+    assert!(!main.join("openspec/changes/add-login").exists());
+
+    let out = sj_run(&main, &["spec", "new", "add-login"]);
+    let printed = format!("{}{}", stdout(&out), String::from_utf8_lossy(&out.stderr));
+    assert!(
+        printed.contains("change add-login is already open in ../app-login"),
+        "expected `change add-login is already open in ../app-login`: {printed:?}"
+    );
+    assert_eq!(out.status.code(), Some(1), "printed: {printed:?}");
+    assert!(
+        !main.join("openspec/changes/add-login").exists(),
+        "sj spec new created openspec/changes/add-login"
+    );
+}
