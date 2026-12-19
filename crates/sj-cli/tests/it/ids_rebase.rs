@@ -218,3 +218,67 @@ fn ids_039_a_modified_copy_is_never_renumbered() {
         "{out}\n{sub}"
     );
 }
+
+#[test]
+fn ids_030_task_lines_follow_the_new_id() {
+    let repo = forked();
+    on_main(&repo, |r| {
+        r.write(
+            MAIN_SPEC,
+            &math_spec(&[("MATH-001", "Adds"), ("MATH-002", "Subtracts")]),
+        )
+    });
+    // MATH-003 and MATH-004 are the change's own and clash with nothing.
+    repo.add_change(
+        "mult",
+        &[
+            ("MATH-002", "Multiplies"),
+            ("MATH-003", "Multiplies by zero"),
+            ("MATH-004", "Multiplies negatives"),
+        ],
+    );
+    let tasks_rel = "openspec/changes/mult/tasks.md";
+    let tasks_before = "# Tasks\n\n## 1. Multiply\n\n\
+                        - [ ] 1.1 Multiply (MATH-002)\n\
+                        - [ ] 1.2 Edge cases (MATH-002..004)\n\
+                        \n  Notes: keep it simple.\n";
+    repo.write(tasks_rel, tasks_before);
+    repo.commit("spec: propose mult");
+
+    let (code, out) = rebase(&repo);
+    assert_eq!(code, 0, "{out}");
+
+    // The lines read the new ID, the range is split, and no other byte changes.
+    let tasks_after = read(&repo, tasks_rel);
+    let expected = tasks_before
+        .replace(
+            "- [ ] 1.1 Multiply (MATH-002)",
+            "- [ ] 1.1 Multiply (MATH-005)",
+        )
+        .replace(
+            "- [ ] 1.2 Edge cases (MATH-002..004)",
+            "- [ ] 1.2 Edge cases (MATH-005, MATH-003..004)",
+        );
+    assert_eq!(tasks_after, expected, "{out}");
+
+    // `renumbered ...` is followed by an indented line per changed file: the delta spec and
+    // tasks.md.
+    let lines = stdout_lines(&out);
+    let at = lines
+        .iter()
+        .position(|l| *l == "renumbered MATH-002 to MATH-005 (Multiplies)")
+        .unwrap_or_else(|| panic!("no renumbered line:\n{out}"));
+    let files: Vec<&str> = lines[at + 1..]
+        .iter()
+        .take_while(|l| l.starts_with(' ') || l.starts_with('\t'))
+        .map(|l| l.trim())
+        .collect();
+    assert!(
+        files.iter().any(|f| f.contains("changes/mult/specs/math/spec.md")),
+        "no indented line for the delta spec under the renumbered line:\n{out}"
+    );
+    assert!(
+        files.iter().any(|f| f.contains("changes/mult/tasks.md")),
+        "no indented line for tasks.md under the renumbered line:\n{out}"
+    );
+}
