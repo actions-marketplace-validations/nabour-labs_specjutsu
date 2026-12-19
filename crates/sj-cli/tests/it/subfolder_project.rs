@@ -194,3 +194,57 @@ fn loop_121_sj_verify_passes_a_subfolder_project_whose_base_has_specs() {
     let (code, out) = stdout(&mut sj(&root, &["verify", "--base", "main"]));
     assert!(out.ends_with("verify: ok\n"), "{code:?} {out}");
 }
+
+#[test]
+fn gate_185_merged_file_in_a_subfolder_project_takes_that_folders_attributes() {
+    let crlf = |lines: &[&str]| lines.iter().map(|l| format!("{l}\r\n")).collect::<String>();
+    let dir = "pkg/";
+    let (repo, root) = project(dir);
+    let w = |rel: &str, content: &str| repo.write(&format!("{dir}{rel}"), content);
+    repo.git(&["checkout", "-q", "main"]);
+    w(".gitattributes", "*.txt eol=crlf\n");
+    w("tests/fixtures/expected.txt", &crlf(&["a", "z"]));
+    w(
+        "tests/fixtures/input.txt",
+        &crlf(&["a", "1", "2", "3", "z"]),
+    );
+    repo.commit("add the fixtures");
+    repo.git(&["checkout", "-q", "feature"]);
+    repo.git(&["merge", "-q", "--ff-only", "main"]);
+    w("openspec/changes/add-two/proposal.md", "## Why\n\nTest.\n");
+    w("openspec/changes/add-two/specs/math/spec.md", TWO_SPEC);
+    w(
+        "tests/two.rs",
+        "#[test]
+fn math_002_two() {
+    let first = |p: &str| std::fs::read_to_string(p).unwrap().split('\\n').next().unwrap().to_string();
+    assert_eq!(first(\"tests/fixtures/input.txt\"), first(\"tests/fixtures/expected.txt\"));
+    assert_eq!(demo::two(), 2);
+}
+",
+    );
+    w(
+        "tests/fixtures/input.txt",
+        &crlf(&["a", "one", "2", "3", "z"]),
+    );
+    repo.commit("test(MATH-002): red");
+    w("src/lib.rs", &format!("{ONE}pub fn two() -> i32 {{ 2 }}\n"));
+    repo.commit("feat(MATH-002): green");
+    repo.git(&["checkout", "-q", "main"]);
+    w(
+        "tests/fixtures/input.txt",
+        &crlf(&["a", "1", "2", "three", "z"]),
+    );
+    repo.commit("feat: spell out three");
+    repo.git(&["checkout", "-q", "feature"]);
+    repo.git(&["merge", "-q", "--no-ff", "-m", "merge main", "main"]);
+    w(
+        "tests/fixtures/input.txt",
+        &crlf(&["a", "one", "two", "three", "z"]),
+    );
+    repo.commit("chore: spell out two");
+    let (code, out) = stdout(sj(&root, &["gate", "--base", "main"]).current_dir(&root));
+    assert!(!out.contains("test-weakened"), "{out}");
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("gate: pass"), "{out}");
+}
