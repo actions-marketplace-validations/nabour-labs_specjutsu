@@ -682,7 +682,8 @@ fn ids_044_a_merge_in_progress_is_refused() {
             "-c",
             "user.email=fixture@example.com",
         ])
-        .args(["-c", "commit.gpgsign=false", "merge", "--no-edit", "main"])
+        .args(["-c", "commit.gpgsign=false", "-c", "core.autocrlf=false"])
+        .args(["merge", "--no-edit", "main"])
         .current_dir(repo.path())
         .output()
         .unwrap();
@@ -741,6 +742,8 @@ fn ids_046_a_rebase_in_progress_is_refused() {
                 "commit.gpgsign=false",
                 "-c",
                 "core.editor=true",
+                "-c",
+                "core.autocrlf=false",
             ])
             .args(args)
             .current_dir(repo.path())
