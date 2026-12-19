@@ -146,3 +146,52 @@ fn adapt_117_the_global_claude_install_has_it_too() {
         "~/.agents/skills/ has sj-orchestrate"
     );
 }
+
+// spec: ADAPT-118
+#[test]
+fn adapt_118_a_hand_edited_sj_orchestrate_is_kept_an_unedited_one_removed() {
+    use sj_adapters::claude::Change;
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::write(root.join("CLAUDE.md"), "# Project\n").unwrap();
+    claude::install(root, false).unwrap();
+
+    let rel = ".claude/skills/sj-orchestrate/SKILL.md";
+    let skill = root.join(rel);
+    let brief = root.join(".claude/skills/sj-orchestrate/feature-brief.md");
+    let edited = "# My own orchestrator\n";
+    std::fs::write(&skill, edited).unwrap();
+
+    // `sj update` keeps the edited file and names it as kept.
+    let changes = claude::install(root, false).unwrap();
+    assert!(changes.contains(&Change::Kept(rel.into())), "{changes:?}");
+    assert_eq!(std::fs::read_to_string(&skill).unwrap(), edited);
+
+    // `sj update --force` replaces it.
+    let changes = claude::install(root, true).unwrap();
+    assert!(
+        changes.contains(&Change::Updated(rel.into())),
+        "{changes:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&skill).unwrap(),
+        claude::generated(embedded("sj-orchestrate", "SKILL.md"))
+    );
+
+    // Removing the adapter keeps an edited SKILL.md and removes the unedited feature-brief.md.
+    std::fs::write(&skill, edited).unwrap();
+    let changes = claude::remove(root).unwrap();
+    assert!(changes.contains(&Change::Kept(rel.into())), "{changes:?}");
+    assert_eq!(std::fs::read_to_string(&skill).unwrap(), edited);
+    assert!(
+        changes.contains(&Change::Removed(
+            ".claude/skills/sj-orchestrate/feature-brief.md".into()
+        )),
+        "{changes:?}"
+    );
+    assert!(
+        !brief.exists(),
+        "the unedited feature-brief.md was not removed"
+    );
+}
