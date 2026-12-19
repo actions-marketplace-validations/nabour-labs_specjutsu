@@ -97,24 +97,51 @@ pub fn rebase(
 
     let head_spec_root = root.join(spec_root_rel);
     let changes_dir = head_spec_root.join("changes");
+    // The `specs/` scenarios at head and on the base tip, by (capability, requirement, name):
+    // a MODIFIED scenario matching one is a copy and keeps its ID (IDS-039, IDS-043).
+    let mut originals: BTreeSet<CopyKey> = BTreeSet::new();
+    let tip_paths = git.ls_tree(&base_sha)?;
+    let tip_root = base_spec_root(&git, &base_sha, &spec_root, &tip_paths);
+    for path in &tip_paths {
+        let Some(cap) = path
+            .strip_prefix(tip_root.trim_end_matches('/'))
+            .and_then(|rest| rest.strip_prefix('/'))
+            .and_then(capability_in_specs)
+        else {
+            continue;
+        };
+        let content = git.show(&base_sha, path)?;
+        originals.extend(origin_keys(cap, Path::new(path), &content));
+    }
     let mut head_ids: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    // The open changes' identified scenarios under `## ADDED Requirements`, the only ones
-    // renumbered (IDS-039): (ID, file, line, name, text).
+    // The open changes' identified scenarios that are not MODIFIED copies, the only ones
+    // renumbered (IDS-039, IDS-043): (ID, file, line, name, text).
     let mut in_changes = Vec::new();
     // The identified scenarios outside the open changes, in `specs/`: a clash there can't be
     // renumbered and is refused (IDS-037). A change's other copies are left alone (IDS-039).
     let mut elsewhere = Vec::new();
     let mut head_scenarios = Vec::new();
+    let mut texts = Vec::new();
     for file in spec::discover_spec_files(&head_spec_root)? {
         let content = std::fs::read_to_string(&file)
             .with_context(|| format!("cannot read {}", file.display()))?;
-        let added = added_lines(&content);
-        for (s, text) in spec::scenario_texts(&file, &content) {
+        let rel = file.strip_prefix(&head_spec_root).unwrap_or(&file);
+        let rel = rel.to_string_lossy().replace('\\', "/");
+        if let Some(cap) = capability_in_specs(&rel) {
+            originals.extend(origin_keys(cap, &file, &content));
+        }
+        texts.push((file, rel, content));
+    }
+    for (file, rel, content) in &texts {
+        let copies = capability_in_change(rel)
+            .map(|cap| copy_lines(cap, content, &originals))
+            .unwrap_or_default();
+        for (s, text) in spec::scenario_texts(file, content) {
             head_scenarios.push(s.clone());
             let Some(id) = s.id else { continue };
             if !file.starts_with(&changes_dir) {
                 elsewhere.push((id.clone(), file.clone(), s.line, text.clone()));
-            } else if added(s.line) {
+            } else if !copies.contains(&s.line) {
                 in_changes.push((id.clone(), file.clone(), s.line, s.name, text.clone()));
             }
             if !mb_ids.contains(&id) {
@@ -381,17 +408,54 @@ impl IdRewrite {
     }
 }
 
-/// Whether a 1-based line of `content` lies under `## ADDED Requirements`.
-fn added_lines(content: &str) -> impl Fn(usize) -> bool {
+/// A scenario's (capability, requirement, name), the ID and `[keep]` left out.
+type CopyKey = (String, String, String);
+
+/// The capability of a `specs/<capability>/spec.md` path relative to the spec root.
+fn capability_in_specs(rel: &str) -> Option<&str> {
+    rel.strip_prefix("specs/")?.strip_suffix("/spec.md")
+}
+
+/// The capability of a `changes/<change>/specs/<capability>/spec.md` path relative to the spec
+/// root.
+fn capability_in_change(rel: &str) -> Option<&str> {
+    let (_, rest) = rel.strip_prefix("changes/")?.split_once('/')?;
+    capability_in_specs(rest)
+}
+
+/// The keys of the scenarios in a `specs/` file.
+fn origin_keys(cap: &str, file: &Path, content: &str) -> Vec<CopyKey> {
     use crate::authoring::blocks;
-    let lines: Vec<&str> = content.lines().collect();
-    let mask = blocks::fence_mask(&lines);
-    let ranges: Vec<_> = blocks::sections(&lines, &mask)
+    spec::locate_scenarios(file, content)
         .into_iter()
-        .filter(|s| s.title.eq_ignore_ascii_case("ADDED Requirements"))
-        .map(|s| s.body)
-        .collect();
-    move |line| line > 0 && ranges.iter().any(|r| r.contains(&(line - 1)))
+        .map(|l| {
+            let requirement = l.requirement.as_deref().unwrap_or_default();
+            (
+                cap.to_string(),
+                blocks::normalize_name(requirement),
+                l.scenario.name,
+            )
+        })
+        .collect()
+}
+
+/// The 1-based heading lines of a delta's MODIFIED scenarios that copy one of `originals`, a
+/// RENAMED requirement matched by its old name.
+fn copy_lines(cap: &str, content: &str, originals: &BTreeSet<CopyKey>) -> BTreeSet<usize> {
+    use crate::authoring::blocks;
+    let lines: Vec<&str> = content.split('\n').collect();
+    let mask = blocks::fence_mask(&lines);
+    let delta = blocks::parse_delta(content);
+    let mut out = BTreeSet::new();
+    for b in &delta.modified {
+        let requirement = blocks::normalize_name(blocks::name_before(&delta.renamed, &b.name));
+        for s in blocks::scenarios_in(&lines, &mask, b.lines.clone()) {
+            if originals.contains(&(cap.to_string(), requirement.clone(), s.name)) {
+                out.insert(s.line);
+            }
+        }
+    }
+    out
 }
 
 /// Replace `r.from` with `r.to` on the heading line `r.line` of `r.file`, changing no other byte.
