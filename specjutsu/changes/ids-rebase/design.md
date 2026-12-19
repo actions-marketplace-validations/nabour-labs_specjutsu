@@ -75,6 +75,9 @@ JS/TS title or Python marker, per the trace rules), and the local ledger's recor
   still matches when its prefix isn't another test file. A record holding only the bare name
   can't tell two files apart, so same-named tests in two files both carry over; traced runs
   always record a path or module, so only hand-written or older records hit this.
+  The module-path match isn't tied to the moved file either (cargo names carry no file), so a
+  same-named test in another Rust module linked to the same old ID would carry over too; test
+  names come from scenario titles, so that takes two scenarios with the same title.
 - **sj-finish rebases before merging the default branch.** Before the merge, every branch
   test linked to the old ID is the branch's own, and the renumber commit lands on the branch
   first; the merge then has no duplicate. The command still handles the after-merge state
