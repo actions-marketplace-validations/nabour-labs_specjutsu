@@ -37,7 +37,7 @@ impl Fixture {
 
     /// The repo root as Claude Code records it in `cwd` (canonical: /var → /private/var on macOS).
     fn root(&self) -> PathBuf {
-        std::fs::canonicalize(self.repo.path()).unwrap()
+        real(self.repo.path())
     }
 
     /// The transcript folder Claude Code uses for this repo.
@@ -512,6 +512,15 @@ fn git_in(dir: &std::path::Path, args: &[&str]) {
     );
 }
 
+/// `path` canonicalized as Claude Code records it: without Windows' `\\?\` verbatim prefix.
+fn real(path: &std::path::Path) -> PathBuf {
+    let p = std::fs::canonicalize(path).unwrap();
+    match p.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+        Some(rest) => PathBuf::from(rest),
+        None => p,
+    }
+}
+
 /// Claude Code's folder name for `path`: every char that is not an ASCII letter or digit is `-`.
 fn encode(path: &std::path::Path) -> String {
     path.to_string_lossy()
@@ -569,7 +578,7 @@ fn transcript_for(
 #[test]
 fn loop_170_only_this_repositorys_folders() {
     let tmp = tempfile::tempdir().unwrap();
-    let base = std::fs::canonicalize(tmp.path()).unwrap();
+    let base = real(tmp.path());
     let app = base.join("app");
     let worktree = app.join(".claude/worktrees/t1");
     let bench = base.join("app-bench");
