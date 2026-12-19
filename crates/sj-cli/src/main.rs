@@ -488,6 +488,12 @@ enum IdsCommand {
         #[arg(long)]
         write: bool,
     },
+    /// Renumber the IDs an open change took that the base branch also took.
+    Rebase {
+        /// The branch or commit to rebase the change's IDs onto.
+        #[arg(long)]
+        base: String,
+    },
 }
 
 #[derive(Subcommand)]
@@ -867,6 +873,12 @@ fn run() -> Result<ExitCode> {
             spec_root,
             ..
         } => ids_prefixes_cmd(&root, spec_root, write),
+        Command::Ids {
+            command: Some(IdsCommand::Rebase { base }),
+            root,
+            spec_root,
+            ..
+        } => ids_rebase_cmd(&root, spec_root, &base),
         Command::Ids {
             command: None,
             write,
@@ -3037,6 +3049,19 @@ fn print_task_outcome(outcome: sj_core::agent_loop::task::Outcome) -> bool {
         }
     }
     true
+}
+
+fn ids_rebase_cmd(root: &Path, spec_root: Option<PathBuf>, base: &str) -> Result<ExitCode> {
+    let config = sj_core::config::load(root)?;
+    let spec_root = spec_root.unwrap_or_else(|| PathBuf::from(&config.spec_root));
+    let renumbered = sj_core::ids::rebase(root, &spec_root, base)?;
+    if renumbered.is_empty() {
+        println!("0 clashes");
+    }
+    for r in &renumbered {
+        println!("renumbered {} to {} ({})", r.from, r.to, r.name);
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 fn ids_prefixes_cmd(root: &Path, spec_root: Option<PathBuf>, write: bool) -> Result<ExitCode> {
