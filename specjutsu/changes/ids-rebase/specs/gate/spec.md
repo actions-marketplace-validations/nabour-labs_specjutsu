@@ -36,7 +36,7 @@ clashing IDs, the same ones `sj ids rebase` gives them.
   has `MATH-006`
 - **THEN** the fix line names `MATH-007`
 
-#### Scenario: GATE-179 Several clashes are named distinct IDs
+#### Scenario: GATE-186 Several clashes are named distinct IDs
 - **WHEN** `main` has `MATH-001` to `MATH-003` after the fork, `feature` adds `MATH-002 Multiplies`
   and `MATH-003 Divides` with other text, and `sj gate --base main` runs on `feature`
 - **THEN** the fix line under `id-taken MATH-002` names `MATH-004` and the one under
