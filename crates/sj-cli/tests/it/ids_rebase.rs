@@ -1,4 +1,4 @@
-//! IDS-029 to IDS-042 (specjutsu/changes/ids-rebase): `sj ids rebase --base <ref>` renumbers
+//! IDS-029 to IDS-043 (specjutsu/changes/ids-rebase): `sj ids rebase --base <ref>` renumbers
 //! the IDs an open change took that the base branch also took.
 
 use crate::gate_id_clash::{failures, forked, gate_json, math_spec, on_main, MAIN_SPEC};
@@ -217,6 +217,45 @@ fn ids_039_a_modified_copy_is_never_renumbered() {
             .any(|l| l == "#### Scenario: MATH-002 Subtracts"),
         "{out}\n{sub}"
     );
+}
+
+#[test]
+fn ids_043_a_new_scenario_under_a_modified_requirement_is_renumbered() {
+    let repo = forked();
+    on_main(&repo, |r| {
+        r.write(
+            MAIN_SPEC,
+            &math_spec(&[("MATH-001", "Adds"), ("MATH-002", "Subtracts")]),
+        )
+    });
+    repo.write("openspec/changes/mult/proposal.md", "## Why\n\nTest.\n");
+    repo.write(
+        MULT_SPEC,
+        "## MODIFIED Requirements\n\n### Requirement: Math\nThe system SHALL do math.\n\n\
+         #### Scenario: MATH-001 Adds\n- **WHEN** called with 2 and 3\n\
+         - **THEN** it returns 5\n\n\
+         #### Scenario: MATH-002 Multiplies\n- **WHEN** called with 2 and 3\n\
+         - **THEN** it returns 6\n\n",
+    );
+    repo.commit("spec: propose mult");
+
+    let (code, out) = rebase(&repo);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        stdout_lines(&out).contains(&"renumbered MATH-002 to MATH-003 (Multiplies)"),
+        "{out}"
+    );
+    let mult = read(&repo, MULT_SPEC);
+    assert!(
+        mult.lines().any(|l| l == "#### Scenario: MATH-001 Adds"),
+        "{out}\n{mult}"
+    );
+    assert!(
+        mult.lines()
+            .any(|l| l == "#### Scenario: MATH-003 Multiplies"),
+        "{out}\n{mult}"
+    );
+    assert!(!mult.contains("MATH-002"), "{out}\n{mult}");
 }
 
 #[test]
