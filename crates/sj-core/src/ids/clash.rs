@@ -103,3 +103,11 @@ pub fn next_free(id: &str, highest: &BTreeMap<String, u64>) -> Option<String> {
     let next = highest.get(prefix).copied().unwrap_or(0) + 1;
     Some(format!("{prefix}-{next:0width$}", width = digits.len()))
 }
+
+/// Take the next free ID for `id`, as [`next_free`], and count it as used so the next clash of
+/// the same prefix gets the number after it (IDS-033).
+pub fn take_next(id: &str, highest: &mut BTreeMap<String, u64>) -> Option<String> {
+    let to = next_free(id, highest)?;
+    crate::ids::note_highest(highest, &to);
+    Some(to)
+}

@@ -62,7 +62,7 @@ pub fn rebase(root: &Path, spec_root_rel: &Path, base: &str) -> Result<Vec<Renum
         }
     }
 
-    let clashes = super::clash::find(&git, &base_sha, &spec_root, &head_spec_root, &head_ids)?;
+    let mut clashes = super::clash::find(&git, &base_sha, &spec_root, &head_spec_root, &head_ids)?;
     let taken: BTreeSet<&String> = clashes.taken.iter().collect();
     // Of a duplicate, only the copy the gate names second is renumbered (IDS-038).
     let seconds: BTreeSet<(&String, &Path, usize)> = clashes
@@ -78,7 +78,7 @@ pub fn rebase(root: &Path, spec_root_rel: &Path, base: &str) -> Result<Vec<Renum
         if !clashes_here || clashes.tip_has(&id, &text) {
             continue;
         }
-        let Some(to) = super::clash::next_free(&id, &clashes.highest) else {
+        let Some(to) = super::clash::take_next(&id, &mut clashes.highest) else {
             continue;
         };
         out.push(Renumbered {
