@@ -1,6 +1,7 @@
 //! `sj spec approve`: record a hash of every scenario in a change's deltas (SPEC-110..112).
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use anyhow::{Context, Result};
 use chrono::NaiveDate;
@@ -69,6 +70,16 @@ pub fn render(a: &Approval, date: NaiveDate) -> String {
         s.push_str(&format!("removed {r}\n"));
     }
     s
+}
+
+/// Why change `c` can't be approved yet: an open question (SPEC-113).
+pub fn refusal(spec_root: &Path, c: &Change) -> Result<Option<String>> {
+    let open = super::check::check(spec_root, &c.name)?.clarify.len();
+    Ok(match open {
+        0 => None,
+        1 => Some("1 open question (resolve it with sj-clarify)".to_string()),
+        n => Some(format!("{n} open questions (resolve them with sj-clarify)")),
+    })
 }
 
 /// Compute and write `changes/<change>/approval`, returning what it covers.

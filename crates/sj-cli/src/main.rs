@@ -2441,7 +2441,17 @@ fn spec_cmd(command: SpecCommand) -> Result<ExitCode> {
         }
         SpecCommand::Approve { change, args } => {
             let (_, spec_root) = spec_paths(&args)?;
-            let c = authoring::find_change(&spec_root, &change)?;
+            let c = match authoring::find_change(&spec_root, &change) {
+                Ok(c) => c,
+                Err(e) => {
+                    println!("cannot approve {change}: {e}");
+                    return Ok(ExitCode::from(1));
+                }
+            };
+            if let Some(why) = authoring::approval::refusal(&spec_root, &c)? {
+                println!("cannot approve {change}: {why}");
+                return Ok(ExitCode::from(1));
+            }
             let a = authoring::approval::approve(&c, authoring::approval::today())?;
             println!(
                 "approved {change}: {}",
