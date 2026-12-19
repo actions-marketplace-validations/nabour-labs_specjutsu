@@ -115,3 +115,72 @@ fn ids_034_the_same_scenario_on_both_sides_is_left_alone() {
     assert_eq!(read(&repo, sub_rel), sub_before);
     assert_eq!(repo.git(&["status", "--porcelain"]).trim(), "", "{out}");
 }
+
+/// The `(first, second)` files of `sj gate --base main`'s `duplicate-id <id>` failure.
+fn duplicate_files(repo: &Repo, id: &str) -> (String, String) {
+    let v = gate_json(repo);
+    let prefix = format!("duplicate-id {id} (");
+    let line = failures(&v)
+        .into_iter()
+        .find(|f| f.starts_with(&prefix))
+        .unwrap_or_else(|| panic!("no {prefix:?} failure in {v}"));
+    let inner = line[prefix.len()..].trim_end_matches(')');
+    let (a, b) = inner
+        .split_once(" and ")
+        .unwrap_or_else(|| panic!("unparsed {line:?}"));
+    let file = |s: &str| s.rsplit_once(':').unwrap().0.to_string();
+    (file(a), file(b))
+}
+
+#[test]
+fn ids_038_a_duplicate_inside_the_branch_renumbers_only_the_second_copy() {
+    let repo = forked();
+    repo.add_change("add", &[("MATH-005", "Adds three numbers")]);
+    repo.add_change("mult", &[("MATH-005", "Multiplies")]);
+    repo.commit("spec: propose add and mult");
+    let (first, second) = duplicate_files(&repo, "MATH-005");
+    assert_ne!(first, second);
+
+    let (code, out) = rebase(&repo);
+    assert_eq!(code, 0, "{out}");
+    let first_after = read(&repo, &first);
+    let second_after = read(&repo, &second);
+    assert!(
+        first_after.contains("#### Scenario: MATH-005 ") && !first_after.contains("MATH-006"),
+        "first copy {first} must keep MATH-005:\n{out}\n{first_after}"
+    );
+    assert!(
+        second_after.contains("#### Scenario: MATH-006 ") && !second_after.contains("MATH-005"),
+        "second copy {second} must be renumbered to MATH-006:\n{out}\n{second_after}"
+    );
+}
+
+#[test]
+fn ids_039_a_modified_copy_is_never_renumbered() {
+    let repo = forked();
+    on_main(&repo, |r| {
+        r.write(
+            MAIN_SPEC,
+            &math_spec(&[("MATH-001", "Adds"), ("MATH-002", "Subtracts")]),
+        )
+    });
+    let sub_rel = "openspec/changes/sub/specs/math/spec.md";
+    repo.write("openspec/changes/sub/proposal.md", "## Why\n\nTest.\n");
+    repo.write(
+        sub_rel,
+        "## MODIFIED Requirements\n\n### Requirement: Math\nThe system SHALL do math.\n\n\
+         #### Scenario: MATH-002 Subtracts\n- **WHEN** called with 5 and 3\n\
+         - **THEN** it returns 2\n\n",
+    );
+    repo.commit("spec: propose sub");
+
+    let (code, out) = rebase(&repo);
+    assert_eq!(code, 0, "{out}");
+    assert!(stdout_lines(&out).contains(&"0 clashes"), "{out}");
+    let sub = read(&repo, sub_rel);
+    assert!(
+        sub.lines()
+            .any(|l| l == "#### Scenario: MATH-002 Subtracts"),
+        "{out}\n{sub}"
+    );
+}
