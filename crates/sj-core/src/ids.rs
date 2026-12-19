@@ -492,6 +492,46 @@ pub fn highest_numbers(spec_root: &Path) -> Result<BTreeMap<String, u64>> {
     Ok(out)
 }
 
+/// [`highest_numbers`] of `spec_root` and of every other git worktree's spec root (its own
+/// config's, or the default), so the next ID skips numbers open in a parallel change
+/// (IDS-033). A worktree whose folder is gone is skipped; outside git, `spec_root` alone.
+pub fn highest_numbers_across_worktrees(
+    project_root: &Path,
+    spec_root: &Path,
+) -> Result<BTreeMap<String, u64>> {
+    let mut out = highest_numbers(spec_root)?;
+    for other in other_worktree_spec_roots(project_root)? {
+        for (prefix, n) in highest_numbers(&other)? {
+            let e = out.entry(prefix).or_insert(0);
+            *e = (*e).max(n);
+        }
+    }
+    Ok(out)
+}
+
+/// The spec roots of the project's folder in each other existing git worktree; none when
+/// `project_root` is not in a git repository.
+fn other_worktree_spec_roots(project_root: &Path) -> Result<Vec<PathBuf>> {
+    let Ok(here) = project_root.canonicalize() else {
+        return Ok(Vec::new());
+    };
+    let git = crate::git::Git::new(&here);
+    let Ok(prefix) = git.prefix() else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    for w in git.worktrees()? {
+        let Ok(project) = w.path.join(&prefix).canonicalize() else {
+            continue;
+        };
+        if project == here {
+            continue;
+        }
+        out.push(project.join(crate::config::load(&project)?.spec_root));
+    }
+    Ok(out)
+}
+
 /// Raise `highest`'s entry for `id`'s prefix to `id`'s number, if `id` is `<PREFIX>-<number>`.
 pub fn note_highest(highest: &mut BTreeMap<String, u64>, id: &str) {
     if let Some((prefix, n)) = id.rsplit_once('-') {

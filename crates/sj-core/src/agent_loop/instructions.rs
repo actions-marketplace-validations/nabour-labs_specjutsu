@@ -132,7 +132,7 @@ pub fn instructions(
     } else {
         format!("{}/{artifact}.md", rel(&c.dir, root))
     };
-    let next_ids = crate::ids::highest_numbers(spec_root)?
+    let next_ids = crate::ids::highest_numbers_across_worktrees(root, spec_root)?
         .into_iter()
         .map(|(prefix, n)| format!("{prefix}-{:03}", n + 1))
         .collect();

@@ -2293,7 +2293,7 @@ fn spec_cmd(command: SpecCommand) -> Result<ExitCode> {
             }
             let dir = authoring::new_change(&spec_root, &change, bug, small)?;
             println!("created {}", rel(&dir, &root));
-            let highest = sj_core::ids::highest_numbers(&spec_root)?;
+            let highest = sj_core::ids::highest_numbers_across_worktrees(&root, &spec_root)?;
             for (prefix, n) in &highest {
                 println!("next {prefix}-{:03}", n + 1);
             }

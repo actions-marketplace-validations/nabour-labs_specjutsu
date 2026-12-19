@@ -30,7 +30,8 @@ const LOCK_WAIT: Duration = Duration::from_secs(5);
 const LOCK_STALE: Duration = Duration::from_secs(60);
 
 /// Reserve the next `n` (1..=100) free numbers of `prefix` for `change`: one more than the
-/// highest number used under `spec_root` or held by any reservation (IDS-029..031).
+/// highest number used under `spec_root` or another worktree's spec root, or held by any
+/// reservation (IDS-029..031, IDS-033).
 pub fn reserve(
     project_root: &Path,
     spec_root: &Path,
@@ -44,7 +45,7 @@ pub fn reserve(
     if !super::is_prefix(prefix) {
         bail!("`{prefix}` is not an ID prefix: a capital letter, then capitals or digits");
     }
-    let used = super::highest_numbers(spec_root)?
+    let used = super::highest_numbers_across_worktrees(project_root, spec_root)?
         .get(prefix)
         .copied()
         .unwrap_or(0);
