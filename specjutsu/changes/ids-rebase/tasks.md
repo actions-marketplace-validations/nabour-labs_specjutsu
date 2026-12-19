@@ -7,7 +7,7 @@ Files: crates/sj-core/src/gate.rs, crates/sj-core/src/ids.rs, crates/sj-core/src
 - [x] 1.3 Rewrite task lines, splitting ranges, and print an indented line per changed file (IDS-030)
 - [x] 1.4 Rewrite linked tests' spec comments and names, branch side only (IDS-031, IDS-040, IDS-041, IDS-042)
 - [x] 1.5 Dry run (IDS-035)
-- [ ] 1.6 Refusals: unknown base, clash outside an open change (IDS-036, IDS-037)
+- [x] 1.6 Refusals: unknown base, clash outside an open change (IDS-036, IDS-037)
 - [ ] 1.7 The gate's fix line names sj ids rebase and distinct IDs (GATE-099..103, GATE-179)
 
 ## 2. Ledger
@@ -21,7 +21,7 @@ Files: crates/sj-adapters/assets/skills/sj-finish/**, crates/sj-adapters/assets/
 
 ## 4. Agent blocks
 Files: crates/sj-adapters/assets/claude/**, crates/sj-adapters/assets/agents-md/**, crates/sj-adapters/tests/**, CLAUDE.md, AGENTS.md
-- [ ] 4.1 CLAUDE.md and AGENTS.md blocks name sj ids rebase (SKILL-067)
+- [ ] 4.1 CLAUDE.md and AGENTS.md blocks name sj ids rebase (SKILL-069)
 
 ## 5. Docs
 Files: site/**, README.md, CHANGELOG.md, docs/**

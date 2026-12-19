@@ -26,6 +26,6 @@ The CLAUDE.md block and the AGENTS.md block that `sj init` writes SHALL each say
 branches take the same scenario ID, `sj ids rebase --base <default branch>` renumbers the
 branch's copy.
 
-#### Scenario: SKILL-067 Both blocks point at sj ids rebase
+#### Scenario: SKILL-069 Both blocks point at sj ids rebase
 - **WHEN** the shipped `CLAUDE.block.md` and `AGENTS.block.md` are read
 - **THEN** each has a line naming `sj ids rebase` and a scenario ID that another branch took
