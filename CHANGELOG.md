@@ -6,6 +6,13 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `sj status --worktrees`: every worktree's open changes, each read from that worktree's own
+  spec root and ledger, with `missing` for a worktree whose folder is gone. It names each pair
+  of open changes in different worktrees whose `Files:` globs can touch the same path
+  (`overlap a b: <glob> ~ <glob>`) and each change with no `Files:` line. `--json` prints
+  `worktrees` and `overlaps` arrays.
+
 ### Changed
 - `sj-finish` asks before each outward step: pushing the branch, opening the PR and merging.
   The user's own request is the yes for the step it names ("open the PR" covers the push and
