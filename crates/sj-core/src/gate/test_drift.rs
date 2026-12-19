@@ -69,13 +69,13 @@ pub(super) fn check(
         let fork = git.merge_base(commit, mb)?;
         let by_base: BTreeSet<String> = git.diff_names(&fork, mb)?.into_iter().collect();
         let since_commit = git.changed_files(commit)?;
-        let mut merged: BTreeMap<String, (String, Vec<u8>)> = BTreeMap::new();
+        let mut merged: BTreeMap<String, String> = BTreeMap::new();
         for f in since_commit
             .iter()
             .filter(|f| by_base.contains(*f) && (holds_tests.contains(*f) || is_support(f)))
         {
-            if let Some(blob) = with_base_changes(&git, commit, &fork, mb, f)? {
-                merged.insert(f.clone(), blob);
+            if let Some(id) = with_base_changes(&git, commit, &fork, mb, f)? {
+                merged.insert(f.clone(), id);
             }
         }
         // Compared as git stores them, so line-ending conversion of the working tree is no change.
@@ -83,7 +83,7 @@ pub(super) fn check(
             .into_iter()
             .filter(|f| off_base.contains(f) || touched.contains(f.as_str()))
             .filter(|f| match merged.get(f) {
-                Some((id, _)) => git
+                Some(id) => git
                     .run(&["hash-object", "--", f])
                     .map_or(true, |head| head.trim() != id),
                 None => true,
@@ -181,8 +181,10 @@ pub(super) fn check(
                 let mut args = vec!["checkout", commit.as_str(), "--"];
                 args.extend(overlay.iter().map(String::as_str));
                 Git::new(wt).run(&args)?;
-                for (path, (_, bytes)) in merged.iter().filter(|(p, _)| overlay.contains(*p)) {
-                    std::fs::write(wt.join(path), bytes)?;
+                // In working-tree form, as `git checkout` wrote the other files (GATE-184).
+                let wt_git = Git::new(wt);
+                for (path, id) in merged.iter().filter(|(p, _)| overlay.contains(*p)) {
+                    std::fs::write(wt.join(path), wt_git.blob_for_checkout(id, path)?)?;
                 }
                 Ok(())
             },
@@ -242,7 +244,8 @@ pub(super) fn check(
 }
 
 /// `path` as `commit` has it, with the base's changes since `fork` (where `commit` branched from
-/// the base) up to `mb` merged in, byte for byte, as its object id and bytes (GATE-179/182).
+/// the base) up to `mb` merged in, byte for byte, as the id of its blob (GATE-179/182), which is
+/// written to the object store.
 /// `None` when the base didn't change it, a version is missing or isn't a regular file, a side
 /// that both changed is binary (GATE-183), or the merge conflicts (GATE-181): the commit's file is
 /// replayed as it is.
@@ -252,7 +255,7 @@ fn with_base_changes(
     fork: &str,
     mb: &str,
     path: &str,
-) -> Result<Option<(String, Vec<u8>)>> {
+) -> Result<Option<String>> {
     let (Some(ours), Some(ancestor), Some(theirs)) = (
         git.show_blob(commit, path)?,
         git.show_blob(fork, path)?,
@@ -265,7 +268,7 @@ fn with_base_changes(
     }
     // Only the base changed it, or both changed it the same way.
     if ours.0 == ancestor.0 || ours.0 == theirs.0 {
-        return Ok(Some(theirs));
+        return Ok(Some(theirs.0));
     }
     // `git merge-file` refuses what git takes for binary: a NUL in the first 8000 bytes.
     let binary = |b: &[u8]| b[..b.len().min(8000)].contains(&0);
@@ -291,8 +294,8 @@ fn with_base_changes(
     };
     std::fs::write(&files[0], &bytes)?;
     let file = files[0].to_string_lossy();
-    let id = git.run(&["hash-object", "--no-filters", "--", &file])?;
-    Ok(Some((id.trim().to_string(), bytes)))
+    let id = git.run(&["hash-object", "-w", "--no-filters", "--", &file])?;
+    Ok(Some(id.trim().to_string()))
 }
 
 /// The last commit after `mb` whose `test(<IDs>)` subject names each of `targets`, with the IDs

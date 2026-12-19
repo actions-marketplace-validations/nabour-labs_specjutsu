@@ -323,6 +323,23 @@ impl Git {
         Ok(Some((id.to_string(), out.stdout)))
     }
 
+    /// Blob `id` as a checkout writes it at `path`, relative to the root: with the line-ending
+    /// and filter attributes for `path` applied.
+    pub fn blob_for_checkout(&self, id: &str, path: &str) -> Result<Vec<u8>> {
+        let out = Command::new("git")
+            .args(["cat-file", "--filters", &format!("--path={path}"), id])
+            .current_dir(&self.root)
+            .output()
+            .context("running git (is it installed and on PATH?)")?;
+        if !out.status.success() {
+            bail!(
+                "git cat-file --filters {id} ({path}) failed: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            );
+        }
+        Ok(out.stdout)
+    }
+
     /// The three-way merge of `ours`, `base` and `theirs` (`git merge-file`); `None` when it
     /// conflicts.
     pub fn merge_file(&self, ours: &Path, base: &Path, theirs: &Path) -> Result<Option<Vec<u8>>> {
