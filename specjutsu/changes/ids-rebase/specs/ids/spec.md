@@ -39,6 +39,19 @@ and exit 0. With no clash it SHALL print `0 clashes`, change no file and exit 0.
 - **THEN** `feature`'s tests read `fn math_003_multiplies()` and `// spec: MATH-003`, and
   `fn math_002_subtracts()` is unchanged
 
+#### Scenario: IDS-040 A test linked through its group follows the new ID
+- **WHEN** after the IDS-029 setup `feature` has `tests/mult.test.ts` with
+  `describe("MATH-002 Multiplies", () => { it("by one", ...) })` and `tests/test_mult.py` with
+  `@pytest.mark.spec("MATH-002")` on `class TestMult` holding `def test_by_one(self)`, and
+  `sj ids rebase --base main` runs
+- **THEN** the title reads `describe("MATH-003 Multiplies"`, the marker reads
+  `@pytest.mark.spec("MATH-003")`, and no other byte of either file changes
+
+#### Scenario: IDS-041 A spec comment above a doc block follows the new ID
+- **WHEN** after the IDS-029 setup `feature` has `tests/mult.test.ts` with `// spec: MATH-002`, then
+  `/** Multiplies by one. */`, then `it("multiplies", ...)`, and `sj ids rebase --base main` runs
+- **THEN** the comment reads `// spec: MATH-003`, and no other byte of the file changes
+
 #### Scenario: IDS-032 A duplicate after merging the base renumbers the change's copy
 - **WHEN** `feature` adds `MATH-002 Multiplies` in open change `mult`, merges `main`, which has
   `MATH-002 Subtracts` in `specs/math/spec.md`, and `sj ids rebase --base main` runs
