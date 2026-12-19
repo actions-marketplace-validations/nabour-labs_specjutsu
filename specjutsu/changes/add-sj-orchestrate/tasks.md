@@ -26,8 +26,8 @@ Files: skills/sj-orchestrate/**, crates/sj-adapters/assets/skills/sj-orchestrate
 
 ## 4. Docs
 Files: README.md, site/manual.html, site/index.html, docs/skill-evals.md, CHANGELOG.md
-- [ ] 4.1 README: the skill chain section (running several features), the skills table and the Claude-only note (no-scenario: docs)
-- [ ] 4.2 site/manual.html: skill chain section and the Claude Code adapter list (no-scenario: docs)
-- [ ] 4.3 site/index.html: the skills list (no-scenario: docs)
-- [ ] 4.4 docs/skill-evals.md: pressure tests for sj-orchestrate ("just merge them all", a refused start, two features on the same file) (no-scenario: docs)
-- [ ] 4.5 CHANGELOG entry under Unreleased (no-scenario: docs)
+- [x] 4.1 README: the skill chain section (running several features), the skills table and the Claude-only note (no-scenario: docs)
+- [x] 4.2 site/manual.html: skill chain section and the Claude Code adapter list (no-scenario: docs)
+- [x] 4.3 site/index.html: the skills list (no-scenario: docs)
+- [x] 4.4 docs/skill-evals.md: pressure tests for sj-orchestrate ("just merge them all", a refused start, two features on the same file) (no-scenario: docs)
+- [x] 4.5 CHANGELOG entry under Unreleased (no-scenario: docs)
