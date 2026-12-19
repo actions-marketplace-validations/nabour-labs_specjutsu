@@ -101,6 +101,9 @@ pub fn rebase(
     // The open changes' identified scenarios under `## ADDED Requirements`, the only ones
     // renumbered (IDS-039): (ID, file, line, name, text).
     let mut in_changes = Vec::new();
+    // The identified scenarios outside the open changes, in `specs/`: a clash there can't be
+    // renumbered and is refused (IDS-037). A change's other copies are left alone (IDS-039).
+    let mut elsewhere = Vec::new();
     let mut head_scenarios = Vec::new();
     for file in spec::discover_spec_files(&head_spec_root)? {
         let content = std::fs::read_to_string(&file)
@@ -109,7 +112,9 @@ pub fn rebase(
         for (s, text) in spec::scenario_texts(&file, &content) {
             head_scenarios.push(s.clone());
             let Some(id) = s.id else { continue };
-            if file.starts_with(&changes_dir) && added(s.line) {
+            if !file.starts_with(&changes_dir) {
+                elsewhere.push((id.clone(), file.clone(), s.line, text.clone()));
+            } else if added(s.line) {
                 in_changes.push((id.clone(), file.clone(), s.line, s.name, text.clone()));
             }
             if !mb_ids.contains(&id) {
@@ -126,15 +131,40 @@ pub fn rebase(
         .iter()
         .map(|d| (&d.id, d.second.0.as_path(), d.second.1))
         .collect();
+    let mut highest = std::mem::take(&mut clashes.highest);
+    let clashes_at = |id: &String, file: &Path, line: usize, text: &str| {
+        (taken.contains(id) || seconds.contains(&(id, file, line))) && !clashes.tip_has(id, text)
+    };
+
+    // A clash outside an open change's added scenarios is refused before anything is written.
+    let stuck: Vec<String> = elsewhere
+        .iter()
+        .filter(|(id, file, line, text)| clashes_at(id, file, *line, text))
+        .map(|(id, file, line, _)| {
+            let shown = file.strip_prefix(root).unwrap_or(file);
+            let shown = shown.display().to_string().replace('\\', "/");
+            format!("{id} at {shown}:{line}")
+        })
+        .collect();
+    if !stuck.is_empty() {
+        anyhow::bail!(
+            "{} clash{} with {base} outside an open change's ADDED Requirements, so sj ids rebase \
+             can't renumber {}: {}; renumber {} by hand",
+            stuck.len(),
+            if stuck.len() == 1 { "" } else { "es" },
+            if stuck.len() == 1 { "it" } else { "them" },
+            stuck.join(", "),
+            if stuck.len() == 1 { "it" } else { "them" },
+        );
+    }
 
     in_changes.sort_by(|a, b| (&a.0, &a.1, a.2).cmp(&(&b.0, &b.1, b.2)));
     let mut out = Vec::new();
     for (id, file, line, name, text) in in_changes {
-        let clashes_here = taken.contains(&id) || seconds.contains(&(&id, file.as_path(), line));
-        if !clashes_here || clashes.tip_has(&id, &text) {
+        if !clashes_at(&id, &file, line, &text) {
             continue;
         }
-        let Some(to) = super::clash::take_next(&id, &mut clashes.highest) else {
+        let Some(to) = super::clash::take_next(&id, &mut highest) else {
             continue;
         };
         out.push(Renumbered {
