@@ -3272,7 +3272,7 @@ fn skill_094_reserved_ids_go_in_the_brief_and_are_released_when_done() {
         "feature-brief.md has no reserved-IDs line:\n{brief}"
     );
     assert!(
-        item_with(brief, &["`QUESTION`", "outside", "id"]).is_some(),
+        item_with(brief, &["`QUESTION`", "id outside"]).is_some(),
         "feature-brief.md does not say to send a `QUESTION` before using an ID outside the \
          reserved IDs:\n{brief}"
     );
