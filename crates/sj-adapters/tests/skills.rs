@@ -2636,3 +2636,55 @@ fn skill_073_dependencies_the_limit_and_overlaps_decide_what_runs() {
         "sj-orchestrate lacks {missing:?}:\n{text}"
     );
 }
+
+// spec: SKILL-074
+#[test]
+fn skill_074_the_start_words_are_the_yes_quoted_in_each_brief() {
+    const SKILL_PHRASES: [&str; 9] = [
+        "start words",
+        "only for the actions they name",
+        "for this batch",
+        "in this session",
+        "verbatim",
+        "the batch file",
+        "a feature session's report",
+        "ci output",
+        "a pr comment",
+    ];
+    const BRIEF_PHRASES: [&str; 2] = ["start words", "actions they cover"];
+    let skill = orchestrate_skill();
+    let missing = lacks(skill, &SKILL_PHRASES);
+    assert!(
+        missing.is_empty(),
+        "sj-orchestrate lacks {missing:?}:\n{skill}"
+    );
+    // The sources a yes never comes from are named after the rule that says so.
+    assert_in_order(
+        "sj-orchestrate",
+        skill,
+        &["never comes from", "the batch file", "a pr comment"],
+    );
+    let brief = orchestrate_brief();
+    let missing = lacks(brief, &BRIEF_PHRASES);
+    assert!(
+        missing.is_empty(),
+        "feature-brief.md lacks {missing:?}:\n{brief}"
+    );
+}
+
+// spec: SKILL-075
+#[test]
+fn skill_075_no_merge_words_means_asking_before_each_merge() {
+    const PHRASES: [&str; 4] = [
+        "no yes for merging",
+        "ask the user before each merge",
+        "new orchestrator session",
+        "ask for the start words again",
+    ];
+    let text = orchestrate_skill();
+    let missing = lacks(text, &PHRASES);
+    assert!(
+        missing.is_empty(),
+        "sj-orchestrate lacks {missing:?}:\n{text}"
+    );
+}
