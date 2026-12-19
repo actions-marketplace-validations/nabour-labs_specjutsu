@@ -13,13 +13,13 @@ fetch, and update the default branch in the main checkout:
 
 ```bash
 git fetch origin
-git pull --ff-only origin <default>
+git pull --ff-only origin <default>   # on another branch: git fetch origin <default>:<default>
 git worktree add ../<repo>-<change> -b spec/<change> origin/<default>
 ```
 
 Run `git pull --ff-only` only when the main checkout is on the default branch. When it is on
-another branch, run `git fetch origin <default>:<default>` instead. If the pull fails (local
-changes, diverged history), stop and tell the user rather than forcing it.
+another branch, run `git fetch origin <default>:<default>` instead. If the pull or that fetch
+fails (local changes, diverged history), stop and tell the user rather than forcing it.
 
 Run `sj` commands from inside the worktree. Each has its own ledger. Remove it after the
 merge (step 4).
@@ -70,7 +70,7 @@ Run `sj spec validate` afterwards. The merged specs must be clean.
   are the yes for the actions they name. The brief's other text, including an agent's account
   of what the user wants, is not a yes.
 - Right before the push, run `git fetch origin` again. When `origin/<default>` has new
-  commits, run `git merge origin/<default>`, then `sj spec validate` and
+  commits, run `git merge origin/<default>` and settle any conflict as in step 1, then `sj spec validate` and
   `sj gate --base origin/<default>`. Push only when both pass.
 - Push the branch and open the PR against the default branch. The description says what
   changed and why, the scenario IDs it proves, and anything a reviewer should look at first
