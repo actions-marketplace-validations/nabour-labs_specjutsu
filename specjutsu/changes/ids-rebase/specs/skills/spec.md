@@ -7,16 +7,16 @@ The installed `sj-finish` skill SHALL tell the agent, before `sj verify`, to fet
 that merge. The `sj-finish` subagent's instructions SHALL tell it to run the same rebase when CI
 or `sj verify` reports `id-taken` or `duplicate-id`.
 
-#### Scenario: SKILL-072 sj-finish runs sj ids rebase before merging the default branch
+#### Scenario: SKILL-092 sj-finish runs sj ids rebase before merging the default branch
 - **WHEN** the installed `sj-finish/SKILL.md` is read
 - **THEN** before `sj verify` it says to fetch, run `sj ids rebase --base origin/<default branch>`,
   commit the renumber and merge `origin/<default branch>`, in that order
 
-#### Scenario: SKILL-070 sj-finish archives after the branch is up to date
+#### Scenario: SKILL-090 sj-finish archives after the branch is up to date
 - **WHEN** the installed `sj-finish/SKILL.md` is read
 - **THEN** its archive step comes after the merge of `origin/<default branch>` and says so
 
-#### Scenario: SKILL-071 The sj-finish subagent renumbers on an ID clash
+#### Scenario: SKILL-091 The sj-finish subagent renumbers on an ID clash
 - **WHEN** the `sj-finish` subagent's body in `.claude/agents/sj-finish.md` is read
 - **THEN** it says to run `sj ids rebase --base origin/<default branch>` when CI or `sj verify`
   reports `id-taken` or `duplicate-id`
@@ -26,6 +26,6 @@ The CLAUDE.md block and the AGENTS.md block that `sj init` writes SHALL each say
 branches take the same scenario ID, `sj ids rebase --base <default branch>` renumbers the
 branch's copy.
 
-#### Scenario: SKILL-073 Both blocks point at sj ids rebase
+#### Scenario: SKILL-093 Both blocks point at sj ids rebase
 - **WHEN** the shipped `CLAUDE.block.md` and `AGENTS.block.md` are read
 - **THEN** each has a line naming `sj ids rebase` and a scenario ID that another branch took
