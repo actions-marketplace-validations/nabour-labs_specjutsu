@@ -7,7 +7,7 @@
 pub mod clash;
 mod rebase;
 
-pub use rebase::{rebase, Renumbered};
+pub use rebase::{rebase, RebasePlan, Renumbered};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

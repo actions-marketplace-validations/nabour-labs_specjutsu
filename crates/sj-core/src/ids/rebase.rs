@@ -31,7 +31,44 @@ pub struct Renumbered {
     pub not_renumbered: Vec<(PathBuf, usize, String)>,
 }
 
-/// Renumber, in the open changes' delta specs under `root`/`spec_root_rel`, each scenario whose
+/// What `sj ids rebase` would do: the IDs it renumbers and the files' new contents, written
+/// only by [`RebasePlan::write`], so a dry run (IDS-035) computes the same and writes nothing.
+#[derive(Debug, Default)]
+pub struct RebasePlan {
+    pub renumbered: Vec<Renumbered>,
+    edits: Edits,
+}
+
+impl RebasePlan {
+    /// Write each changed file's new content.
+    pub fn write(&self) -> Result<()> {
+        for (path, content) in &self.edits.0 {
+            std::fs::write(path, content)
+                .with_context(|| format!("cannot write {}", path.display()))?;
+        }
+        Ok(())
+    }
+}
+
+/// New file contents not yet written, read back in place of the file on disk.
+#[derive(Debug, Default)]
+struct Edits(BTreeMap<PathBuf, String>);
+
+impl Edits {
+    fn read(&self, path: &Path) -> Result<String> {
+        match self.0.get(path) {
+            Some(content) => Ok(content.clone()),
+            None => std::fs::read_to_string(path)
+                .with_context(|| format!("cannot read {}", path.display())),
+        }
+    }
+
+    fn set(&mut self, path: &Path, content: String) {
+        self.0.insert(path.to_path_buf(), content);
+    }
+}
+
+/// Plan the renumbering, in the open changes' delta specs under `root`/`spec_root_rel`, each scenario whose
 /// ID clashes with `base` (taken on the base tip, or duplicated at head) and whose text the base
 /// tip doesn't have under that ID. Each takes the next free number, and the tests linked to it
 /// at head but not at the base tip follow it.
@@ -40,7 +77,7 @@ pub fn rebase(
     config: &Config,
     spec_root_rel: &Path,
     base: &str,
-) -> Result<Vec<Renumbered>> {
+) -> Result<RebasePlan> {
     let git = Git::new(root);
     let base_sha = git.resolve(base)?;
     let head_sha = git.resolve("HEAD")?;
@@ -115,8 +152,9 @@ pub fn rebase(
     } else {
         TestLinks::new(root, config, &git, &base_sha, &spec_root, &head_scenarios)?
     };
+    let mut edits = Edits::default();
     for r in &mut out {
-        rewrite_heading(r)?;
+        rewrite_heading(&mut edits, r)?;
         r.changed.push(r.file.clone());
         let change = r
             .file
@@ -125,16 +163,19 @@ pub fn rebase(
             .and_then(|p| p.components().next());
         if let Some(change) = change {
             let tasks = changes_dir.join(change).join("tasks.md");
-            if rewrite_tasks(&tasks, &r.from, &r.to)? {
+            if rewrite_tasks(&mut edits, &tasks, &r.from, &r.to)? {
                 r.changed.push(tasks);
             }
         }
-        let tests = test_links.rewrite(root, &r.from, &r.to)?;
+        let tests = test_links.rewrite(&mut edits, root, &r.from, &r.to)?;
         r.changed
             .extend(tests.changed.into_iter().map(|rel| root.join(rel)));
         r.not_renumbered = tests.not_renumbered;
     }
-    Ok(out)
+    Ok(RebasePlan {
+        renumbered: out,
+        edits,
+    })
 }
 
 /// The tests the trace matcher links to each ID at head and at the base tip.
@@ -190,7 +231,7 @@ impl TestLinks {
     /// the ID on each line the scanner read it from (its `spec:` comments, markers, group
     /// title, class and name). Returns the files changed and, as (file, line, test name), each
     /// such test whose link some line still holds, as a line a base-linked test also reads does.
-    fn rewrite(&self, root: &Path, from: &str, to: &str) -> Result<Rewritten> {
+    fn rewrite(&self, edits: &mut Edits, root: &Path, from: &str, to: &str) -> Result<Rewritten> {
         let link_lines = |t: &testscan::TestFn| -> BTreeSet<usize> {
             t.id_lines
                 .iter()
@@ -225,8 +266,7 @@ impl TestLinks {
         let mut out = Rewritten::default();
         for (rel, tests) in by_file {
             let path = root.join(rel);
-            let content = std::fs::read_to_string(&path)
-                .with_context(|| format!("cannot read {}", path.display()))?;
+            let content = edits.read(&path)?;
             let mut lines: Vec<String> =
                 content.split_inclusive('\n').map(str::to_string).collect();
             let keep = shared.get(rel).cloned().unwrap_or_default();
@@ -251,8 +291,7 @@ impl TestLinks {
             }
             let new_content = lines.concat();
             if new_content != content {
-                std::fs::write(&path, new_content)
-                    .with_context(|| format!("cannot write {}", path.display()))?;
+                edits.set(&path, new_content);
                 out.changed.push(rel.to_path_buf());
             }
         }
@@ -326,9 +365,8 @@ fn added_lines(content: &str) -> impl Fn(usize) -> bool {
 }
 
 /// Replace `r.from` with `r.to` on the heading line `r.line` of `r.file`, changing no other byte.
-fn rewrite_heading(r: &Renumbered) -> Result<()> {
-    let content = std::fs::read_to_string(&r.file)
-        .with_context(|| format!("cannot read {}", r.file.display()))?;
+fn rewrite_heading(edits: &mut Edits, r: &Renumbered) -> Result<()> {
+    let content = edits.read(&r.file)?;
     let mut out = String::with_capacity(content.len());
     for (i, line) in content.split_inclusive('\n').enumerate() {
         if i + 1 == r.line {
@@ -337,13 +375,14 @@ fn rewrite_heading(r: &Renumbered) -> Result<()> {
             out.push_str(line);
         }
     }
-    std::fs::write(&r.file, out).with_context(|| format!("cannot write {}", r.file.display()))
+    edits.set(&r.file, out);
+    Ok(())
 }
 
 /// Replace `from` with `to` inside the parentheses of `tasks`' task lines, outside fenced code.
 /// A range holding `from` becomes `to` followed by what is left of the range. No other byte
 /// changes. Returns whether the file changed; a missing file is left alone.
-fn rewrite_tasks(tasks: &Path, from: &str, to: &str) -> Result<bool> {
+fn rewrite_tasks(edits: &mut Edits, tasks: &Path, from: &str, to: &str) -> Result<bool> {
     static TASK: OnceLock<Regex> = OnceLock::new();
     static PARENS: OnceLock<Regex> = OnceLock::new();
     let task_re = TASK.get_or_init(|| Regex::new(r"^\s*[-*] \[( |x|X)\]\s").unwrap());
@@ -351,8 +390,7 @@ fn rewrite_tasks(tasks: &Path, from: &str, to: &str) -> Result<bool> {
     if !tasks.is_file() {
         return Ok(false);
     }
-    let content = std::fs::read_to_string(tasks)
-        .with_context(|| format!("cannot read {}", tasks.display()))?;
+    let content = edits.read(tasks)?;
     let raw: Vec<&str> = content.split_inclusive('\n').collect();
     let lines: Vec<&str> = raw
         .iter()
@@ -383,7 +421,7 @@ fn rewrite_tasks(tasks: &Path, from: &str, to: &str) -> Result<bool> {
     if out == content {
         return Ok(false);
     }
-    std::fs::write(tasks, out).with_context(|| format!("cannot write {}", tasks.display()))?;
+    edits.set(tasks, out);
     Ok(true)
 }
 

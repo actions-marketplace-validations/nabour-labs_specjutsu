@@ -493,6 +493,9 @@ enum IdsCommand {
         /// The branch or commit to rebase the change's IDs onto.
         #[arg(long)]
         base: String,
+        /// Print the renumbers without writing a file; exit 1 when there is a clash.
+        #[arg(long)]
+        dry_run: bool,
     },
 }
 
@@ -874,11 +877,11 @@ fn run() -> Result<ExitCode> {
             ..
         } => ids_prefixes_cmd(&root, spec_root, write),
         Command::Ids {
-            command: Some(IdsCommand::Rebase { base }),
+            command: Some(IdsCommand::Rebase { base, dry_run }),
             root,
             spec_root,
             ..
-        } => ids_rebase_cmd(&root, spec_root, &base),
+        } => ids_rebase_cmd(&root, spec_root, &base, dry_run),
         Command::Ids {
             command: None,
             write,
@@ -3051,15 +3054,29 @@ fn print_task_outcome(outcome: sj_core::agent_loop::task::Outcome) -> bool {
     true
 }
 
-fn ids_rebase_cmd(root: &Path, spec_root: Option<PathBuf>, base: &str) -> Result<ExitCode> {
+fn ids_rebase_cmd(
+    root: &Path,
+    spec_root: Option<PathBuf>,
+    base: &str,
+    dry_run: bool,
+) -> Result<ExitCode> {
     let config = sj_core::config::load(root)?;
     let spec_root = spec_root.unwrap_or_else(|| PathBuf::from(&config.spec_root));
-    let renumbered = sj_core::ids::rebase(root, &config, &spec_root, base)?;
+    let plan = sj_core::ids::rebase(root, &config, &spec_root, base)?;
+    if !dry_run {
+        plan.write()?;
+    }
+    let renumbered = &plan.renumbered;
     if renumbered.is_empty() {
         println!("0 clashes");
     }
-    for r in &renumbered {
-        println!("renumbered {} to {} ({})", r.from, r.to, r.name);
+    let verb = if dry_run {
+        "would renumber"
+    } else {
+        "renumbered"
+    };
+    for r in renumbered {
+        println!("{verb} {} to {} ({})", r.from, r.to, r.name);
         for f in &r.changed {
             let shown = f.strip_prefix(root).unwrap_or(f);
             println!("  {}", shown.display().to_string().replace('\\', "/"));
@@ -3068,6 +3085,9 @@ fn ids_rebase_cmd(root: &Path, spec_root: Option<PathBuf>, base: &str) -> Result
             let shown = file.display().to_string().replace('\\', "/");
             println!("  not renumbered: {shown}:{line} {test}");
         }
+    }
+    if dry_run && !renumbered.is_empty() {
+        return Ok(ExitCode::FAILURE);
     }
     Ok(ExitCode::SUCCESS)
 }
