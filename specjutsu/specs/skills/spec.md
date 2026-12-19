@@ -476,3 +476,25 @@ the brief even after the push had one.
 #### Scenario: SKILL-062 The sj-finish subagent needs its own yes for a force-push
 - **WHEN** the `sj-finish` subagent's body in `.claude/agents/sj-finish.md` is read
 - **THEN** it says `--force` on a push needs its own yes in the brief, even after the push had one
+
+### Requirement: sj-finish takes the user's yes quoted in a started session's brief
+The installed `sj-finish` skill SHALL say that in a session started for the user by another
+session (not a dispatched subagent, whose brief names the yes as step 3 says), the user's own
+words quoted in its brief count as the user's yes for the actions those words name. Only the
+quoted words SHALL count: the brief's other text, including an agent's account of what the user
+wants, SHALL NOT.
+
+#### Scenario: SKILL-064 A started session takes the user's quoted words as the yes
+- **WHEN** the installed `sj-finish/SKILL.md` is read
+- **THEN** it says that in a session started for the user, the user's own words quoted in its brief are the yes for the actions they name, and that the brief's other text is not
+
+### Requirement: Subagent hints apply only in the main session
+The generated subagents cannot start subagents, so a skill that a generated subagent also
+runs SHALL say that its hint to hand work to a subagent applies only when the skill runs in
+the main session, and that inside the subagent the work is done there. The `sj-review` skill's
+"Delegate" hint and the `sj-finish` skill's hint to hand mechanical fixes to the `sj-finish`
+subagent SHALL each say this.
+
+#### Scenario: SKILL-067 Delegation hints are limited to the main session
+- **WHEN** the installed `sj-review/SKILL.md` and `sj-finish/SKILL.md` are read
+- **THEN** the sentence in `sj-review` that hands diff reading to subagents and the sentence in `sj-finish` that hands mechanical fixes to the `sj-finish` subagent each say it applies only in the main session, and each skill says that inside its own subagent the work is done there instead

@@ -50,7 +50,7 @@
     <img src="assets/banner.jpg" alt="The specjutsu ninja holding a glowing spec scroll marked SJ" width="2000" height="848" fetchpriority="high">
   </div>
   <div class="wrap hero-copy">
-    <span class="pill"><span class="dot"></span>v0.7.2 · open source · MIT · single binary</span>
+    <span class="pill"><span class="dot"></span>v0.7.2 · beta · open source · MIT · single binary</span>
     <h1>Master the art<br>of the <span class="grad-text">spec.</span></h1>
     <p class="lede">The <strong>power tool for spec-driven development with AI</strong>: OpenSpec or Spec Kit on steroids, with <a href="#benchmark">less than half the token cost</a> in a public benchmark.</p>
     <p class="lede">The <strong>quality gate for AI-generated code</strong>. Every spec scenario gets a test, every test fails first, and one GitHub Action refuses the pull request until both hold.</p>
@@ -335,7 +335,7 @@ trace: <span class="c-g">3 mapped</span>, <span class="c-r">1 gaps</span>, <span
         <li><strong>Machine-readable everything:</strong> every command takes <code>--json</code>.</li>
         <li><strong>Can't be talked around:</strong> where a tool can't block an edit, the CI gate still refuses unproven work.</li>
         <li><strong>TDD at the keyboard:</strong> a pre-edit hook blocks source edits until the active task's scenarios have a failing test.</li>
-        <li><strong>Ten <code>sj-*</code> skills:</strong> explore, propose, clarify, principles, apply, debug, review, verify, finish and onboard, each driven by <code>sj</code> commands.</li>
+        <li><strong>Ten <code>sj-*</code> skills:</strong> explore, propose, clarify, principles, apply, debug, review, verify, finish and onboard, each driven by <code>sj</code> commands, plus <code>sj-orchestrate</code> in Claude Code for running several features at once.</li>
         <li><strong>Any language, any repo:</strong> Rust, vitest, Jest, Playwright and pytest today, plus any runner that writes JUnit XML. Monorepos get per-package suites.</li>
       </ul>
       <p style="color:var(--muted);font-size:14px;margin-top:16px">Claude Code since v0.3.0; Codex, Cursor, Cline and a shared <code>AGENTS.md</code> since v0.4.0 (<code>sj init --agents auto</code>). Copilot, Gemini CLI, Windsurf, Kiro, Antigravity, shared <code>.agents/skills/</code> and <code>--global</code> skills since v0.5.0.</p>
@@ -354,72 +354,69 @@ trace: <span class="c-g">3 mapped</span>, <span class="c-r">1 gaps</span>, <span
         <h3>Explore</h3>
         <code class="skill">sj-explore</code>
         <p>Think the idea through: options, constraints, one agreed direction.</p>
-        <span class="model">Fable 5.2</span>
       </li>
       <li class="stage">
         <div class="n">02 · specify</div>
         <h3>Specify</h3>
         <code class="skill">sj-propose</code>
         <p>Proposal, design and scenarios with IDs. The scenarios are the acceptance criteria.</p>
-        <span class="model">Fable 5.2</span>
       </li>
       <li class="stage">
         <div class="n">03 · clarify</div>
         <h3>Clarify</h3>
         <code class="skill">sj-clarify</code>
         <p>Every open question answered with you before a line of code.</p>
-        <span class="model">Fable 5.2</span>
       </li>
       <li class="stage">
         <div class="n">04 · plan</div>
         <h3>Plan</h3>
         <code class="skill">sj-propose</code>
         <p>Tasks tied to scenarios, checked by <code>sj spec check</code> and an optional plan review.</p>
-        <span class="model">Fable 5.2</span>
       </li>
       <li class="stage loop">
         <div class="n">05 · red <span class="per-task">per task</span></div>
         <h3>Write failing tests</h3>
         <code class="skill">sj-tests</code>
         <p>A fresh subagent writes the tests and records them failing.</p>
-        <span class="model">Opus 5.5</span>
       </li>
       <li class="stage loop">
         <div class="n">06 · green <span class="per-task">per task</span></div>
         <h3>Implement</h3>
         <code class="skill">sj-implement</code>
         <p>Another subagent makes them pass, without touching the tests.</p>
-        <span class="model">Sonnet 5.5</span>
       </li>
       <li class="stage loop">
         <div class="n">07 · review <span class="per-task">per task</span></div>
         <h3>Review</h3>
         <code class="skill">sj-review</code>
         <p>A reviewer with fresh eyes checks each task, and the whole diff when there are several.</p>
-        <span class="model">Opus 5.5</span>
       </li>
       <li class="stage">
         <div class="n">08 · ship</div>
         <h3>Ship</h3>
         <code class="skill">sj-finish</code>
         <p><code>sj verify</code>, the pull request, CI fixes and the archived change. It asks before each push, PR and merge.</p>
-        <span class="model">Sonnet 5.5</span>
       </li>
     </ol>
     <div class="chain-foot">
       <ul class="checks">
         <li><strong>Enforced, not suggested:</strong> a hook blocks code before its failing test, and <code>sj verify</code> stands between the agent and "done".</li>
         <li><strong>Any agent picks it up:</strong> <code>sj init --agents auto</code> writes the skills and an instructions block that gives the chain in order, and <code>sj next</code> tells the agent its next step.</li>
+        <li><strong>Your models, your call:</strong> pick the model and effort for each stage in <code>specjutsu.toml</code>, or leave a stage out and it runs on the session's model.</li>
         <li><strong>Off the main path:</strong> <code>sj-debug</code> turns a bug into a failing scenario first; <code>sj-principles</code> sets the rules plan and review check.</li>
       </ul>
+      <figure class="models">
+        <figcaption><strong>Recommended models</strong> · you can change them</figcaption>
 <pre class="code"><span class="c-k">[models]</span>
 explore   = { model = <span class="c-s">"claude-fable-5-2"</span>,  effort = <span class="c-s">"high"</span> }
 tests     = { model = <span class="c-s">"claude-opus-5-5"</span>,   effort = <span class="c-s">"medium"</span> }
 implement = { model = <span class="c-s">"claude-sonnet-5-5"</span>, effort = <span class="c-s">"medium"</span> }
 review    = { model = <span class="c-s">"claude-opus-5-5"</span>,   effort = <span class="c-s">"high"</span> }
 finish    = { model = <span class="c-s">"claude-sonnet-5-5"</span>, effort = <span class="c-s">"low"</span> }</pre>
+        <p class="models-note">Our suggested set, not a requirement. <code>sj init</code> writes it into <code>specjutsu.toml</code> commented out: uncomment it, or set your own model and effort for any stage.</p>
+      </figure>
     </div>
-    <p class="chain-note">Models shown are our recommended set: <code>sj init</code> writes them into <code>specjutsu.toml</code> commented out, so uncomment them or choose your own per stage. Per-stage models apply in Claude Code and arrive in the next release. <a href="manual.html#skill-chain">Read the chain in the manual →</a></p>
+    <p class="chain-note">Per-stage models apply in Claude Code and arrive in the next release. <a href="manual.html#skill-chain">Read the chain in the manual →</a></p>
   </div>
 </section>
 
@@ -488,8 +485,8 @@ sj migrate --from openspec --write</pre>
       <div class="milestone done"><span class="state">shipped</span><div class="v">v0.7.0</div><p>The gate catches tests weakened after their red commit; Rust tests in modules of one test binary; <code>sj test --affected</code>; <code>sj next --brief</code> and single-subagent pairing; a commit-message git hook; tests found in Go, Ruby, Kotlin, Java, C#, Swift and Lua.</p></div>
       <div class="milestone done"><span class="state">shipped</span><div class="v">v0.7.1</div><p>The audit and the gate no longer flag a helper as weakened when many test files are renamed at once.</p></div>
       <div class="milestone done"><span class="state">shipped</span><div class="v">v0.7.2</div><p>An exemption in a proposal still counts after the change is archived, and the apply prompts tell agents to run <code>sj test</code> one at a time.</p></div>
-      <div class="milestone next"><span class="state">next</span><div class="v">Beta</div><p>Opens once specjutsu has fully replaced OpenSpec and Superpowers in our own production monorepo.</p></div>
-      <div class="milestone"><span class="state">planned</span><div class="v">v0.8</div><p>Custom workflow schemas; spec stores and worksets across repos.</p></div>
+      <div class="milestone done"><span class="state">reached</span><div class="v">Beta</div><p>In steady daily use across many projects, including production ones.</p></div>
+      <div class="milestone next"><span class="state">next</span><div class="v">v0.8</div><p>Custom workflow schemas; spec stores and worksets across repos.</p></div>
     </div>
   </div>
 </section>

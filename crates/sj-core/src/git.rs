@@ -18,6 +18,15 @@ pub struct Git {
     root: PathBuf,
 }
 
+/// One entry of `git worktree list --porcelain`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Worktree {
+    /// The worktree's folder, as git records it (absolute).
+    pub path: PathBuf,
+    /// The checked-out branch without `refs/heads/`; `None` when detached or bare.
+    pub branch: Option<String>,
+}
+
 impl Git {
     pub fn new(root: &Path) -> Self {
         Git {
@@ -207,6 +216,15 @@ impl Git {
         ])?))
     }
 
+    /// Every worktree of the repository, the main one first (`git worktree list --porcelain`).
+    pub fn worktrees(&self) -> Result<Vec<Worktree>> {
+        Ok(parse_worktrees(&self.run(&[
+            "worktree",
+            "list",
+            "--porcelain",
+        ])?))
+    }
+
     /// The root's folder in the repository, `/`-separated with a trailing `/`; empty when the
     /// root is the repository's top.
     pub fn prefix(&self) -> Result<String> {
@@ -291,6 +309,76 @@ impl Git {
     pub fn show(&self, rev: &str, path: &str) -> Result<String> {
         // `./`: git reads `<rev>:<path>` from the repository's top otherwise.
         self.run(&["show", &format!("{rev}:./{path}")])
+    }
+
+    /// The object id and raw bytes of `path`, relative to the root, at `rev`, when it is a
+    /// regular file there; `None` when `rev` has no such file, or has a link or a submodule.
+    pub fn show_blob(&self, rev: &str, path: &str) -> Result<Option<(String, Vec<u8>)>> {
+        // Paths after `--` are read from the folder git runs in, as `rev:./path` is.
+        let entry = self.run(&["ls-tree", "-z", rev, "--", path])?;
+        let Some((meta, _)) = entry.split('\0').next().and_then(|e| e.split_once('\t')) else {
+            return Ok(None);
+        };
+        let mut fields = meta.split(' ');
+        let (Some(mode), Some("blob"), Some(id)) = (fields.next(), fields.next(), fields.next())
+        else {
+            return Ok(None);
+        };
+        if mode != "100644" && mode != "100755" {
+            return Ok(None);
+        }
+        let out = Command::new("git")
+            .args(["cat-file", "blob", id])
+            .current_dir(&self.root)
+            .output()
+            .context("running git (is it installed and on PATH?)")?;
+        if !out.status.success() {
+            bail!(
+                "git cat-file blob {id} ({rev}:{path}) failed: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            );
+        }
+        Ok(Some((id.to_string(), out.stdout)))
+    }
+
+    /// Blob `id` as a checkout writes it at `path`, relative to the root: with the line-ending
+    /// and filter attributes for `path` applied (GATE-184/185).
+    pub fn blob_for_checkout(&self, id: &str, path: &str) -> Result<Vec<u8>> {
+        // `--path` is read from the repository's top, not from the folder git runs in.
+        let full = format!("{}{path}", self.prefix()?);
+        let out = Command::new("git")
+            .args(["cat-file", "--filters", &format!("--path={full}"), id])
+            .current_dir(&self.root)
+            .output()
+            .context("running git (is it installed and on PATH?)")?;
+        if !out.status.success() {
+            bail!(
+                "git cat-file --filters {id} ({path}) failed: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            );
+        }
+        Ok(out.stdout)
+    }
+
+    /// The three-way merge of `ours`, `base` and `theirs` (`git merge-file`); `None` when it
+    /// conflicts.
+    pub fn merge_file(&self, ours: &Path, base: &Path, theirs: &Path) -> Result<Option<Vec<u8>>> {
+        let out = Command::new("git")
+            .arg("merge-file")
+            .arg("-p")
+            .args([ours, base, theirs])
+            .current_dir(&self.root)
+            .output()
+            .context("running git (is it installed and on PATH?)")?;
+        match out.status.code() {
+            Some(0) => Ok(Some(out.stdout)),
+            // The exit code counts the conflicts, up to 127; an error is negative.
+            Some(1..=127) => Ok(None),
+            _ => bail!(
+                "git merge-file failed: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            ),
+        }
     }
 
     /// Commits in `range`, oldest first.
@@ -434,6 +522,23 @@ pub fn parse_hunks(diff: &str) -> Vec<Hunk> {
         .collect()
 }
 
+/// The entries of `git worktree list --porcelain`: blank-line-separated records, each
+/// starting with `worktree <path>`.
+fn parse_worktrees(out: &str) -> Vec<Worktree> {
+    let mut trees: Vec<Worktree> = Vec::new();
+    for line in out.lines() {
+        if let Some(path) = line.strip_prefix("worktree ") {
+            trees.push(Worktree {
+                path: PathBuf::from(path),
+                branch: None,
+            });
+        } else if let (Some(b), Some(t)) = (line.strip_prefix("branch "), trees.last_mut()) {
+            t.branch = Some(b.strip_prefix("refs/heads/").unwrap_or(b).to_string());
+        }
+    }
+    trees
+}
+
 /// New path to old path for the `R` entries of `git diff --name-status -z`: each entry is a
 /// status then one path, or two (old, new) for a rename or copy.
 fn parse_renames(out: &str) -> BTreeMap<String, String> {
@@ -462,5 +567,22 @@ mod rename_tests {
         let out = "M\0a.rs\0R100\0old/b.rs\0new/b.rs\0C75\0c.rs\0d.rs\0A\0e.rs\0";
         let got: Vec<_> = parse_renames(out).into_iter().collect();
         assert_eq!(got, [("new/b.rs".to_string(), "old/b.rs".to_string())]);
+    }
+}
+
+#[cfg(test)]
+mod worktree_tests {
+    use super::parse_worktrees;
+    use std::path::Path;
+
+    #[test]
+    fn reads_path_and_branch_of_each_record() {
+        let out = "worktree /r/app\nHEAD 1\nbranch refs/heads/main\n\n\
+                   worktree /r/app-a\nHEAD 2\ndetached\n\n";
+        let got = parse_worktrees(out);
+        assert_eq!(got.len(), 2);
+        assert_eq!(got[0].path, Path::new("/r/app"));
+        assert_eq!(got[0].branch.as_deref(), Some("main"));
+        assert_eq!(got[1].branch, None);
     }
 }

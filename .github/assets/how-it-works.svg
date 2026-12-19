@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-label="How specjutsu works: spec, red, green, proof, gate">
+<defs><filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8f88b3"/></marker>
+<linearGradient id="edge" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#22d3ee"/><stop offset="0.5" stop-color="#8b5cf6"/><stop offset="1" stop-color="#d946ef"/></linearGradient></defs>
+<rect x="1" y="1" width="1198" height="358" rx="18" fill="#0b0716" stroke="url(#edge)" stroke-width="2"/>
+<text x="40" y="52" font-family="Inter,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="22" font-weight="700" fill="#ece9f7">How specjutsu works</text>
+<text x="40" y="78" font-family="Inter,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="14" fill="#a59fc4">Deterministic checks at every step. No LLM decides whether the work is done.</text>
+<rect x="40" y="118" width="200" height="170" rx="14" fill="#140d28" stroke="#a78bfa" stroke-width="1.5"/>
+<circle cx="70" cy="150" r="15" fill="#a78bfa" filter="url(#glow)" opacity="0.9"/>
+<text x="70" y="155" text-anchor="middle" font-family="Inter,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="14" font-weight="800" fill="#0b0716">1</text>
+<text x="96" y="156" font-family="Inter,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="17" font-weight="800" letter-spacing="2" fill="#a78bfa">SPEC</text>
+<rect x="54" y="182" width="172" height="30" rx="6" fill="#0b0716" stroke="#2e2358"/>
+<text x="140.0" y="202" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" fill="#ece9f7">Scenario: AUTH-001</text>
+<text x="140.0" y="242" text-anchor="middle" font-family="Inter,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="13" fill="#d7d2ee">Every behaviour gets</text>
+<text x="140.0" y="262" text-anchor="middle" font-family="Inter,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="13" fill="#d7d2ee">a stable scenario ID</text>
+<line x1="243" y1="203.0" x2="267" y2="203.0" stroke="#8f88b3" stroke-width="2" marker-end="url(#ar)"/>
+<rect x="270" y="118" width="200" height="170" rx="14" fill="#140d28" stroke="#fb7185" stroke-width="1.5"/>
+<circle cx="300" cy="150" r="15" fill="#fb7185" filter="url(#glow)" opacity="0.9"/>
+<text x="300" y="155" text-anchor="middle" font-family="Inter,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="14" font-weight="800" fill="#0b0716">2</text>
+<text x="326" y="156" font-family="Inter,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="17" font-weight="800" letter-spacing="2" fill="#fb7185">RED</text>
+<rect x="284" y="182" width="172" height="30" rx="6" fill="#0b0716" stroke="#2e2358"/>
+<text x="370.0" y="202" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" fill="#ece9f7">sj test &#8594; fail</text>
+<text x="370.0" y="242" text-anchor="middle" font-family="Inter,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="13" fill="#d7d2ee">The test is written and</text>
+<text x="370.0" y="262" text-anchor="middle" font-family="Inter,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="13" fill="#d7d2ee">fails before the code</text>
+<line x1="473" y1="203.0" x2="497" y2="203.0" stroke="#8f88b3" stroke-width="2" marker-end="url(#ar)"/>
+<rect x="500" y="118" width="200" height="170" rx="14" fill="#140d28" stroke="#34d399" stroke-width="1.5"/>
+<circle cx="530" cy="150" r="15" fill="#34d399" filter="url(#glow)" opacity="0.9"/>
+<text x="530" y="155" text-anchor="middle" font-family="Inter,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="14" font-weight="800" fill="#0b0716">3</text>
+<text x="556" y="156" font-family="Inter,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="17" font-weight="800" letter-spacing="2" fill="#34d399">GREEN</text>
+<rect x="514" y="182" width="172" height="30" rx="6" fill="#0b0716" stroke="#2e2358"/>
+<text x="600.0" y="202" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" fill="#ece9f7">sj test &#8594; pass</text>
+<text x="600.0" y="242" text-anchor="middle" font-family="Inter,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="13" fill="#d7d2ee">The code makes it pass</text>
+<text x="600.0" y="262" text-anchor="middle" font-family="Inter,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="13" fill="#d7d2ee">without editing the test</text>
+<line x1="703" y1="203.0" x2="727" y2="203.0" stroke="#8f88b3" stroke-width="2" marker-end="url(#ar)"/>
+<rect x="730" y="118" width="200" height="170" rx="14" fill="#140d28" stroke="#22d3ee" stroke-width="1.5"/>
+<circle cx="760" cy="150" r="15" fill="#22d3ee" filter="url(#glow)" opacity="0.9"/>
+<text x="760" y="155" text-anchor="middle" font-family="Inter,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="14" font-weight="800" fill="#0b0716">4</text>
+<text x="786" y="156" font-family="Inter,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="17" font-weight="800" letter-spacing="2" fill="#22d3ee">PROOF</text>
+<rect x="744" y="182" width="172" height="30" rx="6" fill="#0b0716" stroke="#2e2358"/>
+<text x="830.0" y="202" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" fill="#ece9f7">proven AUTH-001</text>
+<text x="830.0" y="242" text-anchor="middle" font-family="Inter,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="13" fill="#d7d2ee">The ledger shows red</text>
+<text x="830.0" y="262" text-anchor="middle" font-family="Inter,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="13" fill="#d7d2ee">before green: sj verify</text>
+<line x1="933" y1="203.0" x2="957" y2="203.0" stroke="#8f88b3" stroke-width="2" marker-end="url(#ar)"/>
+<rect x="960" y="118" width="200" height="170" rx="14" fill="#140d28" stroke="#d946ef" stroke-width="1.5"/>
+<circle cx="990" cy="150" r="15" fill="#d946ef" filter="url(#glow)" opacity="0.9"/>
+<text x="990" y="155" text-anchor="middle" font-family="Inter,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="14" font-weight="800" fill="#0b0716">5</text>
+<text x="1016" y="156" font-family="Inter,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="17" font-weight="800" letter-spacing="2" fill="#d946ef">GATE</text>
+<rect x="974" y="182" width="172" height="30" rx="6" fill="#0b0716" stroke="#2e2358"/>
+<text x="1060.0" y="202" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" fill="#ece9f7">gate: pass</text>
+<text x="1060.0" y="242" text-anchor="middle" font-family="Inter,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="13" fill="#d7d2ee">CI re-runs new tests on</text>
+<text x="1060.0" y="262" text-anchor="middle" font-family="Inter,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="13" fill="#d7d2ee">the old code. No proof, no merge</text>
+<path d="M600.0 290 C600.0 328 370.0 328 370.0 294" fill="none" stroke="#8f88b3" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ar)"/>
+<text x="485.0" y="336" text-anchor="middle" font-family="Inter,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12" fill="#a59fc4">every task</text>
+<text x="1060.0" y="328" text-anchor="middle" font-family="Inter,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12" fill="#a59fc4">one comment on every PR</text>
+</svg>
