@@ -248,7 +248,7 @@ fn canonical(path: &Path) -> PathBuf {
 }
 
 /// `path` relative to `base`, `/`-separated, climbing with `..` where needed; both absolute.
-fn relative(path: &Path, base: &Path) -> String {
+pub(crate) fn relative(path: &Path, base: &Path) -> String {
     let p: Vec<Component> = path.components().collect();
     let b: Vec<Component> = base.components().collect();
     let common = p.iter().zip(&b).take_while(|(x, y)| x == y).count();

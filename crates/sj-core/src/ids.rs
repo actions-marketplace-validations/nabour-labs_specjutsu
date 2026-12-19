@@ -572,16 +572,11 @@ pub fn change_open_in_other_worktree(project_root: &Path, name: &str) -> Result<
     };
     for (project, spec_root) in other_worktree_projects(&here)? {
         if spec_root.join("changes").join(name).is_dir() {
-            let p: Vec<_> = project.components().collect();
-            let b: Vec<_> = here.components().collect();
-            let common = p.iter().zip(&b).take_while(|(x, y)| x == y).count();
-            let mut parts = vec!["..".to_string(); b.len() - common];
-            parts.extend(
-                p[common..]
-                    .iter()
-                    .map(|c| c.as_os_str().to_string_lossy().into_owned()),
-            );
-            return Ok(Some(parts.join("/")));
+            // Paths on different roots (Windows drives) share nothing to climb from.
+            if project.components().next() != here.components().next() {
+                return Ok(Some(project.display().to_string()));
+            }
+            return Ok(Some(crate::agent_loop::status::relative(&project, &here)));
         }
     }
     Ok(None)
