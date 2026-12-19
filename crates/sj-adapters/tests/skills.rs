@@ -2342,6 +2342,43 @@ fn skill_063_sj_finish_other_endings_asks_before_pushing_a_local_merge() {
     );
 }
 
+// spec: SKILL-064
+#[test]
+fn skill_064_sj_finish_started_session_takes_the_users_quoted_words_as_the_yes() {
+    let sentences = sj_finish_body_sentences();
+    let quoted = sentences
+        .iter()
+        .find(|s| {
+            s.contains("session")
+                && s.contains("started")
+                && s.contains("user")
+                && s.contains("own words")
+                && s.contains("quoted")
+                && s.contains("brief")
+                && s.contains("yes")
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "sj-finish must say that in a session started for the user, the user's own \
+                 words quoted in its brief are the yes: {sentences:?}"
+            )
+        });
+    assert!(
+        quoted.contains("action") && (quoted.contains("name") || quoted.contains("names")),
+        "the user's quoted words must be the yes for the actions they name: {quoted:?}"
+    );
+    assert!(
+        sentences.iter().any(|s| s.contains("brief")
+            && (s.contains("other text") || s.contains("rest of the brief"))
+            && (s.contains("is not")
+                || s.contains("isn't")
+                || s.contains("not a yes")
+                || s.contains("does not count")
+                || s.contains("never"))),
+        "sj-finish must say the brief's other text is not a yes: {sentences:?}"
+    );
+}
+
 // spec: SKILL-062
 #[test]
 fn skill_062_sj_finish_agent_needs_its_own_yes_for_a_force_push() {
