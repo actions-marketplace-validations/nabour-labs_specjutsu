@@ -295,3 +295,86 @@ proptest::proptest! {
         }
     }
 }
+
+fn sj_run(dir: &Path, args: &[&str]) -> std::process::Output {
+    Command::cargo_bin("sj")
+        .unwrap()
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap()
+}
+
+fn assert_ok(out: &std::process::Output, what: &str) {
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{what}: stdout {:?}, stderr {:?}",
+        stdout(out),
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+// spec: IDS-035
+#[test]
+fn ids_035_release_drops_a_changes_reservations() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = repo(&tmp);
+
+    let first = reserve(&main, "add-login", "AUTH", "3");
+    assert_eq!(stdout(&first), "reserved AUTH-005..007 for add-login\n");
+
+    let out = sj_run(&main, &["ids", "release", "add-login"]);
+    assert_ok(&out, "sj ids release add-login");
+    assert_eq!(stdout(&out), "released 3 reserved IDs for add-login\n");
+
+    // No spec uses AUTH-005..007, so the next free AUTH number is 5 again.
+    let next = reserve(&main, "add-logout", "AUTH", "1");
+    assert_ok(&next, "sj ids reserve add-logout AUTH 1");
+    assert_eq!(stdout(&next), "reserved AUTH-005..005 for add-logout\n");
+}
+
+// spec: IDS-036
+#[test]
+fn ids_036_archiving_releases_the_unused_reservations() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = repo(&tmp);
+
+    let first = reserve(&main, "add-login", "AUTH", "3");
+    assert_eq!(stdout(&first), "reserved AUTH-005..007 for add-login\n");
+
+    // An open, finished change whose delta spec uses AUTH-005 and AUTH-006.
+    put(
+        &main,
+        "openspec/changes/add-login/specs/auth/spec.md",
+        "## ADDED Requirements\n\n### Requirement: Remember\nThe system SHALL remember users.\n\n\
+#### Scenario: AUTH-005 Five\n- **WHEN** five\n- **THEN** five holds\n\n\
+#### Scenario: AUTH-006 Six\n- **WHEN** six\n- **THEN** six holds\n",
+    );
+    put(
+        &main,
+        "openspec/changes/add-login/tasks.md",
+        "# Tasks\n\n- [x] 1.1 Remember (AUTH-005, AUTH-006)\n",
+    );
+    git(&main, &["add", "-A"]);
+    git(&main, &["commit", "-q", "-m", "add-login"]);
+
+    let out = sj_run(&main, &["spec", "archive", "add-login"]);
+    assert_ok(&out, "sj spec archive add-login");
+
+    let v = ids_json(&main);
+    let left: Vec<&serde_json::Value> = v["reservations"]
+        .as_array()
+        .expect("reservations is an array")
+        .iter()
+        .filter(|r| r["change"] == "add-login")
+        .collect();
+    assert!(left.is_empty(), "ids.json still holds for add-login: {left:?}");
+
+    // The archived specs use AUTH-005..006 and AUTH-007 was released: 7 is next.
+    let next = reserve(&main, "add-logout", "AUTH", "1");
+    assert_ok(&next, "sj ids reserve add-logout AUTH 1");
+    assert_eq!(stdout(&next), "reserved AUTH-007..007 for add-logout\n");
+}
