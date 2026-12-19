@@ -1,0 +1,250 @@
+//! LOOP-205..LOOP-208 (specjutsu/changes/spec-approval): `sj verify` reports a change whose
+//! scenarios differ from its approval, or that has no approval, by the project's mode.
+
+use crate::support;
+
+use std::path::Path;
+
+use assert_cmd::Command;
+use support::Repo;
+
+const CONFIG: &str = "[[package]]\npath = \".\"\nsources = [\"**/*.rs\"]\n\n\
+                      [[package.suite]]\nrunner = \"cargo\"\ntests = [\"tests/**/*.rs\"]\n";
+
+const CHANGE: &str = "openspec/changes/add-oauth-login";
+
+const AUTH_005: &str = "#### Scenario: AUTH-005 Redirect to the provider\n\
+                        - **WHEN** the user picks OAuth\n- **THEN** they are redirected\n\n";
+const AUTH_006: &str = "#### Scenario: AUTH-006 Callback returns a session\n\
+                        - **WHEN** the provider calls back\n- **THEN** the status is 200\n\n";
+const AUTH_007: &str = "#### Scenario: AUTH-007 Logout ends the session\n\
+                        - **WHEN** the user logs out\n- **THEN** the session ends\n\n";
+
+fn sj(root: &Path, args: &[&str]) -> Command {
+    let mut c = Command::cargo_bin("sj").unwrap();
+    c.args(args).arg("--root").arg(root);
+    c.env("SJ_TODAY", "2026-12-19");
+    c
+}
+
+struct Out {
+    code: Option<i32>,
+    stdout: String,
+    /// stdout then stderr.
+    all: String,
+}
+
+fn run(root: &Path, args: &[&str]) -> Out {
+    let out = sj(root, args).output().unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    let all = format!("{stdout}{}", String::from_utf8_lossy(&out.stderr));
+    Out {
+        code: out.status.code(),
+        stdout,
+        all,
+    }
+}
+
+fn set_mode(repo: &Repo, mode: &str) {
+    repo.write(
+        "specjutsu.toml",
+        &format!("schema = 1\nmode = \"{mode}\"\n\n{CONFIG}"),
+    );
+}
+
+/// The delta spec of `add-oauth-login` with the given scenario blocks.
+fn delta(scenarios: &[&str]) -> String {
+    format!(
+        "## ADDED Requirements\n\n### Requirement: OAuth login\n\
+         The system SHALL sign users in with OAuth.\n\n{}",
+        scenarios.concat()
+    )
+}
+
+/// A repo on `main` in `mode`, then a `feature` branch with the change `add-oauth-login`
+/// holding `scenarios`, named by task 1.1 as `ids`.
+fn repo(mode: &str, scenarios: &[&str], ids: &str) -> Repo {
+    let repo = Repo::with_lib("");
+    repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/\n");
+    set_mode(&repo, mode);
+    repo.commit("config");
+    repo.branch("feature");
+    repo.write(
+        &format!("{CHANGE}/proposal.md"),
+        "## Why\n\nOAuth login.\n\n## What Changes\n\n- Sign in with OAuth.\n",
+    );
+    repo.write(&format!("{CHANGE}/specs/auth/spec.md"), &delta(scenarios));
+    repo.write(
+        &format!("{CHANGE}/tasks.md"),
+        &format!("# Tasks\n\n- [ ] 1.1 OAuth login ({ids})\n"),
+    );
+    sj(repo.path(), &["spec", "validate", "add-oauth-login"])
+        .assert()
+        .success();
+    repo
+}
+
+fn approve(repo: &Repo) {
+    sj(repo.path(), &["spec", "approve", "add-oauth-login"])
+        .assert()
+        .success();
+    assert!(repo.path().join(CHANGE).join("approval").is_file());
+}
+
+/// Write `tests` failing, record red, then make them pass with a source change and record
+/// green, so every scenario of the change is proven.
+fn prove(repo: &Repo, tests: &[&str]) {
+    let write = |body: &str| {
+        let src: Vec<String> = tests
+            .iter()
+            .map(|t| format!("#[test]\nfn {t}() {{ {body} }}\n"))
+            .collect();
+        repo.write("tests/oauth.rs", &src.join("\n"));
+    };
+    write("panic!(\"red\");");
+    repo.commit("red");
+    sj(repo.path(), &["test"]).assert().code(1);
+    repo.write("src/lib.rs", "pub fn oauth() {}\n");
+    write("demo::oauth(); assert_eq!(1 + 1, 2);");
+    repo.commit("green");
+    sj(repo.path(), &["test"]).assert().success();
+}
+
+/// LOOP-205's change: approved with AUTH-005 and AUTH-006, then AUTH-006's THEN edited from
+/// `is 200` to `is 2xx`, with both scenarios proven.
+fn edited_after_approval(mode: &str) -> Repo {
+    let repo = repo(mode, &[AUTH_005, AUTH_006], "AUTH-005, AUTH-006");
+    approve(&repo);
+    repo.write(
+        &format!("{CHANGE}/specs/auth/spec.md"),
+        &delta(&[AUTH_005, &AUTH_006.replace("is 200", "is 2xx")]),
+    );
+    prove(
+        &repo,
+        &[
+            "auth_005_redirects_to_the_provider",
+            "auth_006_callback_returns_a_session",
+        ],
+    );
+    repo
+}
+
+const MODIFIED: &str = "spec-changed add-oauth-login: modified AUTH-006";
+
+#[test]
+fn loop_205_a_scenario_edited_after_approval_fails_verify() {
+    let repo = edited_after_approval("guided");
+
+    let out = run(repo.path(), &["verify", "--fresh"]);
+    let lines: Vec<&str> = out.stdout.lines().collect();
+    let i = lines
+        .iter()
+        .position(|l| *l == MODIFIED)
+        .unwrap_or_else(|| panic!("no `{MODIFIED}` line in:\n{}", out.all));
+    assert_eq!(
+        lines.get(i + 1).copied(),
+        Some("        fix: ask the user to approve the new text, then run sj spec approve add-oauth-login"),
+        "{}",
+        out.all
+    );
+    assert_eq!(out.code, Some(1), "{}", out.all);
+
+    let out = run(repo.path(), &["verify", "--json"]);
+    let json: serde_json::Value =
+        serde_json::from_str(&out.stdout).unwrap_or_else(|e| panic!("{e}: {}", out.all));
+    let found = json["problems"].as_array().into_iter().flatten().any(|p| {
+        p["kind"] == "spec-changed"
+            && p["change"] == "add-oauth-login"
+            && p["ids"] == serde_json::json!(["AUTH-006"])
+    });
+    assert!(found, "{json}");
+}
+
+#[test]
+fn loop_206_added_and_removed_scenarios_count_as_changes() {
+    let repo = repo("strict", &[AUTH_005, AUTH_006], "AUTH-005, AUTH-006");
+    approve(&repo);
+    repo.write(
+        &format!("{CHANGE}/specs/auth/spec.md"),
+        &delta(&[AUTH_006, AUTH_007]),
+    );
+    repo.write(
+        &format!("{CHANGE}/tasks.md"),
+        "# Tasks\n\n- [ ] 1.1 OAuth login (AUTH-006, AUTH-007)\n",
+    );
+    prove(
+        &repo,
+        &[
+            "auth_006_callback_returns_a_session",
+            "auth_007_logout_ends_the_session",
+        ],
+    );
+
+    let out = run(repo.path(), &["verify", "--fresh"]);
+    assert!(
+        out.stdout
+            .lines()
+            .any(|l| l == "spec-changed add-oauth-login: added AUTH-007, removed AUTH-005"),
+        "{}",
+        out.all
+    );
+    assert_eq!(out.code, Some(1), "{}", out.all);
+}
+
+#[test]
+fn loop_207_a_change_with_no_approval_follows_the_mode() {
+    const LINE: &str =
+        "unapproved add-oauth-login (run sj spec approve add-oauth-login once the user agrees)";
+    let repo = repo("guided", &[AUTH_005, AUTH_006], "AUTH-005, AUTH-006");
+    prove(
+        &repo,
+        &[
+            "auth_005_redirects_to_the_provider",
+            "auth_006_callback_returns_a_session",
+        ],
+    );
+    assert!(!repo.path().join(CHANGE).join("approval").exists());
+
+    let out = run(repo.path(), &["verify", "--fresh"]);
+    assert!(
+        out.all
+            .lines()
+            .any(|l| l.starts_with("warn") && l.ends_with(LINE)),
+        "guided: no `{LINE}` warning in:\n{}",
+        out.all
+    );
+    assert!(out.stdout.lines().any(|l| l == "verify: ok"), "{}", out.all);
+    assert_eq!(out.code, Some(0), "{}", out.all);
+
+    set_mode(&repo, "strict");
+    repo.commit("strict");
+    let out = run(repo.path(), &["verify", "--fresh"]);
+    assert!(
+        out.stdout.lines().any(|l| l == LINE),
+        "strict: no `{LINE}` problem in:\n{}",
+        out.all
+    );
+    assert!(!out.stdout.contains("verify: ok"), "{}", out.all);
+    assert_eq!(out.code, Some(1), "{}", out.all);
+}
+
+#[test]
+fn loop_208_advisory_mode_only_warns_about_a_changed_spec() {
+    let repo = edited_after_approval("advisory");
+
+    let out = run(repo.path(), &["verify", "--fresh"]);
+    assert!(
+        out.all
+            .lines()
+            .any(|l| l.starts_with("warn") && l.ends_with(MODIFIED)),
+        "no `{MODIFIED}` warning in:\n{}",
+        out.all
+    );
+    assert!(
+        !out.stdout.lines().any(|l| l == MODIFIED),
+        "printed as a problem:\n{}",
+        out.all
+    );
+    assert!(out.stdout.lines().any(|l| l == "verify: ok"), "{}", out.all);
+    assert_eq!(out.code, Some(0), "{}", out.all);
+}
