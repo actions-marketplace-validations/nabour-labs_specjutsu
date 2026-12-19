@@ -22,7 +22,7 @@ Files: crates/sj-adapters/assets/skills/sj-finish/**, crates/sj-adapters/assets/
 
 ## 4. Agent blocks
 Files: crates/sj-adapters/assets/claude/**, crates/sj-adapters/assets/agents-md/**, crates/sj-adapters/tests/**, CLAUDE.md, AGENTS.md, .agents/**, .claude/**, adapters/**
-- [ ] 4.1 CLAUDE.md and AGENTS.md blocks name sj ids rebase (SKILL-093)
+- [x] 4.1 CLAUDE.md and AGENTS.md blocks name sj ids rebase (SKILL-093)
 
 ## 5. Docs
 Files: site/**, README.md, CHANGELOG.md, docs/**
