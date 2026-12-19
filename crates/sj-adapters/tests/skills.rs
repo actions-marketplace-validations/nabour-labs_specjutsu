@@ -2612,3 +2612,27 @@ fn skill_079_the_message_tags_and_how_each_is_handled() {
         "sj-orchestrate lacks {missing:?}:\n{skill}"
     );
 }
+
+// spec: SKILL-073
+#[test]
+fn skill_073_dependencies_the_limit_and_overlaps_decide_what_runs() {
+    const NAMES: [&str; 3] = ["`sj status --worktrees`", "`overlap`", "`sj-apply`"];
+    const PHRASES: [&str; 5] = [
+        "once its dependencies are merged",
+        "parallel limit",
+        "3 if the user gave none",
+        "before `sj-apply`",
+        "hold",
+    ];
+    let text = orchestrate_skill();
+    let missing = lacks_exact(text, &NAMES);
+    assert!(
+        missing.is_empty(),
+        "sj-orchestrate lacks {missing:?}:\n{text}"
+    );
+    let missing = lacks(text, &PHRASES);
+    assert!(
+        missing.is_empty(),
+        "sj-orchestrate lacks {missing:?}:\n{text}"
+    );
+}
