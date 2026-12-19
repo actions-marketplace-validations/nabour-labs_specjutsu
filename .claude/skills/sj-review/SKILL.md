@@ -34,8 +34,9 @@ scenarios it adds or modifies (`sj next` shows them per task), and the diff. If 
 - **Checklist:** if the change or project has a checklist (a `checklists/` folder or a
   `## Checklist` in design.md), go through each item and mark it.
 
-Delegate: reading a large diff file by file can go to subagents, one per area, each returning
-findings with file and line.
+Delegate, only in the main session: reading a large diff file by file can go to subagents, one
+per area, each returning findings with file and line. Inside the `sj-review` subagent, which
+can't start subagents, read the diff yourself.
 
 ## 3. Report
 
@@ -84,4 +85,4 @@ For each comment:
 4. Don't make changes nobody asked for while addressing a comment.
 
 Run `sj verify <change>` after the fixes.
-<!-- specjutsu:generated 9ffc23ee9f71c82e -->
+<!-- specjutsu:generated 6c95a4cba15437be -->

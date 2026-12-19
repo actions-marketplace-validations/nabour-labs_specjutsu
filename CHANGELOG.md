@@ -28,6 +28,10 @@ All notable changes are recorded here. The format follows
   subagent gets `Agent`, web tools or MCP tools any more. To give one an MCP server back, add
   `mcp__<server>__*` to the `tools:` line in its file; `sj update` keeps an edited agent file.
   The next `sj update` rewrites unedited agent files to add the line.
+- The `sj-review` skill's "Delegate" hint and the `sj-finish` skill's hint to hand mechanical CI
+  fixes to the `sj-finish` subagent now apply only in the main session. Inside those subagents,
+  which can't start subagents, the skill says to do the work there. Run `sj update` to get the
+  new text.
 
 ## [0.7.2] - 2026-12-18
 
