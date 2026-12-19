@@ -31,7 +31,8 @@ pub struct ScenarioText {
 pub struct Next {
     pub change: String,
     /// The `⚠ specs changed since approval: …` line when the deltas differ from the
-    /// approval (LOOP-212).
+    /// approval (LOOP-212). Printed by [`render`] only, never in a subagent's brief.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub approval_warning: Option<String>,
     pub task: String,
     /// The `Files:` globs of the task's group; empty when it has none.
@@ -300,8 +301,8 @@ pub fn render(n: &Next) -> String {
     render_with(n, true)
 }
 
-/// [`render`] for a subagent's brief: without the changed-files list and the `review:` and
-/// `pairing:` lines, which are for the controller.
+/// [`render`] for a subagent's brief: without the approval warning, the changed-files list
+/// and the `review:` and `pairing:` lines, which are for the controller.
 pub fn render_brief(n: &Next) -> String {
     render_with(n, false)
 }
@@ -322,7 +323,8 @@ fn approval_warning(c: &Change) -> Result<Option<String>> {
 
 fn render_with(n: &Next, controller: bool) -> String {
     let mut out = String::new();
-    if let Some(w) = &n.approval_warning {
+    // Controller only: a subagent cannot ask the user, so its brief never carries the line.
+    if let Some(w) = n.approval_warning.as_ref().filter(|_| controller) {
         out.push_str(w);
         out.push('\n');
     }
