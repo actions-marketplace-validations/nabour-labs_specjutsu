@@ -14,3 +14,11 @@ merge conflicts, the gate SHALL replay the commit's file unchanged.
 #### Scenario: GATE-180 A weakening after such a merge is still caught
 - **WHEN** after the merge of GATE-179, a `chore: tidy` commit on the branch weakens TXT-002's test in `tests/slug.rs` so that lazy code passes it
 - **THEN** `sj gate --base main` exits 1 with `fail    test-weakened TXT-002`, and no `test-changed` line
+
+#### Scenario: GATE-181 [keep] A conflicting base change replays the commit's file
+- **WHEN** `test(TXT-002): red` adds TXT-002's test to `tests/slug.rs` and also edits the line of the other test that calls `demo::old_name()`, `feat(TXT-002): green` follows, and then main renames `old_name` to `new_name` on that same line and in `src/extra.rs`, and is merged into the branch with the conflict resolved to `new_name`
+- **THEN** the replay uses the red commit's `tests/slug.rs` as it is, so `sj gate --base main` exits 1 with `fail    test-changed TXT-002`
+
+#### Scenario: GATE-182 [keep] A merged support file keeps its bytes
+- **WHEN** TXT-002's test reads the first bytes of `tests/fixtures/name.txt`, a Latin-1 file holding `caf\xe9`, `test(TXT-002): red` edits its first line and main edits its last line and is merged into the branch
+- **THEN** the replayed fixture holds the same bytes as head's, so `sj gate --base main` passes with no `test-weakened` line
