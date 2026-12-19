@@ -21,8 +21,8 @@ tests SHALL keep the old ID. The ledger SHALL stay append-only: no earlier recor
   reports `MATH-003` proven, latest passed
 
 #### Scenario: LEDGER-027 A same-named test in another file keeps the old ID
-- **WHEN** the ledger holds a `failed` record for `MATH-002` from `tests/test_mult.py::TestMult::test_by_one`
-  and a later `failed` record for `MATH-002` from `tests/test_sub.py::TestSub::test_by_one`, and
+- **WHEN** the ledger holds a `failed` record for `MATH-002` from `tests/test_mult.py::TestMath::test_by_one`
+  and a later `failed` record for `MATH-002` from `tests/test_sub.py::TestMath::test_by_one`, and
   `sj ids rebase` renumbers `MATH-002` to `MATH-003` only for the first
 - **THEN** `sj ledger MATH-002` still reports `MATH-002` latest failed from the second test's record,
-  and the `renumbered` record names `tests/test_mult.py::TestMult::test_by_one` only
+  and the `renumbered` record names `tests/test_mult.py::TestMath::test_by_one` only
