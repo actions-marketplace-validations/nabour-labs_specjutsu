@@ -129,7 +129,7 @@ pub fn parse(text: &str) -> std::result::Result<Approval, Unreadable> {
 
 /// What changed from approval `old` to `new`: `modified <ID>`, `added <ID>` and `removed <ID>`
 /// lines in ID order via [`gate::classify`], then `removed <r>` for each newly removed
-/// requirement and `restored <r>` for each no longer removed.
+/// requirement.
 pub fn differences(old: &Approval, new: &Approval) -> Vec<String> {
     fn fps(a: &Approval) -> Vec<Fingerprint> {
         a.scenarios
@@ -156,12 +156,6 @@ pub fn differences(old: &Approval, new: &Approval) -> Vec<String> {
             .filter(|r| !old.removed.contains(r))
             .map(|r| format!("removed {r}")),
     );
-    out.extend(
-        old.removed
-            .iter()
-            .filter(|r| !new.removed.contains(r))
-            .map(|r| format!("restored {r}")),
-    );
     out
 }
 
@@ -175,12 +169,16 @@ pub struct Approved {
 }
 
 /// Compute and write `changes/<change>/approval`, returning what it covers and what changed
-/// since the previous approval (SPEC-114).
+/// since the previous approval (SPEC-114). An old approval that cannot be parsed is
+/// overwritten and reports no differences.
 pub fn approve(c: &Change, date: NaiveDate) -> Result<Approved> {
     let a = compute(c)?;
     let path = c.dir.join(FILE);
     let differences = match std::fs::read_to_string(&path) {
-        Ok(text) => differences(&parse(&text)?, &a),
+        // An unreadable old approval is overwritten with no difference lines.
+        Ok(text) => parse(&text)
+            .map(|old| differences(&old, &a))
+            .unwrap_or_default(),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
         Err(e) => return Err(e).with_context(|| format!("cannot read {}", path.display())),
     };
