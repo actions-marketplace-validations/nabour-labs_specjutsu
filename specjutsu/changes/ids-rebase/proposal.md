@@ -38,7 +38,7 @@ None.
 
 ## Impact
 
-- `crates/sj-core/src/ids.rs`, a new `crates/sj-core/src/ids/rebase.rs` or similar, and
+- `crates/sj-core/src/ids.rs`, a new module for the rebase, and
   `crates/sj-core/src/gate.rs`: the clash checks move to code both the gate and the rebase use.
 - `crates/sj-core/src/ledger.rs`: a new `renumbered` record kind.
 - `crates/sj-cli/src/main.rs`: the `rebase` subcommand of `sj ids`.
