@@ -6,7 +6,7 @@ Files: crates/sj-core/src/gate.rs, crates/sj-core/src/ids.rs, crates/sj-core/src
 - [x] 1.2 Distinct next-free numbers for several clashes (IDS-033)
 - [x] 1.3 Rewrite task lines, splitting ranges, and print an indented line per changed file (IDS-030)
 - [x] 1.4 Rewrite linked tests' spec comments and names, branch side only (IDS-031, IDS-040, IDS-041, IDS-042)
-- [ ] 1.5 Dry run (IDS-035)
+- [x] 1.5 Dry run (IDS-035)
 - [ ] 1.6 Refusals: unknown base, clash outside an open change (IDS-036, IDS-037)
 - [ ] 1.7 The gate's fix line names sj ids rebase and distinct IDs (GATE-099..103, GATE-179)
 
