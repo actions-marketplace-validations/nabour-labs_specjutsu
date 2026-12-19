@@ -24,7 +24,9 @@ JSON object with a `worktrees` array.
 ### Requirement: sj status --worktrees names overlapping files between parallel changes
 `sj status --worktrees` SHALL compare the `Files:` globs of the open changes' `tasks.md` across
 different worktrees, and print one `overlap <change> <change>: <glob> ~ <glob>` line for each
-pair of globs that can match the same path. Two globs SHALL be taken to overlap when the part of
+pair of globs that can match the same path, once per pair even when a glob repeats across task
+groups. The same change open in two worktrees (a branch stacked on another) SHALL NOT be
+compared with itself. Two globs SHALL be taken to overlap when the part of
 one before its first `*`, `?` or `[` is a prefix of the other's, or the reverse. A change with no
 `Files:` line SHALL be named in one `no Files: line in <change>` line, since its reach is unknown.
 The JSON SHALL have an `overlaps` array with `changes` and `globs` per pair.
@@ -32,6 +34,14 @@ The JSON SHALL have an `overlaps` array with `changes` and `globs` per pair.
 #### Scenario: LOOP-183 Overlapping globs in two worktrees are named
 - **WHEN** change `a` in `../app-a` has `Files: crates/sj-core/src/gain.rs, README.md`, change `b` in `../app-b` has `Files: crates/sj-core/src/**`, and change `c` in `../app-c` has `Files: site/**`
 - **THEN** `sj status --worktrees` prints `overlap a b: crates/sj-core/src/gain.rs ~ crates/sj-core/src/**` and no overlap line naming `c`
+
+#### Scenario: LOOP-185 No repeated lines and no change against itself
+- **WHEN** change `a` is open in both `../app-a` and `../app-s` (a branch stacked on `spec/a`), its `tasks.md` lists `crates/sj-core/src/gain.rs` in two task groups, and change `b` in `../app-b` has `Files: crates/sj-core/src/**`
+- **THEN** `sj status --worktrees` prints no `overlap a a:` line, and the line `overlap a b: crates/sj-core/src/gain.rs ~ crates/sj-core/src/**` appears once for each worktree holding `a`, never twice for the same worktree
+
+#### Scenario: LOOP-186 JSON lists the overlaps
+- **WHEN** the user runs `sj status --worktrees --json` in the setup of LOOP-183
+- **THEN** the object has an `overlaps` array with one entry whose `changes` is `["a", "b"]` and whose `globs` is `["crates/sj-core/src/gain.rs", "crates/sj-core/src/**"]`
 
 #### Scenario: LOOP-184 A change without a Files line is named
 - **WHEN** change `d` in `../app-d` has a `tasks.md` with no `Files:` line
