@@ -213,7 +213,8 @@ pub type Renumbering<'a> = (&'a str, &'a str, &'a [(std::path::PathBuf, String)]
 /// Append one `renumbered` record per `(from, to, moved tests)`, naming each moved test, given
 /// as (file relative to the root, name), by the `<file>::<name>` path the ledger records it
 /// under, or by its bare name when only records under that name exist (LEDGER-027: a
-/// same-named test in another file is not matched). Nothing is written when there is no
+/// same-named test in another file is not matched), plus each `<module path>::<name>` it was
+/// recorded under, as cargo records it (LEDGER-028). Nothing is written when there is no
 /// ledger yet: no earlier record needs mapping.
 pub fn record_renumbers(root: &Path, renumbers: &[Renumbering<'_>]) -> Result<()> {
     if renumbers.is_empty() || !path(root).is_file() {
@@ -231,8 +232,17 @@ pub fn record_renumbers(root: &Path, renumbers: &[Renumbering<'_>]) -> Result<()
                     .iter()
                     .any(|r| r.test == *name && r.ids.iter().any(|id| id == from));
             let id = if bare_only { name.clone() } else { full };
-            if !tests.contains(&id) {
-                tests.push(id);
+            let by_module = records.iter().filter(|r| {
+                r.ids.iter().any(|id| id == from)
+                    && r.test
+                        .strip_suffix(name.as_str())
+                        .and_then(|p| p.strip_suffix("::"))
+                        .is_some_and(is_module_path)
+            });
+            for id in std::iter::once(id).chain(by_module.map(|r| r.test.clone())) {
+                if !tests.contains(&id) {
+                    tests.push(id);
+                }
             }
         }
         let n = Renumber {
@@ -247,6 +257,11 @@ pub fn record_renumbers(root: &Path, renumbers: &[Renumbering<'_>]) -> Result<()
         buf.push('\n');
     }
     append_lines(&path(root), &buf)
+}
+
+/// A cargo module path such as `mult` or `a::b`, not a test file: no `/` and no extension.
+fn is_module_path(prefix: &str) -> bool {
+    !prefix.is_empty() && !prefix.contains(['/', '\\', '.'])
 }
 
 /// Read a JSON Lines file: the records that parse and pass `keep`, in file order, and the
