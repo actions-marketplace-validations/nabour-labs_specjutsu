@@ -190,3 +190,78 @@ fn loop_180_each_worktree_shows_its_own_changes_and_ledger() {
         "../app-b block:\n{b_block}\n\n{text}"
     );
 }
+
+// spec: LOOP-181
+#[test]
+fn loop_181_a_worktree_whose_folder_is_gone_is_reported() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = checkouts(&tmp);
+    git(
+        &main,
+        &["worktree", "add", "-q", "../app-c", "-b", "spec/c"],
+    );
+    std::fs::remove_dir_all(tmp.join("app-c")).unwrap();
+
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .args(["status", "--worktrees"])
+        .current_dir(&main)
+        .output()
+        .unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{text}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let lines: Vec<String> = text
+        .lines()
+        .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect();
+    let find = |pred: &dyn Fn(&str) -> bool, what: &str| {
+        lines
+            .iter()
+            .position(|l| pred(l))
+            .unwrap_or_else(|| panic!("no block for {what}:\n{text}"))
+    };
+    let a = find(
+        &|l| l.contains("../app-a") && l.contains("spec/a"),
+        "../app-a (spec/a)",
+    );
+    let b = find(
+        &|l| l.contains("../app-b") && l.contains("spec/b"),
+        "../app-b (spec/b)",
+    );
+    let c = find(
+        &|l| l.contains("../app-c") && l.contains("spec/c"),
+        "../app-c (spec/c)",
+    );
+    let m = find(&|l| l.contains("main") && !l.contains("../app-"), "main");
+    let headers = [m, a, b, c];
+
+    let c_block = block(&lines, c, &headers);
+    assert!(
+        c_block.contains("missing (git worktree prune removes it)"),
+        "../app-c block:\n{c_block}\n\n{text}"
+    );
+
+    // The other worktrees are still shown with their own changes.
+    let a_block = block(&lines, a, &headers);
+    assert!(
+        a_block.contains("a 2/4 tasks"),
+        "../app-a block:\n{a_block}\n\n{text}"
+    );
+    let b_block = block(&lines, b, &headers);
+    assert!(
+        b_block.contains("b 0/3 tasks"),
+        "../app-b block:\n{b_block}\n\n{text}"
+    );
+    let main_block = block(&lines, m, &headers);
+    assert!(
+        main_block.contains("no open changes"),
+        "main block:\n{main_block}\n\n{text}"
+    );
+}
