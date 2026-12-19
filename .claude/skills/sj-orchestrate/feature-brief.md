@@ -27,15 +27,18 @@ outward action, send a `QUESTION`.
 
 ## Where you work
 
-You run in your own worktree on the branch `spec/<feature>`, made from freshly pulled main.
-Work and run every `sj` command there. Follow the project's own rules (`CLAUDE.md`,
+You run in your own worktree, made from freshly pulled main. The app named its branch from a
+slug, such as `claude/<slug>-xxxx`. As your first step, rename it to `spec/<feature>`
+(`git branch -m spec/<feature>`), or create that branch if the name is taken, and list the
+old branch in `DONE`. Work and run every `sj` command there. Follow the project's own rules (`CLAUDE.md`,
 `AGENTS.md`, hooks), such as its git identity, before every commit, push or `gh` call.
 
 ## The chain
 
 1. `sj-explore`: think the feature through.
 2. `sj-propose`: write the change: proposal, specs with scenario IDs, design and tasks.
-3. `sj-clarify`: settle every open question.
+3. `sj-clarify`: settle every open question. Then send `STATUS <feature> clarified` and wait
+   for the orchestrator's go before the next step; on hold, keep waiting.
 4. `sj-apply`: the test-first loop for each task.
 5. `sj-review`: review the whole change; only `APPROVED` goes on. Run `sj verify`; only
    `verify: ok` counts.
@@ -77,8 +80,7 @@ or deploy.
 
 ## After `MERGED`
 
-Stop the servers and background processes you started, by their id. Delete your branches
-locally and remotely if they are still there. Then send `DONE` with the PR and every branch
+Stop the servers and background processes you started, by their id. Then send `DONE` with the PR and every branch
 you used, helper branches included. Don't archive your own session: the orchestrator records
 your usage first and archives it.
-<!-- specjutsu:generated 0eb0d2cf043665bc -->
+<!-- specjutsu:generated ba48bc81195aa898 -->

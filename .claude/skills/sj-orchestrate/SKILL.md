@@ -15,9 +15,11 @@ its session tools.
 
 1. Pull the default branch (`git pull --ff-only`) and follow the project's own rules
    (`CLAUDE.md`, `AGENTS.md`, hooks), such as its git identity.
-2. Read the batch record and run `sj status --worktrees`. List the linked sessions
-   (`list_sessions` with `linked: true`). A feature whose session is gone goes back to
-   waiting, unless its PR merged: then it is finished, so run "Feature done" for it.
+2. Read the batch record and run `sj status` and `sj status --worktrees`. List the linked
+   sessions (`list_sessions` with `linked: true`). A feature whose session is gone goes back
+   to waiting, unless its PR merged: then it is finished, so run "Feature done" for it.
+   A feature back in waiting may leave a worktree and a `spec/<feature>` branch: name them
+   in its brief to reuse, or remove them as "Feature done" does before restarting it.
 3. Report in a few lines: done, in flight, next up.
 
 ## The user's start words
@@ -37,12 +39,16 @@ its session tools.
 
 - A feature starts only once its dependencies are merged. At most the user's parallel limit
   run at once, 3 if the user gave none.
-- Start one session per feature (`start_session`), in a worktree on `spec/<feature>` from
-  freshly pulled main, with the brief in `feature-brief.md` filled in.
+- Before starting a feature, compare its expected files with those of the running
+  features. If they overlap, hold it until the other one merges.
+- Start one session per feature (`start_session`), in a worktree from freshly pulled main,
+  with the brief in `feature-brief.md` filled in. The app names the branch from a slug, so
+  the session renames it to `spec/<feature>` first and lists the old name in `DONE`.
 - If starting a session is refused, as it is on a turn another session's message started,
   offer it as a card instead, tell the user to click it, and don't retry.
-- Before `sj-apply`, run `sj status --worktrees` and hold a feature that an `overlap` line
-  names until the other one merges.
+- A feature sends `STATUS <feature> clarified` and waits. Then, before `sj-apply`, run
+  `sj status --worktrees` and answer go, or hold a feature that an `overlap` line names
+  until the other one merges.
 
 ## Messages
 
@@ -50,10 +56,14 @@ Feature sessions send you one tag per message; you are woken when they do.
 
 - `STATUS`: record it. Tell the user only on a stage change, in one line.
 - `QUESTION`: answer it yourself only from the specs or docs, and quote the passage.
-  Otherwise ask the user and send the answer back quoting the user's words.
+  Otherwise ask the user and send the answer back quoting the user's words. A `QUESTION`
+  asking for a yes to an outward action is always asked of the user, never answered from
+  specs or docs.
 - `BLOCKED`: the feature needs the user (an account, a key, a purchase). Ask the user. It
   frees the slot.
 - `PR`: bind the PR (`bind_pr`) and turn on the PR monitor with Auto-fix (`set_monitor`).
+  Both act on your session: forward each CI or review event to the feature session
+  (`send_message`) and never fix it yourself.
 - `READY`: run the merge gate.
 - `DONE`: run "Feature done".
 
@@ -61,11 +71,13 @@ You send back answers, `MERGED`, or a PR sent back with the reason (`send_messag
 
 ## Merge gate
 
+- First, the yes: start words that name merging, or the user's yes in chat for this PR, in
+  this session. Without it, ask.
 - Merge one PR at a time, once its checks are green and the final `sj-review` is `APPROVED`
   on the current head. A behaviour fix after the review needs a re-review. Otherwise send it
   back with the reason.
-- Merge with `gh pr merge` without `--delete-branch`: it fails while the branch is in a
-  worktree. Delete the remote branch separately (`git push origin --delete <branch>`).
+- Merge with `gh pr merge` and the method the repo allows (`--squash`, `--merge` or
+  `--rebase`), without `--delete-branch`: it fails while the branch is in a worktree. Delete the remote branch separately (`git push origin --delete <branch>`).
 - Send `MERGED` to the feature. Ask the other running sessions to merge `origin/main`.
 - Auto-fix doesn't wake you when checks turn green. Each time you wake, run `gh pr checks`
   on the PRs waiting to merge. Don't poll.
@@ -74,17 +86,19 @@ You send back answers, `MERGED`, or a PR sent back with the reason (`send_messag
 
 1. Check the PR merged (`gh pr view --json state`) and pull the default branch.
 2. Record usage before archiving: `sj usage --json --session <feature session> --branch <b>`,
-   with a `--branch` for each branch the `DONE` message names. Put it in the batch record.
+   with a `--branch` for each branch the `DONE` message names. They are OR'd, so the figure
+   is the union and covers helper branches. Put it in the batch record.
 3. Then archive the session (`archive_session`).
 4. If `git worktree list` still shows its worktree, run `git worktree remove <path>` and
    `git worktree prune`.
-5. Delete its branches locally (`git branch -d`) and remotely if still there.
+5. Delete its branches locally with `git branch -D` (after a squash or rebase `-d` refuses;
+   step 1 confirmed the merge) and remotely if still there.
 6. Mark it finished and start the next feature that is ready.
 
 ## End of the batch
 
-When every feature is finished, record your own usage with `sj usage --session` at the end
-of the batch. Show the totals and the user's to-dos, then stop. Tell the user to start a
+When every feature is finished, record your own usage with `sj usage --session` and your own
+session id (from `get_session`) at the end of the batch. Show the totals and the user's to-dos, then stop. Tell the user to start a
 fresh orchestrator session for each batch: every event re-reads the whole conversation.
 
 ## Rules
@@ -93,4 +107,4 @@ fresh orchestrator session for each batch: every event re-reads the whole conver
 - Never merge a PR that is not green. Never release or deploy.
 - Send out-of-scope findings to the feature that owns the area, or to the user.
 - One line per event; summaries only when asked or at the end of the batch.
-<!-- specjutsu:generated b77a6bc38017df1d -->
+<!-- specjutsu:generated 8d99159614daa381 -->
