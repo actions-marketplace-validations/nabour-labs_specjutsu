@@ -189,11 +189,11 @@ The `antigravity` adapter SHALL install `agents-md` and add a hook named `specju
 - **THEN** the user hook is unchanged, `.agents/hooks.json` holds a `specjutsu` hook beside it, `sj hook antigravity pre-edit` prints `{"decision":"deny","reason":"write a failing test for AUTH-005 first (sj test AUTH-005)"}` and exits 0, and `sj doctor` prints `antigravity: hook`
 
 ### Requirement: Skills are shared through .agents/skills
-When an installed agent other than Claude Code reads skills from `.agents/skills/`, `sj init` SHALL write the `sj-*` skills there with the same content rules as `.claude/skills/`. Claude Code SHALL keep its copy under `.claude/skills/`; skills SHALL be written as files, not symbolic links. `sj update` SHALL keep both copies in step, keep hand-edited skills unless `--force`, and `sj init --remove-agents` SHALL delete `.agents/skills/sj-*` once no installed agent reads that folder.
+When an installed agent other than Claude Code reads skills from `.agents/skills/`, `sj init` SHALL write the shared `sj-*` skills there with the same content rules as `.claude/skills/`. Claude Code SHALL keep its copy under `.claude/skills/`, which also holds the Claude-only skills; skills SHALL be written as files, not symbolic links. `sj update` SHALL keep both copies in step, keep hand-edited skills unless `--force`, and `sj init --remove-agents` SHALL delete `.agents/skills/sj-*` once no installed agent reads that folder.
 
 #### Scenario: ADAPT-032 Codex and Gemini share one skills folder
 - **WHEN** `sj init --agents claude,codex,gemini` runs
-- **THEN** each `sj-*` skill exists once under `.agents/skills/` and once under `.claude/skills/`, and the two copies of `sj-apply/SKILL.md` are byte-identical
+- **THEN** each shared `sj-*` skill exists once under `.agents/skills/` and once under `.claude/skills/`, and the two copies of `sj-apply/SKILL.md` are byte-identical
 
 #### Scenario: ADAPT-033 Removing the last reader removes the shared skills
 - **WHEN** `codex` and `gemini` are installed, `sj init --remove-agents codex` runs, then `sj init --remove-agents gemini` runs
@@ -494,11 +494,16 @@ NOT be a problem and SHALL NOT change the exit code.
 
 ### Requirement: The Claude Code adapter writes a subagent per dispatched stage
 The Claude Code adapter SHALL write `.claude/agents/sj-tests.md`, `sj-single.md`, `sj-implement.md`,
-`sj-review.md` and `sj-finish.md`, each with `name` set to its file name, a `description`, and
-`model` set to its stage's model from `[models]`, or `inherit` when none is set, and an
-`effort` line only when the stage sets one. `sj-single` SHALL take the `tests` stage's model
-and effort. They SHALL carry the generated-file marker, be kept
-when edited by hand (unless `--force`), and be removed with the adapter when unedited.
+`sj-review.md` and `sj-finish.md`, each with `name` set to its file name, a `description`, a
+`tools` line naming the tools the agent may use, and `model` set to its stage's model from
+`[models]`, or `inherit` when none is set, and an `effort` line only when the stage sets one.
+`sj-single` SHALL take the `tests` stage's model and effort. The `tools` line SHALL come right
+after `description` and SHALL be, for `sj-review`,
+`tools: Read, Grep, Glob, Bash, Skill, Monitor, TaskStop`, and for each of the other four,
+`tools: Read, Grep, Glob, Edit, Write, Bash, Skill, Monitor, TaskStop`. No agent's `tools`
+line SHALL name `Agent`, `Task`, `NotebookEdit` or any tool starting `mcp__`. They SHALL carry
+the generated-file marker, be kept when edited by hand (unless `--force`), and be removed with
+the adapter when unedited.
 
 #### Scenario: ADAPT-080 Each stage gets an agent with its model
 - **WHEN** `specjutsu.toml` has `[models]` with `tests = { model = "opus", effort = "medium" }` and `implement = { model = "sonnet" }`, and `sj init --agents claude` runs
@@ -515,6 +520,22 @@ when edited by hand (unless `--force`), and be removed with the adapter when une
 #### Scenario: ADAPT-106 The single agent runs on the tests model
 - **WHEN** `specjutsu.toml` has `[models]` with `tests = { model = "opus", effort = "medium" }` and `implement = { model = "sonnet" }`, and `sj init --agents claude` runs
 - **THEN** `.claude/agents/sj-single.md` has the frontmatter lines `name: sj-single`, `model: opus` and `effort: medium`
+
+#### Scenario: ADAPT-107 The reviewer gets no edit tools
+- **WHEN** `sj init --agents claude` runs
+- **THEN** the frontmatter of `.claude/agents/sj-review.md` has the line `tools: Read, Grep, Glob, Bash, Skill, Monitor, TaskStop`, and that line names none of `Edit`, `Write` and `NotebookEdit`
+
+#### Scenario: ADAPT-108 The writers get edit tools
+- **WHEN** `sj init --agents claude` runs
+- **THEN** the frontmatter of each of `.claude/agents/sj-tests.md`, `sj-single.md`, `sj-implement.md` and `sj-finish.md` has the line `tools: Read, Grep, Glob, Edit, Write, Bash, Skill, Monitor, TaskStop`
+
+#### Scenario: ADAPT-109 No agent can start subagents or call MCP tools
+- **WHEN** `specjutsu.toml` has `[models]` with `review = { model = "opus", effort = "high" }`, and `sj init --agents claude` runs
+- **THEN** each of the five agents has exactly one `tools:` frontmatter line, it is the line right after `description:`, and it names neither `Agent` nor `Task` and nothing starting `mcp__`; in `.claude/agents/sj-review.md` it is followed by `model: opus` and then `effort: high`
+
+#### Scenario: ADAPT-110 sj update adds the tools line and keeps hand-edited agents
+- **WHEN** `sj init --agents claude` ran, then the `tools:` line was taken out of `.claude/agents/sj-review.md` and its generated-file marker rewritten to match, as an older `sj` wrote it, `.claude/agents/sj-tests.md` was edited by hand to add `mcp__github__*` to its `tools:` line, and `sj update` runs twice
+- **THEN** the first run prints `updated .claude/agents/sj-review.md` and `modified .claude/agents/sj-tests.md (kept; sj update --force replaces it)`, `sj-review.md` has `tools: Read, Grep, Glob, Bash, Skill, Monitor, TaskStop` again, `sj-tests.md` keeps `mcp__github__*`, and the second run changes no file
 
 ### Requirement: Claude Code skills carry their stage's model
 The Claude Code copy of a skill SHALL have `model:` and `effort:` frontmatter lines, after
@@ -622,3 +643,35 @@ merge, rebase and cherry-pick skip and the handling of internal errors SHALL be 
 #### Scenario: ADAPT-100 An unreadable message file never blocks
 - **WHEN** `sj hook git commit-msg missing.txt` runs and `missing.txt` does not exist
 - **THEN** it prints a `specjutsu: hook error:` line naming `missing.txt` and exits 0
+
+### Requirement: Claude-only skills are installed for Claude Code alone
+The Claude Code adapter SHALL install the Claude-only skill `sj-orchestrate` and its reference
+`feature-brief.md` into `.claude/skills/` wherever it installs the `sj-*` skills, in the project
+and in the home folder, with the same rules: `sj update` brings an unedited copy up to date and
+keeps a hand-edited one unless `--force`, and removing the adapter removes an unedited copy and
+keeps a hand-edited one. No other adapter, and not the shared `.agents/skills/` folder, SHALL
+receive it.
+
+#### Scenario: ADAPT-115 The Claude adapter installs sj-orchestrate
+- **WHEN** a project with the Claude Code adapter runs `sj update`
+- **THEN** `.claude/skills/sj-orchestrate/SKILL.md` and `.claude/skills/sj-orchestrate/feature-brief.md` exist and match the embedded copies byte for byte
+
+#### Scenario: ADAPT-116 Shared skills and other tools never get sj-orchestrate
+- **WHEN** a project installs the Codex, Gemini CLI, Antigravity, Cursor, Copilot, Windsurf and Kiro adapters alongside Claude Code and runs `sj update`
+- **THEN** `.agents/skills/` holds the ten `sj-*` skills and no `sj-orchestrate`, and no file outside `.claude/` and the `CLAUDE.md` block (ADAPT-119) names `sj-orchestrate`
+
+#### Scenario: ADAPT-117 The global Claude install has it too
+- **WHEN** the user installs the Claude Code adapter in the home folder
+- **THEN** `~/.claude/skills/sj-orchestrate/SKILL.md` exists and `~/.agents/skills/` has no `sj-orchestrate`
+
+#### Scenario: ADAPT-118 A hand-edited sj-orchestrate is kept, an unedited one removed
+- **WHEN** `.claude/skills/sj-orchestrate/SKILL.md` was edited by hand and the user runs `sj update`, and later removes the Claude Code adapter
+- **THEN** `sj update` keeps the edited file and names it as kept, `sj update --force` replaces it, and removing the adapter keeps the edited file and removes the unedited `feature-brief.md`
+
+### Requirement: The CLAUDE.md block names sj-orchestrate
+The Claude Code `CLAUDE.md` block's `Also:` line SHALL name `sj-orchestrate` for running several
+features at once. The `AGENTS.md` block SHALL NOT name it.
+
+#### Scenario: ADAPT-119 Only the CLAUDE.md block names sj-orchestrate
+- **WHEN** `sj update` writes the `CLAUDE.md` block and the `AGENTS.md` block
+- **THEN** the `CLAUDE.md` block's `Also:` line names `sj-orchestrate` and the `AGENTS.md` block does not

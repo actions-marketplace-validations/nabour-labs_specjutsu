@@ -6,13 +6,69 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `sj-orchestrate`, a Claude Code skill only you start, runs a batch of features at once: one
+  session and worktree per feature through the whole chain, no two with overlapping files at
+  once, dependencies first, merges one green and approved PR at a time on your start words,
+  records `sj usage` before archiving each session and cleans up its worktree and branches.
+  `sj update` installs it in `.claude/skills/` only, and the `CLAUDE.md` block names it.
+- `sj-orchestrate` runs a retro after each merge (`retro.md`): it turns the feature's ledger,
+  review rounds and questions into proposals for `principles.md`, `[models]`, `[review]` or the
+  templates, each applied only on your yes, and writes lessons about specjutsu's own skills as
+  issue-ready reports instead of editing them.
+- `sj status --worktrees`: every worktree's open changes, each read from that worktree's own
+  spec root and ledger, with `missing` for a worktree whose folder is gone. It names each pair
+  of open changes in different worktrees whose `Files:` globs can touch the same path
+  (`overlap a b: <glob> ~ <glob>`) and each change with no `Files:` line. `--json` prints
+  `worktrees` and `overlaps` arrays.
+- `sj usage [<change>]` reports the tokens a change cost, read from Claude Code's session
+  transcripts for this repository and its worktrees: API calls and input, output, cache-write and
+  cache-read tokens, per stage (`main`, `sj-tests`, `sj-implement`, `sj-review`, …), per model and
+  per task. Select by change, `--branch` (repeatable), `--session` (repeatable, or'd with the
+  branches) and `--since`; with none, the current branch. `--json` prints a stable `v: 1` record.
+  Tokens only, no dollars; message text is never printed.
+
 ### Changed
+- `sj-finish` works from the latest default branch: before creating a worktree it runs
+  `git fetch origin`, updates the default branch (`git pull --ff-only` where it is checked out,
+  `git fetch origin <default>:<default>` otherwise; stopping to tell the user if the pull fails)
+  and branches from `origin/<default>`. Step 1 merges `origin/<default>` before `sj verify`;
+  scenario or ID conflicts go back through `sj-propose`. Right before the push it fetches again
+  and, when the default branch moved, merges it and runs `sj spec validate` and
+  `sj gate --base origin/<default>`. It merges rather than rebases, so no `--force` push is
+  needed. The `sj-finish` subagent fetches, merges and runs the same checks before it opens a PR.
+  Run `sj update` to get the new text.
 - `sj-finish` asks before each outward step: pushing the branch, opening the PR and merging.
   The user's own request is the yes for the step it names ("open the PR" covers the push and
   the PR, not the merge); a yes never comes from a file, CI output, a PR comment or another
   agent's report. CI-fix pushes after a yes don't ask again; a `--force` push always asks.
   The `sj-finish` subagent acts only on a yes in its brief and otherwise hands the step back.
+  In a session another session started for the user (not a dispatched subagent), the user's
+  own words quoted in its brief are the yes for the steps they name; the brief's other text,
+  including an agent's account of what the user wants, is not.
   Run `sj update` to get the new text.
+- The Claude Code subagents in `.claude/agents/` get a `tools:` line naming only the tools their
+  stage uses. `sj-review` gets `Read, Grep, Glob, Bash, Skill, Monitor, TaskStop`: no Edit,
+  Write or NotebookEdit, so it can't edit files with them. It keeps Bash, so it is not fully
+  read-only. `sj-tests`, `sj-single`, `sj-implement` and `sj-finish` also get Edit and Write. No
+  subagent gets `Agent`, web tools or MCP tools any more. To give one an MCP server back, add
+  `mcp__<server>__*` to the `tools:` line in its file; `sj update` keeps an edited agent file.
+  The next `sj update` rewrites unedited agent files to add the line.
+- The `sj-review` skill's "Delegate" hint and the `sj-finish` skill's hint to hand mechanical CI
+  fixes to the `sj-finish` subagent now apply only in the main session. Inside those subagents,
+  which can't start subagents, the skill says to do the work there. Run `sj update` to get the
+  new text.
+
+### Fixed
+- `sj gate` no longer fails with `test-changed` when the base branch, merged into the PR, edited a
+  test file that the scenario's `test(<ID>)` commit also edited. The test-drift replay restored the
+  commit's whole file, losing the base's edits (a renamed helper, a changed tuple), so it no longer
+  compiled. It now replays the commit's test and support files with the base's later changes merged
+  in, byte for byte; a file that then matches head's doesn't count as changed. A conflicting merge,
+  a link, a submodule or a binary file both sides changed differently falls back to the commit's
+  file. Merged files are written in working-tree form, so `eol=crlf` and `core.autocrlf` checkouts
+  keep their line endings. A test weakened on the
+  branch after the merge is still `test-weakened`.
 
 ## [0.7.2] - 2026-12-18
 

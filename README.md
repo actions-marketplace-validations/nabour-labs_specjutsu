@@ -1,20 +1,90 @@
-# specjutsu
+<div align="center">
 
-**Master the art of the spec.**
+<a href="https://nabour-labs.github.io/specjutsu/"><img src="site/assets/banner.jpg" alt="specjutsu" width="100%"></a>
 
-**[Website](https://nabour-labs.github.io/specjutsu/)** · **[User manual](https://nabour-labs.github.io/specjutsu/manual.html)** · **[Benchmarks](https://nabour-labs.github.io/specjutsu-bench/)** · **[GitHub Marketplace](https://github.com/marketplace/actions/specjutsu-gate)**
+### Master the art of the spec.
 
-[![GitHub Marketplace](https://img.shields.io/badge/Marketplace-specjutsu%20gate-2ea44f?logo=github)](https://github.com/marketplace/actions/specjutsu-gate)
+**The quality gate for AI-generated code.** Every spec scenario gets a test, every test must fail<br/>
+before the code exists, and the pull request is refused until both hold. One binary, one Action, no LLM in the loop.
 
-**The power tool for spec-driven development with AI.** Think OpenSpec or Spec Kit on
-steroids: the same durable Markdown specs, plus a deterministic engine that proves your
-coding agent actually built them, at a fraction of the token cost.
+<!-- Status -->
+[![Release](https://img.shields.io/github/v/release/nabour-labs/specjutsu?logo=github&logoColor=white&color=8b5cf6)](https://github.com/nabour-labs/specjutsu/releases)
+[![crates.io](https://img.shields.io/crates/v/specjutsu?logo=rust&logoColor=white&color=e43717)](https://crates.io/crates/specjutsu)
+[![Downloads](https://img.shields.io/crates/d/specjutsu?logo=rust&logoColor=white&label=downloads&color=e43717)](https://crates.io/crates/specjutsu)
+[![CI](https://img.shields.io/github/actions/workflow/status/nabour-labs/specjutsu/ci.yml?branch=main&logo=githubactions&logoColor=white&label=CI)](https://github.com/nabour-labs/specjutsu/actions/workflows/ci.yml)
+[![Release build](https://img.shields.io/github/actions/workflow/status/nabour-labs/specjutsu/release.yml?logo=githubactions&logoColor=white&label=release%20build)](https://github.com/nabour-labs/specjutsu/actions/workflows/release.yml)
+[![Site](https://img.shields.io/github/actions/workflow/status/nabour-labs/specjutsu/pages.yml?logo=github&logoColor=white&label=site)](https://nabour-labs.github.io/specjutsu/)
+[![GitHub Marketplace](https://img.shields.io/badge/Marketplace-specjutsu%20gate-2ea44f?logo=github&logoColor=white)](https://github.com/marketplace/actions/specjutsu-gate)
+[![License: MIT](https://img.shields.io/github/license/nabour-labs/specjutsu?color=34d399)](LICENSE)
+[![Status](https://img.shields.io/badge/status-pre--alpha-fbbf24)](#status)
 
-**The quality gate for AI-generated code.** specjutsu stops your coding agent from
-shipping work it can't prove: every spec scenario gets a test, every test must fail
-before the code exists, and the pull request is refused until both hold. It's one
-open-source binary and one GitHub Action, with no LLM in the loop: every check is
-deterministic, so CI gives the same answer every time.
+<!-- Built with -->
+![Rust 1.80+](https://img.shields.io/crates/msrv/specjutsu?logo=rust&logoColor=white&label=rust&color=000000)
+![Single binary](https://img.shields.io/badge/runtime-none%2C%20single%20binary-22d3ee)
+![macOS](https://img.shields.io/badge/macOS-arm64%20%7C%20x64-000000?logo=apple&logoColor=white)
+![Linux](https://img.shields.io/badge/Linux-x64%20%7C%20arm64-FCC624?logo=linux&logoColor=black)
+![Windows](https://img.shields.io/badge/Windows-x64%20%7C%20arm64-0078D4)
+[![Homebrew](https://img.shields.io/badge/Homebrew-nabour--labs%2Ftap-FBB040?logo=homebrew&logoColor=black)](#install)
+[![cargo binstall](https://img.shields.io/badge/cargo-binstall-e43717?logo=rust&logoColor=white)](#install)
+![Shell completions](https://img.shields.io/badge/completions-bash%20%7C%20zsh%20%7C%20fish%20%7C%20pwsh%20%7C%20elvish-4EAA25?logo=gnubash&logoColor=white)
+
+<!-- Proof -->
+![specjutsu](https://img.shields.io/badge/specjutsu-883%20scenarios-8044f6)
+![Trace](https://img.shields.io/badge/trace-0%20gaps%20%C2%B7%200%20orphans-34d399)
+![Red first](https://img.shields.io/badge/tests-red%20before%20green-fb7185)
+![No LLM](https://img.shields.io/badge/checks-deterministic%2C%20no%20LLM-d946ef)
+![Skills](https://img.shields.io/badge/agent%20skills-10-a78bfa)
+![Commit activity](https://img.shields.io/github/commit-activity/m/nabour-labs/specjutsu?logo=git&logoColor=white&color=f05033)
+![Last commit](https://img.shields.io/github/last-commit/nabour-labs/specjutsu?logo=git&logoColor=white)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-34d399?logo=github&logoColor=white)](CONTRIBUTING.md)
+
+<!-- Works with -->
+![Claude Code](https://img.shields.io/badge/Claude%20Code-adapter-D97757?logo=claude&logoColor=white)
+![Codex](https://img.shields.io/badge/Codex-adapter-412991)
+![Cursor](https://img.shields.io/badge/Cursor-adapter-000000?logo=cursor&logoColor=white)
+![Copilot](https://img.shields.io/badge/Copilot-adapter-000000?logo=githubcopilot&logoColor=white)
+![Gemini CLI](https://img.shields.io/badge/Gemini%20CLI-adapter-8E75B2?logo=googlegemini&logoColor=white)
+![Windsurf](https://img.shields.io/badge/Windsurf-adapter-0B100F?logo=windsurf&logoColor=white)
+![Cline](https://img.shields.io/badge/Cline-adapter-000000?logo=cline&logoColor=white)
+![Kiro](https://img.shields.io/badge/Kiro-adapter-7B42F6)
+![Antigravity](https://img.shields.io/badge/Antigravity-adapter-4285F4?logo=google&logoColor=white)
+![AGENTS.md](https://img.shields.io/badge/AGENTS.md-any%20agent-555555?logo=markdown&logoColor=white)
+
+<!-- Test runners -->
+![cargo test](https://img.shields.io/badge/cargo%20test-native-000000?logo=rust&logoColor=white)
+![vitest](https://img.shields.io/badge/vitest-supported-6E9F18?logo=vitest&logoColor=white)
+![Jest](https://img.shields.io/badge/Jest-supported-C21325?logo=jest&logoColor=white)
+![Playwright](https://img.shields.io/badge/Playwright-supported-2EAD33)
+![pytest](https://img.shields.io/badge/pytest-supported-0A9EDC?logo=pytest&logoColor=white)
+![JUnit XML](https://img.shields.io/badge/JUnit%20XML-any%20runner-25A162?logo=junit5&logoColor=white)
+![Go](https://img.shields.io/badge/Go-tests%20found-00ADD8?logo=go&logoColor=white)
+![Ruby](https://img.shields.io/badge/Ruby-tests%20found-CC342D?logo=ruby&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-tests%20found-7F52FF?logo=kotlin&logoColor=white)
+![Java](https://img.shields.io/badge/Java-tests%20found-ED8B00?logo=openjdk&logoColor=white)
+![C#](https://img.shields.io/badge/C%23-tests%20found-512BD4?logo=dotnet&logoColor=white)
+![Swift](https://img.shields.io/badge/Swift-tests%20found-F05138?logo=swift&logoColor=white)
+![Lua](https://img.shields.io/badge/Lua-tests%20found-2C2D72?logo=lua&logoColor=white)
+
+**[Website](https://nabour-labs.github.io/specjutsu/)** · **[User manual](https://nabour-labs.github.io/specjutsu/manual.html)** · **[Benchmarks](https://nabour-labs.github.io/specjutsu-bench/)** · **[GitHub Marketplace](https://github.com/marketplace/actions/specjutsu-gate)** · **[Changelog](CHANGELOG.md)**
+
+[Why](#verification-not-vibes) · [How it works](#how-it-works) · [Architecture](#architecture) · [Compare](#how-specjutsu-compares) · [Install](#install) · [Quickstart](#quickstart) · [The gate](#how-the-gate-works) · [Action](#the-github-action) · [Skills](#skills) · [Contributing](#contributing)
+
+</div>
+
+---
+
+## At a glance
+
+| | |
+| --- | --- |
+| 🎯 **Specs with IDs** | Durable Markdown specs, like OpenSpec or Spec Kit, where every scenario has a stable ID such as `AUTH-003` that tests point at. |
+| 🔴 **Red first, for real** | `sj test` records each run in a ledger. A task closes only after its tests were seen failing, then passing. |
+| 🛡️ **The gate** | `sj gate` re-runs the change's new tests against the base branch's code. A test that already passed there didn't drive the change. |
+| 🕵️ **Tamper checks** | `sj audit` catches deleted, skipped and focused tests, lost assertions, weakened tests and dependencies that don't exist. No specs needed. |
+| 🤖 **Agent adapters** | Instruction blocks, hooks, subagents and ten skills for Claude Code, Codex, Cursor, Cline, Copilot, Gemini CLI, Windsurf, Kiro, Antigravity and `AGENTS.md`. |
+| 🪶 **Few tokens** | The binary decides what a program can decide and hands the agent a few lines: `sj next` is one task's brief, a green run is one line. |
+| 🔁 **Migrations** | `sj migrate` replaces OpenSpec, Spec Kit and Superpowers; OpenSpec repos keep their `openspec/` folder unchanged. |
+| ⚙️ **Deterministic** | No model decides whether the work is done, so CI gives the same answer every time. Every command takes `--json`. |
 
 ## Verification, not vibes
 
@@ -31,6 +101,222 @@ specjutsu does in the binary and in CI what other spec-driven tools hand to the 
   `--json`. The [public token benchmark](https://nabour-labs.github.io/specjutsu-bench/) runs the same three tasks with
   specjutsu, Spec Kit, OpenSpec and Superpowers and counts every byte each puts into
   the agent's context.
+
+**The power tool for spec-driven development with AI.** Think OpenSpec or Spec Kit on
+steroids: the same durable Markdown specs, plus a deterministic engine that proves your
+coding agent actually built them, at a fraction of the token cost.
+
+## How it works
+
+<p align="center">
+  <img src=".github/assets/how-it-works.svg" alt="Spec, red, green, proof, gate: each scenario gets an ID, its test fails first, the code makes it pass, the ledger proves red before green, and CI re-runs the new tests on the old code" width="100%">
+</p>
+
+One change, end to end, as the agent sees it. Every line below is real `sj` output from a
+two-scenario change in a fresh Rust crate:
+
+<p align="center">
+  <img src=".github/assets/terminal.svg" alt="Terminal session: sj status shows two untested scenarios, sj test fails both, sj test then passes, sj task done closes the task, sj verify prints verify: ok and sj gate prints gate: pass with 2 scenarios proven (2 red:assert)" width="820">
+</p>
+
+And the comment the GitHub Action keeps up to date on that pull request:
+
+> ### ✅ gate: pass — 2 scenarios proven (2 red:assert)
+>
+> | Scenario | Evidence | Test | Fix |
+> | --- | --- | --- | --- |
+> | AUTH-001 | red:assert | `auth_001_rejects_expired_token` |  |
+> | AUTH-002 | red:assert | `auth_002_accepts_fresh_token` |  |
+
+Delete a test to make the build green, and the gate refuses it, with the fix:
+
+```text
+gate: fail — 1 problem
+fail    removed-test src/lib.rs › it_works
+        fix: restore the test, or allow the removal with a `Specjutsu-Allow:` trailer and a reason
+```
+
+### The agent loop
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant D as 🧑‍💻 You
+    participant A as 🤖 Coding agent
+    participant H as 🪝 sj hooks
+    participant S as ⚙️ sj
+    participant L as 📒 Ledger
+    participant CI as 🛡️ GitHub Action
+
+    D->>A: "add token expiry"
+    A->>S: sj-propose: sj spec new, scenarios with IDs, tasks
+    A->>S: sj next
+    S-->>A: one task: scenarios, files, test commands
+    A->>H: edit src/lib.rs
+    H-->>A: blocked: write a failing test for AUTH-001 first
+    A->>S: sj test AUTH-001 (new test)
+    S->>L: record red
+    A->>H: edit src/lib.rs
+    H-->>A: allowed
+    A->>S: sj test
+    S->>L: record green
+    A->>S: sj task done · sj verify
+    S-->>A: verify: ok
+    A->>CI: open the pull request
+    CI->>CI: sj gate: new tests on the base code must fail
+    CI-->>D: one PR comment: scenarios, evidence, fixes
+```
+
+### The skill chain
+
+```mermaid
+flowchart LR
+    explore["💡 sj-explore<br/>options, one chosen"]
+    propose["📝 sj-propose<br/>proposal · specs · tasks"]
+    clarify["❓ sj-clarify<br/>no open questions"]
+    subgraph apply["sj-apply · per task"]
+        direction LR
+        tests["🔴 sj-tests<br/>test(ID): red"]
+        impl["🟢 sj-implement<br/>feat(ID): green"]
+        rev["🔍 sj-review<br/>APPROVED"]
+        tests --> impl --> rev
+        rev -. "next task" .-> tests
+    end
+    review["🔎 sj-review<br/>whole diff"]
+    finish["🚀 sj-finish<br/>verify · archive · PR"]
+
+    explore --> propose --> clarify --> apply --> review --> finish
+
+    principles["📜 sj-principles"] -.-> propose
+    principles -.-> review
+    debug["🐞 sj-debug"] -.-> tests
+    verify["✅ sj-verify"] -.-> finish
+
+    classDef red fill:#3b0d1c,stroke:#fb7185,color:#ffe4e6
+    classDef green fill:#062e22,stroke:#34d399,color:#d1fae5
+    classDef plan fill:#1e1442,stroke:#a78bfa,color:#ede9fe
+    classDef ship fill:#2a0b33,stroke:#d946ef,color:#fae8ff
+    class tests red
+    class impl green
+    class explore,propose,clarify,principles plan
+    class review,rev,finish,verify,debug ship
+```
+
+## Architecture
+
+specjutsu is one Rust workspace that builds one binary, `sj`. Agents and CI call it; it
+reads the spec folder, runs your test suites through runner adapters and keeps the
+evidence in a ledger in the repository.
+
+```mermaid
+flowchart LR
+    subgraph users["Who calls sj"]
+        dev(["🧑‍💻 Developer"])
+        agent(["🤖 Coding agent<br/>Claude Code · Codex · Cursor<br/>Copilot · Gemini CLI · …"])
+        action(["🛡️ GitHub Action<br/>nabour-labs/specjutsu@v0"])
+    end
+
+    subgraph sj["sj · one binary, no runtime"]
+        cli["sj-cli<br/>commands · --json"]
+        core["sj-core<br/>specs · trace · gate · audit<br/>ledger · agent loop · migrate"]
+        runners["sj-runners<br/>cargo · JUnit XML"]
+        adapters["sj-adapters<br/>instruction blocks · skills<br/>hooks · subagents"]
+    end
+
+    subgraph repo["Your repository"]
+        specs[("specjutsu/<br/>specs · changes")]
+        tests[("Test suites<br/>Rust · TS · Python · …")]
+        ledger[("📒 .specjutsu/ledger")]
+        agentfiles[("CLAUDE.md · AGENTS.md<br/>.claude/ · .agents/ · …")]
+        toml[["specjutsu.toml"]]
+    end
+
+    pr["💬 PR comment<br/>job summary"]
+
+    dev & agent --> cli
+    action --> cli
+    cli --> core
+    cli --> adapters
+    core --> runners
+    core --> adapters
+    core <--> specs
+    core <--> ledger
+    core --> toml
+    runners --> tests
+    adapters --> agentfiles
+    agentfiles -. "hooks call sj" .-> agent
+    action --> pr
+
+    classDef bin fill:#1e1442,stroke:#8b5cf6,color:#ede9fe
+    classDef store fill:#0b2530,stroke:#22d3ee,color:#cffafe
+    class cli,core,runners,adapters bin
+    class specs,tests,ledger,agentfiles,toml store
+```
+
+### How the gate decides
+
+```mermaid
+flowchart TD
+    start(["Pull request"]) --> diff["Diff head against the base branch"]
+    diff --> src{"Source files changed?"}
+    src -- "no: docs, tests, config" --> trace
+    src -- yes --> scen{"A changed scenario<br/>or an exemption?"}
+    scen -- no --> f1["❌ unspecified change"]
+    scen -- yes --> trace{"Every changed scenario<br/>has a test?"}
+    trace -- no --> f2["❌ untested"]
+    trace -- yes --> base["Check out base,<br/>overlay only the new tests"]
+    base --> red{"Do they fail on base?"}
+    red -- "no, they pass" --> f3["❌ green-on-base"]
+    red -- "yes: red:assert / red:compile" --> head["Run them on head"]
+    head --> green{"Pass on head?"}
+    green -- no --> f4["❌ failing"]
+    green -- yes --> tamper{"A test weakened<br/>or removed?"}
+    tamper -- yes --> f5["❌ test-weakened · removed-test"]
+    tamper -- no --> pass(["✅ gate: pass<br/>scenarios proven"])
+
+    classDef bad fill:#3b0d1c,stroke:#fb7185,color:#ffe4e6
+    classDef good fill:#062e22,stroke:#34d399,color:#d1fae5
+    class f1,f2,f3,f4,f5 bad
+    class pass good
+```
+
+### Repository layout
+
+```text
+crates/
+  sj-cli/        the sj binary: argument parsing, output, --json
+  sj-core/       spec parsing, IDs, trace engine, gate, audit, drift, ledger, agent loop,
+                 authoring, Spec Kit import, migrations, gain and usage
+  sj-runners/    test-runner adapters: cargo and JUnit XML (vitest, Jest, Playwright, pytest, …)
+  sj-adapters/   agent adapter generators: Claude Code, Codex, Cursor, Copilot, Gemini CLI,
+                 Windsurf, Kiro, Antigravity, AGENTS.md, shared and global skills, git hook
+skills/          the ten sj-* skills and the specjutsu setup skill
+adapters/        instruction blocks and subagents installed into agent projects
+specjutsu/       specjutsu's own specs: every behaviour of sj is a scenario with a test
+action.yml       the GitHub Action (specjutsu gate on the Marketplace)
+site/            the website and the user manual
+docs/            design doc, analysis, competitive analysis, skill evals
+fixtures/        a sample project the tests run against
+```
+
+### Crate boundaries
+
+```mermaid
+flowchart TB
+    cli["sj-cli<br/><sub>binary: sj</sub>"] --> core["sj-core"]
+    cli --> adapters["sj-adapters"]
+    core --> runners["sj-runners"]
+    core --> adapters
+
+    style cli fill:#1e1442,stroke:#8b5cf6,color:#ede9fe
+    style core fill:#2a0b33,stroke:#d946ef,color:#fae8ff
+```
+
+> [!NOTE]
+> **specjutsu is built with specjutsu.** Every behaviour of `sj` is one of its 883
+> scenarios in [`specjutsu/specs/`](specjutsu/specs), each with a test, and CI gates this
+> repository's own pull requests with the released `sj`, never the binary built from the
+> PR, so a change can't approve itself.
 
 ## One Action, every pull request
 
@@ -92,8 +378,8 @@ comparison, its sources, and the change that closes each gap.
 
 ## Status
 
-**Pre-alpha, v0.7.2. Beta is next**: it opens once specjutsu has fully replaced
-OpenSpec and Superpowers in our own production monorepo. `sj trace`, `sj test` and
+**Beta, v0.7.2**: specjutsu is in steady daily use across many projects, including
+production ones. `sj trace`, `sj test` and
 `sj gate` work with Rust, vitest, Jest, Playwright and pytest, and any runner that
 writes JUnit XML; a generic reader finds the tests in Go, Ruby, Kotlin and other
 languages. Adapters install into Claude Code, Codex, Cursor, Cline, Copilot,
@@ -204,6 +490,7 @@ sj test GATE-004    # run only the tests mapped to one scenario (or pass a packa
 sj test --affected  # only what the branch's changes could break
 sj ledger           # per scenario: latest result, red-before-green proven or not
 sj gain             # bytes sj printed vs the raw output it replaced, per command
+sj usage my-change  # tokens a change cost, from Claude Code transcripts: per stage, model, task
 sj init             # new project: write specjutsu.toml, create specjutsu/specs and changes
 sj adopt --dry-run  # existing project: detect packages, runners and infra files, print the config
 sj doctor           # check the config, runner executables and spec folders
@@ -220,6 +507,7 @@ sj spec archive add-oauth-login  # merge the deltas into specs/, move to changes
 sj spec archive --all-done       # archive every change whose tasks are all done, together
 sj spec infer tests/refunds.rs   # existing tests: draft a [keep] scenario per untraced test; --write makes a change
 sj status           # each open change: tasks, scenario evidence, the next task
+sj status --worktrees  # every worktree's open changes, and Files: globs that overlap between them
 sj view             # one-screen dashboard: capabilities, open changes, evidence totals
 sj next             # the next task: its scenarios, changed files, test commands
 sj watch            # live feed of the agent's work, with out-of-scope and stuck warnings, for steering while it runs
@@ -602,8 +890,13 @@ runs that commit's version of the tests against head's code:
 A `test(<ID>)` commit may change a test on purpose, for example after a review finding. When
 it edits an existing test after the scenario's `feat` commit, the gate passes and prints
 `warn    test-edited TXT-002 after its code, in 1a2b3c4 test(TXT-002): accept underscores`,
-so the reviewer can read that commit. Files that changed because you merged the base branch
-in don't count. A Rust test inside a source file can't be replayed; when its file changed
+so the reviewer can read that commit. Changes that came in by merging the base branch don't
+count: the gate replays the `test(<ID>)` commit's files with the base's later changes to them
+merged in, byte for byte, so a test file the base also edited (a renamed helper, say) is replayed
+as merged, and a file that then matches head's doesn't count as changed. If that merge conflicts,
+or the file is a link, a submodule or a binary file both sides changed differently, the commit's
+file is replayed as it is. A merged file is written in working-tree form, with `.gitattributes`
+line endings and filters applied. A Rust test inside a source file can't be replayed; when its file changed
 since the red commit, the gate prints
 `warn    test-unchecked TXT-002 txt_002_slugifies_a_greeting (inline in src/lib.rs, not replayed)`.
 Not checked this way: a branch without `test(<ID>)` commits, a change with a
@@ -1737,6 +2030,36 @@ takes `--json`, except `sj task done`.
   After the change blocks, one project-wide line `assumed: <N> (<ID>, …)` lists the
   scenarios marked [`[assumed]`](#assumed-contracts), also with no open changes or with
   `sj status <change>`. `sj status --json` is unchanged.
+
+  **`sj status --worktrees`** shows every worktree of the repository, as
+  `git worktree list` reports it, so parallel changes can be followed from one place. Each
+  block is the worktree's path (relative to the one you run it in, which is marked
+  `current`) and branch, then the status lines of the open changes in it, read from that
+  worktree's own spec root and `.specjutsu/ledger/`, or `no open changes`. A worktree whose
+  folder was deleted shows `missing (git worktree prune removes it)` and doesn't stop the
+  rest. After the blocks it compares the [`Files:` lines](#watching-the-agent) of open
+  changes in different worktrees and prints one line per pair of globs that can touch the
+  same path, so two changes running at once that would edit the same files show up before
+  they collide:
+
+  ```
+  ../app-a (spec/a)
+    a  2/4 tasks  3 scenarios: 1 proven, 2 untested
+      untested WORK-002, WORK-003
+      next 3.1 Docs (no-scenario: docs)
+
+  overlap a b: crates/sj-core/src/gain.rs ~ crates/sj-core/src/**
+  no Files: line in d
+  ```
+
+  Two globs overlap when the part of one before its first `*`, `?` or `[` starts the
+  other: `src/**` and `src/gain.rs` do, `src/a*.rs` and `src/b.rs` don't. The rule can
+  report a pair no real path matches (`src/*.rs` and `src/notes.md`), never the reverse. A
+  glob repeated across task groups counts once, and a change open in two worktrees (a
+  branch stacked on another) is not compared with itself. A change with no `Files:` line
+  is named, since its reach is unknown. `--worktrees --json` prints
+  `{"worktrees": [{path, branch, current, missing, changes}], "overlaps": [{changes, globs}]}`,
+  where `changes` holds the same objects as `sj status --json`.
 - **`sj next [<change>]`** prints the first open task, the full WHEN/THEN text
   of each scenario it names, the files changed since the merge-base,
   `<spec_root>/principles.md` when there is one, and a `sj test <ID>` command
@@ -1950,6 +2273,53 @@ sj gain --since 2026-11-22T09:00:00Z    # only records at or after a time: one s
 sj gain --reset                         # delete the records: removed N gain records
 ```
 
+### Usage: tokens a change cost
+
+`sj usage` reads the Claude Code session transcripts that already sit under
+`~/.claude/projects/` (or `$CLAUDE_CONFIG_DIR/projects/`) and totals the tokens
+the selected work used: API calls, input, output, cache-write and cache-read
+tokens, and their sum. It reads only the folders of sessions that ran in this
+repository or one of its worktrees, prints totals and never message text, and
+writes nothing. specjutsu still never calls a model. It reports tokens, not
+dollars.
+
+```
+usage  branches claude/my-change-1a2b3c
+
+stage     calls  input  output  cache-write  cache-read  total
+main          2     30     300         3000       15000  18330
+sj-tests      1      5      50          500        2500   3055
+total         3     35     350         3500       17500  21385
+```
+
+The stage table is followed by the same columns per model and per task. A stage
+is `main` for the main conversation, or the subagent's type (`sj-tests`,
+`sj-implement`, `sj-single`, `sj-review`, `sj-finish`, …). A subagent's task
+comes from the `<change>, task <N>` line every `sj next --brief` prompt carries,
+or else from `task <N>` in its dispatch description; anything else is `-`. The
+main conversation's own tokens are not split across tasks.
+
+Each message counts toward the git branch recorded on its own line, so a
+session that switches branches splits correctly. A subagent's messages belong
+to the session that started it.
+
+```bash
+sj usage my-change                      # the branches whose sessions ran sj for my-change (not main, master or the default branch)
+sj usage --branch feat/a --branch feat/b  # named branches
+sj usage --session 3a0d9036-…           # one session and its subagents, on any branch
+sj usage --session S --branch B         # either: S's calls plus everything on B
+sj usage --since 2026-12-18T09:00:00Z   # only calls at or after a time
+sj usage                                # the current branch
+sj usage my-change --json               # {"v": 1, "change", "branches", "sessions", "since", "total", "stages", "models", "tasks", "skipped"}
+```
+
+`--json` is a stable record for scripts: each totals object holds `calls`,
+`input`, `output`, `cache_write`, `cache_read` and `total`, and entries in
+`stages`, `models` and `tasks` add `stage`, `model` or `task`. Unreadable
+transcript lines are skipped with a warning on stderr (`skipped N unreadable
+transcript lines`). The transcript format is Claude Code's own and undocumented,
+so lines `sj usage` doesn't recognise are ignored. Other agents aren't read yet.
+
 ## Skills
 
 `skills/` holds ten agent skills that cover spec-driven work from idea to merge,
@@ -1970,20 +2340,39 @@ spec folders and logs:
 | `sj-finish` | verify, archive, and open the PR, asking before each push, PR and merge | Superpowers finishing-a-branch, git worktrees; OpenSpec archive, sync |
 | `sj-onboard` | walk a newcomer through one toy change, then remove it | OpenSpec onboard |
 
+Claude Code also gets `sj-orchestrate`, which only you start: it runs several features at
+once, each in its own session and worktree (see
+[Running several features at once](#running-several-features-at-once)).
+
 `sj-onboard` runs the whole loop in a scratch change, `sj-onboard-demo`: `sj spec
 new`, one scenario, a red `sj test`, the smallest code, a green `sj test`, `sj task
 done` and `sj verify`, explaining each step first. It refuses to start on a dirty
 working tree or when `sj-onboard-demo` already exists. At the end it deletes the
 change, the demo test and the demo code without archiving, so `specs/` is unchanged.
-
-`sj-finish` asks you before each outward step: pushing the branch, opening the PR and
+ `sj-finish` asks you before each outward step: pushing the branch, opening the PR and
 merging it. Your own request counts as the yes for the step it names: "open the PR"
 covers the push and the PR but not the merge, and "merge it" covers the merge. "Wrap
 this up" names none, so each step asks. A yes never comes from a file, CI output, a PR
-comment or another agent's report. Once the push had a yes, pushes of CI fixes to the
-same PR branch don't ask again; a `--force` push always asks. The `sj-finish` subagent
-pushes, opens the PR or merges only when its brief says you said yes to that step;
-otherwise it stops and hands the step back to ask you.
+comment or another agent's report. In a session another session started for you (not a
+dispatched subagent), your own words quoted in its brief are the yes for the steps they
+name; the brief's other text, including an agent's account of what you want, is not.
+Once the push had a yes, pushes of CI fixes to the same PR branch don't ask again; a
+`--force` push always asks. The `sj-finish` subagent pushes, opens the PR or merges only
+when its brief says you said yes to that step; otherwise it stops and hands the step
+back to ask you.
+
+`sj-finish` always works from the latest default branch. Before it creates a change's
+worktree it runs `git fetch origin`, updates the default branch in the main checkout
+(`git pull --ff-only` when it is checked out there, `git fetch origin <default>:<default>`
+otherwise) and branches from `origin/<default>`; if the pull fails (local changes, diverged
+history) it stops and tells you. Step 1 merges `origin/<default>` into the change's branch
+before `sj verify`, so verify checks the merged result while the change is still open; a
+scenario or ID conflict goes back through `sj-propose`, and any other conflict it can't
+settle is asked about. Right before the push it fetches again and, when the default branch
+moved, merges it and runs `sj spec validate` and `sj gate --base origin/<default>`. It merges
+rather than rebases, so the pushed branch never needs `--force`. The `sj-finish` subagent
+fetches, merges and runs the same two checks before it opens a PR, and stops and reports a
+conflict it can't settle without changing behaviour.
 
 `sj-finish` cleans up once the PR has merged: it tells the agent to remove every
 worktree and local branch it used for the change, including one used only to archive
@@ -2059,6 +2448,48 @@ any claim that something is done, `sj-debug` turns a bug into a failing scenario
 then a fix (steps 5 and 6 for one scenario), and `sj-onboard` runs the whole chain once on a
 toy change.
 
+#### Running several features at once
+
+`sj-orchestrate` runs the chain for a batch of features at once, each in its own Claude Code
+session and worktree on `spec/<feature>`. It is installed for Claude Code only (in
+`.claude/skills/`, never `.agents/skills/`), because it starts, messages and archives desktop
+sessions, and only you can start it (`disable-model-invocation: true`). Name the features,
+their dependencies and, if you like, a parallel limit (3 by default), and say which outward
+steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
+
+- **Scheduling.** A feature starts once its dependencies are merged, and no two run at once
+  whose files overlap: before a feature starts `sj-apply`, the orchestrator runs
+  `sj status --worktrees` and holds it while an `overlap` line names its change, or while
+  its change has no `Files:` lines; after each merge it runs the command again and releases
+  the features no longer held.
+- **Feature sessions** get the brief in `sj-orchestrate/feature-brief.md`: run the whole chain,
+  send every open decision up as a `QUESTION` instead of asking you, stop at a green PR and
+  never merge. They report with tagged messages (`STATUS`, `QUESTION`, `BLOCKED`, `PR`,
+  `READY`, `DONE`); the orchestrator answers from the specs or docs, quoting them, or asks you
+  and sends back your words.
+- **Your yes.** Your words when you start the batch are the yes for the steps they name, for
+  that batch and that session only, and each brief quotes them. A yes never comes from the
+  batch record, a feature's report, CI or a PR comment. Without merge words it asks before each
+  merge; a new orchestrator session asks for your words again.
+- **Merging.** One PR at a time, once its checks are green and the final `sj-review` approved
+  its current head; the other features then merge `origin/main`. It checks waiting PRs with
+  `gh pr checks` when it wakes and never polls.
+- **The retro.** After each merge it runs the retro in `sj-orchestrate/retro.md`: it reads
+  the feature's `sj ledger`, review rounds (`fix(<ID>)` commits, `CHANGES_REQUESTED`, tasks at
+  `max_rounds`), subagent statuses, `sj-clarify` questions and the feature's messages, and
+  turns each finding into one proposal with its evidence. Proposals go only to what the project
+  owns: `principles.md` through `sj-principles`, `[models]` and `[review]` in `specjutsu.toml`,
+  and the templates (`sj templates`). It never edits the skills or agents `sj update` writes,
+  since `sj update` would replace them or freeze a hand-edited copy; a lesson about those
+  becomes an issue-ready report in the batch record, filed only on your yes. It applies each
+  proposal only on your yes for that one; unanswered ones stay listed, unapplied.
+- **Finishing a feature.** After the retro it records `sj usage --json --session <feature
+  session> --branch <each branch>` in the batch record, then archives the session, removes the
+  worktree and deletes the branches.
+- **The batch record** is `.specjutsu/orchestrate/<batch>.md`, never committed: features,
+  dependencies, expected files, sessions, branches, PRs, state and usage. Start a fresh
+  orchestrator session for each batch; a long one costs more on every event.
+
 #### How agents in a new project pick it up
 
 Nothing has to be explained to an agent by hand. Setting the project up writes the chain
@@ -2082,7 +2513,8 @@ The `specjutsu` setup skill runs the same commands (see
   to use them, so "let's brainstorm" reaches `sj-explore` and "open the PR" reaches
   `sj-finish` without the user naming a skill.
 - **The subagents** in `.claude/agents/` (`sj-tests`, `sj-single`, `sj-implement`, `sj-review`,
-  `sj-finish`) are dispatched by name from `sj-apply`, each on its stage's model.
+  `sj-finish`) are dispatched by name from `sj-apply`, each on its stage's model and with
+  only the tools its stage uses (see [The subagents' tools](#the-subagents-tools)).
 - **`sj status` and `sj next`** tell the agent where the change is and what to do next: the
   task, its scenarios, its test command and the `review:` line. The agent doesn't have to
   remember the chain; specjutsu tells it the next step. Claude Code's session-start hook
@@ -2128,6 +2560,25 @@ anything else is a config error. The `.agents/skills/` copy read by Codex, Gemin
 Antigravity carries no model fields: those tools have no per-skill model. Claude Code
 applies a skill's model when you run it yourself (`/sj-explore`); when the agent loads the
 skill on its own, the session keeps its model.
+
+#### The subagents' tools
+
+Each subagent also gets a `tools:` line, so Claude Code gives it only the tools its stage
+uses instead of every tool in the session:
+
+| Agent | `tools:` |
+|---|---|
+| `sj-tests`, `sj-single`, `sj-implement`, `sj-finish` | `Read, Grep, Glob, Edit, Write, Bash, Skill, Monitor, TaskStop` |
+| `sj-review` | `Read, Grep, Glob, Bash, Skill, Monitor, TaskStop` |
+
+The reviewer has no Edit, Write or NotebookEdit, so "don't edit files" is held by Claude
+Code, not only by its prompt. It keeps Bash for `sj verify`, `sj next --brief` and
+`git diff`, so it is not fully read-only: a shell command could still write a file. No
+subagent gets `Agent` (starting subagents of its own), web tools or MCP tools. The lists
+are not set in `specjutsu.toml`: to give a subagent another tool, such as an MCP server's
+`mcp__<server>__*`, add it to the `tools:` line of its file in `.claude/agents/`. `sj update`
+keeps an edited file and prints `modified <path> (kept; sj update --force replaces it)`;
+`--force` puts the generated file back.
 
 #### One subagent or two per task
 
@@ -2218,7 +2669,8 @@ It writes three things and touches nothing else:
   bytes. `sj update` rewrites only the text between the markers: whatever you write
   above or below the block is kept as it is, so put your own instructions there. An
   edit inside the block is replaced on the next `sj update`.
-- **The ten skills**, under `.claude/skills/sj-*/`: each `SKILL.md` and its reference
+- **The ten skills**, under `.claude/skills/sj-*/`, plus the Claude-only
+  [`sj-orchestrate`](#running-several-features-at-once): each `SKILL.md` and its reference
   files. Each file ends with a generated-hash line. `sj update` reports a skill you edited by hand
   (`modified … (kept; sj update --force replaces it)`), keeps it, and exits 1.
 - **Two hooks** in `.claude/settings.json`, added after your existing ones. The
@@ -2297,7 +2749,7 @@ AGENTS.md can load skills. Amp, Roo Code and other AGENTS.md readers get it with
 
 | Agent | Instructions | Pre-edit hook | Level |
 | --- | --- | --- | --- |
-| Claude Code | `CLAUDE.md` block, ten skills | `PreToolUse` in `.claude/settings.json` | `hook` |
+| Claude Code | `CLAUDE.md` block, ten skills and `sj-orchestrate` | `PreToolUse` in `.claude/settings.json` | `hook` |
 | Codex | `AGENTS.md` block; skills in `.agents/skills/` | `[[hooks.PreToolUse]]` for `apply_patch` edits, in `.codex/config.toml` | `hook` |
 | Cursor | `AGENTS.md` block | `preToolUse` for `Write` and `Delete`, in `.cursor/hooks.json` | `hook` |
 | Cline | `AGENTS.md` block | none: Cline's hooks are TypeScript plugins for its CLI only | `instructions` |
@@ -2642,7 +3094,7 @@ two in step:
 | v0.7.0 | `sj gate` catches a test weakened after its red commit; Rust tests in modules of one test binary; `sj test --affected`; `sj next --brief` and `[apply] pairing`; `sj spec new --small`; a commit-message git hook; tests found in Go, Ruby, Kotlin, Java, C#, Swift and Lua; a `fix:` line on every `sj verify` problem; `sj verify` reuses a passing run |
 | v0.7.1 | `sj audit` and `sj gate` no longer flag a helper as weakened when many test files are renamed in one change |
 | v0.7.2 | An exemption in a proposal still counts after `sj spec archive` moves it; the apply prompts tell agents to run `sj test` one at a time |
-| Beta | Opens once specjutsu has fully replaced OpenSpec and Superpowers in our own production monorepo |
+| Beta | Reached: in steady daily use across many projects, including production ones |
 | v0.8 | Custom workflow schemas (OpenSpec `schema.yaml` read in place); spec stores and worksets for specs kept outside the code repo |
 
 ## Contributing
@@ -2653,3 +3105,17 @@ is the intended first PR.
 ## License
 
 [MIT](LICENSE)
+
+---
+
+<div align="center">
+
+<img src="site/assets/mascot.jpg" alt="The specjutsu sensei" width="320">
+
+**Master the art of the spec.**
+
+[Website](https://nabour-labs.github.io/specjutsu/) · [User manual](https://nabour-labs.github.io/specjutsu/manual.html) · [Benchmarks](https://nabour-labs.github.io/specjutsu-bench/) · [Releases](https://github.com/nabour-labs/specjutsu/releases) · [Report a bug](https://github.com/nabour-labs/specjutsu/issues)
+
+<sub>Made by <a href="https://github.com/nabour-labs">Nabour Labs</a> · MIT licensed · Built with specjutsu</sub>
+
+</div>

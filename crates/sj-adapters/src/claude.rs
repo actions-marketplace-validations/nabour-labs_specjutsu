@@ -59,6 +59,27 @@ pub const SKILLS: [(&str, &str); 10] = [
     ),
 ];
 
+/// The skills only Claude Code's own copy under `.claude/skills/` gets, as (name, source
+/// text). They belong to no `[models]` stage and are not in the shared `.agents/skills/` copy.
+pub const CLAUDE_SKILLS: [(&str, &str); 1] = [(
+    "sj-orchestrate",
+    include_str!("../assets/skills/sj-orchestrate/SKILL.md"),
+)];
+
+/// Reference files of [`CLAUDE_SKILLS`], as (skill, file name, source text).
+pub const CLAUDE_REFERENCES: [(&str, &str, &str); 2] = [
+    (
+        "sj-orchestrate",
+        "feature-brief.md",
+        include_str!("../assets/skills/sj-orchestrate/feature-brief.md"),
+    ),
+    (
+        "sj-orchestrate",
+        "retro.md",
+        include_str!("../assets/skills/sj-orchestrate/retro.md"),
+    ),
+];
+
 /// Reference files shipped next to a skill's `SKILL.md`, as (skill, file name, source text).
 pub const REFERENCES: [(&str, &str, &str); 10] = [
     (
@@ -550,9 +571,7 @@ pub fn skills_dir(base: &Path) -> PathBuf {
 /// Whether any `sj-*` skill is in `.claude/skills/` under `base`.
 pub fn has_skills(base: &Path) -> bool {
     let d = skills_dir(base);
-    SKILLS
-        .iter()
-        .any(|(name, _)| d.join(name).join("SKILL.md").exists())
+    skill_list(true).any(|(name, _)| d.join(name).join("SKILL.md").exists())
 }
 
 fn paths(root: &Path) -> (PathBuf, PathBuf, PathBuf) {
@@ -611,10 +630,10 @@ pub fn skills_plan_with(
     stages: Option<&Stages>,
 ) -> Result<Vec<Step>> {
     let mut out = Vec::new();
-    let files = SKILLS
-        .iter()
-        .map(|(name, source)| (*name, "SKILL.md", *source))
-        .chain(REFERENCES);
+    let claude = is_claude_copy(root, skills);
+    let files = skill_list(claude)
+        .map(|(name, source)| (name, "SKILL.md", source))
+        .chain(reference_list(claude));
     for (name, file, source) in files {
         let path = skills.join(name).join(file);
         let old = read_opt(&path)?;
@@ -633,10 +652,31 @@ pub fn skills_plan_with(
     Ok(out)
 }
 
-/// Whether `file` in the skill folder `name` is one this version ships.
-fn ships(name: &str, file: &str) -> bool {
-    (file == "SKILL.md" && SKILLS.iter().any(|(s, _)| *s == name))
-        || REFERENCES.iter().any(|(s, f, _)| *s == name && *f == file)
+/// Whether `skills` is Claude Code's own copy, `.claude/skills/` under `base`, which also
+/// gets [`CLAUDE_SKILLS`] and [`CLAUDE_REFERENCES`].
+fn is_claude_copy(base: &Path, skills: &Path) -> bool {
+    skills == skills_dir(base)
+}
+
+/// The skills a copy ships: [`SKILLS`], and [`CLAUDE_SKILLS`] for Claude Code's own copy.
+fn skill_list(claude: bool) -> impl Iterator<Item = (&'static str, &'static str)> {
+    let extra: &[(&str, &str)] = if claude { &CLAUDE_SKILLS } else { &[] };
+    SKILLS.iter().chain(extra).copied()
+}
+
+/// The reference files a copy ships: [`REFERENCES`], and [`CLAUDE_REFERENCES`] for Claude
+/// Code's own copy.
+fn reference_list(
+    claude: bool,
+) -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
+    let extra: &[(&str, &str, &str)] = if claude { &CLAUDE_REFERENCES } else { &[] };
+    REFERENCES.iter().chain(extra).copied()
+}
+
+/// Whether `file` in the skill folder `name` is one this version ships to the copy.
+fn ships(claude: bool, name: &str, file: &str) -> bool {
+    (file == "SKILL.md" && skill_list(claude).any(|(s, _)| s == name))
+        || reference_list(claude).any(|(s, f, _)| s == name && f == file)
 }
 
 /// The `*.md` files in a folder, sorted; none when it can't be read.
@@ -667,11 +707,12 @@ fn stale_skills(root: &Path, skills: &Path) -> Result<Vec<Step>> {
         .filter(|n| n.starts_with("sj-"))
         .collect();
     names.sort();
+    let claude = is_claude_copy(root, skills);
     let mut out = Vec::new();
     for n in names {
         for f in md_files(&skills.join(&n)) {
             let p = skills.join(&n).join(&f);
-            if !ships(&n, &f) && read_opt(&p)?.is_some_and(|t| is_unmodified(&t)) {
+            if !ships(claude, &n, &f) && read_opt(&p)?.is_some_and(|t| is_unmodified(&t)) {
                 out.push(Step::delete(p, root));
             }
         }
@@ -737,12 +778,12 @@ pub fn remove(root: &Path) -> Result<Vec<Change>> {
 /// that leaves it empty.
 pub fn skills_remove(root: &Path, skills: &Path) -> Result<Vec<Change>> {
     let mut out = Vec::new();
-    for (name, _) in SKILLS {
+    let claude = is_claude_copy(root, skills);
+    for (name, _) in skill_list(claude) {
         let dir = skills.join(name);
-        let refs = REFERENCES
-            .iter()
+        let refs = reference_list(claude)
             .filter(|(s, _, _)| *s == name)
-            .map(|(_, f, _)| *f);
+            .map(|(_, f, _)| f);
         for file in refs.chain(["SKILL.md"]) {
             let p = dir.join(file);
             match read_opt(&p)? {
@@ -758,7 +799,7 @@ pub fn skills_remove(root: &Path, skills: &Path) -> Result<Vec<Change>> {
     // Generated files an older version shipped and this one doesn't, in any `sj-*` folder.
     // Files without our marker, or edited since, are the user's and stay without comment.
     out.extend(apply(stale_skills(root, skills)?)?);
-    for (name, _) in SKILLS {
+    for (name, _) in skill_list(claude) {
         remove_if_empty(&skills.join(name));
     }
     remove_if_empty(skills);
@@ -768,36 +809,48 @@ pub fn skills_remove(root: &Path, skills: &Path) -> Result<Vec<Change>> {
 // ---------------------------------------------------------------------------------------------
 // Stage agents
 
-/// The subagents `sj-apply` and `sj-finish` dispatch, as (name, stage, description, body).
-pub const AGENTS: [(&str, Stage, &str, &str); 5] = [
+/// The tools of an agent that writes files.
+const WRITER_TOOLS: &str = "Read, Grep, Glob, Edit, Write, Bash, Skill, Monitor, TaskStop";
+
+/// The tools of the reviewer: no edit tools.
+const REVIEWER_TOOLS: &str = "Read, Grep, Glob, Bash, Skill, Monitor, TaskStop";
+
+/// The subagents `sj-apply` and `sj-finish` dispatch, as (name, stage, description, tools,
+/// body).
+pub const AGENTS: [(&str, Stage, &str, &str, &str); 5] = [
     (
         "sj-tests",
         Stage::Tests,
         "specjutsu test-writer. Writes the failing tests for one task, records red with sj test and commits test(<ID>): red. Dispatched by sj-apply.",
+        WRITER_TOOLS,
         include_str!("../assets/claude/agents/sj-tests.md"),
     ),
     (
         "sj-implement",
         Stage::Implement,
         "specjutsu implementer. Makes one task's red tests pass without editing them and commits feat(<ID>): green. Dispatched by sj-apply.",
+        WRITER_TOOLS,
         include_str!("../assets/claude/agents/sj-implement.md"),
     ),
     (
         "sj-single",
         Stage::Tests,
         "specjutsu single worker. Writes one task's failing tests and then makes them pass, committing test(<ID>): red and feat(<ID>): green. Dispatched by sj-apply.",
+        WRITER_TOOLS,
         include_str!("../assets/claude/agents/sj-single.md"),
     ),
     (
         "sj-review",
         Stage::Review,
         "specjutsu reviewer with fresh eyes: plan review, per-task review, re-review and the final sj-review. Dispatched by sj-apply.",
+        REVIEWER_TOOLS,
         include_str!("../assets/claude/agents/sj-review.md"),
     ),
     (
         "sj-finish",
         Stage::Finish,
         "specjutsu finisher for the mechanical steps: sj verify, the PR and CI fixes. Dispatched by sj-apply and sj-finish.",
+        WRITER_TOOLS,
         include_str!("../assets/claude/agents/sj-finish.md"),
     ),
 ];
@@ -821,16 +874,17 @@ fn with_frontmatter(text: &str, lines: &str) -> String {
     }
 }
 
-/// The source of a stage agent: frontmatter with its stage's model (or `inherit`) and effort,
-/// then its body.
+/// The source of a stage agent: frontmatter with its tools, its stage's model (or `inherit`)
+/// and effort, then its body.
 pub fn agent_source(
     name: &str,
     description: &str,
+    tools: &str,
     body: &str,
     model: &crate::stages::StageModel,
 ) -> String {
     let mut out = format!(
-        "---\nname: {name}\ndescription: {description}\nmodel: {}\n",
+        "---\nname: {name}\ndescription: {description}\ntools: {tools}\nmodel: {}\n",
         model.model.as_deref().unwrap_or("inherit")
     );
     if let Some(e) = &model.effort {
@@ -846,10 +900,16 @@ pub fn agent_source(
 pub fn agents_plan(root: &Path, force: bool, stages: &Stages) -> Result<Vec<Step>> {
     let dir = agents_dir(root);
     let mut out = Vec::new();
-    for (name, stage, description, body) in AGENTS {
+    for (name, stage, description, tools, body) in AGENTS {
         let path = dir.join(format!("{name}.md"));
         let old = read_opt(&path)?;
-        let new = generated(&agent_source(name, description, body, &stages.model(stage)));
+        let new = generated(&agent_source(
+            name,
+            description,
+            tools,
+            body,
+            &stages.model(stage),
+        ));
         match old.as_deref() {
             Some(o) if o == new => {}
             Some(o) if !is_unmodified(o) && !force => out.push(Step::keep(path, root)),
@@ -864,7 +924,7 @@ pub fn agents_plan(root: &Path, force: bool, stages: &Stages) -> Result<Vec<Step
 pub fn agents_remove(root: &Path) -> Result<Vec<Change>> {
     let dir = agents_dir(root);
     let mut out = Vec::new();
-    for (name, _, _, _) in AGENTS {
+    for (name, _, _, _, _) in AGENTS {
         let p = dir.join(format!("{name}.md"));
         match read_opt(&p)? {
             Some(t) if is_unmodified(&t) => {
