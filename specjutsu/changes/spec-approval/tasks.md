@@ -8,7 +8,7 @@ Files: crates/sj-core/src/authoring/**, crates/sj-core/src/spec.rs, crates/sj-co
 
 ## 2. sj verify, sj status, sj next
 Files: crates/sj-core/src/agent_loop/**, crates/sj-core/src/authoring/**, crates/sj-cli/src/main.rs, crates/sj-cli/tests/**
-- [ ] 2.1 Verify: spec-changed and unapproved by mode, with fix lines and JSON (LOOP-205..208)
+- [x] 2.1 Verify: spec-changed and unapproved by mode, with fix lines and JSON (LOOP-205..208)
 - [ ] 2.2 Skip small and bug changes (LOOP-209)
 - [ ] 2.3 Unreadable approval line (LOOP-210)
 - [ ] 2.4 Status line and JSON field (LOOP-211)
