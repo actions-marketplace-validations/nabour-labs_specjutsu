@@ -7,7 +7,7 @@ The installed `sj-finish` skill SHALL tell the agent, before `sj verify`, to fet
 that merge. The `sj-finish` subagent's instructions SHALL tell it to run the same rebase when CI
 or `sj verify` reports `id-taken` or `duplicate-id`.
 
-#### Scenario: SKILL-064 sj-finish runs sj ids rebase before merging the default branch
+#### Scenario: SKILL-068 sj-finish runs sj ids rebase before merging the default branch
 - **WHEN** the installed `sj-finish/SKILL.md` is read
 - **THEN** before `sj verify` it says to fetch, run `sj ids rebase --base origin/<default branch>`,
   commit the renumber and merge `origin/<default branch>`, in that order
