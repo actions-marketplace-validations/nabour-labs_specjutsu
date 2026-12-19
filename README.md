@@ -13,7 +13,7 @@ before the code exists, and the pull request is refused until both hold. One bin
 [![Downloads](https://img.shields.io/crates/d/specjutsu?logo=rust&logoColor=white&label=downloads&color=e43717)](https://crates.io/crates/specjutsu)
 [![CI](https://img.shields.io/github/actions/workflow/status/nabour-labs/specjutsu/ci.yml?branch=main&logo=githubactions&logoColor=white&label=CI)](https://github.com/nabour-labs/specjutsu/actions/workflows/ci.yml)
 [![Release build](https://img.shields.io/github/actions/workflow/status/nabour-labs/specjutsu/release.yml?logo=githubactions&logoColor=white&label=release%20build)](https://github.com/nabour-labs/specjutsu/actions/workflows/release.yml)
-[![Site](https://img.shields.io/github/actions/workflow/status/nabour-labs/specjutsu/pages.yml?logo=githubpages&logoColor=white&label=site)](https://nabour-labs.github.io/specjutsu/)
+[![Site](https://img.shields.io/github/actions/workflow/status/nabour-labs/specjutsu/pages.yml?logo=github&logoColor=white&label=site)](https://nabour-labs.github.io/specjutsu/)
 [![GitHub Marketplace](https://img.shields.io/badge/Marketplace-specjutsu%20gate-2ea44f?logo=github&logoColor=white)](https://github.com/marketplace/actions/specjutsu-gate)
 [![License: MIT](https://img.shields.io/github/license/nabour-labs/specjutsu?color=34d399)](LICENSE)
 [![Status](https://img.shields.io/badge/status-pre--alpha-fbbf24)](#status)
@@ -171,19 +171,19 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    explore["💡 sj-explore<br/><sub>options, one chosen</sub>"]
-    propose["📝 sj-propose<br/><sub>proposal · specs · tasks</sub>"]
-    clarify["❓ sj-clarify<br/><sub>no open questions</sub>"]
+    explore["💡 sj-explore<br/>options, one chosen"]
+    propose["📝 sj-propose<br/>proposal · specs · tasks"]
+    clarify["❓ sj-clarify<br/>no open questions"]
     subgraph apply["sj-apply · per task"]
         direction LR
-        tests["🔴 sj-tests<br/><sub>test(ID): red</sub>"]
-        impl["🟢 sj-implement<br/><sub>feat(ID): green</sub>"]
-        rev["🔍 sj-review<br/><sub>APPROVED</sub>"]
+        tests["🔴 sj-tests<br/>test(ID): red"]
+        impl["🟢 sj-implement<br/>feat(ID): green"]
+        rev["🔍 sj-review<br/>APPROVED"]
         tests --> impl --> rev
         rev -. "next task" .-> tests
     end
-    review["🔎 sj-review<br/><sub>whole diff</sub>"]
-    finish["🚀 sj-finish<br/><sub>verify · archive · PR</sub>"]
+    review["🔎 sj-review<br/>whole diff"]
+    finish["🚀 sj-finish<br/>verify · archive · PR"]
 
     explore --> propose --> clarify --> apply --> review --> finish
 
