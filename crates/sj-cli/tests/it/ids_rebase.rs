@@ -711,6 +711,67 @@ fn ids_044_a_merge_in_progress_is_refused() {
 }
 
 #[test]
+fn ids_046_a_rebase_in_progress_is_refused() {
+    let repo = forked();
+    on_main(&repo, |r| {
+        r.write(
+            MAIN_SPEC,
+            &math_spec(&[("MATH-001", "Adds"), ("MATH-002", "Subtracts")]),
+        );
+        r.write(
+            "src/lib.rs",
+            "pub fn add(a: i32, b: i32) -> i32 { b + a }\n",
+        );
+    });
+    repo.add_change("mult", &[("MATH-002", "Multiplies")]);
+    repo.write(
+        "src/lib.rs",
+        "pub fn add(a: i32, b: i32) -> i32 { a.wrapping_add(b) }\n",
+    );
+    repo.commit("spec: propose mult");
+
+    let git = |args: &[&str]| {
+        std::process::Command::new("git")
+            .args([
+                "-c",
+                "user.name=fixture",
+                "-c",
+                "user.email=fixture@example.com",
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "core.editor=true",
+            ])
+            .args(args)
+            .current_dir(repo.path())
+            .output()
+            .unwrap()
+    };
+    let rebasing = git(&["rebase", "main"]);
+    assert!(
+        !rebasing.status.success(),
+        "the rebase did not stop on a conflict: {}",
+        String::from_utf8_lossy(&rebasing.stdout)
+    );
+    let marker = git(&["rev-parse", "--git-path", "rebase-merge"]);
+    let marker = String::from_utf8_lossy(&marker.stdout)
+        .trim_end()
+        .to_string();
+    assert!(
+        repo.path().join(&marker).exists(),
+        "no rebase in progress: {marker} is missing"
+    );
+
+    let before = tree(repo.path());
+    let (code, out) = rebase(&repo);
+
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("rebase is in progress"), "{out}");
+    assert!(out.contains("commit or abort"), "{out}");
+    assert_eq!(tree(repo.path()), before, "the refusal changed a file");
+}
+
+#[test]
 fn ids_045_a_duplicate_with_a_base_open_change_renumbers_the_branchs_copy() {
     let repo = forked();
     on_main(&repo, |r| r.add_change("sub", &[("MATH-002", "Subtracts")]));
