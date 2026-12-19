@@ -314,3 +314,73 @@ fn loop_182_json_lists_the_worktrees() {
         assert_eq!(w["changes"], own, "{branch}");
     }
 }
+
+/// `<tmp>/app` on `main` and worktrees `../app-a`, `../app-b`, `../app-c`, each with one
+/// open change whose task group has the given `Files:` line.
+fn checkouts_with_files(tmp: &Path, files: &[(&str, &str)]) -> PathBuf {
+    let main = tmp.join("app");
+    std::fs::create_dir_all(&main).unwrap();
+    git(&main, &["init", "-q", "-b", "main"]);
+    put(&main, "specjutsu.toml", "schema = 1\nmode = \"guided\"\n");
+    put(&main, ".gitignore", ".specjutsu/\n");
+    put(&main, "openspec/specs/.gitkeep", "");
+    git(&main, &["add", "-A"]);
+    git(&main, &["commit", "-q", "-m", "base"]);
+
+    for (i, (name, globs)) in files.iter().enumerate() {
+        let rel = format!("../app-{name}");
+        let branch = format!("spec/{name}");
+        git(&main, &["worktree", "add", "-q", &rel, "-b", &branch]);
+        let id = format!("WORK-{:03}", 100 + i);
+        change(
+            &tmp.join(format!("app-{name}")),
+            name,
+            &[&id],
+            &format!("# Tasks\n\n## 1. Work\n\nFiles: {globs}\n\n- [ ] 1.1 Work ({id})\n"),
+        );
+    }
+    main
+}
+
+// spec: LOOP-183
+#[test]
+fn loop_183_overlapping_globs_in_two_worktrees_are_named() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = checkouts_with_files(
+        &tmp,
+        &[
+            ("a", "crates/sj-core/src/gain.rs, README.md"),
+            ("b", "crates/sj-core/src/**"),
+            ("c", "site/**"),
+        ],
+    );
+
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .args(["status", "--worktrees"])
+        .current_dir(&main)
+        .output()
+        .unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{text}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let lines: Vec<&str> = text.lines().map(str::trim).collect();
+    assert!(
+        lines.contains(&"overlap a b: crates/sj-core/src/gain.rs ~ crates/sj-core/src/**"),
+        "{text}"
+    );
+    let overlaps: Vec<&&str> = lines.iter().filter(|l| l.starts_with("overlap ")).collect();
+    assert!(
+        overlaps.iter().all(|l| {
+            let changes = l.split(':').next().unwrap();
+            !changes.split_whitespace().skip(1).any(|c| c == "c")
+        }),
+        "an overlap line names c:\n{text}"
+    );
+}
