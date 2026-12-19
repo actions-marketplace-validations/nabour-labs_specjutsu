@@ -1963,10 +1963,11 @@ dollars.
 
 ```
 usage  branches claude/my-change-1a2b3c
-stage         calls  input  output  cache-write  cache-read    total
-main              2     30     300         3000       15000    18330
-sj-tests          1      5      50          500        2500     3055
-total             3     35     350         3500       17500    21385
+
+stage     calls  input  output  cache-write  cache-read  total
+main          2     30     300         3000       15000  18330
+sj-tests      1      5      50          500        2500   3055
+total         3     35     350         3500       17500  21385
 ```
 
 The stage table is followed by the same columns per model and per task. A stage
@@ -1981,7 +1982,7 @@ session that switches branches splits correctly. A subagent's messages belong
 to the session that started it.
 
 ```bash
-sj usage my-change                      # the branches whose sessions ran sj for my-change (not main/master)
+sj usage my-change                      # the branches whose sessions ran sj for my-change (not main, master or the default branch)
 sj usage --branch feat/a --branch feat/b  # named branches
 sj usage --session 3a0d9036-…           # one session and its subagents, on any branch
 sj usage --session S --branch B         # either: S's calls plus everything on B
