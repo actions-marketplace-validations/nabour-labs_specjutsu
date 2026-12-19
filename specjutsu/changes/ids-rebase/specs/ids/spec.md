@@ -14,7 +14,9 @@ numbers, in the order of their old IDs. It SHALL write the new ID in the scenari
 its open change's delta spec, in that change's `tasks.md`, and in the tests linked to the
 branch's scenario. It SHALL print one line per renumber,
 `renumbered <OLD> to <NEW> (<scenario name>)`, followed by an indented line per changed file,
-and exit 0. With no clash it SHALL print `0 clashes`, change no file and exit 0.
+and exit 0. A linked test whose link it can't rewrite, or whose link is a line that a test the tip
+of `<ref>` links to the old ID also reads, SHALL be left unchanged and named on an indented
+`not renumbered: <file>:<line> <test>` line. With no clash it SHALL print `0 clashes`, change no file and exit 0.
 
 #### Scenario: IDS-029 An ID the base branch took after the fork is renumbered
 - **WHEN** `main` and branch `feature` fork with `MATH-001` in `specs/math/spec.md`, `main` then
@@ -51,6 +53,14 @@ and exit 0. With no clash it SHALL print `0 clashes`, change no file and exit 0.
 - **WHEN** after the IDS-029 setup `feature` has `tests/mult.test.ts` with `// spec: MATH-002`, then
   `/** Multiplies by one. */`, then `it("multiplies", ...)`, and `sj ids rebase --base main` runs
 - **THEN** the comment reads `// spec: MATH-003`, and no other byte of the file changes
+
+#### Scenario: IDS-042 A link shared with the base's test is left and named
+- **WHEN** `main` has `tests/math.test.ts` with `describe("MATH-002", () => { it("subtracts", ...) })`
+  after the fork, `feature` merges `main`, adds `it("multiplies", ...)` inside that `describe`
+  for its own `MATH-002 Multiplies`, and `sj ids rebase --base main` runs
+- **THEN** `tests/math.test.ts` is byte-identical, and under
+  `renumbered MATH-002 to MATH-003 (Multiplies)` it prints the indented line
+  `not renumbered: tests/math.test.ts:<line> MATH-002 > multiplies`, and exits 0
 
 #### Scenario: IDS-032 A duplicate after merging the base renumbers the change's copy
 - **WHEN** `feature` adds `MATH-002 Multiplies` in open change `mult`, merges `main`, which has
