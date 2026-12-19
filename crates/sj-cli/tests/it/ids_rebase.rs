@@ -469,3 +469,63 @@ fn ids_042_a_link_shared_with_the_bases_test_is_left_and_named() {
     let named = format!("  not renumbered: tests/math.test.ts:{line} MATH-002 > multiplies");
     assert!(block.contains(&named.as_str()), "{named}\n{out}");
 }
+
+/// Every file under `root` (ignored ones included, `.git` excluded) with its bytes.
+fn tree(root: &std::path::Path) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
+    let mut files = std::collections::BTreeMap::new();
+    let mut dirs = vec![root.to_path_buf()];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.file_name().is_some_and(|n| n == ".git") {
+                continue;
+            }
+            if path.is_dir() {
+                dirs.push(path);
+            } else {
+                let rel = path.strip_prefix(root).unwrap().to_path_buf();
+                files.insert(rel, std::fs::read(&path).unwrap());
+            }
+        }
+    }
+    files
+}
+
+#[test]
+fn ids_035_a_dry_run_lists_the_renumbers() {
+    let repo = forked();
+    on_main(&repo, |r| {
+        r.write(
+            MAIN_SPEC,
+            &math_spec(&[("MATH-001", "Adds"), ("MATH-002", "Subtracts")]),
+        )
+    });
+    repo.add_change("mult", &[("MATH-002", "Multiplies")]);
+    repo.commit("spec: propose mult");
+    repo.write(".specjutsu/ledger/runs.jsonl", "");
+
+    let before = tree(repo.path());
+    assert!(
+        before.contains_key(std::path::Path::new(".specjutsu/ledger/runs.jsonl")),
+        "{:?}",
+        before.keys().collect::<Vec<_>>()
+    );
+
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .args(["ids", "rebase", "--base", "main", "--dry-run", "--root"])
+        .arg(repo.path())
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+
+    assert!(
+        stdout
+            .lines()
+            .any(|l| l == "would renumber MATH-002 to MATH-003 (Multiplies)"),
+        "{stdout}\n[stderr]\n{stderr}"
+    );
+    assert_eq!(out.status.code(), Some(1), "{stdout}\n[stderr]\n{stderr}");
+    assert_eq!(tree(repo.path()), before, "the dry run changed a file");
+}
