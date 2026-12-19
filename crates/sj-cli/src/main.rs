@@ -491,6 +491,14 @@ enum IdsCommand {
         #[arg(long)]
         write: bool,
     },
+    /// Reserve the next <n> free numbers of <PREFIX> for <change>, shared by every worktree.
+    Reserve {
+        change: String,
+        prefix: String,
+        n: u64,
+    },
+    /// Release every number reserved for <change>.
+    Release { change: String },
     /// Renumber the IDs an open change took that the base branch also took.
     Rebase {
         /// The branch or commit to rebase the change's IDs onto.
@@ -879,6 +887,30 @@ fn run() -> Result<ExitCode> {
             spec_root,
             ..
         } => ids_prefixes_cmd(&root, spec_root, write),
+        Command::Ids {
+            command: Some(IdsCommand::Reserve { change, prefix, n }),
+            root,
+            spec_root,
+            ..
+        } => {
+            let (_, spec_root) = config_and_spec_root(&root, spec_root)?;
+            let r =
+                sj_core::ids::reserve::reserve(&root, &root.join(spec_root), &change, &prefix, n)?;
+            println!(
+                "reserved {}-{:03}..{:03} for {}",
+                r.prefix, r.from, r.to, r.change
+            );
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Ids {
+            command: Some(IdsCommand::Release { change }),
+            root,
+            ..
+        } => {
+            let n = sj_core::ids::reserve::release(&root, &change)?;
+            println!("released {n} reserved IDs for {change}");
+            Ok(ExitCode::SUCCESS)
+        }
         Command::Ids {
             command: Some(IdsCommand::Rebase { base, dry_run }),
             root,
@@ -2254,6 +2286,11 @@ fn spec_cmd(command: SpecCommand) -> Result<ExitCode> {
         } => {
             let (config, spec_root) = config_and_spec_root(&args.root, args.spec_root.clone())?;
             let (root, spec_root) = (args.root.clone(), args.root.join(spec_root));
+            authoring::check_new_change(&spec_root, &change)?;
+            if let Some(at) = sj_core::ids::change_open_in_other_worktree(&root, &change)? {
+                eprintln!("error   change {change} is already open in {at}");
+                return Ok(ExitCode::from(1));
+            }
             // Check each new capability's prefix before creating anything (SPEC-100..102).
             let prefixes = if capability.is_empty() {
                 Default::default()
@@ -2276,12 +2313,19 @@ fn spec_cmd(command: SpecCommand) -> Result<ExitCode> {
             }
             let dir = authoring::new_change(&spec_root, &change, bug, small)?;
             println!("created {}", rel(&dir, &root));
-            let highest = sj_core::ids::highest_numbers(&spec_root)?;
-            for (prefix, n) in &highest {
-                println!("next {prefix}-{:03}", n + 1);
+            let next = sj_core::ids::next_ids_for(&root, &spec_root, &change)?;
+            for (id, reserved) in &next {
+                if *reserved {
+                    println!("next {id} (reserved)");
+                } else {
+                    println!("next {id}");
+                }
             }
             for prefix in new_prefixes {
-                if !highest.contains_key(&prefix) {
+                let known = next
+                    .iter()
+                    .any(|(id, _)| id.rsplit_once('-').is_some_and(|(p, _)| p == prefix));
+                if !known {
                     println!("next {prefix}-001");
                 }
             }
@@ -2469,6 +2513,12 @@ fn spec_cmd(command: SpecCommand) -> Result<ExitCode> {
                 archive::Planned::Ready(plan) => {
                     for a in archive::apply(plan)? {
                         print_archived(&a, &root);
+                        if let Err(e) = sj_core::ids::reserve::release_archived(&root, &a.change) {
+                            eprintln!(
+                                "warn    could not release reserved IDs for {}: {e:#}; run sj ids release {}",
+                                a.change, a.change
+                            );
+                        }
                     }
                     Ok(ExitCode::SUCCESS)
                 }

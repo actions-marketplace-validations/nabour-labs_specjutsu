@@ -30,6 +30,8 @@ pub struct Instructions {
     pub rules: Vec<Rules>,
     /// The next free ID for every prefix in use, e.g. `AUTH-006`.
     pub next_ids: Vec<String>,
+    /// The IDs of `next_ids` taken from the change's own reservation (IDS-034).
+    pub reserved_ids: Vec<String>,
     pub language: Option<String>,
     /// The command that checks the artifact.
     pub check: String,
@@ -132,10 +134,13 @@ pub fn instructions(
     } else {
         format!("{}/{artifact}.md", rel(&c.dir, root))
     };
-    let next_ids = crate::ids::highest_numbers(spec_root)?
-        .into_iter()
-        .map(|(prefix, n)| format!("{prefix}-{:03}", n + 1))
+    let next = crate::ids::next_ids_for(root, spec_root, change)?;
+    let reserved_ids = next
+        .iter()
+        .filter(|(_, r)| *r)
+        .map(|(id, _)| id.clone())
         .collect();
+    let next_ids = next.into_iter().map(|(id, _)| id).collect();
     let check = if artifact == "tasks" {
         format!("sj spec check {change}")
     } else {
@@ -149,6 +154,7 @@ pub fn instructions(
         rules: project.rules_for(artifact),
         context: project.context,
         next_ids,
+        reserved_ids,
         language: project.language,
         check,
         warnings: project.warnings,
@@ -176,7 +182,11 @@ impl Instructions {
             }
         }
         for id in &self.next_ids {
-            out.push_str(&format!("next {id}\n"));
+            if self.reserved_ids.contains(id) {
+                out.push_str(&format!("next {id} (reserved)\n"));
+            } else {
+                out.push_str(&format!("next {id}\n"));
+            }
         }
         if let Some(l) = &self.language {
             out.push_str(&format!(

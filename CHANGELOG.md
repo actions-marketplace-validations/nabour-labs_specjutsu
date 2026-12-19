@@ -7,6 +7,16 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `sj ids reserve <change> <PREFIX> <n>` holds the next scenario numbers for a change and
+  `sj ids release <change>` gives them back; `sj spec archive` releases them too. Reservations
+  live in `.specjutsu/ids.json` in the main worktree, a self-ignoring local folder every
+  worktree shares, written under a lock so parallel runs never get the same number.
+- Next IDs from `sj spec new`, `sj instructions` and `sj ids reserve` count every worktree's
+  specs and open changes and every reservation; `sj spec new` and `sj instructions` offer a
+  change its own reserved number first (`next AUTH-006 (reserved)`).
+- `sj spec new` refuses a change name already open in another worktree.
+- `sj-orchestrate` reserves each feature's IDs before starting its session, lists them in the
+  brief (a worker asks before using an ID outside them) and releases them when it's done.
 - `sj-orchestrate`, a Claude Code skill only you start, runs a batch of features at once: one
   session and worktree per feature through the whole chain, no two with overlapping files at
   once, dependencies first, merges one green and approved PR at a time on your start words,
