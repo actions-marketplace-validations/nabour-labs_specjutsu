@@ -281,3 +281,83 @@ fn spec_116_an_unknown_change_cannot_be_approved() {
         "{text}"
     );
 }
+
+const OAUTH_SPEC_V1: &str = "## ADDED Requirements\n\n### Requirement: OAuth login\nThe system SHALL sign users in with OAuth.\n\n\
+     #### Scenario: AUTH-005 Redirect to the provider\n- **WHEN** the user picks OAuth\n- **THEN** they are redirected\n\n\
+     #### Scenario: AUTH-006 Callback returns a session\n- **WHEN** the provider calls back\n- **THEN** the status is 200\n";
+
+const OAUTH_SPEC_V2: &str = "## ADDED Requirements\n\n### Requirement: OAuth login\nThe system SHALL sign users in with OAuth.\n\n\
+     #### Scenario: AUTH-005 Redirect to the provider\n- **WHEN** the user picks OAuth\n- **THEN** they are redirected\n\n\
+     #### Scenario: AUTH-006 Callback returns a session\n- **WHEN** the provider calls back\n- **THEN** the status is 201 and a session cookie is set\n\n\
+     #### Scenario: AUTH-007 Provider error is shown\n- **WHEN** the provider returns an error\n- **THEN** the user sees the error\n";
+
+fn approval_hash(text: &str, id: &str) -> Option<String> {
+    text.lines().find_map(|l| {
+        let mut parts = l.split(' ');
+        (parts.next() == Some(id))
+            .then(|| parts.next().map(str::to_string))
+            .flatten()
+    })
+}
+
+#[test]
+fn spec_114_re_approval_shows_the_changed_ids() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    put(root, "openspec/specs/auth/spec.md", AUTH_BASE);
+    put(
+        root,
+        "openspec/changes/add-oauth-login/proposal.md",
+        "## Why\n\nOAuth login.\n\n## What Changes\n\n- Sign in with OAuth.\n",
+    );
+    put(
+        root,
+        "openspec/changes/add-oauth-login/specs/auth/spec.md",
+        OAUTH_SPEC_V1,
+    );
+    put(
+        root,
+        "openspec/changes/add-oauth-login/tasks.md",
+        "# Tasks\n\n- [ ] 1.1 OAuth login (AUTH-005, AUTH-006)\n",
+    );
+    sj(root, &["approve", "add-oauth-login"])
+        .assert()
+        .success()
+        .stdout("approved add-oauth-login: 2 scenarios\n");
+    let approval = root.join("openspec/changes/add-oauth-login/approval");
+    let before = std::fs::read_to_string(&approval).unwrap();
+    let old_006 = approval_hash(&before, "AUTH-006").expect("AUTH-006 in first approval");
+
+    // AUTH-006's THEN is edited and AUTH-007 is added.
+    put(
+        root,
+        "openspec/changes/add-oauth-login/specs/auth/spec.md",
+        OAUTH_SPEC_V2,
+    );
+    put(
+        root,
+        "openspec/changes/add-oauth-login/tasks.md",
+        "# Tasks\n\n- [ ] 1.1 OAuth login (AUTH-005, AUTH-006, AUTH-007)\n",
+    );
+    sj(root, &["validate", "add-oauth-login"])
+        .assert()
+        .success();
+
+    sj(root, &["approve", "add-oauth-login"])
+        .assert()
+        .code(0)
+        .stdout("modified AUTH-006\nadded AUTH-007\napproved add-oauth-login: 3 scenarios\n");
+
+    let after = std::fs::read_to_string(&approval).unwrap();
+    let new_006 = sj_core::authoring::approval::scenario_hashes(OAUTH_SPEC_V2)
+        .into_iter()
+        .find(|(id, _)| id == "AUTH-006")
+        .map(|(_, h)| h)
+        .unwrap();
+    assert_ne!(old_006, new_006);
+    assert_eq!(
+        approval_hash(&after, "AUTH-006").as_deref(),
+        Some(new_006.as_str()),
+        "{after}"
+    );
+}
