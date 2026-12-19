@@ -1,4 +1,4 @@
-//! LEDGER-025, LEDGER-026 and LEDGER-027 (specjutsu/changes/ids-rebase): after `sj ids rebase` renumbers a
+//! LEDGER-025 to LEDGER-028 (specjutsu/changes/ids-rebase): after `sj ids rebase` renumbers a
 //! scenario, the ledger reader maps the moved test's earlier records to the new ID, and leaves
 //! other tests' records on the old ID. The ledger itself stays append-only.
 
@@ -199,5 +199,68 @@ fn ledger_027_a_same_named_test_in_another_file_keeps_the_old_id() {
         renumbers[0]["tests"],
         serde_json::json!([mult]),
         "ledger:\n{after}"
+    );
+}
+
+/// The IDS-031 fixture with the moved test in `tests/it/mult.rs`, which cargo records under the
+/// module path `mult::math_002_multiplies`. Leaves `feature` checked out.
+fn cargo_module_fixture() -> Repo {
+    let repo = forked();
+    repo.add_change("mult", &[("MATH-002", "Multiplies")]);
+    repo.write("tests/it/main.rs", "mod mult;\n");
+    repo.write(
+        "tests/it/mult.rs",
+        "#[test]\nfn math_002_multiplies() {\n    assert_eq!(2 * 3, 6);\n}\n",
+    );
+    repo.commit("spec: propose mult");
+    on_main(&repo, |r| {
+        r.write(
+            MAIN_SPEC,
+            &math_spec(&[("MATH-001", "Adds"), ("MATH-002", "Subtracts")]),
+        );
+        r.write(
+            "tests/sub.rs",
+            "#[test]\nfn math_002_subtracts() {\n    assert_eq!(5 - 3, 2);\n}\n",
+        );
+    });
+    repo.git(&["merge", "-q", "--no-edit", "main"]);
+    repo
+}
+
+#[test]
+fn ledger_028_a_cargo_test_recorded_by_module_path_carries_over() {
+    let repo = cargo_module_fixture();
+    let before = record(
+        "r1",
+        1,
+        "A",
+        "mult::math_002_multiplies",
+        "MATH-002",
+        "failed",
+    );
+    repo.write(RUNS, &before);
+
+    rebase(&repo);
+
+    let after = read_runs(&repo);
+    assert!(
+        after.starts_with(&before),
+        "the ledger's earlier records changed:\nbefore:\n{before}\nafter:\n{after}"
+    );
+    assert!(
+        std::fs::read_to_string(repo.path().join("tests/it/mult.rs"))
+            .unwrap()
+            .contains("fn math_003_multiplies()"),
+        "the moved test was not renamed"
+    );
+    assert_eq!(
+        ledger(&repo, "MATH-003"),
+        "ledger: 1 scenario, 0 proven red-before-green\nopen    MATH-003  latest failed\n",
+        "ledger:\n{after}"
+    );
+    let old = ledger(&repo, "MATH-002");
+    assert!(
+        !old.contains("MATH-002  latest failed"),
+        "MATH-002 still lists the moved test's failed record:\n{old}\nledger:\n{after}"
     );
 }
