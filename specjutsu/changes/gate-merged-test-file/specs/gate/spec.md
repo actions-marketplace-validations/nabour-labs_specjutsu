@@ -30,3 +30,7 @@ merge conflicts, the gate SHALL replay the commit's file unchanged.
 #### Scenario: GATE-184 [keep] A merged file is replayed in working-tree form
 - **WHEN** `.gitattributes` sets `*.txt eol=crlf`, TXT-002's test compares the first line of `tests/fixtures/input.txt` with that of `tests/fixtures/expected.txt`, carriage return included, `test(TXT-002): red` edits `input.txt`, main edits another line of it and is merged into the branch, and a later branch commit edits a third line
 - **THEN** the replayed `input.txt` has CRLF line endings like the rest of the checkout, so `sj gate --base main` passes with no `test-weakened` line
+
+#### Scenario: GATE-185 [keep] A merged file in a subfolder project takes that folder's attributes
+- **WHEN** the project of GATE-184 sits in `pkg/` of its repository and `eol=crlf` is set in `pkg/.gitattributes`
+- **THEN** the replayed `pkg/tests/fixtures/input.txt` has CRLF line endings, so `sj gate --base main` passes with no `test-weakened` line
