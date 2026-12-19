@@ -668,7 +668,7 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
 /// or a warning by `mode` (LOOP-205..LOOP-208).
 fn approval_check(c: &authoring::Change, mode: Mode, r: &mut VerifyReport) -> Result<()> {
     let (mut p, fails) = match approval::state(c)? {
-        approval::State::Approved => return Ok(()),
+        approval::State::Skipped | approval::State::Approved => return Ok(()),
         approval::State::Unapproved => (
             problem(
                 "unapproved",

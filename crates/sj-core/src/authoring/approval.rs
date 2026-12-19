@@ -215,6 +215,8 @@ pub fn today() -> NaiveDate {
 /// How a change's deltas stand against its approval file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum State {
+    /// A small or bug change: it needs no approval (LOOP-209).
+    Skipped,
     /// The approval matches the deltas.
     Approved,
     /// The change has no approval file.
@@ -227,9 +229,16 @@ pub enum State {
     },
 }
 
-/// The approval state of change `c`, read from its approval file and its deltas now. An
-/// approval file with an unreadable line is an error.
+/// The approval state of change `c`, read from its approval file and its deltas now. A small
+/// or bug change is [`State::Skipped`]. An approval file with an unreadable line is an error.
 pub fn state(c: &Change) -> Result<State> {
+    let proposal = c.dir.join("proposal.md");
+    if proposal.is_file() {
+        let text = read(&proposal)?;
+        if super::is_small(&text) || super::is_bug_proposal(&text) {
+            return Ok(State::Skipped);
+        }
+    }
     let path = c.dir.join(FILE);
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
