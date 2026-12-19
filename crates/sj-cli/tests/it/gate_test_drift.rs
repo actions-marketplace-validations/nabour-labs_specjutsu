@@ -1009,6 +1009,32 @@ fn gate_180_weakening_after_such_a_merge_is_still_caught() {
     assert_weakened(code, &out);
 }
 
+/// Merge main into the checked-out branch, which must conflict, with the fixture's identity
+/// (CI has no global one) and leave the conflict to resolve.
+fn merge_with_conflict(repo: &Repo) {
+    let out = std::process::Command::new("git")
+        .args([
+            "-c",
+            "user.name=fixture",
+            "-c",
+            "user.email=fixture@example.com",
+        ])
+        .args(["-c", "commit.gpgsign=false", "-c", "core.autocrlf=false"])
+        .args(["merge", "-q", "--no-ff", "-m", "merge main", "main"])
+        .current_dir(repo.path())
+        .output()
+        .unwrap();
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        !out.status.success() && text.contains("CONFLICT"),
+        "the merge should conflict: {text}"
+    );
+}
+
 #[test]
 fn gate_181_conflicting_base_change_replays_the_commits_file() {
     let repo = Repo::with_lib(&format!("pub mod extra;\npub use extra::*;\n\n{STUB}"));
@@ -1046,18 +1072,13 @@ fn gate_181_conflicting_base_change_replays_the_commits_file() {
         ],
     );
     repo.git(&["checkout", "-q", "slug"]);
-    let conflict = std::process::Command::new("git")
-        .args(["merge", "-q", "--no-ff", "-m", "merge main", "main"])
-        .current_dir(repo.path())
-        .output()
-        .unwrap();
-    assert!(!conflict.status.success(), "the merge should conflict");
+    merge_with_conflict(&repo);
     repo.write(
         "tests/slug.rs",
         &format!("{}{TEST}", ours.replace("old_name", "new_name")),
     );
     repo.git(&["add", "-A"]);
-    repo.git(&["commit", "-q", "--no-edit"]);
+    repo.git(&["commit", "-q", "-m", "merge main"]);
     let (code, out) = gate(&repo);
     assert_eq!(code, Some(1), "{out}");
     assert!(out.contains("fail    test-changed TXT-002"), "{out}");
@@ -1131,15 +1152,10 @@ fn gate_183_binary_fixture_changed_by_the_base_is_skipped() {
     write_bytes(&repo, b"\x89PNG\0\0\0\x02new");
     repo.commit("feat: new logo");
     repo.git(&["checkout", "-q", "slug"]);
-    let conflict = std::process::Command::new("git")
-        .args(["merge", "-q", "--no-ff", "-m", "merge main", "main"])
-        .current_dir(repo.path())
-        .output()
-        .unwrap();
-    assert!(!conflict.status.success(), "the merge should conflict");
+    merge_with_conflict(&repo);
     repo.git(&["checkout", "--theirs", "--", "tests/fixtures/logo.bin"]);
     repo.git(&["add", "-A"]);
-    repo.git(&["commit", "-q", "--no-edit"]);
+    repo.git(&["commit", "-q", "-m", "merge main"]);
     let (code, out) = gate(&repo);
     assert!(!out.contains("merge-file"), "{out}");
     assert_passes(code, &out);
