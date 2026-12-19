@@ -4,7 +4,7 @@
 Files: crates/sj-core/src/ids.rs, crates/sj-core/src/ids/**, crates/sj-core/src/git.rs, crates/sj-core/src/local.rs, crates/sj-cli/src/**, crates/sj-cli/tests/it/**
 - [x] 1.1 `sj ids reserve` with the lock, in the main worktree's self-ignoring `.specjutsu/` (IDS-029..031, IDS-037)
 - [x] 1.2 Parallel reservations never share a number (IDS-032)
-- [ ] 1.3 `sj ids release`, and `sj spec archive` releases (IDS-035, IDS-036)
+- [x] 1.3 `sj ids release`, and `sj spec archive` releases (IDS-035, IDS-036)
 
 ## 2. Next IDs and names across worktrees
 Files: crates/sj-core/src/ids.rs, crates/sj-core/src/ids/**, crates/sj-core/src/authoring/**, crates/sj-core/src/agent_loop/instructions.rs, crates/sj-cli/tests/it/**
