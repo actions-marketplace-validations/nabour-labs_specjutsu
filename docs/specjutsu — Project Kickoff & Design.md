@@ -90,6 +90,7 @@ Agent tools only ever talk to the binary through generated adapters; CI calls th
 | `sj import openspec\|speckit` | Read existing spec folders | Human |
 | `sj doctor` | Check setup; suggest companions (RTK, etc.) | Human |
 | `sj gain` | Tokens saved, by command and session | Human |
+| `sj usage [change]` | Tokens a change cost, from agent transcripts: by stage, model and task | Human, orchestrator |
 | `sj update` | Regenerate adapters after an upgrade | Human |
 
 All commands support `--json` for tools and a compact default for agents.

@@ -803,6 +803,20 @@ total  3  1500  54000  97%  ~13125 tokens saved</pre>
           <dt>--reset</dt><dd>Delete the records and print <code>removed N gain records</code>.</dd>
         </dl>
       </div>
+      <div class="cmd">
+        <h3>sj usage [&lt;change&gt;]</h3>
+        <p>Tokens a change cost. Reads the Claude Code session transcripts under <code>~/.claude/projects/</code> (or <code>$CLAUDE_CONFIG_DIR/projects/</code>), only those of sessions that ran in this repository or one of its worktrees, and prints API calls and input, output, cache-write and cache-read tokens per stage (<code>main</code> or the subagent's type), per model and per task, each with a <code>total</code> row. It never prints message text, writes nothing and reports tokens, not dollars. A message counts toward the git branch on its own line; a subagent's task comes from the <code>&lt;change&gt;, task &lt;N&gt;</code> line of its <code>sj next --brief</code> prompt, or else <code>task &lt;N&gt;</code> in its dispatch description, else <code>-</code>. With a change, the branches are those whose sessions ran an <code>sj</code> command naming it (not <code>main</code>, <code>master</code> or the default branch); with no change, <code>--branch</code> or <code>--session</code>, the current branch. Unreadable lines are skipped with a warning on stderr; with nothing selected it prints <code>no usage recorded for the selected work</code>.</p>
+<pre class="code">stage     calls  input  output  cache-write  cache-read  total
+main          2     30     300         3000       15000  18330
+sj-tests      1      5      50          500        2500   3055
+total         3     35     350         3500       17500  21385</pre>
+        <dl>
+          <dt>--branch &lt;name&gt;</dt><dd>Count this branch (repeatable), added to the change's branches.</dd>
+          <dt>--session &lt;id&gt;</dt><dd>Count this session and its subagents on any branch (repeatable); or'd with the branches.</dd>
+          <dt>--since &lt;time&gt;</dt><dd>Only calls at or after an RFC 3339 timestamp.</dd>
+          <dt>--json</dt><dd>A stable record: <code>v</code> 1, <code>change</code>, <code>branches</code>, <code>sessions</code>, <code>since</code>, <code>total</code>, <code>stages</code>, <code>models</code>, <code>tasks</code> and <code>skipped</code>. Totals hold <code>calls</code>, <code>input</code>, <code>output</code>, <code>cache_write</code>, <code>cache_read</code> and <code>total</code>.</dd>
+        </dl>
+      </div>
 
       <h3>Project setup</h3>
       <div class="cmd">

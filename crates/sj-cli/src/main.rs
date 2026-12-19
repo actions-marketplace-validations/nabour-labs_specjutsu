@@ -3,6 +3,7 @@ use std::process::ExitCode;
 
 use anyhow::{Context, Result};
 use clap::{CommandFactory, Parser, Subcommand};
+use sj_core::usage;
 
 /// specjutsu — make AI coding agents prove their work.
 #[derive(Parser)]
@@ -355,6 +356,26 @@ enum Command {
         /// Delete the records and print how many were removed.
         #[arg(long, conflicts_with_all = ["since", "json"])]
         reset: bool,
+    },
+    /// Tokens the coding agent spent, per stage, from its session transcripts.
+    Usage {
+        /// Count calls made on the branches whose Claude Code sessions ran `sj` naming this
+        /// change.
+        change: Option<String>,
+        /// Count calls made on this branch (repeatable); the current branch when no change,
+        /// branch or session is given.
+        #[arg(long = "branch")]
+        branches: Vec<String>,
+        /// Count calls of this session and its subagents (repeatable).
+        #[arg(long = "session")]
+        sessions: Vec<String>,
+        /// Count only calls at or after this RFC 3339 time, e.g. 2026-12-01T11:00:00Z.
+        #[arg(long, value_parser = parse_rfc3339)]
+        since: Option<chrono::DateTime<chrono::FixedOffset>>,
+        #[arg(long, default_value = ".")]
+        root: PathBuf,
+        #[arg(long)]
+        json: bool,
     },
     /// Print a shell completion script to stdout, e.g. `sj completions zsh > ~/.zfunc/_sj`.
     Completions {
@@ -939,6 +960,33 @@ fn run() -> Result<ExitCode> {
                 return Ok(ExitCode::SUCCESS);
             }
             gain_cmd(&root, json, since)
+        }
+        Command::Usage {
+            change,
+            branches,
+            sessions,
+            since,
+            root,
+            json,
+        } => {
+            sj_core::config::load(&root)?;
+            let branches = if change.is_none() && branches.is_empty() && sessions.is_empty() {
+                match usage::current_branch(&root) {
+                    Ok(b) => vec![b],
+                    Err(e) => {
+                        eprintln!("error   {e:#}");
+                        return Ok(ExitCode::from(1));
+                    }
+                }
+            } else {
+                branches
+            };
+            let sel = usage::Selection {
+                branches,
+                sessions,
+                since,
+            };
+            usage_cmd(&root, change.as_deref(), sel, json)
         }
         Command::Audit {
             base,
@@ -2014,6 +2062,142 @@ fn gain_cmd(
         println!("{line}");
     }
     Ok(ExitCode::SUCCESS)
+}
+
+fn usage_cmd(
+    root: &Path,
+    change: Option<&str>,
+    mut sel: usage::Selection,
+    json: bool,
+) -> Result<ExitCode> {
+    use usage::Source;
+    let source = usage::claude::ClaudeCode::from_env().ok_or_else(|| {
+        anyhow::anyhow!("no Claude Code folder: set CLAUDE_CONFIG_DIR or HOME (or USERPROFILE)")
+    })?;
+    let loaded = source.load(root)?;
+    if loaded.skipped > 0 {
+        eprintln!(
+            "warn    skipped {} unreadable transcript {}",
+            loaded.skipped,
+            if loaded.skipped == 1 { "line" } else { "lines" }
+        );
+    }
+    if let Some(change) = change {
+        let found = usage::change_branches(&loaded, root, change);
+        if found.is_empty() && sel.branches.is_empty() && sel.sessions.is_empty() {
+            eprintln!("error   no Claude Code session ran sj for change {change}; pass --branch");
+            return Ok(ExitCode::from(1));
+        }
+        sel.branches.extend(found);
+    }
+    sel.branches.sort();
+    sel.branches.dedup();
+    let sel = &sel;
+    let calls = usage::select(loaded.calls, sel);
+    let total = usage::total(&calls);
+    let tables = [
+        ("stage", usage::by_stage(&calls)),
+        ("model", usage::by_model(&calls)),
+        ("task", usage::by_task(&calls)),
+    ];
+    if json {
+        let totals = |t: &usage::Totals| {
+            serde_json::json!({
+                "calls": t.calls,
+                "input": t.tokens.input,
+                "output": t.tokens.output,
+                "cache_write": t.tokens.cache_write,
+                "cache_read": t.tokens.cache_read,
+                "total": t.tokens.total(),
+            })
+        };
+        let sessions: std::collections::BTreeSet<&str> =
+            calls.iter().map(|c| c.session.as_str()).collect();
+        let mut report = serde_json::json!({
+            "v": 1,
+            "change": change,
+            "branches": sel.branches,
+            "sessions": sessions,
+            "since": sel.since.map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true)),
+            "total": totals(&total),
+        });
+        for (first, rows) in &tables {
+            let entries: Vec<serde_json::Value> = rows
+                .iter()
+                .map(|(n, t)| {
+                    let mut v = totals(t);
+                    v[*first] = n.as_str().into();
+                    v
+                })
+                .collect();
+            report[format!("{first}s")] = entries.into();
+        }
+        report["skipped"] = loaded.skipped.into();
+        println!("{}", serde_json::to_string_pretty(&report)?);
+        return Ok(ExitCode::SUCCESS);
+    }
+    if calls.is_empty() {
+        println!("no usage recorded for the selected work");
+        return Ok(ExitCode::SUCCESS);
+    }
+    let mut header = vec!["usage".to_string()];
+    if !sel.branches.is_empty() {
+        header.push(format!("branches {}", sel.branches.join(", ")));
+    }
+    if !sel.sessions.is_empty() {
+        header.push(format!("sessions {}", sel.sessions.join(", ")));
+    }
+    if let Some(t) = sel.since {
+        header.push(format!(
+            "since {}",
+            t.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true)
+        ));
+    }
+    println!("{}", header.join("  "));
+    for (first, rows) in tables {
+        println!();
+        print_usage_table(first, &rows, &total);
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// One usage table: a header whose first column is `first`, a row per group, then `total`.
+fn print_usage_table(first: &str, rows: &[(String, usage::Totals)], total: &usage::Totals) {
+    let cells = |name: &str, t: &usage::Totals| -> [String; 7] {
+        [
+            name.to_string(),
+            t.calls.to_string(),
+            t.tokens.input.to_string(),
+            t.tokens.output.to_string(),
+            t.tokens.cache_write.to_string(),
+            t.tokens.cache_read.to_string(),
+            t.tokens.total().to_string(),
+        ]
+    };
+    let header = [
+        first,
+        "calls",
+        "input",
+        "output",
+        "cache-write",
+        "cache-read",
+        "total",
+    ]
+    .map(String::from);
+    let table: Vec<[String; 7]> = std::iter::once(header)
+        .chain(rows.iter().map(|(n, t)| cells(n, t)))
+        .chain([cells("total", total)])
+        .collect();
+    let widths: Vec<usize> = (0..7)
+        .map(|i| table.iter().map(|r| r[i].len()).max().unwrap_or(0))
+        .collect();
+    for r in &table {
+        let mut line = format!("{:<w$}", r[0], w = widths[0]);
+        for i in 1..7 {
+            line.push_str(&format!("  {:>w$}", r[i], w = widths[i]));
+        }
+        println!("{line}");
+    }
 }
 
 fn spec_paths(args: &SpecArgs) -> Result<(PathBuf, PathBuf)> {

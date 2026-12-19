@@ -98,6 +98,7 @@ mod trace_property;
 mod trace_property_js;
 mod trace_property_python;
 mod update_dry_run;
+mod usage_cmd;
 mod verify_assumed;
 mod verify_audit;
 mod verify_build_once;
