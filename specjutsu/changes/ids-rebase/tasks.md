@@ -8,7 +8,7 @@ Files: crates/sj-core/src/gate.rs, crates/sj-core/src/ids.rs, crates/sj-core/src
 - [x] 1.4 Rewrite linked tests' spec comments and names, branch side only (IDS-031, IDS-040, IDS-041, IDS-042)
 - [x] 1.5 Dry run (IDS-035)
 - [x] 1.6 Refusals: unknown base, clash outside an open change (IDS-036, IDS-037)
-- [ ] 1.7 The gate's fix line names sj ids rebase and distinct IDs (GATE-099..103, GATE-186)
+- [x] 1.7 The gate's fix line names sj ids rebase and distinct IDs (GATE-099..103, GATE-186)
 - [x] 1.8 A new scenario under a MODIFIED requirement is the branch's own (IDS-043)
 
 ## 2. Ledger
