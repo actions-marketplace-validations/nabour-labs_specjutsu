@@ -381,3 +381,49 @@ fn ids_036_archiving_releases_the_unused_reservations() {
     assert_ok(&next, "sj ids reserve add-logout AUTH 1");
     assert_eq!(stdout(&next), "reserved AUTH-007..007 for add-logout\n");
 }
+
+// spec: IDS-033
+#[test]
+fn ids_033_another_worktrees_open_change_moves_the_next_id() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = repo(&tmp);
+
+    git(
+        &main,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "../app-login",
+            "-b",
+            "spec/add-login",
+        ],
+    );
+    let linked = tmp.join("app-login");
+    // The linked worktree's open change `add-login` uses AUTH-005 and AUTH-006, committed
+    // on its own branch only: the main worktree's files never see it.
+    put(
+        &linked,
+        "openspec/changes/add-login/specs/auth/spec.md",
+        "## ADDED Requirements\n\n### Requirement: Remember\nThe system SHALL remember users.\n\n\
+#### Scenario: AUTH-005 Five\n- **WHEN** five\n- **THEN** five holds\n\n\
+#### Scenario: AUTH-006 Six\n- **WHEN** six\n- **THEN** six holds\n",
+    );
+    put(
+        &linked,
+        "openspec/changes/add-login/tasks.md",
+        "# Tasks\n\n- [ ] 1.1 Remember (AUTH-005, AUTH-006)\n",
+    );
+    git(&linked, &["add", "-A"]);
+    git(&linked, &["commit", "-q", "-m", "add-login"]);
+    assert!(!main.join("openspec/changes/add-login").exists());
+
+    let out = sj_run(&main, &["spec", "new", "add-logout"]);
+    assert_ok(&out, "sj spec new add-logout");
+    let text = stdout(&out);
+    assert!(
+        text.lines().any(|l| l == "next AUTH-007"),
+        "expected `next AUTH-007`: {text:?}"
+    );
+}
