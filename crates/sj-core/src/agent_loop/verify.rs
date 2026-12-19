@@ -667,40 +667,34 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
 /// Report change `c` as `spec-changed` or `unapproved` against its approval file, as a problem
 /// or a warning by `mode` (LOOP-205..LOOP-208).
 fn approval_check(c: &authoring::Change, mode: Mode, r: &mut VerifyReport) -> Result<()> {
-    let (kind, message, ids) = match approval::state(c)? {
+    let (mut p, fails) = match approval::state(c)? {
         approval::State::Approved => return Ok(()),
         approval::State::Unapproved => (
-            "unapproved",
-            format!(
-                "unapproved {0} (run sj spec approve {0} once the user agrees)",
-                c.name
+            problem(
+                "unapproved",
+                None,
+                format!(
+                    "unapproved {0} (run sj spec approve {0} once the user agrees)",
+                    c.name
+                ),
             ),
-            Vec::new(),
+            mode == Mode::Strict,
         ),
-        approval::State::Changed { differences, ids } => (
-            "spec-changed",
-            format!("spec-changed {}: {}", c.name, differences.join(", ")),
-            ids,
-        ),
-        approval::State::Unreadable(u) => (
-            "spec-changed",
-            format!("spec-changed {}: {u}", c.name),
-            Vec::new(),
-        ),
+        approval::State::Changed { differences, ids } => {
+            let mut p = problem(
+                "spec-changed",
+                None,
+                format!("spec-changed {}: {}", c.name, differences.join(", ")),
+            );
+            p.ids = ids;
+            p.hint = Some(format!(
+                "ask the user to approve the new text, then run sj spec approve {}",
+                c.name
+            ));
+            (p, mode != Mode::Advisory)
+        }
     };
-    let mut p = problem(kind, None, message);
     p.change = Some(c.name.clone());
-    p.ids = ids;
-    if kind == "spec-changed" {
-        p.hint = Some(format!(
-            "ask the user to approve the new text, then run sj spec approve {}",
-            c.name
-        ));
-    }
-    let fails = match kind {
-        "unapproved" => mode == Mode::Strict,
-        _ => mode != Mode::Advisory,
-    };
     if fails {
         r.problems.push(p);
     } else {

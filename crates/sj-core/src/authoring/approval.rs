@@ -127,10 +127,8 @@ pub fn parse(text: &str) -> std::result::Result<Approval, Unreadable> {
     Ok(a)
 }
 
-/// What changed from approval `old` to `new` via [`gate::classify`]: the `modified <ID>`, then
-/// `added <ID>`, then `removed <ID>` lines, each kind in ID order (LOOP-206), then `removed <r>`
-/// for each newly removed requirement.
-pub fn differences(old: &Approval, new: &Approval) -> Vec<String> {
+/// Each scenario of approval `old` or `new` classified by [`gate::classify`].
+fn classify(old: &Approval, new: &Approval) -> BTreeMap<String, Diff> {
     fn fps(a: &Approval) -> Vec<Fingerprint> {
         a.scenarios
             .iter()
@@ -141,7 +139,18 @@ pub fn differences(old: &Approval, new: &Approval) -> Vec<String> {
             })
             .collect()
     }
-    let classified = gate::classify(&fps(old), &fps(new));
+    gate::classify(&fps(old), &fps(new))
+}
+
+/// What changed from approval `old` to `new` via [`gate::classify`]: the `modified <ID>`, then
+/// `added <ID>`, then `removed <ID>` lines, each kind in ID order (LOOP-206), then `removed <r>`
+/// for each newly removed requirement.
+pub fn differences(old: &Approval, new: &Approval) -> Vec<String> {
+    lines(old, new, &classify(old, new))
+}
+
+/// The [`differences`] lines from `old` and `new` and their scenarios' `classified` changes.
+fn lines(old: &Approval, new: &Approval, classified: &BTreeMap<String, Diff>) -> Vec<String> {
     let mut out: Vec<String> = [
         (Diff::Modified, "modified"),
         (Diff::Added, "added"),
@@ -216,11 +225,10 @@ pub enum State {
         differences: Vec<String>,
         ids: Vec<String>,
     },
-    /// The approval file has a line that can't be read.
-    Unreadable(Unreadable),
 }
 
-/// The approval state of change `c`, read from its approval file and its deltas now.
+/// The approval state of change `c`, read from its approval file and its deltas now. An
+/// approval file with an unreadable line is an error.
 pub fn state(c: &Change) -> Result<State> {
     let path = c.dir.join(FILE);
     let text = match std::fs::read_to_string(&path) {
@@ -228,23 +236,17 @@ pub fn state(c: &Change) -> Result<State> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(State::Unapproved),
         Err(e) => return Err(e).with_context(|| format!("cannot read {}", path.display())),
     };
-    let old = match parse(&text) {
-        Ok(old) => old,
-        Err(u) => return Ok(State::Unreadable(u)),
-    };
+    let old = parse(&text).with_context(|| format!("cannot read {}", path.display()))?;
     let new = compute(c)?;
-    let differences = differences(&old, &new);
+    let classified = classify(&old, &new);
+    let differences = lines(&old, &new, &classified);
     if differences.is_empty() {
         return Ok(State::Approved);
     }
-    let mut ids: Vec<String> = old
-        .scenarios
-        .keys()
-        .chain(new.scenarios.keys())
-        .filter(|id| old.scenarios.get(*id) != new.scenarios.get(*id))
-        .cloned()
+    let ids = classified
+        .into_iter()
+        .filter(|(_, d)| *d != Diff::Unchanged)
+        .map(|(id, _)| id)
         .collect();
-    ids.sort();
-    ids.dedup();
     Ok(State::Changed { differences, ids })
 }
