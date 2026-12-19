@@ -543,3 +543,61 @@ fn ids_047_a_change_reserved_before_it_exists_is_offered_its_own_ids() {
         "expected `next AUTH-005 (reserved)`: {text:?}"
     );
 }
+
+// spec: IDS-048
+#[test]
+fn ids_048_a_failed_release_doesnt_fail_the_archive() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = repo(&tmp);
+
+    // A first reservation creates `.specjutsu/` with its self-ignoring `.gitignore`.
+    let first = reserve(&main, "add-login", "AUTH", "3");
+    assert_ok(&first, "sj ids reserve add-login AUTH 3");
+
+    // An open change whose tasks are all done.
+    put(
+        &main,
+        "openspec/changes/add-login/specs/auth/spec.md",
+        "## ADDED Requirements\n\n### Requirement: Remember\nThe system SHALL remember users.\n\n\
+#### Scenario: AUTH-005 Five\n- **WHEN** five\n- **THEN** five holds\n",
+    );
+    put(
+        &main,
+        "openspec/changes/add-login/tasks.md",
+        "# Tasks\n\n- [x] 1.1 Remember (AUTH-005)\n",
+    );
+    git(&main, &["add", "-A"]);
+    git(&main, &["commit", "-q", "-m", "add-login"]);
+
+    // The reservations file is no longer valid JSON.
+    std::fs::write(main.join(".specjutsu/ids.json"), "not json").unwrap();
+
+    let out = sj_run(&main, &["spec", "archive", "add-login"]);
+    assert_ok(&out, "sj spec archive add-login");
+
+    assert!(
+        !main.join("openspec/changes/add-login").exists(),
+        "openspec/changes/add-login is still there"
+    );
+    let archived: Vec<String> = std::fs::read_dir(main.join("openspec/changes/archive"))
+        .expect("openspec/changes/archive exists")
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n.ends_with("-add-login"))
+        .collect();
+    assert_eq!(
+        archived.len(),
+        1,
+        "expected one dated `*-add-login` folder in changes/archive: {archived:?}"
+    );
+
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("could not release reserved IDs for add-login"),
+        "stderr lacks `could not release reserved IDs for add-login`: {err:?}"
+    );
+    assert!(
+        err.contains("sj ids release add-login"),
+        "stderr lacks `sj ids release add-login`: {err:?}"
+    );
+}
