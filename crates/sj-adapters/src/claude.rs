@@ -809,36 +809,48 @@ pub fn skills_remove(root: &Path, skills: &Path) -> Result<Vec<Change>> {
 // ---------------------------------------------------------------------------------------------
 // Stage agents
 
-/// The subagents `sj-apply` and `sj-finish` dispatch, as (name, stage, description, body).
-pub const AGENTS: [(&str, Stage, &str, &str); 5] = [
+/// The tools of an agent that writes files.
+const WRITER_TOOLS: &str = "Read, Grep, Glob, Edit, Write, Bash, Skill, Monitor, TaskStop";
+
+/// The tools of the reviewer: no edit tools.
+const REVIEWER_TOOLS: &str = "Read, Grep, Glob, Bash, Skill, Monitor, TaskStop";
+
+/// The subagents `sj-apply` and `sj-finish` dispatch, as (name, stage, description, tools,
+/// body).
+pub const AGENTS: [(&str, Stage, &str, &str, &str); 5] = [
     (
         "sj-tests",
         Stage::Tests,
         "specjutsu test-writer. Writes the failing tests for one task, records red with sj test and commits test(<ID>): red. Dispatched by sj-apply.",
+        WRITER_TOOLS,
         include_str!("../assets/claude/agents/sj-tests.md"),
     ),
     (
         "sj-implement",
         Stage::Implement,
         "specjutsu implementer. Makes one task's red tests pass without editing them and commits feat(<ID>): green. Dispatched by sj-apply.",
+        WRITER_TOOLS,
         include_str!("../assets/claude/agents/sj-implement.md"),
     ),
     (
         "sj-single",
         Stage::Tests,
         "specjutsu single worker. Writes one task's failing tests and then makes them pass, committing test(<ID>): red and feat(<ID>): green. Dispatched by sj-apply.",
+        WRITER_TOOLS,
         include_str!("../assets/claude/agents/sj-single.md"),
     ),
     (
         "sj-review",
         Stage::Review,
         "specjutsu reviewer with fresh eyes: plan review, per-task review, re-review and the final sj-review. Dispatched by sj-apply.",
+        REVIEWER_TOOLS,
         include_str!("../assets/claude/agents/sj-review.md"),
     ),
     (
         "sj-finish",
         Stage::Finish,
         "specjutsu finisher for the mechanical steps: sj verify, the PR and CI fixes. Dispatched by sj-apply and sj-finish.",
+        WRITER_TOOLS,
         include_str!("../assets/claude/agents/sj-finish.md"),
     ),
 ];
@@ -862,16 +874,17 @@ fn with_frontmatter(text: &str, lines: &str) -> String {
     }
 }
 
-/// The source of a stage agent: frontmatter with its stage's model (or `inherit`) and effort,
-/// then its body.
+/// The source of a stage agent: frontmatter with its tools, its stage's model (or `inherit`)
+/// and effort, then its body.
 pub fn agent_source(
     name: &str,
     description: &str,
+    tools: &str,
     body: &str,
     model: &crate::stages::StageModel,
 ) -> String {
     let mut out = format!(
-        "---\nname: {name}\ndescription: {description}\nmodel: {}\n",
+        "---\nname: {name}\ndescription: {description}\ntools: {tools}\nmodel: {}\n",
         model.model.as_deref().unwrap_or("inherit")
     );
     if let Some(e) = &model.effort {
@@ -887,10 +900,16 @@ pub fn agent_source(
 pub fn agents_plan(root: &Path, force: bool, stages: &Stages) -> Result<Vec<Step>> {
     let dir = agents_dir(root);
     let mut out = Vec::new();
-    for (name, stage, description, body) in AGENTS {
+    for (name, stage, description, tools, body) in AGENTS {
         let path = dir.join(format!("{name}.md"));
         let old = read_opt(&path)?;
-        let new = generated(&agent_source(name, description, body, &stages.model(stage)));
+        let new = generated(&agent_source(
+            name,
+            description,
+            tools,
+            body,
+            &stages.model(stage),
+        ));
         match old.as_deref() {
             Some(o) if o == new => {}
             Some(o) if !is_unmodified(o) && !force => out.push(Step::keep(path, root)),
@@ -905,7 +924,7 @@ pub fn agents_plan(root: &Path, force: bool, stages: &Stages) -> Result<Vec<Step
 pub fn agents_remove(root: &Path) -> Result<Vec<Change>> {
     let dir = agents_dir(root);
     let mut out = Vec::new();
-    for (name, _, _, _) in AGENTS {
+    for (name, _, _, _, _) in AGENTS {
         let p = dir.join(format!("{name}.md"));
         match read_opt(&p)? {
             Some(t) if is_unmodified(&t) => {

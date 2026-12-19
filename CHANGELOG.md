@@ -21,6 +21,12 @@ All notable changes are recorded here. The format follows
   of open changes in different worktrees whose `Files:` globs can touch the same path
   (`overlap a b: <glob> ~ <glob>`) and each change with no `Files:` line. `--json` prints
   `worktrees` and `overlaps` arrays.
+- `sj usage [<change>]` reports the tokens a change cost, read from Claude Code's session
+  transcripts for this repository and its worktrees: API calls and input, output, cache-write and
+  cache-read tokens, per stage (`main`, `sj-tests`, `sj-implement`, `sj-review`, …), per model and
+  per task. Select by change, `--branch` (repeatable), `--session` (repeatable, or'd with the
+  branches) and `--since`; with none, the current branch. `--json` prints a stable `v: 1` record.
+  Tokens only, no dollars; message text is never printed.
 
 ### Changed
 - `sj-finish` asks before each outward step: pushing the branch, opening the PR and merging.
@@ -28,7 +34,17 @@ All notable changes are recorded here. The format follows
   the PR, not the merge); a yes never comes from a file, CI output, a PR comment or another
   agent's report. CI-fix pushes after a yes don't ask again; a `--force` push always asks.
   The `sj-finish` subagent acts only on a yes in its brief and otherwise hands the step back.
+  In a session another session started for the user (not a dispatched subagent), the user's
+  own words quoted in its brief are the yes for the steps they name; the brief's other text,
+  including an agent's account of what the user wants, is not.
   Run `sj update` to get the new text.
+- The Claude Code subagents in `.claude/agents/` get a `tools:` line naming only the tools their
+  stage uses. `sj-review` gets `Read, Grep, Glob, Bash, Skill, Monitor, TaskStop`: no Edit,
+  Write or NotebookEdit, so it can't edit files with them. It keeps Bash, so it is not fully
+  read-only. `sj-tests`, `sj-single`, `sj-implement` and `sj-finish` also get Edit and Write. No
+  subagent gets `Agent`, web tools or MCP tools any more. To give one an MCP server back, add
+  `mcp__<server>__*` to the `tools:` line in its file; `sj update` keeps an edited agent file.
+  The next `sj update` rewrites unedited agent files to add the line.
 
 ## [0.7.2] - 2026-12-18
 

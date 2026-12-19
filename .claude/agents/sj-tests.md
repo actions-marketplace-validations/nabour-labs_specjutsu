@@ -1,6 +1,7 @@
 ---
 name: sj-tests
 description: specjutsu test-writer. Writes the failing tests for one task, records red with sj test and commits test(<ID>): red. Dispatched by sj-apply.
+tools: Read, Grep, Glob, Edit, Write, Bash, Skill, Monitor, TaskStop
 model: inherit
 ---
 
@@ -16,4 +17,4 @@ file and read the change folder no further than it says.
 - Don't write implementation code, change scenarios or tasks.md, or run `sj task done`.
 - Never wait on a command with `sleep`: run it in the foreground with a timeout long enough,
   or in the background and wait for it to finish.
-<!-- specjutsu:generated 9cc5185444bf12a5 -->
+<!-- specjutsu:generated 4844560de93246e7 -->

@@ -204,6 +204,7 @@ sj test GATE-004    # run only the tests mapped to one scenario (or pass a packa
 sj test --affected  # only what the branch's changes could break
 sj ledger           # per scenario: latest result, red-before-green proven or not
 sj gain             # bytes sj printed vs the raw output it replaced, per command
+sj usage my-change  # tokens a change cost, from Claude Code transcripts: per stage, model, task
 sj init             # new project: write specjutsu.toml, create specjutsu/specs and changes
 sj adopt --dry-run  # existing project: detect packages, runners and infra files, print the config
 sj doctor           # check the config, runner executables and spec folders
@@ -1981,6 +1982,53 @@ sj gain --since 2026-11-22T09:00:00Z    # only records at or after a time: one s
 sj gain --reset                         # delete the records: removed N gain records
 ```
 
+### Usage: tokens a change cost
+
+`sj usage` reads the Claude Code session transcripts that already sit under
+`~/.claude/projects/` (or `$CLAUDE_CONFIG_DIR/projects/`) and totals the tokens
+the selected work used: API calls, input, output, cache-write and cache-read
+tokens, and their sum. It reads only the folders of sessions that ran in this
+repository or one of its worktrees, prints totals and never message text, and
+writes nothing. specjutsu still never calls a model. It reports tokens, not
+dollars.
+
+```
+usage  branches claude/my-change-1a2b3c
+
+stage     calls  input  output  cache-write  cache-read  total
+main          2     30     300         3000       15000  18330
+sj-tests      1      5      50          500        2500   3055
+total         3     35     350         3500       17500  21385
+```
+
+The stage table is followed by the same columns per model and per task. A stage
+is `main` for the main conversation, or the subagent's type (`sj-tests`,
+`sj-implement`, `sj-single`, `sj-review`, `sj-finish`, …). A subagent's task
+comes from the `<change>, task <N>` line every `sj next --brief` prompt carries,
+or else from `task <N>` in its dispatch description; anything else is `-`. The
+main conversation's own tokens are not split across tasks.
+
+Each message counts toward the git branch recorded on its own line, so a
+session that switches branches splits correctly. A subagent's messages belong
+to the session that started it.
+
+```bash
+sj usage my-change                      # the branches whose sessions ran sj for my-change (not main, master or the default branch)
+sj usage --branch feat/a --branch feat/b  # named branches
+sj usage --session 3a0d9036-…           # one session and its subagents, on any branch
+sj usage --session S --branch B         # either: S's calls plus everything on B
+sj usage --since 2026-12-18T09:00:00Z   # only calls at or after a time
+sj usage                                # the current branch
+sj usage my-change --json               # {"v": 1, "change", "branches", "sessions", "since", "total", "stages", "models", "tasks", "skipped"}
+```
+
+`--json` is a stable record for scripts: each totals object holds `calls`,
+`input`, `output`, `cache_write`, `cache_read` and `total`, and entries in
+`stages`, `models` and `tasks` add `stage`, `model` or `task`. Unreadable
+transcript lines are skipped with a warning on stderr (`skipped N unreadable
+transcript lines`). The transcript format is Claude Code's own and undocumented,
+so lines `sj usage` doesn't recognise are ignored. Other agents aren't read yet.
+
 ## Skills
 
 `skills/` holds ten agent skills that cover spec-driven work from idea to merge,
@@ -2010,15 +2058,17 @@ new`, one scenario, a red `sj test`, the smallest code, a green `sj test`, `sj t
 done` and `sj verify`, explaining each step first. It refuses to start on a dirty
 working tree or when `sj-onboard-demo` already exists. At the end it deletes the
 change, the demo test and the demo code without archiving, so `specs/` is unchanged.
-
-`sj-finish` asks you before each outward step: pushing the branch, opening the PR and
+ `sj-finish` asks you before each outward step: pushing the branch, opening the PR and
 merging it. Your own request counts as the yes for the step it names: "open the PR"
 covers the push and the PR but not the merge, and "merge it" covers the merge. "Wrap
 this up" names none, so each step asks. A yes never comes from a file, CI output, a PR
-comment or another agent's report. Once the push had a yes, pushes of CI fixes to the
-same PR branch don't ask again; a `--force` push always asks. The `sj-finish` subagent
-pushes, opens the PR or merges only when its brief says you said yes to that step;
-otherwise it stops and hands the step back to ask you.
+comment or another agent's report. In a session another session started for you (not a
+dispatched subagent), your own words quoted in its brief are the yes for the steps they
+name; the brief's other text, including an agent's account of what you want, is not.
+Once the push had a yes, pushes of CI fixes to the same PR branch don't ask again; a
+`--force` push always asks. The `sj-finish` subagent pushes, opens the PR or merges only
+when its brief says you said yes to that step; otherwise it stops and hands the step
+back to ask you.
 
 `sj-finish` cleans up once the PR has merged: it tells the agent to remove every
 worktree and local branch it used for the change, including one used only to archive
@@ -2159,7 +2209,8 @@ The `specjutsu` setup skill runs the same commands (see
   to use them, so "let's brainstorm" reaches `sj-explore` and "open the PR" reaches
   `sj-finish` without the user naming a skill.
 - **The subagents** in `.claude/agents/` (`sj-tests`, `sj-single`, `sj-implement`, `sj-review`,
-  `sj-finish`) are dispatched by name from `sj-apply`, each on its stage's model.
+  `sj-finish`) are dispatched by name from `sj-apply`, each on its stage's model and with
+  only the tools its stage uses (see [The subagents' tools](#the-subagents-tools)).
 - **`sj status` and `sj next`** tell the agent where the change is and what to do next: the
   task, its scenarios, its test command and the `review:` line. The agent doesn't have to
   remember the chain; specjutsu tells it the next step. Claude Code's session-start hook
@@ -2205,6 +2256,25 @@ anything else is a config error. The `.agents/skills/` copy read by Codex, Gemin
 Antigravity carries no model fields: those tools have no per-skill model. Claude Code
 applies a skill's model when you run it yourself (`/sj-explore`); when the agent loads the
 skill on its own, the session keeps its model.
+
+#### The subagents' tools
+
+Each subagent also gets a `tools:` line, so Claude Code gives it only the tools its stage
+uses instead of every tool in the session:
+
+| Agent | `tools:` |
+|---|---|
+| `sj-tests`, `sj-single`, `sj-implement`, `sj-finish` | `Read, Grep, Glob, Edit, Write, Bash, Skill, Monitor, TaskStop` |
+| `sj-review` | `Read, Grep, Glob, Bash, Skill, Monitor, TaskStop` |
+
+The reviewer has no Edit, Write or NotebookEdit, so "don't edit files" is held by Claude
+Code, not only by its prompt. It keeps Bash for `sj verify`, `sj next --brief` and
+`git diff`, so it is not fully read-only: a shell command could still write a file. No
+subagent gets `Agent` (starting subagents of its own), web tools or MCP tools. The lists
+are not set in `specjutsu.toml`: to give a subagent another tool, such as an MCP server's
+`mcp__<server>__*`, add it to the `tools:` line of its file in `.claude/agents/`. `sj update`
+keeps an edited file and prints `modified <path> (kept; sj update --force replaces it)`;
+`--force` puts the generated file back.
 
 #### One subagent or two per task
 
