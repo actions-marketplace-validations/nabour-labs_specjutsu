@@ -2322,13 +2322,17 @@ when its brief says you said yes to that step; otherwise it stops and hands the 
 back to ask you.
 
 `sj-finish` always works from the latest default branch. Before it creates a change's
-worktree it runs `git fetch origin` and `git pull --ff-only` on the default branch, and
-branches from `origin/<default>`; if the pull fails (local changes, diverged history) it
-stops and tells you. Before it pushes and opens the PR it fetches again, merges
-`origin/<default>` into the change's branch, settles any conflict and runs `sj verify`
-again: only `verify: ok` goes on to the push. It merges rather than rebases, so the pushed
-branch never needs `--force`. The `sj-finish` subagent does the same before it opens a PR,
-and stops and reports a conflict it can't settle without changing behaviour.
+worktree it runs `git fetch origin`, updates the default branch in the main checkout
+(`git pull --ff-only` when it is checked out there, `git fetch origin <default>:<default>`
+otherwise) and branches from `origin/<default>`; if the pull fails (local changes, diverged
+history) it stops and tells you. Step 1 merges `origin/<default>` into the change's branch
+before `sj verify`, so verify checks the merged result while the change is still open; a
+scenario or ID conflict goes back through `sj-propose`, and any other conflict it can't
+settle is asked about. Right before the push it fetches again and, when the default branch
+moved, merges it and runs `sj spec validate` and `sj gate --base origin/<default>`. It merges
+rather than rebases, so the pushed branch never needs `--force`. The `sj-finish` subagent
+fetches, merges and runs the same two checks before it opens a PR, and stops and reports a
+conflict it can't settle without changing behaviour.
 
 `sj-finish` cleans up once the PR has merged: it tells the agent to remove every
 worktree and local branch it used for the change, including one used only to archive
