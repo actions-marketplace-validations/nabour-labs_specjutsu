@@ -43,7 +43,8 @@ old branch in `DONE`. Work and run every `sj` command there. Follow the project'
    design and tasks, each task with its `Files:` line. Send `STATUS <feature> proposed:
    <change>`.
 3. `sj-clarify`: settle every open question. Then send `STATUS <feature> clarified` and wait
-   for the orchestrator's go before the next step; on hold, keep waiting.
+   for the orchestrator's go before the next step; on hold, keep waiting. If sent back for
+   `Files:` lines, add them to the tasks and send `STATUS <feature> clarified` again.
 4. `sj-apply`: the test-first loop for each task.
 5. `sj-review`: review the whole change; only `APPROVED` goes on. Run `sj verify`; only
    `verify: ok` counts.
@@ -88,4 +89,4 @@ or deploy.
 Stop the servers and background processes you started, by their id. Then send `DONE` with the
 PR and every branch you used, helper branches included. Don't archive your own session: the
 orchestrator records your usage first and archives it.
-<!-- specjutsu:generated ce3bb6b1a4326531 -->
+<!-- specjutsu:generated 72693e6c17eab7df -->

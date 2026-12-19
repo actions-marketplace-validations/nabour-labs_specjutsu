@@ -47,17 +47,17 @@ its session tools.
   offer it as a card instead, tell the user to click it, and don't retry.
 - On `STATUS <feature> clarified`, before `sj-apply`, run `sj status --worktrees` and
   answer go, or hold a feature whose change an `overlap` line names until the other one
-  merges. A `no Files: line in <change>` is unknown reach: send the feature back to add
-  `Files:` lines, and hold it.
+  merges. A `no Files: line in <change>` is unknown reach: send the feature that owns
+  `<change>` back to add `Files:` lines, and hold it until it sends `clarified` again.
 
 ## Messages
 
 Feature sessions send you one tag per message; you are woken when they do.
 
 - `STATUS`: record it. Tell the user only on a stage change, in one line.
-- `QUESTION`: answer it yourself only from the specs or docs, and quote the passage.
-  Otherwise, and always for a yes to an outward action, ask the user and send the answer
-  back quoting the user's words.
+- `QUESTION`: answer it yourself only from the specs or docs, never a yes to an outward
+  action, and quote the passage. Otherwise ask the user and send the answer back quoting
+  the user's words.
 - `BLOCKED`: the feature needs the user (an account, a key, a purchase). Ask the user. It
   frees the slot.
 - `PR`: bind the PR (`bind_pr`) and turn on the PR monitor with Auto-fix (`set_monitor`).
@@ -96,7 +96,8 @@ You send back answers, go or hold, `MERGED`, or a PR sent back with the reason
 6. Delete its branches locally with `git branch -D` (`-d` refuses after a squash;
    step 1 confirmed the merge) and remotely if still there.
 7. Mark it finished. Run `sj status --worktrees` and send go to each held feature that no
-   `overlap` line names any more. Start the next feature that is ready.
+   `overlap` line names any more, unless its change still has a `no Files:` line. Start the
+   next feature that is ready.
 
 ## End of the batch
 
@@ -111,4 +112,4 @@ batch: every event re-reads the whole conversation.
 - Never merge a PR that is not green. Never release or deploy.
 - Send out-of-scope findings to the feature that owns the area, or to the user.
 - One line per event; summaries only when asked or at the end of the batch.
-<!-- specjutsu:generated cca9d64f1bdeabd2 -->
+<!-- specjutsu:generated 0aea136704e0026f -->
