@@ -59,6 +59,20 @@ pub const SKILLS: [(&str, &str); 10] = [
     ),
 ];
 
+/// The skills only Claude Code's own copy under `.claude/skills/` gets, as (name, source
+/// text). They belong to no `[models]` stage and are not in the shared `.agents/skills/` copy.
+pub const CLAUDE_SKILLS: [(&str, &str); 1] = [(
+    "sj-orchestrate",
+    include_str!("../assets/skills/sj-orchestrate/SKILL.md"),
+)];
+
+/// Reference files of [`CLAUDE_SKILLS`], as (skill, file name, source text).
+pub const CLAUDE_REFERENCES: [(&str, &str, &str); 1] = [(
+    "sj-orchestrate",
+    "feature-brief.md",
+    include_str!("../assets/skills/sj-orchestrate/feature-brief.md"),
+)];
+
 /// Reference files shipped next to a skill's `SKILL.md`, as (skill, file name, source text).
 pub const REFERENCES: [(&str, &str, &str); 10] = [
     (
@@ -550,9 +564,7 @@ pub fn skills_dir(base: &Path) -> PathBuf {
 /// Whether any `sj-*` skill is in `.claude/skills/` under `base`.
 pub fn has_skills(base: &Path) -> bool {
     let d = skills_dir(base);
-    SKILLS
-        .iter()
-        .any(|(name, _)| d.join(name).join("SKILL.md").exists())
+    skill_list(true).any(|(name, _)| d.join(name).join("SKILL.md").exists())
 }
 
 fn paths(root: &Path) -> (PathBuf, PathBuf, PathBuf) {
@@ -611,10 +623,10 @@ pub fn skills_plan_with(
     stages: Option<&Stages>,
 ) -> Result<Vec<Step>> {
     let mut out = Vec::new();
-    let files = SKILLS
-        .iter()
-        .map(|(name, source)| (*name, "SKILL.md", *source))
-        .chain(REFERENCES);
+    let claude = is_claude_copy(root, skills);
+    let files = skill_list(claude)
+        .map(|(name, source)| (name, "SKILL.md", source))
+        .chain(reference_list(claude));
     for (name, file, source) in files {
         let path = skills.join(name).join(file);
         let old = read_opt(&path)?;
@@ -633,10 +645,31 @@ pub fn skills_plan_with(
     Ok(out)
 }
 
-/// Whether `file` in the skill folder `name` is one this version ships.
-fn ships(name: &str, file: &str) -> bool {
-    (file == "SKILL.md" && SKILLS.iter().any(|(s, _)| *s == name))
-        || REFERENCES.iter().any(|(s, f, _)| *s == name && *f == file)
+/// Whether `skills` is Claude Code's own copy, `.claude/skills/` under `base`, which also
+/// gets [`CLAUDE_SKILLS`] and [`CLAUDE_REFERENCES`].
+fn is_claude_copy(base: &Path, skills: &Path) -> bool {
+    skills == skills_dir(base)
+}
+
+/// The skills a copy ships: [`SKILLS`], and [`CLAUDE_SKILLS`] for Claude Code's own copy.
+fn skill_list(claude: bool) -> impl Iterator<Item = (&'static str, &'static str)> {
+    let extra: &[(&str, &str)] = if claude { &CLAUDE_SKILLS } else { &[] };
+    SKILLS.iter().chain(extra).copied()
+}
+
+/// The reference files a copy ships: [`REFERENCES`], and [`CLAUDE_REFERENCES`] for Claude
+/// Code's own copy.
+fn reference_list(
+    claude: bool,
+) -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
+    let extra: &[(&str, &str, &str)] = if claude { &CLAUDE_REFERENCES } else { &[] };
+    REFERENCES.iter().chain(extra).copied()
+}
+
+/// Whether `file` in the skill folder `name` is one this version ships to the copy.
+fn ships(claude: bool, name: &str, file: &str) -> bool {
+    (file == "SKILL.md" && skill_list(claude).any(|(s, _)| s == name))
+        || reference_list(claude).any(|(s, f, _)| s == name && f == file)
 }
 
 /// The `*.md` files in a folder, sorted; none when it can't be read.
@@ -667,11 +700,12 @@ fn stale_skills(root: &Path, skills: &Path) -> Result<Vec<Step>> {
         .filter(|n| n.starts_with("sj-"))
         .collect();
     names.sort();
+    let claude = is_claude_copy(root, skills);
     let mut out = Vec::new();
     for n in names {
         for f in md_files(&skills.join(&n)) {
             let p = skills.join(&n).join(&f);
-            if !ships(&n, &f) && read_opt(&p)?.is_some_and(|t| is_unmodified(&t)) {
+            if !ships(claude, &n, &f) && read_opt(&p)?.is_some_and(|t| is_unmodified(&t)) {
                 out.push(Step::delete(p, root));
             }
         }
@@ -737,12 +771,12 @@ pub fn remove(root: &Path) -> Result<Vec<Change>> {
 /// that leaves it empty.
 pub fn skills_remove(root: &Path, skills: &Path) -> Result<Vec<Change>> {
     let mut out = Vec::new();
-    for (name, _) in SKILLS {
+    let claude = is_claude_copy(root, skills);
+    for (name, _) in skill_list(claude) {
         let dir = skills.join(name);
-        let refs = REFERENCES
-            .iter()
+        let refs = reference_list(claude)
             .filter(|(s, _, _)| *s == name)
-            .map(|(_, f, _)| *f);
+            .map(|(_, f, _)| f);
         for file in refs.chain(["SKILL.md"]) {
             let p = dir.join(file);
             match read_opt(&p)? {
@@ -758,7 +792,7 @@ pub fn skills_remove(root: &Path, skills: &Path) -> Result<Vec<Change>> {
     // Generated files an older version shipped and this one doesn't, in any `sj-*` folder.
     // Files without our marker, or edited since, are the user's and stay without comment.
     out.extend(apply(stale_skills(root, skills)?)?);
-    for (name, _) in SKILLS {
+    for (name, _) in skill_list(claude) {
         remove_if_empty(&skills.join(name));
     }
     remove_if_empty(skills);
