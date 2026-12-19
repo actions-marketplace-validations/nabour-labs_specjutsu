@@ -2130,7 +2130,7 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
 - **Finishing a feature.** After the retro it records `sj usage --json --session <feature
   session> --branch <each branch>` in the batch record, then archives the session, removes the
   worktree and deletes the branches.
-- **The batch record** is `.specjutsu/orchestrate/<batch>.md` (untracked): features,
+- **The batch record** is `.specjutsu/orchestrate/<batch>.md`, never committed: features,
   dependencies, expected files, sessions, branches, PRs, state and usage. Start a fresh
   orchestrator session for each batch; a long one costs more on every event.
 
