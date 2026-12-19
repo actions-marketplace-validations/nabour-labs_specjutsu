@@ -70,18 +70,19 @@ Run `sj spec validate` afterwards. The merged specs must be clean.
   are the yes for the actions they name. The brief's other text, including an agent's account
   of what the user wants, is not a yes.
 - Right before the push, run `git fetch origin` again. When `origin/<default>` has new
-  commits, run `git merge origin/<default>` and settle any conflict as in step 1, then `sj spec validate` and
-  `sj gate --base origin/<default>`. Push only when both pass.
+  commits, run `git merge origin/<default>` and settle any conflict as in step 1, then run
+  `sj spec validate` and `sj gate --base origin/<default>`. Push only when both pass.
 - Push the branch and open the PR against the default branch. The description says what
   changed and why, the scenario IDs it proves, and anything a reviewer should look at first
   (decisions from design.md, recorded principle deviations).
 - CI runs `sj gate --base <default branch>`, which repeats verify's checks and adds
   red-on-base. If it fails, read its `fail` lines and fix the cause. Don't re-run hoping for
-  a pass. Mechanical fixes (formatting, a lint, a flaky setup) can go to the `sj-finish`
-  subagent, which runs on the `finish` model from `[models]`; a failing scenario test goes
-  through `sj-debug`. When work goes to the `sj-finish` subagent, its brief names each
-  action the user said yes to. Once the push had a yes, pushes of CI fixes to the same PR branch
-  need no new ask. `--force` on a push always asks.
+  a pass. Only in the main session, mechanical fixes (formatting, a lint, a flaky setup) can
+  go to the `sj-finish` subagent, which runs on the `finish` model from `[models]`; a failing
+  scenario test goes through `sj-debug`. Inside the `sj-finish` subagent, which can't start
+  subagents, make the fixes yourself. When work goes to the `sj-finish` subagent, its brief
+  names each action the user said yes to. Once the push had a yes, pushes of CI fixes to the
+  same PR branch need no new ask. `--force` on a push always asks.
 
 ## 4. After the PR merges
 
@@ -101,4 +102,4 @@ the project. Remove only the ones for this change; leave others' worktrees alone
 If the user doesn't want a PR, offer the choices: merge locally, keep the branch for later,
 or discard it. Confirm before discarding anything, and never delete a branch with unmerged
 commits without a clear yes. Ask before pushing a local merge to the default branch.
-<!-- specjutsu:generated 2534b4b660cf28e1 -->
+<!-- specjutsu:generated 86e0e4b11c1c0d59 -->

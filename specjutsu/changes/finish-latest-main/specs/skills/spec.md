@@ -35,6 +35,6 @@ The `sj-finish` subagent SHALL say that before opening a PR it runs `git fetch o
 `origin/<default>`, and runs `sj spec validate` and `sj gate --base origin/<default>`, and that it
 stops and reports a conflict it cannot settle without changing behaviour.
 
-#### Scenario: SKILL-067 The sj-finish subagent updates the branch before it opens a PR
+#### Scenario: SKILL-069 The sj-finish subagent updates the branch before it opens a PR
 - **WHEN** the `sj-finish` subagent's body in `.claude/agents/sj-finish.md` is read
 - **THEN** it says that before opening a PR it runs `git fetch origin`, merges `origin/<default>` and runs `sj spec validate` and `sj gate --base origin/<default>`, and that it stops and reports a conflict it cannot settle without changing behaviour
