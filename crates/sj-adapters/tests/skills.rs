@@ -2722,3 +2722,72 @@ fn skill_076_merging_avoids_delete_branch_and_checks_green_on_wake() {
         "sj-orchestrate lacks {missing:?}:\n{text}"
     );
 }
+
+/// The paragraphs and list items of `text`, each with its wrapped lines joined, with the
+/// byte offset where it starts.
+fn items(text: &str) -> Vec<(usize, String)> {
+    let mut out: Vec<(usize, String)> = Vec::new();
+    let mut at = 0;
+    let mut fresh = true;
+    for line in text.split_inclusive('\n') {
+        let t = line.trim();
+        let starts_item = t.starts_with("- ")
+            || t.split_once(". ")
+                .is_some_and(|(n, _)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+        if t.is_empty() {
+            fresh = true;
+        } else {
+            if fresh || starts_item {
+                out.push((at, String::new()));
+            }
+            let item = &mut out.last_mut().unwrap().1;
+            item.push_str(t);
+            item.push(' ');
+            fresh = false;
+        }
+        at += line.len();
+    }
+    out
+}
+
+// spec: SKILL-077
+#[test]
+fn skill_077_usage_is_recorded_before_the_session_is_archived() {
+    // The usage step: one paragraph or list item naming all three.
+    const USAGE: [&str; 3] = ["`sj usage", "--session", "--branch"];
+    const EACH_BRANCH: &str = "each branch the `DONE` message names";
+    const ARCHIVE: &str = "archive the session";
+    // The cleanup, each after the archive.
+    const CLEANUP: [&str; 4] = [
+        "`git worktree list`",
+        "`git worktree remove",
+        "`git worktree prune`",
+        "`git branch -",
+    ];
+    let text = orchestrate_skill();
+    let (usage_at, usage) = items(text)
+        .into_iter()
+        .find(|(_, item)| USAGE.iter().all(|w| item.contains(w)))
+        .unwrap_or_else(|| panic!("sj-orchestrate has no step naming {USAGE:?} together:\n{text}"));
+    assert!(
+        flat_lower(&usage).contains(&flat_lower(EACH_BRANCH)),
+        "the usage step does not say {EACH_BRANCH:?}: {usage}"
+    );
+    let archive_at = text
+        .to_lowercase()
+        .find(ARCHIVE)
+        .unwrap_or_else(|| panic!("sj-orchestrate does not say {ARCHIVE:?}:\n{text}"));
+    assert!(
+        usage_at < archive_at,
+        "`sj usage` does not come before archiving the session:\n{text}"
+    );
+    for want in CLEANUP {
+        let at = text
+            .find(want)
+            .unwrap_or_else(|| panic!("sj-orchestrate does not name {want}:\n{text}"));
+        assert!(
+            archive_at < at,
+            "{want} comes before archiving the session:\n{text}"
+        );
+    }
+}
