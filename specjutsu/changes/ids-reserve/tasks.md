@@ -2,7 +2,7 @@
 
 ## 1. Local folder and reservations
 Files: crates/sj-core/src/ids.rs, crates/sj-core/src/ids/**, crates/sj-core/src/git.rs, crates/sj-core/src/local.rs, crates/sj-cli/src/**, crates/sj-cli/tests/it/**
-- [ ] 1.1 `sj ids reserve` with the lock, in the main worktree's self-ignoring `.specjutsu/` (IDS-029..031, IDS-037)
+- [x] 1.1 `sj ids reserve` with the lock, in the main worktree's self-ignoring `.specjutsu/` (IDS-029..031, IDS-037)
 - [ ] 1.2 Parallel reservations never share a number (IDS-032)
 - [ ] 1.3 `sj ids release`, and `sj spec archive` releases (IDS-035, IDS-036)
 
