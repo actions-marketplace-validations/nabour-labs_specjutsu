@@ -26,4 +26,4 @@ Files: crates/sj-adapters/assets/claude/**, crates/sj-adapters/assets/agents-md/
 
 ## 5. Docs
 Files: site/**, README.md, CHANGELOG.md, docs/**
-- [ ] 5.1 `sj ids rebase` in the manual and README, sj-finish flow, CHANGELOG (no-scenario: docs)
+- [x] 5.1 `sj ids rebase` in the manual and README, sj-finish flow, CHANGELOG (no-scenario: docs)
