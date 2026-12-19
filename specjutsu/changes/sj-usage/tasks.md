@@ -14,7 +14,7 @@ Files: crates/sj-core/src/usage/**, crates/sj-cli/src/main.rs, crates/sj-cli/tes
 
 - [x] 2.1 Only this repository's project folders, from `$CLAUDE_CONFIG_DIR` or `~/.claude` (LOOP-170)
 - [x] 2.2 Per-message branch, `--session`, `--since`, the current branch by default, nothing selected (LOOP-165, LOOP-166, LOOP-167, LOOP-168, LOOP-169)
-- [ ] 2.3 Change to branches from the transcripts, and the unknown-change error (LOOP-163, LOOP-164, LOOP-173, LOOP-174)
+- [x] 2.3 Change to branches from the transcripts, and the unknown-change error (LOOP-163, LOOP-164, LOOP-173, LOOP-174)
 
 ## 3. Docs
 
