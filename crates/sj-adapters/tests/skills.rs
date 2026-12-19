@@ -2490,13 +2490,7 @@ fn skill_071_the_feature_brief_runs_the_whole_chain_in_order() {
         "`sj-finish`",
     ];
     const NAMES: [&str; 4] = ["`spec/<feature>`", "`QUESTION`", "`DONE`", "`MERGED`"];
-    const PHRASES: [&str; 5] = [
-        "worktree",
-        "never straight to the user",
-        "never merge",
-        "after `merged`",
-        "don't archive",
-    ];
+    const PHRASES: [&str; 3] = ["worktree", "never straight to the user", "never merge"];
     let text = orchestrate_brief();
     assert_in_order("feature-brief.md", text, &CHAIN);
     let missing = lacks_exact(text, &NAMES);
@@ -2509,7 +2503,15 @@ fn skill_071_the_feature_brief_runs_the_whole_chain_in_order() {
         missing.is_empty(),
         "feature-brief.md lacks {missing:?}:\n{text}"
     );
-    assert_in_order("feature-brief.md", text, &["`MERGED`", "send `DONE`"]);
+    // `DONE` is sent in the part that runs after `MERGED`, and that part says the feature
+    // does not archive its own session.
+    let after = section(text, "after `merged`")
+        .unwrap_or_else(|| panic!("feature-brief.md has no `## After `MERGED`` section:\n{text}"));
+    let missing = lacks(after, &["send `DONE`", "don't archive your own session"]);
+    assert!(
+        missing.is_empty(),
+        "the After `MERGED` section lacks {missing:?}:\n{after}"
+    );
 }
 /// The embedded `sj-orchestrate/SKILL.md`.
 fn orchestrate_skill() -> &'static str {
@@ -2533,6 +2535,15 @@ fn section<'a>(text: &'a str, word: &str) -> Option<&'a str> {
         at += line.len();
     }
     None
+}
+
+/// The first paragraph or list item of `text` that names every phrase of `wants`
+/// (case-insensitive, across line wraps).
+fn item_with(text: &str, wants: &[&str]) -> Option<String> {
+    items(text).into_iter().map(|(_, item)| item).find(|item| {
+        let flat = flat_lower(item);
+        wants.iter().all(|w| flat.contains(&flat_lower(w)))
+    })
 }
 
 // spec: SKILL-072
@@ -2617,11 +2628,16 @@ fn skill_079_the_message_tags_and_how_each_is_handled() {
 #[test]
 fn skill_073_dependencies_the_limit_and_overlaps_decide_what_runs() {
     const NAMES: [&str; 3] = ["`sj status --worktrees`", "`overlap`", "`sj-apply`"];
-    const PHRASES: [&str; 5] = [
+    const PHRASES: [&str; 3] = [
         "once its dependencies are merged",
         "parallel limit",
         "3 if the user gave none",
+    ];
+    // The overlap check: one item runs the status before `sj-apply` and holds what it names.
+    const OVERLAP: [&str; 4] = [
         "before `sj-apply`",
+        "`sj status --worktrees`",
+        "`overlap`",
         "hold",
     ];
     let text = orchestrate_skill();
@@ -2634,6 +2650,10 @@ fn skill_073_dependencies_the_limit_and_overlaps_decide_what_runs() {
     assert!(
         missing.is_empty(),
         "sj-orchestrate lacks {missing:?}:\n{text}"
+    );
+    assert!(
+        item_with(text, &OVERLAP).is_some(),
+        "sj-orchestrate has no step naming {OVERLAP:?} together:\n{text}"
     );
 }
 
@@ -2699,7 +2719,7 @@ fn skill_076_merging_avoids_delete_branch_and_checks_green_on_wake() {
         "`origin/main`",
         "`gh pr checks`",
     ];
-    const PHRASES: [&str; 9] = [
+    const PHRASES: [&str; 7] = [
         "one pr at a time",
         "checks are green",
         "on the current head",
@@ -2707,9 +2727,9 @@ fn skill_076_merging_avoids_delete_branch_and_checks_green_on_wake() {
         "without `--delete-branch`",
         "delete the remote branch",
         "merge `origin/main`",
-        "wake",
-        "don't poll",
     ];
+    // Checking on wake: one item runs `gh pr checks` each wake and says not to poll.
+    const ON_WAKE: [&str; 3] = ["wake", "`gh pr checks`", "don't poll"];
     let text = orchestrate_skill();
     let missing = lacks_exact(text, &NAMES);
     assert!(
@@ -2720,6 +2740,10 @@ fn skill_076_merging_avoids_delete_branch_and_checks_green_on_wake() {
     assert!(
         missing.is_empty(),
         "sj-orchestrate lacks {missing:?}:\n{text}"
+    );
+    assert!(
+        item_with(text, &ON_WAKE).is_some(),
+        "sj-orchestrate has no step naming {ON_WAKE:?} together:\n{text}"
     );
 }
 
