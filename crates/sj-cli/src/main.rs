@@ -214,8 +214,8 @@ enum Command {
         json: bool,
         /// Capabilities, or paths to spec files or folders, to limit the run to; all when none.
         /// A path is resolved against --root (or is absolute) and selects the capability of
-        /// every open spec file under it. A capability named `prefixes` can only be named by
-        /// path, since `sj ids prefixes` is the subcommand.
+        /// every open spec file under it. A capability named `prefixes` or `rebase` can only be
+        /// named by path, since `sj ids prefixes` and `sj ids rebase` are subcommands.
         targets: Vec<String>,
     },
     /// Convert another tool's spec folders into the specjutsu layout (dry run unless --write).

@@ -1490,8 +1490,9 @@ wrote 2 IDs to 1 file
   as a `note: capabilities … both use prefix …` line instead of stopping. Numbering
   still covers the whole spec root, so numbers continue after the highest one used
   anywhere. A target that selects nothing exits 2, names it and lists the known
-  capabilities. A capability named `prefixes` can only be targeted by path (`sj ids specjutsu/specs/prefixes`), since
-  `sj ids prefixes` is the subcommand.
+  capabilities. A capability named `prefixes` or `rebase` can only be targeted by path
+  (`sj ids specjutsu/specs/prefixes`), since `sj ids prefixes` and `sj ids rebase` are
+  subcommands.
 
 The gate treats a scenario that only gained an ID as unchanged, so the ID commit
 can land on its own: its scenarios show as `gap` warnings, not failures. Adding a
@@ -1589,8 +1590,8 @@ $ git merge origin/main
   run is needed.
 - **`--dry-run`** prints `would renumber …`, writes nothing and exits 1 when there is a
   clash.
-- **It refuses** (exit 2, nothing written) an unknown base, a git merge in progress
-  (commit or abort it first), and a clash whose branch side is already archived into
+- **It refuses** (exit 2, nothing written) an unknown base, a git merge, rebase or
+  cherry-pick in progress (commit or abort it first), and a clash whose branch side is already archived into
   `specs/`: renumber that one by hand.
 - **It doesn't commit.** `sj-finish` runs it after fetching and before merging the
   default branch, then commits the renumber.

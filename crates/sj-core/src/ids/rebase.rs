@@ -56,7 +56,10 @@ impl RebasePlan {
             .iter()
             .map(|r| (r.from.as_str(), r.to.as_str(), r.tests.as_slice()))
             .collect();
-        crate::ledger::record_renumbers(&self.root, &renumbers)
+        crate::ledger::record_renumbers(&self.root, &renumbers).context(
+            "the files were already rewritten, but the ledger's renumbered records could not \
+             be appended",
+        )
     }
 }
 
@@ -78,10 +81,10 @@ impl Edits {
     }
 }
 
-/// Plan the renumbering, in the open changes' delta specs under `root`/`spec_root_rel`, each scenario whose
-/// ID clashes with `base` (taken on the base tip, or duplicated at head) and whose text the base
-/// tip doesn't have under that ID. Each takes the next free number, and the tests linked to it
-/// at head but not at the base tip follow it.
+/// Plan how to renumber the scenarios in the open changes' delta specs under
+/// `root`/`spec_root_rel` whose ID clashes with `base` (taken on the base tip, or duplicated at
+/// head) and whose text the base tip doesn't have under that ID. Each takes the next free
+/// number, and the tests linked to it at head but not at the base tip follow it.
 pub fn rebase(
     root: &Path,
     config: &Config,
@@ -91,12 +94,8 @@ pub fn rebase(
     let git = Git::new(root);
     let base_sha = git.resolve(base)?;
     let head_sha = git.resolve("HEAD")?;
-    // Asked of git, not `.git/MERGE_HEAD`: in a worktree `.git` is a file (IDS-044).
-    if git
-        .run(&["rev-parse", "-q", "--verify", "MERGE_HEAD"])
-        .is_ok()
-    {
-        anyhow::bail!("a merge is in progress: commit or abort it first, then run sj ids rebase");
+    if let Some(what) = in_progress(root, &git)? {
+        anyhow::bail!("{what} is in progress: commit or abort it first, then run sj ids rebase");
     }
     let mb = git.merge_base(&base_sha, &head_sha)?;
     let spec_root = spec_root_rel.to_string_lossy().replace('\\', "/");
@@ -275,6 +274,26 @@ pub fn rebase(
         root: root.to_path_buf(),
         edits,
     })
+}
+
+/// The merge, rebase or cherry-pick in progress, if any (IDS-044), from its markers in the
+/// per-worktree git dir. Their paths are asked of git, not built on `.git/`: in a worktree
+/// `.git` is a file. A failing git command is an error, not "none in progress".
+fn in_progress(root: &Path, git: &Git) -> Result<Option<&'static str>> {
+    let markers = [
+        ("MERGE_HEAD", "a merge"),
+        ("REBASE_HEAD", "a rebase"),
+        ("rebase-merge", "a rebase"),
+        ("rebase-apply", "a rebase"),
+        ("CHERRY_PICK_HEAD", "a cherry-pick"),
+    ];
+    for (marker, what) in markers {
+        let rel = git.run(&["rev-parse", "--git-path", marker])?;
+        if root.join(rel.trim_end()).exists() {
+            return Ok(Some(what));
+        }
+    }
+    Ok(None)
 }
 
 /// The tests the trace matcher links to each ID at head and at the base tip.
