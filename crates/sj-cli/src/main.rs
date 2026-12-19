@@ -450,6 +450,12 @@ enum SpecCommand {
         #[arg(long)]
         json: bool,
     },
+    /// Record the change's scenarios as approved: writes changes/<change>/approval.
+    Approve {
+        change: String,
+        #[command(flatten)]
+        args: SpecArgs,
+    },
     /// Draft `[keep]` scenarios from the untraced tests under the given paths (dry run).
     Infer {
         /// Test files or folders, relative to --root or absolute.
@@ -2432,6 +2438,16 @@ fn spec_cmd(command: SpecCommand) -> Result<ExitCode> {
             } else {
                 ExitCode::from(1)
             })
+        }
+        SpecCommand::Approve { change, args } => {
+            let (_, spec_root) = spec_paths(&args)?;
+            let c = authoring::find_change(&spec_root, &change)?;
+            let a = authoring::approval::approve(&c, authoring::approval::today())?;
+            println!(
+                "approved {change}: {}",
+                plural(a.scenarios.len(), "scenario")
+            );
+            Ok(ExitCode::SUCCESS)
         }
         SpecCommand::Show { item, args, json } => show_cmd(&item, &args, json),
         SpecCommand::Infer {

@@ -1,5 +1,6 @@
 //! `sj spec`: create, list, validate, check and archive spec changes.
 
+pub mod approval;
 pub mod archive;
 pub mod blocks;
 pub mod check;
