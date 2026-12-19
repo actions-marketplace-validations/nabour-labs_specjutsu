@@ -91,6 +91,10 @@ The source's lessons, all kept:
   and the user's to-dos.
 - **Parallel limit 3 by default** (the source used 4 for a larger project), set by the user's
   words. No config key: it is a per-batch choice.
+- **The `CLAUDE.md` block stays under 1,200 bytes.** Naming `sj-orchestrate` on the `Also:` line
+  needed room, so two lines were shortened ("Start a one-scenario fix with `sj spec new --small`."
+  and "`sj update` rewrites only this block; edit above or below it."). ADAPT-002 and ADAPT-086
+  hold the limit; don't put the longer wording back. The `AGENTS.md` block keeps its wording.
 - **No stage model.** `sj-orchestrate` belongs to no `[models]` stage, so it gets no `model:`
   line and runs on the session's model.
 

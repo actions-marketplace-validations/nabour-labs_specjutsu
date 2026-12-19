@@ -3,10 +3,10 @@
 ## 1. Install for Claude Code only
 Files: crates/sj-adapters/src/claude.rs, crates/sj-adapters/src/global.rs, crates/sj-adapters/src/shared_skills.rs, crates/sj-adapters/assets/claude/CLAUDE.block.md, crates/sj-adapters/tests/**, skills/sj-orchestrate/**, crates/sj-adapters/assets/skills/sj-orchestrate/**, adapters/claude/CLAUDE.block.md, CLAUDE.md, AGENTS.md
 - [x] 1.1 `CLAUDE_SKILLS` and `CLAUDE_REFERENCES` in the Claude project install (ADAPT-115)
-- [ ] 1.2 Shared skills and other adapters skip them (ADAPT-116, ADAPT-032, ADAPT-033)
-- [ ] 1.3 Global Claude install (ADAPT-117)
-- [ ] 1.4 Kept when hand-edited, removed when unedited (ADAPT-118)
-- [ ] 1.5 `Also:` line in the CLAUDE.md block only (ADAPT-119)
+- [x] 1.2 Shared skills and other adapters skip them (ADAPT-116, ADAPT-032, ADAPT-033)
+- [x] 1.3 Global Claude install (ADAPT-117)
+- [x] 1.4 Kept when hand-edited, removed when unedited (ADAPT-118)
+- [x] 1.5 `Also:` line in the CLAUDE.md block only (ADAPT-119)
 
 ## 2. Skill check
 Files: crates/sj-adapters/src/skills.rs, crates/sj-adapters/tests/skills.rs
