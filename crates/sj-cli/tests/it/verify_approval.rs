@@ -1,5 +1,6 @@
-//! LOOP-205..LOOP-210 (specjutsu/changes/spec-approval): `sj verify` reports a change whose
-//! scenarios differ from its approval, or that has no approval, by the project's mode.
+//! LOOP-205..LOOP-211 (specjutsu/changes/spec-approval): `sj verify` reports a change whose
+//! scenarios differ from its approval, or that has no approval, by the project's mode, and
+//! `sj status` shows the approval state.
 
 use crate::support;
 
@@ -356,4 +357,32 @@ fn loop_210_a_hand_edited_approval_file_is_reported() {
         out.all
     );
     assert_eq!(out.code, Some(1), "{}", out.all);
+}
+
+#[test]
+fn loop_211_status_shows_a_changed_approval() {
+    const LINE: &str = "  approval: changed (modified AUTH-006)";
+    let repo = edited_after_approval("guided");
+
+    let out = run(repo.path(), &["status", "add-oauth-login"]);
+    assert_eq!(out.code, Some(0), "{}", out.all);
+    assert!(
+        out.stdout.lines().any(|l| l == LINE),
+        "no `{LINE}` line in:\n{}",
+        out.all
+    );
+    let n = out.stdout.lines().count();
+    assert!(n <= 10, "{n} lines, over 10:\n{}", out.stdout);
+
+    let out = run(repo.path(), &["status", "--json"]);
+    assert_eq!(out.code, Some(0), "{}", out.all);
+    let json: serde_json::Value =
+        serde_json::from_str(&out.stdout).unwrap_or_else(|e| panic!("{e}: {}", out.all));
+    let change = json
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|c| c["name"] == "add-oauth-login")
+        .unwrap_or_else(|| panic!("no add-oauth-login in {json}"));
+    assert_eq!(change["approval"], "changed", "{json}");
 }
