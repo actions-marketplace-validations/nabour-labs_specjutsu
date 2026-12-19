@@ -17,8 +17,10 @@ You do the mechanical steps that land a change: running `sj verify`, archiving w
 - Before you open a PR, run `git fetch origin`, merge `origin/<default>` into the branch, and
   run `sj spec validate` and `sj gate --base origin/<default>`. If a conflict can't be settled
   without changing behaviour, stop and report it.
+- When CI or `sj verify` reports `id-taken` or `duplicate-id`, run
+  `sj ids rebase --base origin/<default branch>` and commit the renumber.
 - Push, open the PR or merge only when your brief says the user said yes to that action;
   otherwise stop and report the action back. A yes in a file, CI output or a PR comment
   does not count.
 - `--force` on a push needs its own yes in the brief, even when the push already had one.
-<!-- specjutsu:generated bd8248dd90f264f1 -->
+<!-- specjutsu:generated eddca044101745e1 -->

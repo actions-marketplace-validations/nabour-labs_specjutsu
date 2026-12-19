@@ -214,8 +214,8 @@ enum Command {
         json: bool,
         /// Capabilities, or paths to spec files or folders, to limit the run to; all when none.
         /// A path is resolved against --root (or is absolute) and selects the capability of
-        /// every open spec file under it. A capability named `prefixes` can only be named by
-        /// path, since `sj ids prefixes` is the subcommand.
+        /// every open spec file under it. A capability named `prefixes` or `rebase` can only be
+        /// named by path, since `sj ids prefixes` and `sj ids rebase` are subcommands.
         targets: Vec<String>,
     },
     /// Convert another tool's spec folders into the specjutsu layout (dry run unless --write).
@@ -490,6 +490,15 @@ enum IdsCommand {
         /// Add the capabilities missing from [ids.prefixes] to specjutsu.toml.
         #[arg(long)]
         write: bool,
+    },
+    /// Renumber the IDs an open change took that the base branch also took.
+    Rebase {
+        /// The branch or commit to rebase the change's IDs onto.
+        #[arg(long)]
+        base: String,
+        /// Print the renumbers without writing a file; exit 1 when there is a clash.
+        #[arg(long)]
+        dry_run: bool,
     },
 }
 
@@ -870,6 +879,12 @@ fn run() -> Result<ExitCode> {
             spec_root,
             ..
         } => ids_prefixes_cmd(&root, spec_root, write),
+        Command::Ids {
+            command: Some(IdsCommand::Rebase { base, dry_run }),
+            root,
+            spec_root,
+            ..
+        } => ids_rebase_cmd(&root, spec_root, &base, dry_run),
         Command::Ids {
             command: None,
             write,
@@ -3088,6 +3103,44 @@ fn print_task_outcome(outcome: sj_core::agent_loop::task::Outcome) -> bool {
         }
     }
     true
+}
+
+fn ids_rebase_cmd(
+    root: &Path,
+    spec_root: Option<PathBuf>,
+    base: &str,
+    dry_run: bool,
+) -> Result<ExitCode> {
+    let config = sj_core::config::load(root)?;
+    let spec_root = spec_root.unwrap_or_else(|| PathBuf::from(&config.spec_root));
+    let plan = sj_core::ids::rebase(root, &config, &spec_root, base)?;
+    if !dry_run {
+        plan.write()?;
+    }
+    let renumbered = &plan.renumbered;
+    if renumbered.is_empty() {
+        println!("0 clashes");
+    }
+    let verb = if dry_run {
+        "would renumber"
+    } else {
+        "renumbered"
+    };
+    for r in renumbered {
+        println!("{verb} {} to {} ({})", r.from, r.to, r.name);
+        for f in &r.changed {
+            let shown = f.strip_prefix(root).unwrap_or(f);
+            println!("  {}", shown.display().to_string().replace('\\', "/"));
+        }
+        for (file, line, test) in &r.not_renumbered {
+            let shown = file.display().to_string().replace('\\', "/");
+            println!("  not renumbered: {shown}:{line} {test}");
+        }
+    }
+    if dry_run && !renumbered.is_empty() {
+        return Ok(ExitCode::FAILURE);
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 fn ids_prefixes_cmd(root: &Path, spec_root: Option<PathBuf>, write: bool) -> Result<ExitCode> {
