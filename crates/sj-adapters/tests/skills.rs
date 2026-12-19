@@ -2578,3 +2578,37 @@ fn skill_080_a_lost_session_goes_back_to_waiting_unless_its_pr_merged() {
         "the start step lacks {missing:?}:\n{start}"
     );
 }
+
+// spec: SKILL-079
+#[test]
+fn skill_079_the_message_tags_and_how_each_is_handled() {
+    const TAGS: [&str; 7] = [
+        "`STATUS`",
+        "`QUESTION`",
+        "`BLOCKED`",
+        "`PR`",
+        "`READY`",
+        "`DONE`",
+        "`MERGED`",
+    ];
+    const PHRASES: [&str; 7] = [
+        "from the specs or docs",
+        "quote the passage",
+        "ask the user",
+        "quoting the user's words",
+        "frees the slot",
+        "pr monitor",
+        "auto-fix",
+    ];
+    let skill = orchestrate_skill();
+    let brief = orchestrate_brief();
+    for (what, text) in [("sj-orchestrate", skill), ("feature-brief.md", brief)] {
+        let missing = lacks_exact(text, &TAGS);
+        assert!(missing.is_empty(), "{what} lacks {missing:?}:\n{text}");
+    }
+    let missing = lacks(skill, &PHRASES);
+    assert!(
+        missing.is_empty(),
+        "sj-orchestrate lacks {missing:?}:\n{skill}"
+    );
+}
