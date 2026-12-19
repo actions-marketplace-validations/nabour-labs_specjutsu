@@ -86,9 +86,9 @@ fn held(dir: &Path, change: &str, prefix: &str) -> Vec<(u64, u64)> {
         .collect()
 }
 
-// spec: IDS-029
+// spec: IDS-049
 #[test]
-fn ids_029_reserve_the_next_numbers() {
+fn ids_049_reserve_the_next_numbers() {
     let tmp = tempfile::tempdir().unwrap();
     let tmp = tmp.path().canonicalize().unwrap();
     let main = repo(&tmp);
@@ -104,9 +104,9 @@ fn ids_029_reserve_the_next_numbers() {
     assert_eq!(held(&main, "add-login", "AUTH"), vec![(5, 7)]);
 }
 
-// spec: IDS-030
+// spec: IDS-050
 #[test]
-fn ids_030_a_second_reservation_continues_after_the_first() {
+fn ids_050_a_second_reservation_continues_after_the_first() {
     let tmp = tempfile::tempdir().unwrap();
     let tmp = tmp.path().canonicalize().unwrap();
     let main = repo(&tmp);
@@ -124,9 +124,9 @@ fn ids_030_a_second_reservation_continues_after_the_first() {
     assert_eq!(stdout(&out), "reserved AUTH-008..009 for add-logout\n");
 }
 
-// spec: IDS-031
+// spec: IDS-051
 #[test]
-fn ids_031_reservations_are_shared_by_every_worktree() {
+fn ids_051_reservations_are_shared_by_every_worktree() {
     let tmp = tempfile::tempdir().unwrap();
     let tmp = tmp.path().canonicalize().unwrap();
     let main = repo(&tmp);
@@ -164,9 +164,9 @@ fn ids_031_reservations_are_shared_by_every_worktree() {
     );
 }
 
-// spec: IDS-037
+// spec: IDS-057
 #[test]
-fn ids_037_the_local_folder_ignores_itself() {
+fn ids_057_the_local_folder_ignores_itself() {
     let tmp = tempfile::tempdir().unwrap();
     let tmp = tmp.path().canonicalize().unwrap();
     let main = repo(&tmp);
@@ -205,9 +205,9 @@ fn printed_range(line: &str, change: &str) -> Option<(u64, u64)> {
 proptest::proptest! {
     #![proptest_config(proptest::prelude::ProptestConfig { cases: 12, ..Default::default() })]
 
-    // spec: IDS-032
+    // spec: IDS-052
     #[test]
-    fn ids_032_parallel_reservations_never_share_a_number(
+    fn ids_052_parallel_reservations_never_share_a_number(
         sizes in proptest::collection::vec(1u64..=5, 2..=8),
         stale_lock in proptest::bool::ANY,
     ) {
@@ -315,9 +315,9 @@ fn assert_ok(out: &std::process::Output, what: &str) {
     );
 }
 
-// spec: IDS-035
+// spec: IDS-055
 #[test]
-fn ids_035_release_drops_a_changes_reservations() {
+fn ids_055_release_drops_a_changes_reservations() {
     let tmp = tempfile::tempdir().unwrap();
     let tmp = tmp.path().canonicalize().unwrap();
     let main = repo(&tmp);
@@ -335,9 +335,9 @@ fn ids_035_release_drops_a_changes_reservations() {
     assert_eq!(stdout(&next), "reserved AUTH-005..005 for add-logout\n");
 }
 
-// spec: IDS-036
+// spec: IDS-056
 #[test]
-fn ids_036_archiving_releases_the_unused_reservations() {
+fn ids_056_archiving_releases_the_unused_reservations() {
     let tmp = tempfile::tempdir().unwrap();
     let tmp = tmp.path().canonicalize().unwrap();
     let main = repo(&tmp);
@@ -382,9 +382,9 @@ fn ids_036_archiving_releases_the_unused_reservations() {
     assert_eq!(stdout(&next), "reserved AUTH-007..007 for add-logout\n");
 }
 
-// spec: IDS-033
+// spec: IDS-053
 #[test]
-fn ids_033_another_worktrees_open_change_moves_the_next_id() {
+fn ids_053_another_worktrees_open_change_moves_the_next_id() {
     let tmp = tempfile::tempdir().unwrap();
     let tmp = tmp.path().canonicalize().unwrap();
     let main = repo(&tmp);
@@ -439,9 +439,9 @@ fn next_lines(dir: &Path, change: &str) -> Vec<String> {
         .collect()
 }
 
-// spec: IDS-034
+// spec: IDS-054
 #[test]
-fn ids_034_a_changes_own_reservation_is_offered_first() {
+fn ids_054_a_changes_own_reservation_is_offered_first() {
     let tmp = tempfile::tempdir().unwrap();
     let tmp = tmp.path().canonicalize().unwrap();
     let main = repo(&tmp);

@@ -278,9 +278,9 @@ mod tests {
         path
     }
 
-    // spec: IDS-032
+    // spec: IDS-052
     #[test]
-    fn ids_032_a_late_stale_takeover_leaves_the_next_holders_lock() {
+    fn ids_052_a_late_stale_takeover_leaves_the_next_holders_lock() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
         let path = stale_lock(dir, "4242-1");
@@ -300,9 +300,9 @@ mod tests {
         );
     }
 
-    // spec: IDS-032
+    // spec: IDS-052
     #[test]
-    fn ids_032_a_taken_over_lock_leaves_the_new_holders_lock_on_drop() {
+    fn ids_052_a_taken_over_lock_leaves_the_new_holders_lock_on_drop() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
         let lock = Lock::take(dir).unwrap();
