@@ -2,21 +2,21 @@
 
 ## 1. Rebase refusals
 Files: crates/sj-core/src/ids/rebase.rs, crates/sj-cli/tests/it/ids_rebase.rs
-- [ ] 1.1 Cherry-pick refusal test (IDS-047)
+- [x] 1.1 Cherry-pick refusal test (IDS-047)
 - [ ] 1.2 Refuse a revert, name a git am (IDS-048, IDS-049, IDS-036, IDS-037, IDS-044, IDS-046)
 
 ## 2. Pre-commit hook
 Files: crates/sj-cli/src/main.rs, crates/sj-cli/tests/it/git_hook.rs
-- [ ] 2.1 Skip a revert in progress (ADAPT-120, ADAPT-069..073, ADAPT-078)
+- [x] 2.1 Skip a revert in progress (ADAPT-120, ADAPT-069..073, ADAPT-078)
 
 ## 3. Ledger module match
 Files: crates/sj-core/src/ledger.rs, crates/sj-cli/tests/it/ledger_renumber.rs
-- [ ] 3.1 Derive the module path from the file (LEDGER-031)
+- [x] 3.1 Derive the module path from the file (LEDGER-031)
 - [ ] 3.2 Tie the module match to the moved file (LEDGER-029, LEDGER-030, LEDGER-025..028)
 
 ## 4. Skill wording
 Files: crates/sj-adapters/assets/**, skills/**, crates/sj-adapters/tests/skills.rs, .claude/**
-- [ ] 4.1 sj-finish says origin/<default> (SKILL-090..092)
+- [x] 4.1 sj-finish says origin/<default> (SKILL-090..092)
 
 ## 5. Cleanup and docs
 Files: crates/sj-core/src/**, README.md, site/**, CHANGELOG.md
