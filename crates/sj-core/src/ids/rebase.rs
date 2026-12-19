@@ -137,6 +137,8 @@ pub fn rebase(
     // renumbered and is refused (IDS-037). A change's other copies are left alone (IDS-039).
     let mut elsewhere = Vec::new();
     let mut head_scenarios = Vec::new();
+    // (file, line, text) of each identified scenario at head, to tell a duplicate's copies apart.
+    let mut scenario_lines: Vec<(PathBuf, usize, String)> = Vec::new();
     let mut texts = Vec::new();
     for file in spec::discover_spec_files(&head_spec_root)? {
         let content = std::fs::read_to_string(&file)
@@ -155,6 +157,7 @@ pub fn rebase(
         for (s, text) in spec::scenario_texts(file, content) {
             head_scenarios.push(s.clone());
             let Some(id) = s.id else { continue };
+            scenario_lines.push((file.clone(), s.line, text.clone()));
             if !file.starts_with(&changes_dir) {
                 elsewhere.push((id.clone(), file.clone(), s.line, text.clone()));
             } else if !copies.contains(&s.line) {
@@ -168,15 +171,34 @@ pub fn rebase(
 
     let mut clashes = super::clash::find(&git, &base_sha, &spec_root, &head_spec_root, &head_ids)?;
     let taken: BTreeSet<&String> = clashes.taken.iter().collect();
-    // Of a duplicate, only the copy the gate names second is renumbered (IDS-038).
-    let seconds: BTreeSet<(&String, &Path, usize)> = clashes
+    // Of a duplicate, the copy whose text the base tip lacks under that ID is renumbered: the
+    // branch's, wherever the gate orders it (IDS-045). When both are the branch's, the copy the
+    // gate names second (IDS-038).
+    let text_at: BTreeMap<(&Path, usize), &str> = scenario_lines
+        .iter()
+        .map(|(file, line, text)| ((file.as_path(), *line), text.as_str()))
+        .collect();
+    let branch_copy = |id: &String, at: &(PathBuf, usize)| {
+        text_at
+            .get(&(at.0.as_path(), at.1))
+            .is_some_and(|text| !clashes.tip_has(id, text))
+    };
+    let renumber_copies: BTreeSet<(&String, &Path, usize)> = clashes
         .duplicates
         .iter()
-        .map(|d| (&d.id, d.second.0.as_path(), d.second.1))
+        .filter_map(|d| {
+            let at = match (branch_copy(&d.id, &d.first), branch_copy(&d.id, &d.second)) {
+                (true, false) => &d.first,
+                (_, true) => &d.second,
+                (false, false) => return None,
+            };
+            Some((&d.id, at.0.as_path(), at.1))
+        })
         .collect();
     let mut highest = std::mem::take(&mut clashes.highest);
     let clashes_at = |id: &String, file: &Path, line: usize, text: &str| {
-        (taken.contains(id) || seconds.contains(&(id, file, line))) && !clashes.tip_has(id, text)
+        (taken.contains(id) || renumber_copies.contains(&(id, file, line)))
+            && !clashes.tip_has(id, text)
     };
 
     // A clash outside an open change is refused before anything is written.
