@@ -2481,3 +2481,28 @@ fn skill_091_sj_finish_agent_runs_ids_rebase_on_an_id_clash() {
          when CI or sj verify reports id-taken or duplicate-id: {sentences:?}"
     );
 }
+
+// spec: SKILL-093
+#[test]
+fn skill_093_both_blocks_point_at_sj_ids_rebase() {
+    for block in ["claude/CLAUDE.block.md", "agents-md/AGENTS.block.md"] {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("assets")
+            .join(block);
+        let text = std::fs::read_to_string(&path).unwrap();
+        // A list item may wrap, so join each item's continuation lines.
+        let joined = text.replace("\n  ", " ");
+        assert!(
+            joined.lines().any(|l| {
+                let lower = l.to_lowercase();
+                l.contains("`sj ids rebase")
+                    && lower.contains("scenario id")
+                    && ["another branch", "took", "taken", "id-taken"]
+                        .iter()
+                        .any(|clash| lower.contains(clash))
+            }),
+            "{block} has no line naming `sj ids rebase` and a scenario ID another branch \
+             took:\n{text}"
+        );
+    }
+}
