@@ -162,3 +162,47 @@ proptest! {
         prop_assert_eq!(a, b);
     }
 }
+
+#[test]
+fn spec_113_an_open_question_blocks_approval() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    put(root, "openspec/specs/auth/spec.md", AUTH_BASE);
+    put(
+        root,
+        "openspec/changes/add-oauth-login/proposal.md",
+        "## Why\n\nOAuth login.\n\n## What Changes\n\n- Sign in with OAuth.\n",
+    );
+    put(
+        root,
+        "openspec/changes/add-oauth-login/specs/auth/spec.md",
+        "## ADDED Requirements\n\n### Requirement: OAuth login\nThe system SHALL sign users in with OAuth.\n\n\
+         [NEEDS CLARIFICATION: which providers?]\n\n\
+         #### Scenario: AUTH-005 Redirect to the provider\n- **WHEN** the user picks OAuth\n- **THEN** they are redirected\n",
+    );
+    put(
+        root,
+        "openspec/changes/add-oauth-login/tasks.md",
+        "# Tasks\n\n- [ ] 1.1 OAuth login (AUTH-005)\n",
+    );
+
+    let out = sj(root, &["approve", "add-oauth-login"]).output().unwrap();
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(out.status.code(), Some(1), "{text}");
+    assert!(
+        text.lines()
+            .any(|l| l
+                == "cannot approve add-oauth-login: 1 open question (resolve it with sj-clarify)"),
+        "{text}"
+    );
+    assert!(
+        !root
+            .join("openspec/changes/add-oauth-login/approval")
+            .exists(),
+        "{text}"
+    );
+}
