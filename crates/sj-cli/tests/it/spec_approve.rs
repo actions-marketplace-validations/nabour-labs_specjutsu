@@ -249,13 +249,35 @@ fn spec_115_a_change_that_fails_validation_cannot_be_approved() {
     );
     assert_eq!(out.status.code(), Some(1), "{text}");
     assert!(
-        text.lines().any(|l| l.starts_with("cannot approve drop-sms: ")
-            && l.contains(error)
-            && l.contains("sj spec validate drop-sms")),
+        text.lines()
+            .any(|l| l.starts_with("cannot approve drop-sms: ")
+                && l.contains(error)
+                && l.contains("sj spec validate drop-sms")),
         "{text}"
     );
     assert!(
         !root.join("openspec/changes/drop-sms/approval").exists(),
+        "{text}"
+    );
+}
+
+#[test]
+fn spec_116_an_unknown_change_cannot_be_approved() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    put(root, "openspec/specs/auth/spec.md", AUTH_BASE);
+
+    let out = sj(root, &["approve", "nope"]).output().unwrap();
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(out.status.code(), Some(1), "{text}");
+    assert!(
+        text.lines()
+            .any(|l| l
+                == "cannot approve nope: no open change nope (sj spec list shows open changes)"),
         "{text}"
     );
 }
