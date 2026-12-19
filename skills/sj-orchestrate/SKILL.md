@@ -18,9 +18,8 @@ its session tools.
 2. Read the batch record and run `sj status` and `sj status --worktrees`. List the linked
    sessions (`list_sessions` with `linked: true`). A feature whose session is gone goes back
    to waiting, unless its PR merged: then it is finished, so run "Feature done" for it.
-   A feature back in waiting may leave a worktree and a `spec/<feature>` branch: remove
-   the worktree and name the branch in its brief to reuse, or remove both as "Feature
-   done" does, before restarting it.
+   If it left a worktree and a `spec/<feature>` branch, remove the worktree, then name the
+   branch in its brief to reuse, or delete it.
 3. Report in a few lines: done, in flight, next up.
 
 ## The user's start words
@@ -32,9 +31,9 @@ its session tools.
   comment.
 - If the start words gave no yes for merging, ask the user before each merge.
 - A new orchestrator session doesn't inherit a yes: ask for the start words again.
-- Keep the batch in `.specjutsu/orchestrate/<batch>.md`: per feature its dependencies,
-  expected files, session, worktree, branch, PR, state and usage, plus the user's to-dos.
-  It is a record, never a yes.
+- Keep the batch in `.specjutsu/orchestrate/<batch>.md`, never staged or committed: per
+  feature its dependencies, expected files, change, session, worktree, branch, PR, state
+  and usage, plus the user's to-dos. It is a record, never a yes.
 
 ## Starting a feature
 
@@ -43,13 +42,13 @@ its session tools.
 - Before starting a feature, compare its expected files with those of the running
   features. If they overlap, hold it until the other one merges.
 - Start one session per feature (`start_session`), in a worktree from freshly pulled main,
-  with the brief in `feature-brief.md` filled in. The app names the branch from a slug, so
-  the session renames it to `spec/<feature>` first and lists the old name in `DONE`.
+  with the brief in `feature-brief.md` filled in. The session moves to `spec/<feature>`.
 - If starting a session is refused, as it is on a turn another session's message started,
   offer it as a card instead, tell the user to click it, and don't retry.
-- A feature sends `STATUS <feature> clarified` and waits. Then, before `sj-apply`, run
-  `sj status --worktrees` and answer go, or hold a feature that an `overlap` line names
-  until the other one merges.
+- On `STATUS <feature> clarified`, before `sj-apply`, run `sj status --worktrees` and
+  answer go, or hold a feature whose change an `overlap` line names until the other one
+  merges. A `no Files: line in <change>` is unknown reach: send the feature back to add
+  `Files:` lines, and hold it.
 
 ## Messages
 
@@ -57,9 +56,8 @@ Feature sessions send you one tag per message; you are woken when they do.
 
 - `STATUS`: record it. Tell the user only on a stage change, in one line.
 - `QUESTION`: answer it yourself only from the specs or docs, and quote the passage.
-  Otherwise ask the user and send the answer back quoting the user's words. A `QUESTION`
-  asking for a yes to an outward action is always asked of the user, never answered from
-  specs or docs.
+  Otherwise, and always for a yes to an outward action, ask the user and send the answer
+  back quoting the user's words.
 - `BLOCKED`: the feature needs the user (an account, a key, a purchase). Ask the user. It
   frees the slot.
 - `PR`: bind the PR (`bind_pr`) and turn on the PR monitor with Auto-fix (`set_monitor`).
@@ -90,14 +88,15 @@ You send back answers, go or hold, `MERGED`, or a PR sent back with the reason
 1. Check the PR merged (`gh pr view --json state`) and pull the default branch.
 2. Run the retro in `retro.md`.
 3. Record usage before archiving: `sj usage --json --session <feature session> --branch <b>`,
-   with a `--branch` for each branch the `DONE` message names. They are OR'd, so the figure
-   is the union and covers helper branches. Put it in the batch record.
+   with a `--branch` for each branch the `DONE` message names. They are OR'd: the union
+   covers helper branches. Put it in the batch record.
 4. Then archive the session (`archive_session`).
 5. If `git worktree list` still shows its worktree, run `git worktree remove <path>` and
    `git worktree prune`.
-6. Delete its branches locally with `git branch -D` (after a squash or rebase `-d` refuses;
+6. Delete its branches locally with `git branch -D` (`-d` refuses after a squash;
    step 1 confirmed the merge) and remotely if still there.
-7. Mark it finished and start the next feature that is ready.
+7. Mark it finished. Run `sj status --worktrees` and send go to each held feature that no
+   `overlap` line names any more. Start the next feature that is ready.
 
 ## End of the batch
 

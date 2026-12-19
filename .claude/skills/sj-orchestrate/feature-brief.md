@@ -39,7 +39,9 @@ old branch in `DONE`. Work and run every `sj` command there. Follow the project'
 ## The chain
 
 1. `sj-explore`: think the feature through.
-2. `sj-propose`: write the change: proposal, specs with scenario IDs, design and tasks.
+2. `sj-propose`: write the change, named `<feature>`: proposal, specs with scenario IDs,
+   design and tasks, each task with its `Files:` line. Send `STATUS <feature> proposed:
+   <change>`.
 3. `sj-clarify`: settle every open question. Then send `STATUS <feature> clarified` and wait
    for the orchestrator's go before the next step; on hold, keep waiting.
 4. `sj-apply`: the test-first loop for each task.
@@ -86,4 +88,4 @@ or deploy.
 Stop the servers and background processes you started, by their id. Then send `DONE` with the
 PR and every branch you used, helper branches included. Don't archive your own session: the
 orchestrator records your usage first and archives it.
-<!-- specjutsu:generated 1147dd4076b69f9d -->
+<!-- specjutsu:generated ce3bb6b1a4326531 -->
