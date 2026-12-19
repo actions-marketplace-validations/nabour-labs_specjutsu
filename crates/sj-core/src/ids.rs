@@ -564,9 +564,41 @@ pub fn next_ids_for(
     Ok(out)
 }
 
+/// The other worktree's project folder, relative to `project_root`, holding an open change
+/// `name` (SPEC-105); none when no other worktree has one.
+pub fn change_open_in_other_worktree(project_root: &Path, name: &str) -> Result<Option<String>> {
+    let Ok(here) = project_root.canonicalize() else {
+        return Ok(None);
+    };
+    for (project, spec_root) in other_worktree_projects(&here)? {
+        if spec_root.join("changes").join(name).is_dir() {
+            let p: Vec<_> = project.components().collect();
+            let b: Vec<_> = here.components().collect();
+            let common = p.iter().zip(&b).take_while(|(x, y)| x == y).count();
+            let mut parts = vec!["..".to_string(); b.len() - common];
+            parts.extend(
+                p[common..]
+                    .iter()
+                    .map(|c| c.as_os_str().to_string_lossy().into_owned()),
+            );
+            return Ok(Some(parts.join("/")));
+        }
+    }
+    Ok(None)
+}
+
 /// The spec roots of the project's folder in each other existing git worktree; none when
 /// `project_root` is not in a git repository.
 fn other_worktree_spec_roots(project_root: &Path) -> Result<Vec<PathBuf>> {
+    Ok(other_worktree_projects(project_root)?
+        .into_iter()
+        .map(|(_, spec_root)| spec_root)
+        .collect())
+}
+
+/// The project's folder and its spec root in each other existing git worktree; none when
+/// `project_root` is not in a git repository.
+fn other_worktree_projects(project_root: &Path) -> Result<Vec<(PathBuf, PathBuf)>> {
     let Ok(here) = project_root.canonicalize() else {
         return Ok(Vec::new());
     };
@@ -582,7 +614,8 @@ fn other_worktree_spec_roots(project_root: &Path) -> Result<Vec<PathBuf>> {
         if project == here {
             continue;
         }
-        out.push(project.join(crate::config::load(&project)?.spec_root));
+        let spec_root = project.join(crate::config::load(&project)?.spec_root);
+        out.push((project, spec_root));
     }
     Ok(out)
 }

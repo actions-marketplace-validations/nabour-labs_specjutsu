@@ -2271,6 +2271,10 @@ fn spec_cmd(command: SpecCommand) -> Result<ExitCode> {
         } => {
             let (config, spec_root) = config_and_spec_root(&args.root, args.spec_root.clone())?;
             let (root, spec_root) = (args.root.clone(), args.root.join(spec_root));
+            if let Some(at) = sj_core::ids::change_open_in_other_worktree(&root, &change)? {
+                eprintln!("error   change {change} is already open in {at}");
+                return Ok(ExitCode::from(1));
+            }
             // Check each new capability's prefix before creating anything (SPEC-100..102).
             let prefixes = if capability.is_empty() {
                 Default::default()
