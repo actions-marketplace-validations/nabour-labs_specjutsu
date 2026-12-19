@@ -1,4 +1,4 @@
-//! LOOP-205..LOOP-209 (specjutsu/changes/spec-approval): `sj verify` reports a change whose
+//! LOOP-205..LOOP-210 (specjutsu/changes/spec-approval): `sj verify` reports a change whose
 //! scenarios differ from its approval, or that has no approval, by the project's mode.
 
 use crate::support;
@@ -322,4 +322,38 @@ fn loop_209_small_and_bug_changes_skip_the_approval_check() {
             out.all
         );
     }
+}
+
+#[test]
+fn loop_210_a_hand_edited_approval_file_is_reported() {
+    const LINE: &str = "spec-changed add-oauth-login: approval line 4 unreadable";
+    let repo = repo("guided", &[AUTH_005, AUTH_006], "AUTH-005, AUTH-006");
+    approve(&repo);
+    let file = repo.path().join(CHANGE).join("approval");
+    let text = std::fs::read_to_string(&file).unwrap();
+    let mut lines: Vec<&str> = text.lines().collect();
+    assert!(lines.len() >= 4, "approval has under 4 lines:\n{text}");
+    lines[3] = "AUTH-005 looks fine";
+    std::fs::write(&file, format!("{}\n", lines.join("\n"))).unwrap();
+    prove(
+        &repo,
+        &[
+            "auth_005_redirects_to_the_provider",
+            "auth_006_callback_returns_a_session",
+        ],
+    );
+
+    let out = run(repo.path(), &["verify", "--fresh"]);
+    let lines: Vec<&str> = out.stdout.lines().collect();
+    let i = lines
+        .iter()
+        .position(|l| *l == LINE)
+        .unwrap_or_else(|| panic!("no `{LINE}` line in:\n{}", out.all));
+    assert_eq!(
+        lines.get(i + 1).copied(),
+        Some("        fix: ask the user to approve the new text, then run sj spec approve add-oauth-login"),
+        "{}",
+        out.all
+    );
+    assert_eq!(out.code, Some(1), "{}", out.all);
 }
