@@ -2443,8 +2443,11 @@ fn spec_cmd(command: SpecCommand) -> Result<ExitCode> {
             let (_, spec_root) = spec_paths(&args)?;
             let c = match authoring::find_change(&spec_root, &change) {
                 Ok(c) => c,
-                Err(e) => {
-                    println!("cannot approve {change}: {e}");
+                Err(_) => {
+                    println!(
+                        "cannot approve {change}: no open change {change} \
+                         (sj spec list shows open changes)"
+                    );
                     return Ok(ExitCode::from(1));
                 }
             };

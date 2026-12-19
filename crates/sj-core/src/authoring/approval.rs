@@ -72,14 +72,24 @@ pub fn render(a: &Approval, date: NaiveDate) -> String {
     s
 }
 
-/// Why change `c` can't be approved yet: an open question (SPEC-113).
+/// Why change `c` can't be approved yet: an open question (SPEC-113) or a validate error
+/// (SPEC-115).
 pub fn refusal(spec_root: &Path, c: &Change) -> Result<Option<String>> {
     let open = super::check::check(spec_root, &c.name)?.clarify.len();
-    Ok(match open {
-        0 => None,
-        1 => Some("1 open question (resolve it with sj-clarify)".to_string()),
-        n => Some(format!("{n} open questions (resolve them with sj-clarify)")),
-    })
+    if open > 0 {
+        return Ok(Some(match open {
+            1 => "1 open question (resolve it with sj-clarify)".to_string(),
+            n => format!("{n} open questions (resolve them with sj-clarify)"),
+        }));
+    }
+    let errors = super::validate::validate(spec_root, Some(&c.name))?.errors;
+    Ok(errors.first().map(|e| {
+        let more = match errors.len() - 1 {
+            0 => String::new(),
+            n => format!(" and {n} more"),
+        };
+        format!("{}{more} (see sj spec validate {})", e.message, c.name)
+    }))
 }
 
 /// Compute and write `changes/<change>/approval`, returning what it covers.
