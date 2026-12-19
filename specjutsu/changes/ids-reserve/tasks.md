@@ -1,0 +1,23 @@
+# Tasks
+
+## 1. Local folder and reservations
+Files: crates/sj-core/src/ids.rs, crates/sj-core/src/ids/**, crates/sj-core/src/git.rs, crates/sj-core/src/local.rs, crates/sj-cli/src/**, crates/sj-cli/tests/it/**
+- [ ] 1.1 `.specjutsu/` in the main worktree and its `.gitignore` (IDS-037)
+- [ ] 1.2 `sj ids reserve` with the lock (IDS-029..031)
+- [ ] 1.3 Parallel reservations never share a number (IDS-032)
+- [ ] 1.4 `sj ids release`, and `sj spec archive` releases (IDS-035, IDS-036)
+
+## 2. Next IDs and names across worktrees
+Files: crates/sj-core/src/ids.rs, crates/sj-core/src/ids/**, crates/sj-core/src/authoring/**, crates/sj-core/src/agent_loop/instructions.rs, crates/sj-cli/tests/it/**
+- [ ] 2.1 Next IDs count other worktrees' open changes (IDS-033)
+- [ ] 2.2 A change's own reservation is offered first (IDS-034)
+- [ ] 2.3 `sj spec new` refuses a name open in another worktree (SPEC-105)
+
+## 3. The orchestrator uses them
+Files: skills/sj-orchestrate/**, crates/sj-adapters/assets/skills/sj-orchestrate/**, crates/sj-adapters/tests/skills.rs, .claude/skills/sj-orchestrate/**
+- [ ] 3.1 Reserve before start, IDs in the brief, release when done (SKILL-094)
+
+## 4. Docs
+Files: README.md, site/manual.html, docs/**, CHANGELOG.md
+- [ ] 4.1 README and site/manual.html: `sj ids reserve|release`, the `.specjutsu/` folder, next IDs across worktrees (no-scenario: docs)
+- [ ] 4.2 CHANGELOG `[Unreleased]` → Added (no-scenario: docs)
