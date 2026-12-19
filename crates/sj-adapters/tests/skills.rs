@@ -2371,3 +2371,53 @@ fn skill_062_sj_finish_agent_needs_its_own_yes_for_a_force_push() {
          brief, even after the push had one: {sentences:?}"
     );
 }
+
+/// A temporary copy of this repository's `skills/` folder.
+fn repo_skills() -> tempfile::TempDir {
+    fn copy(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for e in std::fs::read_dir(from).unwrap() {
+            let e = e.unwrap();
+            let p = e.path();
+            if p.is_dir() {
+                copy(&p, &to.join(e.file_name()));
+            } else {
+                std::fs::copy(&p, to.join(e.file_name())).unwrap();
+            }
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    copy(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills"),
+        dir.path(),
+    );
+    dir
+}
+
+// spec: SKILL-070
+#[test]
+fn skill_070_sj_orchestrate_without_disable_model_invocation_fails_the_check() {
+    // The real folder, sj-orchestrate included, checks clean.
+    let clean = repo_skills();
+    assert!(clean.path().join("sj-orchestrate/SKILL.md").is_file());
+    assert_eq!(messages(clean.path()), Vec::<String>::new());
+
+    // No `disable-model-invocation: true` line.
+    let dir = repo_skills();
+    let skill = dir.path().join("sj-orchestrate/SKILL.md");
+    let text = std::fs::read_to_string(&skill).unwrap();
+    assert!(text.contains("disable-model-invocation: true\n"));
+    std::fs::write(&skill, text.replace("disable-model-invocation: true\n", "")).unwrap();
+    let got = messages(dir.path());
+    let want = "sj-orchestrate: frontmatter needs disable-model-invocation: true";
+    assert!(got.iter().any(|m| m == want), "{want}: {got:?}");
+
+    // Names a `notes.md` its folder does not hold.
+    let dir = repo_skills();
+    let skill = dir.path().join("sj-orchestrate/SKILL.md");
+    let text = std::fs::read_to_string(&skill).unwrap();
+    std::fs::write(&skill, format!("{text}\nKeep the batch in `notes.md`.\n")).unwrap();
+    let got = messages(dir.path());
+    let want = "sj-orchestrate: names missing reference notes.md";
+    assert!(got.iter().any(|m| m == want), "{want}: {got:?}");
+}
