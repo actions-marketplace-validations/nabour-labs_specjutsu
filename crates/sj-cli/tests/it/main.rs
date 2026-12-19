@@ -80,6 +80,7 @@ mod spec_infer;
 mod spec_root_default;
 mod stage_models;
 mod status_assumed;
+mod status_worktrees;
 mod subfolder_project;
 mod task_ranges;
 mod test_affected;
