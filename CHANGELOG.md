@@ -38,7 +38,9 @@ All notable changes are recorded here. The format follows
   commit's whole file, losing the base's edits (a renamed helper, a changed tuple), so it no longer
   compiled. It now replays the commit's test and support files with the base's later changes merged
   in, byte for byte; a file that then matches head's doesn't count as changed. A conflicting merge,
-  a binary file, a link or a submodule falls back to the commit's file. A test weakened on the
+  a link, a submodule or a binary file both sides changed differently falls back to the commit's
+  file. Merged files are written in working-tree form, so `eol=crlf` and `core.autocrlf` checkouts
+  keep their line endings. A test weakened on the
   branch after the merge is still `test-weakened`.
 
 ## [0.7.2] - 2026-12-18
