@@ -1589,8 +1589,9 @@ $ git merge origin/main
   run is needed.
 - **`--dry-run`** prints `would renumber …`, writes nothing and exits 1 when there is a
   clash.
-- **It refuses** (exit 2, nothing written) an unknown base, and a clash whose branch side
-  is already archived into `specs/`: renumber that one by hand.
+- **It refuses** (exit 2, nothing written) an unknown base, a git merge in progress
+  (commit or abort it first), and a clash whose branch side is already archived into
+  `specs/`: renumber that one by hand.
 - **It doesn't commit.** `sj-finish` runs it after fetching and before merging the
   default branch, then commits the renumber.
 
