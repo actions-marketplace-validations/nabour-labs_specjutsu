@@ -54,6 +54,23 @@ JS/TS title or Python marker, per the trace rules), and the local ledger's recor
   red run (the code is written, so the test can't fail honestly any more).
 - **Exit codes follow `sj ids`.** 0 when done or nothing to do, 1 for a dry run that found
   clashes (like `sj ids` without `--write`), 2 for refusals.
+- **Refuse before anything is written.** An unknown base, a git merge in progress (the merge's
+  scenarios would look like the branch's own, so main's would be renumbered), and a clash whose
+  branch side is already in `specs/` exit 2 with no file or ledger line written. Rejected:
+  detecting the merge's side by commit, which a half-resolved tree can't answer.
+- **MODIFIED copies keep their ID; new scenarios under a MODIFIED requirement don't.** A copy is
+  matched by capability, requirement and scenario name (RENAMED followed) against `specs/` at
+  head or at the tip of `<ref>`; everything else in an open change is the branch's own.
+  Rejected: matching against the merge-base, which misses scenarios the base archived after the
+  fork.
+- **For a duplicate, the copy the tip lacks moves.** After merging a base whose open change has
+  the same ID, the gate may name the base's copy second; the rebase moves whichever copy's text
+  the tip of `<ref>` doesn't have, and the second only when both are the branch's.
+- **A shared link line is left and named.** When a base-linked test reads the same line (a JS
+  `describe` title, a Python class marker), rewriting it would move the base's test, so the line
+  is kept and printed as `not renumbered: <file>:<line> <test>` for a hand fix.
+- **The ledger matches moved tests by file and name.** Two files may hold a test of the same
+  name; matching by name alone would carry the base's test's records to the new ID.
 - **sj-finish rebases before merging the default branch.** Before the merge, every branch
   test linked to the old ID is the branch's own, and the renumber commit lands on the branch
   first; the merge then has no duplicate. The command still handles the after-merge state
@@ -73,3 +90,5 @@ JS/TS title or Python marker, per the trace rules), and the local ledger's recor
   `sj ids prefixes` already does; a capability named `rebase` needs a path target.
 - The renumber is local: a branch that pushed before rebasing gets the clash in CI first,
   then the subagent's PR fix runs the rebase.
+- Files are written one by one, then the ledger. A write failing midway leaves a partial
+  renumber with no ledger record; `git checkout` restores it.

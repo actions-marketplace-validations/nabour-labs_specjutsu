@@ -8,9 +8,9 @@ both sides SHALL NOT be a clash. For each clash it SHALL renumber the branch's s
 whose text the tip of `<ref>` doesn't have, and never the other one. A MODIFIED copy, a
 scenario under `## MODIFIED Requirements` whose requirement and scenario name match a scenario
 in `specs/` at head or at the tip of `<ref>`, SHALL keep its original's ID; every other scenario of an open
-change, under `## ADDED Requirements` or new under a MODIFIED requirement, is the branch's own. When both
-copies of a duplicate are the branch's, only the second one, as the gate names them, SHALL be
-renumbered. The new ID SHALL be the
+change, under `## ADDED Requirements` or new under a MODIFIED requirement, is the branch's own. For a duplicate,
+the copy whose text the tip of `<ref>` doesn't have SHALL be renumbered, whichever the gate
+names first; when both copies are the branch's, only the second one, as the gate names them. The new ID SHALL be the
 next free one, counted as the gate counts it (GATE-103), and several clashes SHALL get distinct
 numbers, in the order of their old IDs. It SHALL write the new ID in the scenario's heading in
 its open change's delta spec, in that change's `tasks.md`, and in the tests linked to the
@@ -69,6 +69,13 @@ of `<ref>` links to the old ID also reads, SHALL be left unchanged and named on 
   `MATH-002 Subtracts` in `specs/math/spec.md`, and `sj ids rebase --base main` runs
 - **THEN** `changes/mult/specs/math/spec.md` reads `MATH-003 Multiplies`, and
   `specs/math/spec.md` is byte-identical
+
+#### Scenario: IDS-045 A duplicate with a base open change renumbers the branch's copy
+- **WHEN** `main` adds open change `sub` with `MATH-002 Subtracts` after the fork, `feature` adds
+  open change `mult` with `MATH-002 Multiplies`, `feature` merges `main`, and
+  `sj ids rebase --base main` runs
+- **THEN** `changes/mult/specs/math/spec.md` reads `MATH-003 Multiplies`, `changes/sub/specs/math/spec.md`
+  is byte-identical, and `sj gate --base main` then reports no `duplicate-id` failure
 
 #### Scenario: IDS-033 Several clashes get distinct numbers
 - **WHEN** `main` has `MATH-001` to `MATH-003` after the fork, `feature` adds `MATH-002 Multiplies`

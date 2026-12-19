@@ -11,10 +11,12 @@ Files: crates/sj-core/src/gate.rs, crates/sj-core/src/ids.rs, crates/sj-core/src
 - [x] 1.7 The gate's fix line names sj ids rebase and distinct IDs (GATE-099..103, GATE-186)
 - [x] 1.8 A new scenario under a MODIFIED requirement is the branch's own (IDS-043)
 - [x] 1.9 Refuse while a merge is in progress (IDS-044)
+- [ ] 1.10 A duplicate with a base open change renumbers the branch's copy (IDS-045)
 
 ## 2. Ledger
 Files: crates/sj-core/src/ledger.rs, crates/sj-core/src/ids/**, crates/sj-cli/tests/**
 - [x] 2.1 `renumbered` record and the reader's mapping (LEDGER-025, LEDGER-026)
+- [ ] 2.2 Match moved tests by file and name (LEDGER-027)
 
 ## 3. sj-finish
 Files: crates/sj-adapters/assets/skills/sj-finish/**, crates/sj-adapters/assets/claude/agents/sj-finish.md, crates/sj-adapters/tests/**, skills/**, .claude/**, .agents/**, adapters/**

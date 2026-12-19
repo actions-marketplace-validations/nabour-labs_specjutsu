@@ -23,8 +23,8 @@ or `sj verify` reports `id-taken` or `duplicate-id`.
 
 ### Requirement: The agent blocks name sj ids rebase
 The CLAUDE.md block and the AGENTS.md block that `sj init` writes SHALL each say that when two
-branches take the same scenario ID, `sj ids rebase --base <default branch>` renumbers the
-branch's copy.
+branches take the same scenario ID, `sj ids rebase --base <base>` renumbers the branch's
+copy.
 
 #### Scenario: SKILL-093 Both blocks point at sj ids rebase
 - **WHEN** the shipped `CLAUDE.block.md` and `AGENTS.block.md` are read
