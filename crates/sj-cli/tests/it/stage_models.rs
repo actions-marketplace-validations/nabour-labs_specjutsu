@@ -229,3 +229,151 @@ fn adapt_085_an_invalid_config_stops_sj_update() {
         ));
     assert_eq!(snapshot(&root.join(".claude")), before);
 }
+
+/// The `tools:` lines in a frontmatter.
+fn tools_lines(lines: &[String]) -> Vec<&String> {
+    lines.iter().filter(|l| l.starts_with("tools:")).collect()
+}
+
+// spec: ADAPT-107
+#[test]
+fn adapt_107_the_reviewer_gets_no_edit_tools() {
+    let dir = project("");
+    let root = dir.path();
+    sj(root, &["init", "--agents", "claude"]).assert().success();
+    let f = front(root, ".claude/agents/sj-review.md");
+    assert!(
+        has_line(
+            &f,
+            "tools: Read, Grep, Glob, Bash, Skill, Monitor, TaskStop"
+        ),
+        "{f:?}"
+    );
+    let tools = tools_lines(&f);
+    assert_eq!(tools.len(), 1, "{f:?}");
+    let names: Vec<&str> = tools[0]["tools:".len()..]
+        .split(',')
+        .map(str::trim)
+        .collect();
+    for banned in ["Edit", "Write", "NotebookEdit"] {
+        assert!(!names.contains(&banned), "{banned} in {names:?}");
+    }
+}
+
+// spec: ADAPT-108
+#[test]
+fn adapt_108_the_writers_get_edit_tools() {
+    let dir = project("");
+    let root = dir.path();
+    sj(root, &["init", "--agents", "claude"]).assert().success();
+    for a in ["sj-tests", "sj-single", "sj-implement", "sj-finish"] {
+        let f = front(root, &format!(".claude/agents/{a}.md"));
+        assert!(
+            has_line(
+                &f,
+                "tools: Read, Grep, Glob, Edit, Write, Bash, Skill, Monitor, TaskStop"
+            ),
+            "{a}: {f:?}"
+        );
+        assert_eq!(tools_lines(&f).len(), 1, "{a}: {f:?}");
+    }
+}
+
+// spec: ADAPT-109
+#[test]
+fn adapt_109_no_agent_can_start_subagents_or_call_mcp_tools() {
+    let dir = project("\n[models]\nreview = { model = \"opus\", effort = \"high\" }\n");
+    let root = dir.path();
+    sj(root, &["init", "--agents", "claude"]).assert().success();
+    for a in AGENTS {
+        let f = front(root, &format!(".claude/agents/{a}.md"));
+        let tools = tools_lines(&f);
+        assert_eq!(tools.len(), 1, "{a}: {f:?}");
+        let at = f.iter().position(|l| l.starts_with("tools:")).unwrap();
+        assert!(at > 0, "{a}: {f:?}");
+        assert!(f[at - 1].starts_with("description:"), "{a}: {f:?}");
+        let names: Vec<&str> = tools[0]["tools:".len()..]
+            .split(',')
+            .map(str::trim)
+            .collect();
+        for banned in ["Agent", "Task"] {
+            assert!(!names.contains(&banned), "{a}: {banned} in {names:?}");
+        }
+        assert!(
+            !names.iter().any(|n| n.starts_with("mcp__")),
+            "{a}: mcp tool in {names:?}"
+        );
+        if a == "sj-review" {
+            assert_eq!(
+                f.get(at + 1).map(String::as_str),
+                Some("model: opus"),
+                "{f:?}"
+            );
+            assert_eq!(
+                f.get(at + 2).map(String::as_str),
+                Some("effort: high"),
+                "{f:?}"
+            );
+        }
+    }
+}
+
+// spec: ADAPT-110
+#[test]
+fn adapt_110_sj_update_adds_the_tools_line_and_keeps_hand_edited_agents() {
+    let dir = project("");
+    let root = dir.path();
+    sj(root, &["init", "--agents", "claude"]).assert().success();
+
+    // sj-review.md as an older sj wrote it: no tools line, a marker that matches.
+    let review = ".claude/agents/sj-review.md";
+    let text = read(root, review);
+    let body = sj_adapters::claude::strip_generated(&text);
+    assert!(body.contains("\ntools: "), "{body}");
+    let old: String = body
+        .lines()
+        .filter(|l| !l.starts_with("tools:"))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    std::fs::write(root.join(review), sj_adapters::claude::generated(&old)).unwrap();
+    assert!(!has_key(&front(root, review), "tools"));
+
+    // sj-tests.md edited by hand to add an MCP tool.
+    let tests = ".claude/agents/sj-tests.md";
+    let text = read(root, tests);
+    let line = text
+        .lines()
+        .find(|l| l.starts_with("tools:"))
+        .expect("no tools line")
+        .to_string();
+    let edited_line = format!("{line}, mcp__github__*");
+    std::fs::write(root.join(tests), text.replacen(&line, &edited_line, 1)).unwrap();
+    let edited = read(root, tests);
+
+    // A kept hand-edited file makes `sj update` exit 1 (ADAPT-004); the scenario
+    // is about the output and the files, so the exit code is not asserted here.
+    sj(root, &["update"])
+        .assert()
+        .stdout(predicate::str::contains(
+            "updated .claude/agents/sj-review.md",
+        ))
+        .stdout(predicate::str::contains(
+            "modified .claude/agents/sj-tests.md (kept; sj update --force replaces it)",
+        ));
+    let f = front(root, review);
+    assert!(
+        has_line(
+            &f,
+            "tools: Read, Grep, Glob, Bash, Skill, Monitor, TaskStop"
+        ),
+        "{f:?}"
+    );
+    assert_eq!(read(root, tests), edited);
+    assert!(has_line(&front(root, tests), &edited_line));
+
+    let before = snapshot(root);
+    sj(root, &["update"])
+        .assert()
+        .stdout(predicate::str::contains("updated").not());
+    assert_eq!(snapshot(root), before);
+}
