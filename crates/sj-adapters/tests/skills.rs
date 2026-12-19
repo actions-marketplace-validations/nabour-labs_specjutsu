@@ -3412,3 +3412,46 @@ fn skill_094_reserved_ids_go_in_the_brief_and_are_released_when_done() {
          reserved IDs:\n{brief}"
     );
 }
+
+// spec: SKILL-115
+#[test]
+fn skill_115_no_usage_is_recorded_unless_usage_is_on() {
+    const START: [&str; 2] = ["`[orchestrate]`", "`sj doctor`"];
+    // The usage-off rule: one paragraph or list item naming all of these.
+    const OFF: [&str; 7] = [
+        "`usage`",
+        "false or absent",
+        "the default",
+        "runs no `sj usage`",
+        "records no usage",
+        "for a feature",
+        "end of the batch",
+    ];
+    let text = orchestrate_skill();
+    let start = section(text, "start")
+        .unwrap_or_else(|| panic!("sj-orchestrate has no `## ` section on starting:\n{text}"));
+    let missing = lacks_exact(start, &START);
+    assert!(
+        missing.is_empty(),
+        "the start step lacks {missing:?}:\n{start}"
+    );
+    assert_item_with("sj-orchestrate", text, &OFF);
+}
+
+// spec: SKILL-116
+#[test]
+fn skill_116_with_usage_on_usage_is_recorded_as_before() {
+    const ON: [&str; 2] = ["`sj usage", "`usage = true`"];
+    let text = orchestrate_skill();
+    let done = section(text, "feature done")
+        .unwrap_or_else(|| panic!("sj-orchestrate has no `## Feature done` section:\n{text}"));
+    assert_item_with("the Feature done section", done, &ON);
+    assert_in_order(
+        "the Feature done section",
+        done,
+        &["`sj usage", "`archive_session`"],
+    );
+    let end = section(text, "end of the batch")
+        .unwrap_or_else(|| panic!("sj-orchestrate has no `## End of the batch` section:\n{text}"));
+    assert_item_with("the End of the batch section", end, &ON);
+}
