@@ -427,3 +427,49 @@ fn ids_033_another_worktrees_open_change_moves_the_next_id() {
         "expected `next AUTH-007`: {text:?}"
     );
 }
+
+/// The `next ...` lines `sj instructions <change> specs` prints in `dir`.
+fn next_lines(dir: &Path, change: &str) -> Vec<String> {
+    let out = sj_run(dir, &["instructions", change, "specs"]);
+    assert_ok(&out, &format!("sj instructions {change} specs"));
+    stdout(&out)
+        .lines()
+        .filter(|l| l.starts_with("next "))
+        .map(str::to_string)
+        .collect()
+}
+
+// spec: IDS-034
+#[test]
+fn ids_034_a_changes_own_reservation_is_offered_first() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = repo(&tmp);
+
+    for change in ["add-login", "add-other"] {
+        let out = sj_run(&main, &["spec", "new", change]);
+        assert_ok(&out, &format!("sj spec new {change}"));
+    }
+
+    let login = reserve(&main, "add-login", "AUTH", "3");
+    assert_eq!(stdout(&login), "reserved AUTH-005..007 for add-login\n");
+    let logout = reserve(&main, "add-logout", "AUTH", "2");
+    assert_eq!(stdout(&logout), "reserved AUTH-008..009 for add-logout\n");
+
+    // add-login's delta spec already uses AUTH-005, the first of its reserved numbers.
+    put(
+        &main,
+        "openspec/changes/add-login/specs/auth/spec.md",
+        "## ADDED Requirements\n\n### Requirement: Remember\nThe system SHALL remember users.\n\n\
+#### Scenario: AUTH-005 Five\n- **WHEN** five\n- **THEN** five holds\n",
+    );
+
+    assert_eq!(
+        next_lines(&main, "add-login"),
+        vec!["next AUTH-006 (reserved)".to_string()]
+    );
+    assert_eq!(
+        next_lines(&main, "add-other"),
+        vec!["next AUTH-010".to_string()]
+    );
+}
