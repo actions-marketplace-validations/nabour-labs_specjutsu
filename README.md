@@ -2105,7 +2105,9 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
 
 - **Scheduling.** A feature starts once its dependencies are merged, and no two run at once
   whose files overlap: before a feature starts `sj-apply`, the orchestrator runs
-  `sj status --worktrees` and holds it while an `overlap` line names it.
+  `sj status --worktrees` and holds it while an `overlap` line names its change, or while
+  its change has no `Files:` lines; after each merge it runs the command again and releases
+  the features no longer held.
 - **Feature sessions** get the brief in `sj-orchestrate/feature-brief.md`: run the whole chain,
   send every open decision up as a `QUESTION` instead of asking you, stop at a green PR and
   never merge. They report with tagged messages (`STATUS`, `QUESTION`, `BLOCKED`, `PR`,

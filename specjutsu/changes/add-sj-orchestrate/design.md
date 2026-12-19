@@ -1,7 +1,8 @@
 ## Context
 
-The input is an outside design (not part of this repository): an orchestrator skill and a per-feature skill for another project, with
-**[pluggable]** parts. This change keeps its shape and replaces those parts with specjutsu's own:
+The input is an outside design (not part of this repository): an orchestrator skill and a
+per-feature skill for another project, with **[pluggable]** parts. This change keeps its shape
+and replaces those parts with specjutsu's own:
 
 | Outside design | Here |
 | --- | --- |
@@ -85,9 +86,9 @@ The source's lessons, all kept:
   and every branch the `DONE` message names, so helper branches and subagents count. This
   change depends on it and defines no cost format of its own.
 - **Batch record in `.specjutsu/orchestrate/<batch>.md`.** Untracked and never staged or
-  committed (only `.specjutsu/ledger/` is ignored), in the main checkout, where the orchestrator runs. It holds what git and the
-  ledgers cannot tell: features, dependencies, expected files, session ids, PRs, state, usage,
-  and the user's to-dos.
+  committed (only `.specjutsu/ledger/` is ignored), in the main checkout, where the
+  orchestrator runs. It holds what git and the ledgers cannot tell: features, dependencies,
+  expected files, session ids, PRs, state, usage, and the user's to-dos.
 - **Parallel limit 3 by default** (the source used 4 for a larger project), set by the user's
   words. No config key: it is a per-batch choice.
 - **The `CLAUDE.md` block stays under 1,200 bytes.** Naming `sj-orchestrate` on the `Also:` line
