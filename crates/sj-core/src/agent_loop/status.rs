@@ -6,7 +6,7 @@ use anyhow::Result;
 use serde::Serialize;
 
 use super::{targets, Evidence, Ledger};
-use crate::authoring::{self, Change};
+use crate::authoring::{self, approval, Change};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Scenarios {
@@ -41,6 +41,34 @@ pub struct Status {
     pub scenarios: Scenarios,
     /// The first unchecked task's text.
     pub next: Option<String>,
+    /// How the change's deltas stand against its approval (LOOP-211); in the JSON as
+    /// `approved`, `unapproved`, `changed` or `skipped`.
+    #[serde(serialize_with = "approval_word")]
+    pub approval: approval::State,
+}
+
+/// The JSON word for an approval state: an unreadable approval counts as `changed`.
+fn approval_word<S: serde::Serializer>(s: &approval::State, ser: S) -> Result<S::Ok, S::Error> {
+    ser.serialize_str(match s {
+        approval::State::Skipped => "skipped",
+        approval::State::Approved => "approved",
+        approval::State::Unapproved => "unapproved",
+        approval::State::Changed { .. } | approval::State::Unreadable { .. } => "changed",
+    })
+}
+
+/// The `  approval: …` line, or `None` when the change is approved or needs no approval.
+fn render_approval(s: &approval::State) -> Option<String> {
+    match s {
+        approval::State::Skipped | approval::State::Approved => None,
+        approval::State::Unapproved => Some("  approval: unapproved".to_string()),
+        approval::State::Changed { differences, .. } => {
+            Some(format!("  approval: changed ({})", differences.join(", ")))
+        }
+        approval::State::Unreadable { line } => Some(format!(
+            "  approval: changed (approval line {line} unreadable)"
+        )),
+    }
 }
 
 pub fn status_of(change: &Change, ledger: &Ledger) -> Result<Status> {
@@ -61,6 +89,7 @@ pub fn status_of(change: &Change, ledger: &Ledger) -> Result<Status> {
         tasks_total: tasks.len(),
         scenarios,
         next: tasks.iter().find(|t| !t.done).map(|t| t.text.clone()),
+        approval: approval::state(change)?,
     })
 }
 
@@ -301,7 +330,7 @@ pub fn render_assumed(ids: &[String]) -> Option<String> {
 /// Most IDs listed on one line before `… +<n>`.
 pub const MAX_IDS: usize = 8;
 
-/// The compact text for one change: at most five lines.
+/// The compact text for one change: at most six lines.
 pub fn render(s: &Status) -> Vec<String> {
     let counts: Vec<String> = s
         .scenarios
@@ -338,6 +367,7 @@ pub fn render(s: &Status) -> Vec<String> {
         }
         out.push(line);
     }
+    out.extend(render_approval(&s.approval));
     out.push(match &s.next {
         Some(t) => format!("  next {t}"),
         None => "  all tasks done".to_string(),
