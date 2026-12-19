@@ -49,7 +49,7 @@ pub fn reserve(
         .copied()
         .unwrap_or(0);
     let dir = crate::local::dir(project_root)?;
-    let _lock = Lock::take(&dir)?;
+    let lock = Lock::take(&dir)?;
     let path = dir.join("ids.json");
     let mut all = read(&path)?;
     let held = all
@@ -69,6 +69,7 @@ pub fn reserve(
     };
     all.v = 1;
     all.reservations.push(r.clone());
+    lock.check()?;
     write(&dir, &path, &all)?;
     Ok(r)
 }
@@ -97,7 +98,10 @@ fn write(dir: &Path, path: &Path, all: &Reservations) -> Result<()> {
 }
 
 /// `ids.lock`, created exclusively and removed on drop. It holds a token unique to its run.
-struct Lock(PathBuf);
+struct Lock {
+    path: PathBuf,
+    token: String,
+}
 
 impl Lock {
     fn take(dir: &Path) -> Result<Lock> {
@@ -113,8 +117,12 @@ impl Lock {
                     let nanos = SystemTime::now()
                         .duration_since(SystemTime::UNIX_EPOCH)
                         .map_or(0, |d| d.as_nanos());
-                    let _ = write!(f, "{}-{nanos}", std::process::id());
-                    return Ok(Lock(path));
+                    let token = format!("{}-{nanos}", std::process::id());
+                    if let Err(e) = f.write_all(token.as_bytes()) {
+                        let _ = std::fs::remove_file(&path);
+                        return Err(e).with_context(|| format!("writing {}", path.display()));
+                    }
+                    return Ok(Lock { path, token });
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
                     if let Some(id) = stale_id(&path) {
@@ -133,6 +141,22 @@ impl Lock {
                 Err(e) => return Err(e).with_context(|| format!("creating {}", path.display())),
             }
         }
+    }
+
+    /// Whether `ids.lock` still holds this run's token.
+    fn ours(&self) -> bool {
+        std::fs::read_to_string(&self.path).is_ok_and(|t| t == self.token)
+    }
+
+    /// Fail if another run took this lock over as stale while it was held.
+    fn check(&self) -> Result<()> {
+        if !self.ours() {
+            bail!(
+                "{} was taken over by another sj run; nothing was reserved, try again",
+                self.path.display()
+            );
+        }
+        Ok(())
     }
 }
 
@@ -174,6 +198,9 @@ fn take_over(dir: &Path, path: &Path, id: &str) {
 
 impl Drop for Lock {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
+        // Remove only our own lock, never the next holder's after a stale takeover.
+        if self.ours() {
+            let _ = std::fs::remove_file(&self.path);
+        }
     }
 }
