@@ -2511,3 +2511,70 @@ fn skill_071_the_feature_brief_runs_the_whole_chain_in_order() {
     );
     assert_in_order("feature-brief.md", text, &["`MERGED`", "send `DONE`"]);
 }
+/// The embedded `sj-orchestrate/SKILL.md`.
+fn orchestrate_skill() -> &'static str {
+    sj_adapters::claude::CLAUDE_SKILLS
+        .iter()
+        .find(|(n, _)| *n == "sj-orchestrate")
+        .map(|(_, t)| *t)
+        .expect("claude::CLAUDE_SKILLS has no sj-orchestrate")
+}
+
+/// The `## ` section of `text` whose heading contains `word` (case-insensitive), heading
+/// included, up to the next `## ` heading.
+fn section<'a>(text: &'a str, word: &str) -> Option<&'a str> {
+    let mut at = 0;
+    for line in text.split_inclusive('\n') {
+        if line.starts_with("## ") && line.to_lowercase().contains(word) {
+            let rest = &text[at + line.len()..];
+            let end = rest.find("\n## ").map_or(rest.len(), |i| i + 1);
+            return Some(&text[at..at + line.len() + end]);
+        }
+        at += line.len();
+    }
+    None
+}
+
+// spec: SKILL-072
+#[test]
+fn skill_072_a_refused_start_becomes_a_card_not_a_retry() {
+    const PHRASES: [&str; 5] = [
+        "refused",
+        "another session's message",
+        "as a card",
+        "tell the user",
+        "don't retry",
+    ];
+    let text = orchestrate_skill();
+    let missing = lacks(text, &PHRASES);
+    assert!(
+        missing.is_empty(),
+        "sj-orchestrate lacks {missing:?}:\n{text}"
+    );
+}
+
+// spec: SKILL-080
+#[test]
+fn skill_080_a_lost_session_goes_back_to_waiting_unless_its_pr_merged() {
+    const NAMES: [&str; 1] = ["`sj status --worktrees`"];
+    const PHRASES: [&str; 5] = [
+        "batch record",
+        "linked sessions",
+        "back to waiting",
+        "unless its pr merged",
+        "finished",
+    ];
+    let text = orchestrate_skill();
+    let start = section(text, "start")
+        .unwrap_or_else(|| panic!("sj-orchestrate has no `## ` section on starting:\n{text}"));
+    let missing = lacks_exact(start, &NAMES);
+    assert!(
+        missing.is_empty(),
+        "the start step lacks {missing:?}:\n{start}"
+    );
+    let missing = lacks(start, &PHRASES);
+    assert!(
+        missing.is_empty(),
+        "the start step lacks {missing:?}:\n{start}"
+    );
+}
