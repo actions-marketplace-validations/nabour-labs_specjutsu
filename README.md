@@ -500,6 +500,7 @@ sj ids --write staff  # only one capability (a name, or a path to a spec file or
 sj ids prefixes     # suggest a short ID prefix per capability; --write adds them to specjutsu.toml
 sj ids reserve add-login AUTH 3  # hold the next 3 AUTH numbers for a change, across worktrees
 sj ids release add-login     # give back what a change still holds
+sj ids rebase --base origin/main  # renumber IDs this branch took that main took too; --dry-run lists them
 sj spec new add-oauth-login  # scaffold a change; prints the next free ID per prefix
 sj spec list        # open changes: tasks done, scenarios added or modified
 sj spec show AUTH-003   # one scenario, change or capability; a scenario with its tests and evidence
@@ -783,9 +784,11 @@ without IDs are counted in one warning. A scenario ID the branch adds that the b
 branch's tip already uses for another scenario fails as
 `id-taken MATH-002 (main: openspec/specs/math/spec.md:15 Subtracts)`, and an ID the head
 tree has twice (after merging base into such a branch) as `duplicate-id`. Both come with
-`fix: renumber MATH-002 to MATH-003 in the change and in its tests' spec tags`, naming the
-next ID free on both sides. `sj verify` reports them too, against the base tip as of the
-last fetch. With no test suite configured (no
+`fix: renumber MATH-002 to MATH-003: run sj ids rebase --base main`, naming the
+next ID free on both sides. Several clashes of one prefix get distinct IDs, the ones
+`sj ids rebase` gives them (see
+[Parallel branches took the same ID](#parallel-branches-took-the-same-id)). `sj verify`
+reports them too, against the base tip as of the last fetch. With no test suite configured (no
 `specjutsu.toml` suites and no root `Cargo.toml`), the gate exits 2 and suggests
 `sj adopt` instead of passing changes it can't test.
 
@@ -1512,8 +1515,9 @@ wrote 2 IDs to 1 file
   as a `note: capabilities … both use prefix …` line instead of stopping. Numbering
   still covers the whole spec root, so numbers continue after the highest one used
   anywhere. A target that selects nothing exits 2, names it and lists the known
-  capabilities. A capability named `prefixes` can only be targeted by path (`sj ids specjutsu/specs/prefixes`), since
-  `sj ids prefixes` is the subcommand.
+  capabilities. A capability named `prefixes` or `rebase` can only be targeted by path
+  (`sj ids specjutsu/specs/prefixes`), since `sj ids prefixes` and `sj ids rebase` are
+  subcommands.
 
 The gate treats a scenario that only gained an ID as unchanged, so the ID commit
 can land on its own: its scenarios show as `gap` warnings, not failures. Adding a
@@ -1572,6 +1576,50 @@ to add by hand. It has no `--json`, and `sj ids --write prefixes` or
 `sj ids --json prefixes` exits 2, pointing at `sj ids prefixes --write`.
 
 Run it before `sj ids --write`, so the new IDs come out short.
+
+### Parallel branches took the same ID
+
+A new ID is the highest number in use plus one, so two branches cut from the same
+`main` both take `MATH-002`. Once the first one merges, the second fails the gate with
+`id-taken` (or `duplicate-id` after merging `main`). `sj ids rebase` renumbers the
+branch's copy:
+
+```
+$ git fetch origin
+$ sj ids rebase --base origin/main
+renumbered MATH-002 to MATH-003 (Multiplies)
+  specjutsu/changes/mult/specs/math/spec.md
+  specjutsu/changes/mult/tasks.md
+  tests/math.rs
+$ git commit -am "spec: renumber MATH-002 to MATH-003"
+$ git merge origin/main
+```
+
+- **The clash rules are the gate's.** An ID the branch adds that the base tip uses for a
+  scenario with other text, or an ID defined twice at head. The same scenario on both
+  sides is no clash. With none it prints `0 clashes`.
+- **Only the branch's side moves**, never the base's. A MODIFIED copy keeps its
+  original's ID; a scenario under `## ADDED Requirements`, or new under a MODIFIED
+  requirement, is the branch's own. The new ID is the next free one as the gate counts
+  it, and several clashes get distinct numbers in the order of their old IDs.
+- **It rewrites three places:** the heading in the change's delta spec, the change's
+  `tasks.md` (a range holding the ID is split: `MATH-002..004` becomes
+  `MATH-005, MATH-003..004`), and the tests linked to the branch's scenario: `spec:`
+  comments, test names, JS/TS `describe` titles and Python markers. A test the base
+  links to the old ID is left alone. A link it leaves, such as a `describe` title a base
+  test shares, is named as `  not renumbered: tests/math.test.ts:3 MATH-002 > multiplies`;
+  move that test by hand.
+- **The red-before-green proof survives.** A `renumbered` record in the ledger carries
+  the moved tests' earlier records to the new ID (see
+  [Test runs and the evidence ledger](#test-runs-and-the-evidence-ledger)), so no new red
+  run is needed.
+- **`--dry-run`** prints `would renumber …`, writes nothing and exits 1 when there is a
+  clash.
+- **It refuses** (exit 2, nothing written) an unknown base, a git merge, rebase or
+  cherry-pick in progress (commit or abort it first), and a clash whose branch side is already archived into
+  `specs/`: renumber that one by hand.
+- **It doesn't commit.** `sj-finish` runs it after fetching and before merging the
+  default branch, then commits the renumber.
 
 ## Writing and archiving changes
 
@@ -2030,6 +2078,12 @@ git doesn't ignore `.specjutsu/ledger/`, as in a bare CI checkout. A failed writ
 warning, `proof not recorded: …`, and doesn't change the gate's result. Records without
 `base` load as before.
 
+`sj ids rebase` appends a `renumbered` record naming the old ID, the new ID and the tests
+it moved. `sj ledger` counts those tests' earlier records under the new ID, so a test
+proven red-before-green as `MATH-002` stays proven as `MATH-003`. Records of other tests
+keep the old ID, and no earlier record is rewritten. An older `sj` skips the record as an
+unreadable line.
+
 ## The agent loop
 
 These commands answer the agent's questions (where am I, what next, am I done)
@@ -2399,6 +2453,12 @@ rather than rebases, so the pushed branch never needs `--force`. The `sj-finish`
 fetches, merges and runs the same two checks before it opens a PR, and stops and reports a
 conflict it can't settle without changing behaviour.
 
+`sj-finish` brings the branch up to date before it verifies: `git fetch origin`,
+`sj ids rebase --base origin/<default branch>`, a commit of any renumber, then
+`git merge origin/<default branch>` and `sj verify`. It archives only after that merge, so
+the deltas merge into the latest specs. The `sj-finish` subagent runs the same rebase when
+CI or `sj verify` reports `id-taken` or `duplicate-id`.
+
 `sj-finish` cleans up once the PR has merged: it tells the agent to remove every
 worktree and local branch it used for the change, including one used only to archive
 and one an agent tool created, such as `.claude/worktrees/<name>`, and to check
@@ -2533,7 +2593,8 @@ The `specjutsu` setup skill runs the same commands (see
   `sj-apply`, and gives the chain in order on a `Lifecycle:` line: the skills in `CLAUDE.md`
   (`sj-explore → sj-propose → sj-clarify → sj-apply (tests → implement → review) →
   sj-review → sj-finish`, then the side skills), the stages in `AGENTS.md`, which names no
-  skill because not every agent that reads it can load one.
+  skill because not every agent that reads it can load one. Both blocks also say to run
+  `sj ids rebase --base <base>` when another branch took a scenario ID.
 - **The skills** in `.claude/skills/` and `.agents/skills/` each say in their description when
   to use them, so "let's brainstorm" reaches `sj-explore` and "open the PR" reaches
   `sj-finish` without the user naming a skill.

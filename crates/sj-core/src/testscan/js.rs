@@ -62,7 +62,9 @@ pub fn scan_js(file: &Path, content: &str) -> Vec<TestFn> {
 
     struct Group {
         title: String,
-        ids: Vec<String>,
+        title_line: usize,
+        /// Its `spec:` comment IDs, each with its line.
+        ids: Vec<(String, usize)>,
         skipped: bool,
         focused: bool,
         end: usize,
@@ -84,6 +86,7 @@ pub fn scan_js(file: &Path, content: &str) -> Vec<TestFn> {
         if call.group {
             groups.push(Group {
                 title: call.title,
+                title_line: call.title_line,
                 ids: comment,
                 skipped: call.skipped,
                 focused: call.focused,
@@ -99,9 +102,18 @@ pub fn scan_js(file: &Path, content: &str) -> Vec<TestFn> {
             });
             let mut titles: Vec<&str> = groups.iter().map(|g| g.title.as_str()).collect();
             titles.push(&call.title);
-            let mut comment_ids: Vec<String> = groups.iter().flat_map(|g| g.ids.clone()).collect();
-            comment_ids.extend(comment);
+            let mut id_lines: Vec<(String, usize)> =
+                groups.iter().flat_map(|g| g.ids.clone()).collect();
+            id_lines.extend(comment);
+            let mut comment_ids: Vec<String> = id_lines.iter().map(|(id, _)| id.clone()).collect();
             dedup(&mut comment_ids);
+            let title_lines = groups
+                .iter()
+                .map(|g| (g.title.as_str(), g.title_line))
+                .chain([(call.title.as_str(), call.title_line)]);
+            for (title, line) in title_lines {
+                id_lines.extend(title_ids(title).into_iter().map(|id| (id, line)));
+            }
             let mut name_ids: Vec<String> = titles.iter().flat_map(|t| title_ids(t)).collect();
             dedup(&mut name_ids);
             out.push(TestFn {
@@ -110,6 +122,7 @@ pub fn scan_js(file: &Path, content: &str) -> Vec<TestFn> {
                 line,
                 comment_ids,
                 name_ids,
+                id_lines,
                 skipped: call.skipped || groups.iter().any(|g| g.skipped),
                 end_line: toks[call.end].line,
                 focused: call.focused || groups.iter().any(|g| g.focused),
@@ -129,6 +142,8 @@ pub fn scan_js(file: &Path, content: &str) -> Vec<TestFn> {
 struct Call {
     group: bool,
     title: String,
+    /// 1-based line of the title string.
+    title_line: usize,
     skipped: bool,
     focused: bool,
     /// Index of the `)` that closes the call.
@@ -192,6 +207,7 @@ fn match_call(toks: &[Token], close: &[Option<usize>], i: usize) -> Option<Call>
         Some(Tok::Str { text, plain: true }) => Some(Call {
             group,
             title: text.clone(),
+            title_line: toks[j + 1].line,
             skipped,
             focused,
             end,
@@ -473,21 +489,21 @@ fn matching(toks: &[Token], open: char, close: char) -> Vec<Option<usize>> {
     out
 }
 
-/// IDs in `// spec:` lines directly above 1-based `line`, skipping blank lines, other comments
-/// and decorators.
-fn spec_comment_ids(lines: &[&str], line: usize) -> Vec<String> {
+/// IDs in `// spec:` lines directly above 1-based `line`, each with its line, skipping blank
+/// lines, other comments and decorators.
+fn spec_comment_ids(lines: &[&str], line: usize) -> Vec<(String, usize)> {
     static SPEC: OnceLock<Regex> = OnceLock::new();
     let re = SPEC.get_or_init(|| {
         Regex::new(r"^\s*//+\s*spec:\s*([A-Z][A-Z0-9]*-[0-9]+(?:\s*,\s*[A-Z][A-Z0-9]*-[0-9]+)*)")
             .unwrap()
     });
-    let mut found: Vec<Vec<String>> = Vec::new();
+    let mut found: Vec<Vec<(String, usize)>> = Vec::new();
     let mut k = line.saturating_sub(1);
     while k > 0 {
         let l = lines.get(k - 1).copied().unwrap_or("");
         let t = l.trim();
         if let Some(c) = re.captures(l) {
-            found.push(c[1].split(',').map(|s| s.trim().to_string()).collect());
+            found.push(c[1].split(',').map(|s| (s.trim().to_string(), k)).collect());
         } else if !(t.is_empty()
             || t.starts_with("//")
             || t.starts_with("/*")

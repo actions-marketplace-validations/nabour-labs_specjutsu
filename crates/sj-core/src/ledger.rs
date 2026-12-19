@@ -158,9 +158,110 @@ pub struct Loaded {
     pub skipped: usize,
 }
 
+/// `sj ids rebase` renumbered `from` to `to` and moved `tests` with it (LEDGER-025): the
+/// reader reads every earlier record of those tests under `from` as a record of `to`. Older
+/// readers skip it as a line they cannot read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Renumber {
+    pub v: u32,
+    /// Always `renumbered`.
+    pub kind: String,
+    /// Unix time in milliseconds.
+    pub ts: u64,
+    pub from: String,
+    pub to: String,
+    /// The moved tests' paths as earlier records carry them.
+    pub tests: Vec<String>,
+}
+
+pub const RENUMBERED: &str = "renumbered";
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Line {
+    Record(Record),
+    Renumber(Renumber),
+}
+
+/// The ledger's records in file order, each earlier record of a renumbered test read under its
+/// new ID (LEDGER-025, LEDGER-026). The file itself is never rewritten.
 pub fn load(root: &Path) -> Result<Loaded> {
-    let (records, skipped) = load_lines(&path(root), |r: &Record| r.v == FORMAT)?;
+    let keep = |l: &Line| match l {
+        Line::Record(r) => r.v == FORMAT,
+        Line::Renumber(n) => n.v == FORMAT && n.kind == RENUMBERED,
+    };
+    let (lines, skipped) = load_lines(&path(root), keep)?;
+    let mut records = Vec::new();
+    for line in lines {
+        match line {
+            Line::Record(r) => records.push(r),
+            Line::Renumber(n) => {
+                for r in records.iter_mut().filter(|r| n.tests.contains(&r.test)) {
+                    for id in r.ids.iter_mut().filter(|id| **id == n.from) {
+                        id.clone_from(&n.to);
+                    }
+                }
+            }
+        }
+    }
     Ok(Loaded { records, skipped })
+}
+
+/// One renumber to record: (from, to, each moved test as (file relative to the root, name)).
+pub type Renumbering<'a> = (&'a str, &'a str, &'a [(std::path::PathBuf, String)]);
+
+/// Append one `renumbered` record per `(from, to, moved tests)`, naming each moved test, given
+/// as (file relative to the root, name), by the `<file>::<name>` path the ledger records it
+/// under, or by its bare name when only records under that name exist (LEDGER-027: a
+/// same-named test in another file is not matched), plus each `<module path>::<name>` it was
+/// recorded under, as cargo records it (LEDGER-028). Nothing is written when there is no
+/// ledger yet: no earlier record needs mapping.
+pub fn record_renumbers(root: &Path, renumbers: &[Renumbering<'_>]) -> Result<()> {
+    if renumbers.is_empty() || !path(root).is_file() {
+        return Ok(());
+    }
+    let records = load(root)?.records;
+    let ts = now_ms();
+    let mut buf = String::new();
+    for (from, to, moved) in renumbers {
+        let mut tests: Vec<String> = Vec::new();
+        for (file, name) in moved.iter() {
+            let full = format!("{}::{name}", file.to_string_lossy().replace('\\', "/"));
+            let bare_only = !records.iter().any(|r| r.test == full)
+                && records
+                    .iter()
+                    .any(|r| r.test == *name && r.ids.iter().any(|id| id == from));
+            let id = if bare_only { name.clone() } else { full };
+            let by_module = records.iter().filter(|r| {
+                r.ids.iter().any(|id| id == from)
+                    && r.test
+                        .strip_suffix(name.as_str())
+                        .and_then(|p| p.strip_suffix("::"))
+                        .is_some_and(is_module_path)
+            });
+            for id in std::iter::once(id).chain(by_module.map(|r| r.test.clone())) {
+                if !tests.contains(&id) {
+                    tests.push(id);
+                }
+            }
+        }
+        let n = Renumber {
+            v: FORMAT,
+            kind: RENUMBERED.to_string(),
+            ts,
+            from: from.to_string(),
+            to: to.to_string(),
+            tests,
+        };
+        buf.push_str(&serde_json::to_string(&n)?);
+        buf.push('\n');
+    }
+    append_lines(&path(root), &buf)
+}
+
+/// A cargo module path such as `mult` or `a::b`, not a test file: no `/` and no extension.
+fn is_module_path(prefix: &str) -> bool {
+    !prefix.is_empty() && !prefix.contains(['/', '\\', '.'])
 }
 
 /// Read a JSON Lines file: the records that parse and pass `keep`, in file order, and the
