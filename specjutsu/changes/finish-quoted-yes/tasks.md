@@ -6,4 +6,4 @@ Files: crates/sj-adapters/assets/skills/sj-finish/**, skills/sj-finish/**, crate
 
 ## 2. Docs
 Files: README.md, site/manual.html, CHANGELOG.md
-- [ ] 2.1 README sj-finish note, `site/manual.html` "Verify and open the PR" and a CHANGELOG entry under Unreleased (no-scenario: docs)
+- [x] 2.1 README sj-finish note, `site/manual.html` "Verify and open the PR" and a CHANGELOG entry under Unreleased (no-scenario: docs)
