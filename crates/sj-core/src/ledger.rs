@@ -158,9 +158,96 @@ pub struct Loaded {
     pub skipped: usize,
 }
 
+/// `sj ids rebase` renumbered `from` to `to` and moved `tests` with it (LEDGER-025): the
+/// reader reads every earlier record of those tests under `from` as a record of `to`. Older
+/// readers skip it as a line they cannot read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Renumber {
+    pub v: u32,
+    /// Always `renumbered`.
+    pub kind: String,
+    /// Unix time in milliseconds.
+    pub ts: u64,
+    pub from: String,
+    pub to: String,
+    /// The moved tests' paths as earlier records carry them.
+    pub tests: Vec<String>,
+}
+
+pub const RENUMBERED: &str = "renumbered";
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Line {
+    Record(Record),
+    Renumber(Renumber),
+}
+
+/// The ledger's records in file order, each earlier record of a renumbered test read under its
+/// new ID (LEDGER-025, LEDGER-026). The file itself is never rewritten.
 pub fn load(root: &Path) -> Result<Loaded> {
-    let (records, skipped) = load_lines(&path(root), |r: &Record| r.v == FORMAT)?;
+    let keep = |l: &Line| match l {
+        Line::Record(r) => r.v == FORMAT,
+        Line::Renumber(n) => n.v == FORMAT && n.kind == RENUMBERED,
+    };
+    let (lines, skipped) = load_lines(&path(root), keep)?;
+    let mut records = Vec::new();
+    for line in lines {
+        match line {
+            Line::Record(r) => records.push(r),
+            Line::Renumber(n) => {
+                for r in records.iter_mut().filter(|r| n.tests.contains(&r.test)) {
+                    for id in r.ids.iter_mut().filter(|id| **id == n.from) {
+                        id.clone_from(&n.to);
+                    }
+                }
+            }
+        }
+    }
     Ok(Loaded { records, skipped })
+}
+
+/// Append one `renumbered` record per `(from, to, test names)`, naming each moved test by the
+/// path the ledger's records of it under `from` carry (a cargo path ends with `::<name>`), or
+/// by its name when it has none. Nothing is written when there is no ledger yet: no earlier
+/// record needs mapping.
+pub fn record_renumbers(root: &Path, renumbers: &[(&str, &str, &[String])]) -> Result<()> {
+    if renumbers.is_empty() || !path(root).is_file() {
+        return Ok(());
+    }
+    let records = load(root)?.records;
+    let ts = now_ms();
+    let mut buf = String::new();
+    for (from, to, names) in renumbers {
+        let mut tests: Vec<String> = Vec::new();
+        for name in names.iter() {
+            let suffix = format!("::{name}");
+            let mut found = false;
+            for r in &records {
+                let is_test = r.test == *name || r.test.ends_with(&suffix);
+                if is_test && r.ids.iter().any(|id| id == from) {
+                    found = true;
+                    if !tests.contains(&r.test) {
+                        tests.push(r.test.clone());
+                    }
+                }
+            }
+            if !found && !tests.contains(name) {
+                tests.push(name.clone());
+            }
+        }
+        let n = Renumber {
+            v: FORMAT,
+            kind: RENUMBERED.to_string(),
+            ts,
+            from: from.to_string(),
+            to: to.to_string(),
+            tests,
+        };
+        buf.push_str(&serde_json::to_string(&n)?);
+        buf.push('\n');
+    }
+    append_lines(&path(root), &buf)
 }
 
 /// Read a JSON Lines file: the records that parse and pass `keep`, in file order, and the

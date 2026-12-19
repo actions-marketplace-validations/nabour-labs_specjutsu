@@ -29,6 +29,8 @@ pub struct Renumbered {
     /// Each test linked to the old ID whose link could not be rewritten, as (file relative to
     /// the root, line, test name), so it is not left silently on the base's scenario.
     pub not_renumbered: Vec<(PathBuf, usize, String)>,
+    /// The names of the tests whose links moved to the new ID (LEDGER-025).
+    pub tests: Vec<String>,
 }
 
 /// What `sj ids rebase` would do: the IDs it renumbers and the files' new contents, written
@@ -36,17 +38,24 @@ pub struct Renumbered {
 #[derive(Debug, Default)]
 pub struct RebasePlan {
     pub renumbered: Vec<Renumbered>,
+    root: PathBuf,
     edits: Edits,
 }
 
 impl RebasePlan {
-    /// Write each changed file's new content.
+    /// Write each changed file's new content, then append a `renumbered` ledger record per
+    /// renumber, so the moved tests' earlier records count for the new ID (LEDGER-025).
     pub fn write(&self) -> Result<()> {
         for (path, content) in &self.edits.0 {
             std::fs::write(path, content)
                 .with_context(|| format!("cannot write {}", path.display()))?;
         }
-        Ok(())
+        let renumbers: Vec<(&str, &str, &[String])> = self
+            .renumbered
+            .iter()
+            .map(|r| (r.from.as_str(), r.to.as_str(), r.tests.as_slice()))
+            .collect();
+        crate::ledger::record_renumbers(&self.root, &renumbers)
     }
 }
 
@@ -202,6 +211,7 @@ pub fn rebase(
             line,
             changed: Vec::new(),
             not_renumbered: Vec::new(),
+            tests: Vec::new(),
         });
     }
     let test_links = if out.is_empty() {
@@ -228,9 +238,11 @@ pub fn rebase(
         r.changed
             .extend(tests.changed.into_iter().map(|rel| root.join(rel)));
         r.not_renumbered = tests.not_renumbered;
+        r.tests = tests.moved;
     }
     Ok(RebasePlan {
         renumbered: out,
+        root: root.to_path_buf(),
         edits,
     })
 }
@@ -344,6 +356,8 @@ impl TestLinks {
                 if held.is_empty() || !held.is_subset(&rewritten) {
                     out.not_renumbered
                         .push((rel.to_path_buf(), t.line, t.name.clone()));
+                } else {
+                    out.moved.push(t.name.clone());
                 }
             }
             let new_content = lines.concat();
@@ -361,6 +375,8 @@ impl TestLinks {
 struct Rewritten {
     changed: Vec<PathBuf>,
     not_renumbered: Vec<(PathBuf, usize, String)>,
+    /// The names of the tests whose every link was rewritten.
+    moved: Vec<String>,
 }
 
 /// Replaces each whole occurrence of one ID with another: as written (`MATH-002`), or as a
