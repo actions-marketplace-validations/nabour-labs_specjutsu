@@ -2394,6 +2394,633 @@ fn skill_062_sj_finish_agent_needs_its_own_yes_for_a_force_push() {
     );
 }
 
+/// A temporary copy of this repository's `skills/` folder.
+fn repo_skills() -> tempfile::TempDir {
+    fn copy(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for e in std::fs::read_dir(from).unwrap() {
+            let e = e.unwrap();
+            let p = e.path();
+            if p.is_dir() {
+                copy(&p, &to.join(e.file_name()));
+            } else {
+                std::fs::copy(&p, to.join(e.file_name())).unwrap();
+            }
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    copy(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills"),
+        dir.path(),
+    );
+    dir
+}
+
+// spec: SKILL-070
+#[test]
+fn skill_070_sj_orchestrate_without_disable_model_invocation_fails_the_check() {
+    // The real folder, sj-orchestrate included, checks clean.
+    let clean = repo_skills();
+    assert!(clean.path().join("sj-orchestrate/SKILL.md").is_file());
+    assert_eq!(messages(clean.path()), Vec::<String>::new());
+
+    // No `disable-model-invocation: true` line.
+    let dir = repo_skills();
+    let skill = dir.path().join("sj-orchestrate/SKILL.md");
+    let text = std::fs::read_to_string(&skill).unwrap();
+    assert!(text.contains("disable-model-invocation: true\n"));
+    std::fs::write(&skill, text.replace("disable-model-invocation: true\n", "")).unwrap();
+    let got = messages(dir.path());
+    let want = "sj-orchestrate: frontmatter needs disable-model-invocation: true";
+    assert!(got.iter().any(|m| m == want), "{want}: {got:?}");
+
+    // Names a `notes.md` its folder does not hold.
+    let dir = repo_skills();
+    let skill = dir.path().join("sj-orchestrate/SKILL.md");
+    let text = std::fs::read_to_string(&skill).unwrap();
+    std::fs::write(&skill, format!("{text}\nKeep the batch in `notes.md`.\n")).unwrap();
+    let got = messages(dir.path());
+    let want = "sj-orchestrate: names missing reference notes.md";
+    assert!(got.iter().any(|m| m == want), "{want}: {got:?}");
+}
+
+/// The embedded `sj-orchestrate/feature-brief.md`.
+fn orchestrate_brief() -> &'static str {
+    sj_adapters::claude::CLAUDE_REFERENCES
+        .iter()
+        .find(|(s, f, _)| *s == "sj-orchestrate" && *f == "feature-brief.md")
+        .map(|(_, _, t)| *t)
+        .expect("claude::CLAUDE_REFERENCES has no sj-orchestrate/feature-brief.md")
+}
+
+/// `text` with whitespace runs as one space, lowercased, with curly apostrophes straight,
+/// so a phrase matches however the line wraps and whatever its case.
+fn flat_lower(text: &str) -> String {
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+        .replace('\u{2019}', "'")
+}
+
+/// The phrases of `wants` that `text` lacks, matched case-insensitively across line wraps.
+fn lacks<'a>(text: &str, wants: &[&'a str]) -> Vec<&'a str> {
+    let flat = flat_lower(text);
+    wants
+        .iter()
+        .copied()
+        .filter(|w| !flat.contains(&flat_lower(w)))
+        .collect()
+}
+
+/// The exact strings of `wants` that `text` lacks.
+fn lacks_exact<'a>(text: &str, wants: &[&'a str]) -> Vec<&'a str> {
+    wants
+        .iter()
+        .copied()
+        .filter(|w| !text.contains(w))
+        .collect()
+}
+
+/// Asserts that the first occurrences of `order` (case-insensitive) come in that order.
+fn assert_in_order(what: &str, text: &str, order: &[&str]) {
+    let flat = flat_lower(text);
+    let mut last = 0;
+    let mut prev = "";
+    for want in order {
+        let at = flat
+            .find(&flat_lower(want))
+            .unwrap_or_else(|| panic!("{what} does not name {want}:\n{text}"));
+        assert!(
+            at >= last,
+            "{what}: {want} comes before {prev}, not after it:\n{text}"
+        );
+        last = at;
+        prev = want;
+    }
+}
+
+// spec: SKILL-071
+#[test]
+fn skill_071_the_feature_brief_runs_the_whole_chain_in_order() {
+    const CHAIN: [&str; 6] = [
+        "`sj-explore`",
+        "`sj-propose`",
+        "`sj-clarify`",
+        "`sj-apply`",
+        "`sj-review`",
+        "`sj-finish`",
+    ];
+    const NAMES: [&str; 4] = ["`spec/<feature>`", "`QUESTION`", "`DONE`", "`MERGED`"];
+    const PHRASES: [&str; 3] = ["worktree", "never straight to the user", "never merge"];
+    let text = orchestrate_brief();
+    assert_in_order("feature-brief.md", text, &CHAIN);
+    let missing = lacks_exact(text, &NAMES);
+    assert!(
+        missing.is_empty(),
+        "feature-brief.md lacks {missing:?}:\n{text}"
+    );
+    let missing = lacks(text, &PHRASES);
+    assert!(
+        missing.is_empty(),
+        "feature-brief.md lacks {missing:?}:\n{text}"
+    );
+    // `DONE` is sent in the part that runs after `MERGED`, and that part says the feature
+    // does not archive its own session.
+    let after = section(text, "after `merged`")
+        .unwrap_or_else(|| panic!("feature-brief.md has no `## After `MERGED`` section:\n{text}"));
+    let missing = lacks(after, &["send `DONE`", "don't archive your own session"]);
+    assert!(
+        missing.is_empty(),
+        "the After `MERGED` section lacks {missing:?}:\n{after}"
+    );
+}
+/// The embedded `sj-orchestrate/SKILL.md`.
+fn orchestrate_skill() -> &'static str {
+    sj_adapters::claude::CLAUDE_SKILLS
+        .iter()
+        .find(|(n, _)| *n == "sj-orchestrate")
+        .map(|(_, t)| *t)
+        .expect("claude::CLAUDE_SKILLS has no sj-orchestrate")
+}
+
+/// The `## ` section of `text` whose heading contains `word` (case-insensitive), heading
+/// included, up to the next `## ` heading.
+fn section<'a>(text: &'a str, word: &str) -> Option<&'a str> {
+    let mut at = 0;
+    for line in text.split_inclusive('\n') {
+        if line.starts_with("## ") && line.to_lowercase().contains(word) {
+            let rest = &text[at + line.len()..];
+            let end = rest.find("\n## ").map_or(rest.len(), |i| i + 1);
+            return Some(&text[at..at + line.len() + end]);
+        }
+        at += line.len();
+    }
+    None
+}
+
+/// The first paragraph or list item of `text` that names every phrase of `wants`
+/// (case-insensitive, across line wraps).
+fn item_with(text: &str, wants: &[&str]) -> Option<String> {
+    items(text).into_iter().map(|(_, item)| item).find(|item| {
+        let flat = flat_lower(item);
+        wants.iter().all(|w| flat.contains(&flat_lower(w)))
+    })
+}
+
+// spec: SKILL-072
+#[test]
+fn skill_072_a_refused_start_becomes_a_card_not_a_retry() {
+    const PHRASES: [&str; 5] = [
+        "refused",
+        "another session's message",
+        "as a card",
+        "tell the user",
+        "don't retry",
+    ];
+    let text = orchestrate_skill();
+    let missing = lacks(text, &PHRASES);
+    assert!(
+        missing.is_empty(),
+        "sj-orchestrate lacks {missing:?}:\n{text}"
+    );
+}
+
+// spec: SKILL-080
+#[test]
+fn skill_080_a_lost_session_goes_back_to_waiting_unless_its_pr_merged() {
+    const NAMES: [&str; 1] = ["`sj status --worktrees`"];
+    const PHRASES: [&str; 5] = [
+        "batch record",
+        "linked sessions",
+        "back to waiting",
+        "unless its pr merged",
+        "finished",
+    ];
+    let text = orchestrate_skill();
+    let start = section(text, "start")
+        .unwrap_or_else(|| panic!("sj-orchestrate has no `## ` section on starting:\n{text}"));
+    let missing = lacks_exact(start, &NAMES);
+    assert!(
+        missing.is_empty(),
+        "the start step lacks {missing:?}:\n{start}"
+    );
+    let missing = lacks(start, &PHRASES);
+    assert!(
+        missing.is_empty(),
+        "the start step lacks {missing:?}:\n{start}"
+    );
+}
+
+// spec: SKILL-079
+#[test]
+fn skill_079_the_message_tags_and_how_each_is_handled() {
+    const TAGS: [&str; 7] = [
+        "`STATUS`",
+        "`QUESTION`",
+        "`BLOCKED`",
+        "`PR`",
+        "`READY`",
+        "`DONE`",
+        "`MERGED`",
+    ];
+    const PHRASES: [&str; 7] = [
+        "from the specs or docs",
+        "quote the passage",
+        "ask the user",
+        "quoting the user's words",
+        "frees the slot",
+        "pr monitor",
+        "auto-fix",
+    ];
+    let skill = orchestrate_skill();
+    let brief = orchestrate_brief();
+    for (what, text) in [("sj-orchestrate", skill), ("feature-brief.md", brief)] {
+        let missing = lacks_exact(text, &TAGS);
+        assert!(missing.is_empty(), "{what} lacks {missing:?}:\n{text}");
+    }
+    let missing = lacks(skill, &PHRASES);
+    assert!(
+        missing.is_empty(),
+        "sj-orchestrate lacks {missing:?}:\n{skill}"
+    );
+}
+
+// spec: SKILL-073
+#[test]
+fn skill_073_dependencies_the_limit_and_overlaps_decide_what_runs() {
+    const NAMES: [&str; 3] = ["`sj status --worktrees`", "`overlap`", "`sj-apply`"];
+    const PHRASES: [&str; 3] = [
+        "once its dependencies are merged",
+        "parallel limit",
+        "3 if the user gave none",
+    ];
+    // The overlap check: one item runs the status before `sj-apply` and holds what it names.
+    const OVERLAP: [&str; 4] = [
+        "before `sj-apply`",
+        "`sj status --worktrees`",
+        "`overlap`",
+        "hold",
+    ];
+    let text = orchestrate_skill();
+    let missing = lacks_exact(text, &NAMES);
+    assert!(
+        missing.is_empty(),
+        "sj-orchestrate lacks {missing:?}:\n{text}"
+    );
+    let missing = lacks(text, &PHRASES);
+    assert!(
+        missing.is_empty(),
+        "sj-orchestrate lacks {missing:?}:\n{text}"
+    );
+    assert!(
+        item_with(text, &OVERLAP).is_some(),
+        "sj-orchestrate has no step naming {OVERLAP:?} together:\n{text}"
+    );
+}
+
+// spec: SKILL-074
+#[test]
+fn skill_074_the_start_words_are_the_yes_quoted_in_each_brief() {
+    const SKILL_PHRASES: [&str; 9] = [
+        "start words",
+        "only for the actions they name",
+        "for this batch",
+        "in this session",
+        "verbatim",
+        "the batch file",
+        "a feature session's report",
+        "ci output",
+        "a pr comment",
+    ];
+    const BRIEF_PHRASES: [&str; 2] = ["start words", "actions they cover"];
+    let skill = orchestrate_skill();
+    let missing = lacks(skill, &SKILL_PHRASES);
+    assert!(
+        missing.is_empty(),
+        "sj-orchestrate lacks {missing:?}:\n{skill}"
+    );
+    // The sources a yes never comes from are named after the rule that says so.
+    assert_in_order(
+        "sj-orchestrate",
+        skill,
+        &["never comes from", "the batch file", "a pr comment"],
+    );
+    let brief = orchestrate_brief();
+    let missing = lacks(brief, &BRIEF_PHRASES);
+    assert!(
+        missing.is_empty(),
+        "feature-brief.md lacks {missing:?}:\n{brief}"
+    );
+}
+
+// spec: SKILL-075
+#[test]
+fn skill_075_no_merge_words_means_asking_before_each_merge() {
+    const PHRASES: [&str; 4] = [
+        "no yes for merging",
+        "ask the user before each merge",
+        "new orchestrator session",
+        "ask for the start words again",
+    ];
+    let text = orchestrate_skill();
+    let missing = lacks(text, &PHRASES);
+    assert!(
+        missing.is_empty(),
+        "sj-orchestrate lacks {missing:?}:\n{text}"
+    );
+}
+
+// spec: SKILL-076
+#[test]
+fn skill_076_merging_avoids_delete_branch_and_checks_green_on_wake() {
+    const NAMES: [&str; 5] = [
+        "`APPROVED`",
+        "`sj-review`",
+        "`--delete-branch`",
+        "`origin/main`",
+        "`gh pr checks`",
+    ];
+    const PHRASES: [&str; 7] = [
+        "one pr at a time",
+        "checks are green",
+        "on the current head",
+        "send it back with the reason",
+        "without `--delete-branch`",
+        "delete the remote branch",
+        "merge `origin/main`",
+    ];
+    // Checking on wake: one item runs `gh pr checks` each wake and says not to poll.
+    const ON_WAKE: [&str; 3] = ["wake", "`gh pr checks`", "don't poll"];
+    let text = orchestrate_skill();
+    let missing = lacks_exact(text, &NAMES);
+    assert!(
+        missing.is_empty(),
+        "sj-orchestrate lacks {missing:?}:\n{text}"
+    );
+    let missing = lacks(text, &PHRASES);
+    assert!(
+        missing.is_empty(),
+        "sj-orchestrate lacks {missing:?}:\n{text}"
+    );
+    assert!(
+        item_with(text, &ON_WAKE).is_some(),
+        "sj-orchestrate has no step naming {ON_WAKE:?} together:\n{text}"
+    );
+}
+
+/// The paragraphs and list items of `text`, each with its wrapped lines joined, with the
+/// byte offset where it starts.
+fn items(text: &str) -> Vec<(usize, String)> {
+    let mut out: Vec<(usize, String)> = Vec::new();
+    let mut at = 0;
+    let mut fresh = true;
+    for line in text.split_inclusive('\n') {
+        let t = line.trim();
+        let starts_item = t.starts_with("- ")
+            || t.split_once(". ")
+                .is_some_and(|(n, _)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+        if t.is_empty() {
+            fresh = true;
+        } else {
+            if fresh || starts_item {
+                out.push((at, String::new()));
+            }
+            let item = &mut out.last_mut().unwrap().1;
+            item.push_str(t);
+            item.push(' ');
+            fresh = false;
+        }
+        at += line.len();
+    }
+    out
+}
+
+// spec: SKILL-077
+#[test]
+fn skill_077_usage_is_recorded_before_the_session_is_archived() {
+    // The usage step: one paragraph or list item naming all three.
+    const USAGE: [&str; 3] = ["`sj usage", "--session", "--branch"];
+    const EACH_BRANCH: &str = "each branch the `DONE` message names";
+    const ARCHIVE: &str = "archive the session";
+    // The cleanup, each after the archive.
+    const CLEANUP: [&str; 4] = [
+        "`git worktree list`",
+        "`git worktree remove",
+        "`git worktree prune`",
+        "`git branch -",
+    ];
+    let text = orchestrate_skill();
+    let (usage_at, usage) = items(text)
+        .into_iter()
+        .find(|(_, item)| USAGE.iter().all(|w| item.contains(w)))
+        .unwrap_or_else(|| panic!("sj-orchestrate has no step naming {USAGE:?} together:\n{text}"));
+    assert!(
+        flat_lower(&usage).contains(&flat_lower(EACH_BRANCH)),
+        "the usage step does not say {EACH_BRANCH:?}: {usage}"
+    );
+    let archive_at = text
+        .to_lowercase()
+        .find(ARCHIVE)
+        .unwrap_or_else(|| panic!("sj-orchestrate does not say {ARCHIVE:?}:\n{text}"));
+    assert!(
+        usage_at < archive_at,
+        "`sj usage` does not come before archiving the session:\n{text}"
+    );
+    for want in CLEANUP {
+        let at = text
+            .find(want)
+            .unwrap_or_else(|| panic!("sj-orchestrate does not name {want}:\n{text}"));
+        assert!(
+            archive_at < at,
+            "{want} comes before archiving the session:\n{text}"
+        );
+    }
+}
+
+// spec: SKILL-078
+#[test]
+fn skill_078_the_batch_record_and_a_fresh_session_per_batch() {
+    const RECORD: &str = "`.specjutsu/orchestrate/<batch>.md`";
+    // What the record keeps per feature.
+    const FIELDS: [&str; 8] = [
+        "dependencies",
+        "expected files",
+        "session",
+        "worktree",
+        "branch",
+        "pr",
+        "state",
+        "usage",
+    ];
+    const NAMES: [&str; 1] = ["`sj usage --session`"];
+    const PHRASES: [&str; 3] = [
+        "end of the batch",
+        "fresh orchestrator session",
+        "each batch",
+    ];
+    let text = orchestrate_skill();
+    let (_, record) = items(text)
+        .into_iter()
+        .find(|(_, item)| item.contains(RECORD))
+        .unwrap_or_else(|| panic!("sj-orchestrate does not name {RECORD}:\n{text}"));
+    let missing = lacks(&record, &FIELDS);
+    assert!(
+        missing.is_empty(),
+        "the batch record's step lacks {missing:?}: {record}"
+    );
+    let missing = lacks_exact(text, &NAMES);
+    assert!(
+        missing.is_empty(),
+        "sj-orchestrate lacks {missing:?}:\n{text}"
+    );
+    let missing = lacks(text, &PHRASES);
+    assert!(
+        missing.is_empty(),
+        "sj-orchestrate lacks {missing:?}:\n{text}"
+    );
+}
+
+// spec: SKILL-081
+#[test]
+fn skill_081_the_orchestrator_does_not_code_push_to_main_or_release() {
+    const PHRASES: [&str; 7] = [
+        "never edit a feature's worktree",
+        "never push to the default branch",
+        "never merge a pr that is not green",
+        "never release or deploy",
+        "out-of-scope",
+        "the feature that owns the area",
+        "or to the user",
+    ];
+    let text = orchestrate_skill();
+    let missing = lacks(text, &PHRASES);
+    assert!(
+        missing.is_empty(),
+        "sj-orchestrate lacks {missing:?}:\n{text}"
+    );
+}
+
+/// The embedded `sj-orchestrate/retro.md`.
+fn orchestrate_retro() -> &'static str {
+    sj_adapters::claude::CLAUDE_REFERENCES
+        .iter()
+        .find(|(s, f, _)| *s == "sj-orchestrate" && *f == "retro.md")
+        .map(|(_, _, t)| *t)
+        .expect("claude::CLAUDE_REFERENCES has no sj-orchestrate/retro.md")
+}
+
+/// Asserts that one paragraph or list item of `text` names every phrase of `wants`.
+fn assert_item_with(what: &str, text: &str, wants: &[&str]) {
+    assert!(
+        item_with(text, wants).is_some(),
+        "{what} has no step naming {wants:?} together:\n{text}"
+    );
+}
+
+// spec: SKILL-085
+#[test]
+fn skill_085_the_retro_comes_between_the_merge_and_the_usage_record() {
+    let text = orchestrate_skill();
+    let done = section(text, "feature done")
+        .unwrap_or_else(|| panic!("sj-orchestrate has no `## Feature done` section:\n{text}"));
+    assert!(
+        done.contains("`retro.md`"),
+        "the Feature done section does not name `retro.md`:\n{done}"
+    );
+    assert_in_order(
+        "the Feature done section",
+        done,
+        &[
+            "`gh pr view",
+            "`retro.md`",
+            "`sj usage",
+            "archive the session",
+        ],
+    );
+}
+
+// spec: SKILL-086
+#[test]
+fn skill_086_the_retro_names_its_inputs() {
+    const NAMES: [&str; 10] = [
+        "`sj ledger`",
+        "`fix(<ID>)`",
+        "`CHANGES_REQUESTED`",
+        "`max_rounds`",
+        "`BLOCKED`",
+        "`NEEDS_CONTEXT`",
+        "`DONE_WITH_CONCERNS`",
+        "`sj-clarify`",
+        "`QUESTION`",
+        "`note:`",
+    ];
+    let text = orchestrate_retro();
+    let missing = lacks_exact(text, &NAMES);
+    assert!(missing.is_empty(), "retro.md lacks {missing:?}:\n{text}");
+    assert_item_with("retro.md", text, &["`fix(<ID>)`", "commits"]);
+    assert_item_with("retro.md", text, &["`sj-clarify`", "questions"]);
+    assert_item_with(
+        "retro.md",
+        text,
+        &["`QUESTION`", "`BLOCKED`", "`note:`", "batch record"],
+    );
+    assert_item_with("retro.md", text, &["feature session's last report"]);
+    assert_item_with("retro.md", text, &["each proposal", "evidence"]);
+}
+
+// spec: SKILL-087
+#[test]
+fn skill_087_proposals_go_to_principles_models_review_and_templates() {
+    const NAMES: [&str; 3] = ["`[models]`", "`[review]`", "`sj templates`"];
+    let text = orchestrate_retro();
+    let missing = lacks_exact(text, &NAMES);
+    assert!(missing.is_empty(), "retro.md lacks {missing:?}:\n{text}");
+    assert_item_with("retro.md", text, &["principles.md", "`sj-principles`"]);
+    // Never edit what `sj update` writes, and why: it replaces them or keeps a
+    // hand-edited copy frozen.
+    assert_item_with(
+        "retro.md",
+        text,
+        &["never edit", "skills", "agents", "`sj update`", "because"],
+    );
+}
+
+// spec: SKILL-088
+#[test]
+fn skill_088_a_lesson_about_specjutsus_skills_becomes_an_issue_ready_report() {
+    let text = orchestrate_retro();
+    assert_item_with(
+        "retro.md",
+        text,
+        &[
+            "specjutsu's own skills or agents",
+            "batch record",
+            "title",
+            "what happened",
+            "evidence",
+            "suggested change",
+        ],
+    );
+    assert_item_with("retro.md", text, &["file", "only", "user's yes"]);
+}
+
+// spec: SKILL-089
+#[test]
+fn skill_089_each_proposal_waits_for_its_own_yes() {
+    let text = orchestrate_retro();
+    assert_item_with(
+        "retro.md",
+        text,
+        &["apply", "only", "user's yes", "for that proposal"],
+    );
+    assert_item_with(
+        "retro.md",
+        text,
+        &["unanswered", "batch record", "unapplied", "archiv"],
+    );
+}
+
 /// Whitespace-flattened, lower-cased text with backticks and curly quotes as `"`.
 fn flatten_for_finish(text: &str) -> String {
     text.split_whitespace()

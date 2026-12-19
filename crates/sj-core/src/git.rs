@@ -18,6 +18,15 @@ pub struct Git {
     root: PathBuf,
 }
 
+/// One entry of `git worktree list --porcelain`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Worktree {
+    /// The worktree's folder, as git records it (absolute).
+    pub path: PathBuf,
+    /// The checked-out branch without `refs/heads/`; `None` when detached or bare.
+    pub branch: Option<String>,
+}
+
 impl Git {
     pub fn new(root: &Path) -> Self {
         Git {
@@ -204,6 +213,15 @@ impl Git {
             "-z",
             "--relative",
             base,
+        ])?))
+    }
+
+    /// Every worktree of the repository, the main one first (`git worktree list --porcelain`).
+    pub fn worktrees(&self) -> Result<Vec<Worktree>> {
+        Ok(parse_worktrees(&self.run(&[
+            "worktree",
+            "list",
+            "--porcelain",
         ])?))
     }
 
@@ -504,6 +522,23 @@ pub fn parse_hunks(diff: &str) -> Vec<Hunk> {
         .collect()
 }
 
+/// The entries of `git worktree list --porcelain`: blank-line-separated records, each
+/// starting with `worktree <path>`.
+fn parse_worktrees(out: &str) -> Vec<Worktree> {
+    let mut trees: Vec<Worktree> = Vec::new();
+    for line in out.lines() {
+        if let Some(path) = line.strip_prefix("worktree ") {
+            trees.push(Worktree {
+                path: PathBuf::from(path),
+                branch: None,
+            });
+        } else if let (Some(b), Some(t)) = (line.strip_prefix("branch "), trees.last_mut()) {
+            t.branch = Some(b.strip_prefix("refs/heads/").unwrap_or(b).to_string());
+        }
+    }
+    trees
+}
+
 /// New path to old path for the `R` entries of `git diff --name-status -z`: each entry is a
 /// status then one path, or two (old, new) for a rename or copy.
 fn parse_renames(out: &str) -> BTreeMap<String, String> {
@@ -532,5 +567,22 @@ mod rename_tests {
         let out = "M\0a.rs\0R100\0old/b.rs\0new/b.rs\0C75\0c.rs\0d.rs\0A\0e.rs\0";
         let got: Vec<_> = parse_renames(out).into_iter().collect();
         assert_eq!(got, [("new/b.rs".to_string(), "old/b.rs".to_string())]);
+    }
+}
+
+#[cfg(test)]
+mod worktree_tests {
+    use super::parse_worktrees;
+    use std::path::Path;
+
+    #[test]
+    fn reads_path_and_branch_of_each_record() {
+        let out = "worktree /r/app\nHEAD 1\nbranch refs/heads/main\n\n\
+                   worktree /r/app-a\nHEAD 2\ndetached\n\n";
+        let got = parse_worktrees(out);
+        assert_eq!(got.len(), 2);
+        assert_eq!(got[0].path, Path::new("/r/app"));
+        assert_eq!(got[0].branch.as_deref(), Some("main"));
+        assert_eq!(got[1].branch, None);
     }
 }

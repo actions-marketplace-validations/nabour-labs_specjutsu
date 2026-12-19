@@ -1,6 +1,6 @@
 //! `sj status`: where each open change stands.
 
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 
 use anyhow::Result;
 use serde::Serialize;
@@ -81,6 +81,209 @@ pub fn changes(spec_root: &Path, change: Option<&str>) -> Result<Vec<Change>> {
 pub fn status_of_changes(root: &Path, changes: &[Change]) -> Result<Vec<Status>> {
     let ledger = Ledger::load(root)?;
     changes.iter().map(|c| status_of(c, &ledger)).collect()
+}
+
+/// One git worktree's open changes, read from its own spec root and ledger.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WorktreeStatus {
+    /// The worktree's folder relative to the one the command runs in (`.` for that one).
+    pub path: String,
+    /// The checked-out branch; `None` when detached.
+    pub branch: Option<String>,
+    /// Whether this is the worktree the command runs in.
+    pub current: bool,
+    /// Whether git still lists the worktree but its folder is gone (LOOP-181).
+    pub missing: bool,
+    pub changes: Vec<Status>,
+    /// Each open change's name and the `Files:` globs of all its task groups, in change
+    /// order; what [`overlaps`] compares. Not part of the JSON.
+    #[serde(skip)]
+    pub files: Vec<(String, Vec<String>)>,
+}
+
+/// Two changes in different worktrees whose `Files:` globs overlap (LOOP-183).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Overlap {
+    /// The two changes, in name order.
+    pub changes: [String; 2],
+    /// The overlapping glob of each, in the same order.
+    pub globs: [String; 2],
+}
+
+/// Whether two `Files:` globs may match the same path: the part of one before its first
+/// `*`, `?` or `[` is a prefix of the other's, or the reverse (LOOP-183).
+pub fn globs_overlap(a: &str, b: &str) -> bool {
+    let literal = |g: &str| -> String { g.chars().take_while(|c| !"*?[".contains(*c)).collect() };
+    let (a, b) = (literal(a), literal(b));
+    a.starts_with(&b) || b.starts_with(&a)
+}
+
+/// Every overlapping glob pair between different open changes of different worktrees, in
+/// worktree order. Changes in the same worktree are never compared, nor a change with
+/// itself in another checkout (a stacked branch). Each pair names its changes in name order.
+pub fn overlaps(worktrees: &[WorktreeStatus]) -> Vec<Overlap> {
+    let mut out = Vec::new();
+    for (i, x) in worktrees.iter().enumerate() {
+        for y in &worktrees[i + 1..] {
+            for (cx, gx) in &x.files {
+                for (cy, gy) in y.files.iter().filter(|(cy, _)| cy != cx) {
+                    for a in gx {
+                        for b in gy.iter().filter(|b| globs_overlap(a, b)) {
+                            out.push(if cx <= cy {
+                                Overlap {
+                                    changes: [cx.clone(), cy.clone()],
+                                    globs: [a.clone(), b.clone()],
+                                }
+                            } else {
+                                Overlap {
+                                    changes: [cy.clone(), cx.clone()],
+                                    globs: [b.clone(), a.clone()],
+                                }
+                            });
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Names of the open changes with no `Files:` line in any task group, each once even when
+/// open in several worktrees, in worktree order (LOOP-184): their reach is unknown, so
+/// [`overlaps`] cannot check them.
+pub fn without_files(worktrees: &[WorktreeStatus]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for (name, globs) in worktrees.iter().flat_map(|w| &w.files) {
+        if globs.is_empty() && !out.contains(name) {
+            out.push(name.clone());
+        }
+    }
+    out
+}
+
+/// `overlap <change> <change>: <glob> ~ <glob>`.
+pub fn render_overlap(o: &Overlap) -> String {
+    format!(
+        "overlap {} {}: {} ~ {}",
+        o.changes[0], o.changes[1], o.globs[0], o.globs[1]
+    )
+}
+
+/// Every worktree of `root`'s repository, the main one first, each with the status of its
+/// open changes (LOOP-180). Each worktree is read at the project's folder in it (`root`'s
+/// prefix in the repository), with its own config and ledger; `spec_root`, when given,
+/// overrides each one's configured spec root.
+pub fn worktrees(root: &Path, spec_root: Option<&Path>) -> Result<Vec<WorktreeStatus>> {
+    let here = root.canonicalize()?;
+    let git = crate::git::Git::new(&here);
+    let prefix = git.prefix()?;
+    git.worktrees()?
+        .into_iter()
+        .map(|w| {
+            let project = w.path.join(&prefix);
+            let project = canonical(&project);
+            if !w.path.exists() {
+                return Ok(WorktreeStatus {
+                    path: relative(&project, &here),
+                    branch: w.branch,
+                    current: false,
+                    missing: true,
+                    changes: Vec::new(),
+                    files: Vec::new(),
+                });
+            }
+            let spec_root = match spec_root {
+                Some(s) => project.join(s),
+                None => project.join(crate::config::load(&project)?.spec_root),
+            };
+            let open = changes(&spec_root, None)?;
+            let files = open
+                .iter()
+                .map(|c| {
+                    let groups = authoring::task_groups(&c.dir.join("tasks.md"))?;
+                    // A glob repeated across task groups counts once, first-seen order.
+                    let mut globs: Vec<String> = Vec::new();
+                    for g in groups.into_iter().flat_map(|g| g.files) {
+                        if !globs.contains(&g) {
+                            globs.push(g);
+                        }
+                    }
+                    Ok((c.name.clone(), globs))
+                })
+                .collect::<Result<_>>()?;
+            Ok(WorktreeStatus {
+                path: relative(&project, &here),
+                branch: w.branch,
+                current: project == here,
+                missing: false,
+                changes: status_of_changes(&project, &open)?,
+                files,
+            })
+        })
+        .collect()
+}
+
+/// `path` canonicalized; for a folder that is gone, its nearest existing ancestor
+/// canonicalized with the rest joined back on, so it compares with canonical paths (on Windows
+/// `canonicalize` gives `\\?\C:\…` while git gives `C:/…`) (LOOP-181).
+fn canonical(path: &Path) -> PathBuf {
+    let mut rest = Vec::new();
+    let mut cur = path;
+    loop {
+        if let Ok(c) = cur.canonicalize() {
+            return rest
+                .iter()
+                .rev()
+                .fold(c, |acc: PathBuf, part| acc.join(part));
+        }
+        match (cur.parent(), cur.file_name()) {
+            (Some(parent), Some(name)) => {
+                rest.push(name.to_os_string());
+                cur = parent;
+            }
+            _ => return path.to_path_buf(),
+        }
+    }
+}
+
+/// `path` relative to `base`, `/`-separated, climbing with `..` where needed; both absolute.
+fn relative(path: &Path, base: &Path) -> String {
+    let p: Vec<Component> = path.components().collect();
+    let b: Vec<Component> = base.components().collect();
+    let common = p.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let mut parts: Vec<String> = vec!["..".to_string(); b.len() - common];
+    parts.extend(
+        p[common..]
+            .iter()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned()),
+    );
+    if parts.is_empty() {
+        ".".to_string()
+    } else {
+        parts.join("/")
+    }
+}
+
+/// The text for one worktree: a `<path> (<branch>)` header, then its changes indented.
+pub fn render_worktree(w: &WorktreeStatus) -> Vec<String> {
+    let mut head = match &w.branch {
+        Some(b) => format!("{} ({b})", w.path),
+        None => format!("{} (detached)", w.path),
+    };
+    if w.current {
+        head.push_str("  current");
+    }
+    let mut out = vec![head];
+    if w.missing {
+        out.push("  missing (git worktree prune removes it)".to_string());
+    } else if w.changes.is_empty() {
+        out.push("  no open changes".to_string());
+    }
+    for s in &w.changes {
+        out.extend(render(s).into_iter().map(|l| format!("  {l}")));
+    }
+    out
 }
 
 /// IDs of the scenarios marked `[assumed]` in the capability specs and open changes, sorted

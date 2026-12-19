@@ -102,11 +102,12 @@ fn every_embedded_reference_file_is_installed() {
     on_disk.sort();
     let mut listed: Vec<(String, String)> = sj_adapters::claude::REFERENCES
         .iter()
+        .chain(sj_adapters::claude::CLAUDE_REFERENCES.iter())
         .map(|(s, f, _)| (s.to_string(), f.to_string()))
         .collect();
     listed.sort();
     assert_eq!(
         on_disk, listed,
-        "claude::REFERENCES must list every embedded reference"
+        "claude::REFERENCES and CLAUDE_REFERENCES must list every embedded reference"
     );
 }
