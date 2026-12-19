@@ -2298,12 +2298,19 @@ fn spec_cmd(command: SpecCommand) -> Result<ExitCode> {
             }
             let dir = authoring::new_change(&spec_root, &change, bug, small)?;
             println!("created {}", rel(&dir, &root));
-            let highest = sj_core::ids::highest_numbers_across_worktrees(&root, &spec_root)?;
-            for (prefix, n) in &highest {
-                println!("next {prefix}-{:03}", n + 1);
+            let next = sj_core::ids::next_ids_for(&root, &spec_root, &change)?;
+            for (id, reserved) in &next {
+                if *reserved {
+                    println!("next {id} (reserved)");
+                } else {
+                    println!("next {id}");
+                }
             }
             for prefix in new_prefixes {
-                if !highest.contains_key(&prefix) {
+                let known = next
+                    .iter()
+                    .any(|(id, _)| id.rsplit_once('-').is_some_and(|(p, _)| p == prefix));
+                if !known {
                     println!("next {prefix}-001");
                 }
             }
