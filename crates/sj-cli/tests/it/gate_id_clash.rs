@@ -1,4 +1,4 @@
-//! GATE-099 to GATE-103 (specjutsu/changes/gate-id-clash): an ID the
+//! GATE-099 to GATE-103 and GATE-186 (specjutsu/changes/gate-id-clash, ids-rebase): an ID the
 //! branch adds that the base branch took after the fork fails the gate, with the next free ID.
 
 use crate::support;
@@ -95,9 +95,42 @@ fn gate_099_an_id_the_base_branch_took_after_the_fork_fails_the_gate() {
     assert_eq!(v["pass"], false, "{v}");
     assert_eq!(
         fix_hint(&v, &expected),
-        "renumber MATH-002 to MATH-003 in the change and in its tests' spec tags",
+        "renumber MATH-002 to MATH-003: run sj ids rebase --base main",
         "{v}"
     );
+}
+
+#[test]
+fn gate_186_several_clashes_are_named_distinct_ids() {
+    let repo = forked();
+    let main_content = math_spec(&[
+        ("MATH-001", "Adds"),
+        ("MATH-002", "Subtracts"),
+        ("MATH-003", "Squares"),
+    ]);
+    on_main(&repo, |r| r.write(MAIN_SPEC, &main_content));
+    repo.add_change(
+        "mult",
+        &[("MATH-002", "Multiplies"), ("MATH-003", "Divides")],
+    );
+    repo.commit("spec: propose mult");
+
+    let v = gate_json(&repo);
+    let taken_002 = format!(
+        "id-taken MATH-002 (main: openspec/specs/math/spec.md:{} Subtracts)",
+        heading_line(&main_content, "MATH-002")
+    );
+    let taken_003 = format!(
+        "id-taken MATH-003 (main: openspec/specs/math/spec.md:{} Squares)",
+        heading_line(&main_content, "MATH-003")
+    );
+    let failures = failures(&v);
+    assert!(failures.contains(&taken_002), "want {taken_002:?} in {v}");
+    assert!(failures.contains(&taken_003), "want {taken_003:?} in {v}");
+    let hint_002 = fix_hint(&v, &taken_002);
+    let hint_003 = fix_hint(&v, &taken_003);
+    assert!(hint_002.contains("MATH-004"), "{hint_002}");
+    assert!(hint_003.contains("MATH-005"), "{hint_003}");
 }
 
 #[test]
