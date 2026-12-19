@@ -1,6 +1,6 @@
 //! `sj status`: where each open change stands.
 
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 
 use anyhow::Result;
 use serde::Serialize;
@@ -81,6 +81,81 @@ pub fn changes(spec_root: &Path, change: Option<&str>) -> Result<Vec<Change>> {
 pub fn status_of_changes(root: &Path, changes: &[Change]) -> Result<Vec<Status>> {
     let ledger = Ledger::load(root)?;
     changes.iter().map(|c| status_of(c, &ledger)).collect()
+}
+
+/// One git worktree's open changes, read from its own spec root and ledger.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WorktreeStatus {
+    /// The worktree's folder relative to the one the command runs in (`.` for that one).
+    pub path: String,
+    /// The checked-out branch; `None` when detached.
+    pub branch: Option<String>,
+    /// Whether this is the worktree the command runs in.
+    pub current: bool,
+    pub changes: Vec<Status>,
+}
+
+/// Every worktree of `root`'s repository, the main one first, each with the status of its
+/// open changes (LOOP-180).
+pub fn worktrees(root: &Path) -> Result<Vec<WorktreeStatus>> {
+    let here = root.canonicalize()?;
+    let top = PathBuf::from(
+        crate::git::Git::new(&here)
+            .run(&["rev-parse", "--show-toplevel"])?
+            .trim_end_matches(['\n', '\r']),
+    )
+    .canonicalize()?;
+    crate::git::Git::new(&here)
+        .worktrees()?
+        .into_iter()
+        .map(|w| {
+            let path = w.path.canonicalize().unwrap_or(w.path);
+            let spec_root = path.join(crate::config::load(&path)?.spec_root);
+            Ok(WorktreeStatus {
+                path: relative(&path, &here),
+                branch: w.branch,
+                current: path == top,
+                changes: status(&path, &spec_root, None)?,
+            })
+        })
+        .collect()
+}
+
+/// `path` relative to `base`, `/`-separated, climbing with `..` where needed; both absolute.
+fn relative(path: &Path, base: &Path) -> String {
+    let p: Vec<Component> = path.components().collect();
+    let b: Vec<Component> = base.components().collect();
+    let common = p.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let mut parts: Vec<String> = vec!["..".to_string(); b.len() - common];
+    parts.extend(
+        p[common..]
+            .iter()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned()),
+    );
+    if parts.is_empty() {
+        ".".to_string()
+    } else {
+        parts.join("/")
+    }
+}
+
+/// The text for one worktree: a `<path> (<branch>)` header, then its changes indented.
+pub fn render_worktree(w: &WorktreeStatus) -> Vec<String> {
+    let mut head = match &w.branch {
+        Some(b) => format!("{} ({b})", w.path),
+        None => format!("{} (detached)", w.path),
+    };
+    if w.current {
+        head.push_str("  current");
+    }
+    let mut out = vec![head];
+    if w.changes.is_empty() {
+        out.push("  no open changes".to_string());
+    }
+    for s in &w.changes {
+        out.extend(render(s).into_iter().map(|l| format!("  {l}")));
+    }
+    out
 }
 
 /// IDs of the scenarios marked `[assumed]` in the capability specs and open changes, sorted

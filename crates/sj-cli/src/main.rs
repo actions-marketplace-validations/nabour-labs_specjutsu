@@ -247,6 +247,9 @@ enum Command {
         args: SpecArgs,
         #[arg(long)]
         json: bool,
+        /// One block per git worktree, each read from its own changes and ledger.
+        #[arg(long, conflicts_with_all = ["change", "json"])]
+        worktrees: bool,
     },
     /// One-screen project dashboard: capabilities, open changes, evidence totals, orphans.
     View {
@@ -876,7 +879,18 @@ fn run() -> Result<ExitCode> {
                 migrate_cmd(&root, &from, write, diff)
             }
         }
-        Command::Status { change, args, json } => status_cmd(change, &args, json),
+        Command::Status {
+            change,
+            args,
+            json,
+            worktrees,
+        } => {
+            if worktrees {
+                status_worktrees_cmd(&args)
+            } else {
+                status_cmd(change, &args, json)
+            }
+        }
         Command::View { args, json } => view_cmd(&args, json),
         Command::Task {
             command:
@@ -2573,6 +2587,19 @@ fn status_cmd(change: Option<String>, args: &SpecArgs, json: bool) -> Result<Exi
         .sum();
     let record = sj_core::gain::enabled(&root, false);
     print_and_record_gain(&root, record, "status", &out, raw);
+    Ok(ExitCode::SUCCESS)
+}
+
+fn status_worktrees_cmd(args: &SpecArgs) -> Result<ExitCode> {
+    use sj_core::agent_loop::status;
+    for (i, w) in status::worktrees(&args.root)?.iter().enumerate() {
+        if i > 0 {
+            println!();
+        }
+        for l in status::render_worktree(w) {
+            println!("{l}");
+        }
+    }
     Ok(ExitCode::SUCCESS)
 }
 
