@@ -46,3 +46,75 @@ fn adapt_115_the_claude_adapter_installs_sj_orchestrate() {
         assert_eq!(installed, claude::generated(source), "{rel}");
     }
 }
+
+/// Every file under `dir`, recursively, as a path relative to `root`.
+fn files(root: &Path, dir: &Path, out: &mut Vec<String>) {
+    for e in std::fs::read_dir(dir).unwrap() {
+        let p = e.unwrap().path();
+        if p.is_dir() {
+            files(root, &p, out);
+        } else {
+            let rel = p.strip_prefix(root).unwrap().to_string_lossy();
+            out.push(rel.replace('\\', "/"));
+        }
+    }
+}
+
+// spec: ADAPT-116
+#[test]
+fn adapt_116_shared_skills_and_other_tools_never_get_sj_orchestrate() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let agents: Vec<String> = [
+        "claude",
+        "codex",
+        "gemini",
+        "antigravity",
+        "cursor",
+        "copilot",
+        "windsurf",
+        "kiro",
+    ]
+    .map(String::from)
+    .to_vec();
+    // The first run installs the adapters; the second is `sj update`.
+    for _ in 0..2 {
+        let steps = sj_adapters::agents::plan(root, &agents, false).unwrap();
+        sj_adapters::plan::apply(steps).unwrap();
+    }
+
+    // Claude Code's own copy has it, so the checks below are not vacuous.
+    assert!(root
+        .join(".claude/skills/sj-orchestrate/SKILL.md")
+        .is_file());
+
+    let mut shared: Vec<String> = std::fs::read_dir(root.join(".agents/skills"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n.starts_with("sj-"))
+        .collect();
+    shared.sort();
+    let mut ten: Vec<String> = claude::SKILLS.iter().map(|(n, _)| n.to_string()).collect();
+    ten.sort();
+    assert_eq!(ten.len(), 10);
+    assert_eq!(shared, ten, ".agents/skills holds the ten sj-* skills");
+    assert!(!shared.contains(&"sj-orchestrate".to_string()));
+
+    // No file outside `.claude/` names it. `CLAUDE.md` is Claude Code's own instruction
+    // file, whose block names it (ADAPT-119), so it is left out here.
+    let mut all = Vec::new();
+    files(root, root, &mut all);
+    let named: Vec<&String> = all
+        .iter()
+        .filter(|rel| !rel.starts_with(".claude/") && rel.as_str() != "CLAUDE.md")
+        .filter(|rel| {
+            rel.contains("sj-orchestrate")
+                || std::fs::read(root.join(rel.as_str()))
+                    .is_ok_and(|b| String::from_utf8_lossy(&b).contains("sj-orchestrate"))
+        })
+        .collect();
+    assert!(
+        named.is_empty(),
+        "files outside .claude/ name sj-orchestrate: {named:?}"
+    );
+}
