@@ -23,6 +23,10 @@ merge conflicts, the gate SHALL replay the commit's file unchanged.
 - **WHEN** TXT-002's test reads the first bytes of `tests/fixtures/name.txt`, a Latin-1 file holding `caf\xe9`, `test(TXT-002): red` edits its first line and main edits its last line and is merged into the branch
 - **THEN** the replayed fixture holds the same bytes as head's, so `sj gate --base main` passes with no `test-weakened` line
 
-#### Scenario: GATE-183 [keep] A binary fixture changed by the base is skipped, not merged
-- **WHEN** `tests/fixtures/logo.bin`, a file holding NUL bytes, exists before the branch, the branch adds `test(TXT-002): red` and `feat(TXT-002): green`, and main replaces the fixture's bytes and is merged into the branch
+#### Scenario: GATE-183 [keep] A binary fixture both sides changed is not merged
+- **WHEN** `tests/fixtures/logo.bin`, a file holding NUL bytes, exists before the branch, `test(TXT-002): red` changes its bytes, `feat(TXT-002): green` follows, and main changes its bytes differently and is merged into the branch, the conflict resolved to main's bytes
 - **THEN** `sj gate --base main` passes, with no `git merge-file` error
+
+#### Scenario: GATE-184 [keep] A merged file is replayed in working-tree form
+- **WHEN** `.gitattributes` sets `*.txt eol=crlf`, TXT-002's test compares the first line of `tests/fixtures/input.txt` with that of `tests/fixtures/expected.txt`, carriage return included, `test(TXT-002): red` edits `input.txt`, main edits another line of it and is merged into the branch, and a later branch commit edits a third line
+- **THEN** the replayed `input.txt` has CRLF line endings like the rest of the checkout, so `sj gate --base main` passes with no `test-weakened` line

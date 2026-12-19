@@ -1124,14 +1124,84 @@ fn gate_183_binary_fixture_changed_by_the_base_is_skipped() {
     repo.commit("add the logo");
     repo.branch("slug");
     repo.add_change("slug", &[("TXT-002", "Slugifies a title")]);
+    write_bytes(&repo, b"\x89PNG\0\0\0\x01ours");
     commit(&repo, "test(TXT-002): red", &[("tests/slug.rs", TEST)]);
     commit(&repo, "feat(TXT-002): green", &[("src/lib.rs", CORRECT)]);
     repo.git(&["checkout", "-q", "main"]);
     write_bytes(&repo, b"\x89PNG\0\0\0\x02new");
     repo.commit("feat: new logo");
     repo.git(&["checkout", "-q", "slug"]);
-    repo.git(&["merge", "-q", "--no-ff", "-m", "merge main", "main"]);
+    let conflict = std::process::Command::new("git")
+        .args(["merge", "-q", "--no-ff", "-m", "merge main", "main"])
+        .current_dir(repo.path())
+        .output()
+        .unwrap();
+    assert!(!conflict.status.success(), "the merge should conflict");
+    repo.git(&["checkout", "--theirs", "--", "tests/fixtures/logo.bin"]);
+    repo.git(&["add", "-A"]);
+    repo.git(&["commit", "-q", "--no-edit"]);
     let (code, out) = gate(&repo);
     assert!(!out.contains("merge-file"), "{out}");
+    assert_passes(code, &out);
+}
+
+#[test]
+fn gate_184_merged_file_is_replayed_in_working_tree_form() {
+    let crlf = |lines: &[&str]| lines.iter().map(|l| format!("{l}\r\n")).collect::<String>();
+    let repo = Repo::with_lib(STUB);
+    commit(
+        &repo,
+        "add the fixtures",
+        &[
+            (".gitattributes", "*.txt eol=crlf\n"),
+            ("tests/fixtures/expected.txt", &crlf(&["a", "z"])),
+            (
+                "tests/fixtures/input.txt",
+                &crlf(&["a", "1", "2", "3", "z"]),
+            ),
+        ],
+    );
+    repo.branch("slug");
+    repo.add_change("slug", &[("TXT-002", "Slugifies a title")]);
+    let test = "#[test]
+fn txt_002_slugifies_a_greeting() {
+    let first = |p: &str| std::fs::read_to_string(p).unwrap().split('\\n').next().unwrap().to_string();
+    assert_eq!(first(\"tests/fixtures/input.txt\"), first(\"tests/fixtures/expected.txt\"));
+    assert_eq!(demo::slugify(\"  Hello,  World! \"), \"hello-world\");
+}
+";
+    commit(
+        &repo,
+        "test(TXT-002): red",
+        &[
+            ("tests/slug.rs", test),
+            (
+                "tests/fixtures/input.txt",
+                &crlf(&["a", "one", "2", "3", "z"]),
+            ),
+        ],
+    );
+    commit(&repo, "feat(TXT-002): green", &[("src/lib.rs", CORRECT)]);
+    repo.git(&["checkout", "-q", "main"]);
+    commit(
+        &repo,
+        "feat: spell out three",
+        &[(
+            "tests/fixtures/input.txt",
+            &crlf(&["a", "1", "2", "three", "z"]),
+        )],
+    );
+    repo.git(&["checkout", "-q", "slug"]);
+    repo.git(&["merge", "-q", "--no-ff", "-m", "merge main", "main"]);
+    commit(
+        &repo,
+        "chore: spell out two",
+        &[(
+            "tests/fixtures/input.txt",
+            &crlf(&["a", "one", "two", "three", "z"]),
+        )],
+    );
+    let (code, out) = gate(&repo);
+    assert!(!out.contains("test-weakened"), "{out}");
     assert_passes(code, &out);
 }
