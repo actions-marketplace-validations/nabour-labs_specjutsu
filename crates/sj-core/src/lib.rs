@@ -24,3 +24,4 @@ pub mod run;
 pub mod spec;
 pub mod testscan;
 pub mod trace;
+pub mod usage;
