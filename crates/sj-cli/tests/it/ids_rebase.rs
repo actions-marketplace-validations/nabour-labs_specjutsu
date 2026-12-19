@@ -881,7 +881,10 @@ fn ids_048_a_revert_in_progress_is_refused() {
     });
     repo.add_change("mult", &[("MATH-002", "Multiplies")]);
     repo.commit("spec: propose mult");
-    repo.write("src/lib.rs", "pub fn add(a: i32, b: i32) -> i32 { b + a }\n");
+    repo.write(
+        "src/lib.rs",
+        "pub fn add(a: i32, b: i32) -> i32 { b + a }\n",
+    );
     repo.commit("lib: swap the operands");
     repo.write(
         "src/lib.rs",

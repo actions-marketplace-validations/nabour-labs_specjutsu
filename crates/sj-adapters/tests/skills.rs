@@ -3056,14 +3056,11 @@ fn position_after(text: &str, needle: &str, from: usize) -> Option<usize> {
 
 /// Position of the merge of `origin/<default>` in the sj-finish body.
 fn sj_finish_merge_position(flat: &str) -> usize {
-    [
-        "git merge origin/<default>",
-        "merge \"origin/<default>\"",
-    ]
-    .iter()
-    .filter_map(|needle| flat.find(needle))
-    .min()
-    .unwrap_or_else(|| panic!("sj-finish must say to merge \"origin/<default>\": {flat}"))
+    ["git merge origin/<default>", "merge \"origin/<default>\""]
+        .iter()
+        .filter_map(|needle| flat.find(needle))
+        .min()
+        .unwrap_or_else(|| panic!("sj-finish must say to merge \"origin/<default>\": {flat}"))
 }
 
 #[test]
@@ -3129,12 +3126,12 @@ fn skill_090_sj_finish_archives_after_the_branch_is_up_to_date() {
 fn skill_091_sj_finish_agent_runs_ids_rebase_on_an_id_clash() {
     let sentences = sj_finish_agent_body_sentences();
     assert!(
-        sentences.iter().any(
-            |s| s.contains("sj ids rebase --base origin/<default>")
+        sentences
+            .iter()
+            .any(|s| s.contains("sj ids rebase --base origin/<default>")
                 && s.contains("id-taken")
                 && s.contains("duplicate-id")
-                && (s.contains("ci") || s.contains("sj verify"))
-        ),
+                && (s.contains("ci") || s.contains("sj verify"))),
         "the sj-finish subagent must say to run \"sj ids rebase --base origin/<default>\" \
          when CI or sj verify reports id-taken or duplicate-id: {sentences:?}"
     );
