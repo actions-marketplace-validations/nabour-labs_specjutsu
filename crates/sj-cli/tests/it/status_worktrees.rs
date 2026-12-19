@@ -265,3 +265,52 @@ fn loop_181_a_worktree_whose_folder_is_gone_is_reported() {
         "main block:\n{main_block}\n\n{text}"
     );
 }
+
+fn json_out(dir: &Path, args: &[&str]) -> serde_json::Value {
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        out.status.success(),
+        "sj {args:?}: {text}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    serde_json::from_str(&text).unwrap_or_else(|e| panic!("sj {args:?}: {e}\n{text}"))
+}
+
+// spec: LOOP-182
+#[test]
+fn loop_182_json_lists_the_worktrees() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = checkouts(&tmp);
+
+    let v = json_out(&main, &["status", "--worktrees", "--json"]);
+    assert!(v.is_object(), "{v}");
+    let worktrees = v["worktrees"].as_array().unwrap_or_else(|| panic!("{v}"));
+    assert_eq!(worktrees.len(), 3, "{v}");
+
+    for (branch, dir, current) in [
+        ("main", tmp.join("app"), true),
+        ("spec/a", tmp.join("app-a"), false),
+        ("spec/b", tmp.join("app-b"), false),
+    ] {
+        let w = worktrees
+            .iter()
+            .find(|w| w["branch"] == branch)
+            .unwrap_or_else(|| panic!("no worktree on {branch}: {v}"));
+        for key in ["path", "branch", "current", "missing", "changes"] {
+            assert!(w.get(key).is_some(), "{branch} has no {key}: {w}");
+        }
+        assert!(w["path"].is_string(), "{w}");
+        assert_eq!(w["current"], current, "{w}");
+        assert_eq!(w["missing"], false, "{w}");
+
+        let own = json_out(&dir, &["status", "--json", "--root", dir.to_str().unwrap()]);
+        assert_eq!(w["changes"], own, "{branch}");
+    }
+}
