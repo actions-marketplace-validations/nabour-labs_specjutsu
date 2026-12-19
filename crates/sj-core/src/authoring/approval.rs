@@ -83,13 +83,9 @@ pub fn refusal(spec_root: &Path, c: &Change) -> Result<Option<String>> {
         }));
     }
     let errors = super::validate::validate(spec_root, Some(&c.name))?.errors;
-    Ok(errors.first().map(|e| {
-        let more = match errors.len() - 1 {
-            0 => String::new(),
-            n => format!(" and {n} more"),
-        };
-        format!("{}{more} (see sj spec validate {})", e.message, c.name)
-    }))
+    Ok(errors
+        .first()
+        .map(|e| format!("{} (see sj spec validate {})", e.message, c.name)))
 }
 
 /// Compute and write `changes/<change>/approval`, returning what it covers.
