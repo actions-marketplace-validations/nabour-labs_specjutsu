@@ -16,12 +16,12 @@ Files: crates/sj-core/src/ledger.rs, crates/sj-core/src/ids/**, crates/sj-cli/te
 - [x] 2.1 `renumbered` record and the reader's mapping (LEDGER-025, LEDGER-026)
 
 ## 3. sj-finish
-Files: crates/sj-adapters/assets/skills/sj-finish/**, crates/sj-adapters/assets/claude/agents/sj-finish.md, crates/sj-adapters/tests/**, skills/**, .claude/**, .agents/**
+Files: crates/sj-adapters/assets/skills/sj-finish/**, crates/sj-adapters/assets/claude/agents/sj-finish.md, crates/sj-adapters/tests/**, skills/**, .claude/**, .agents/**, adapters/**
 - [x] 3.1 Skill: fetch, rebase, commit, merge, then verify and archive (SKILL-092, SKILL-090)
 - [ ] 3.2 Subagent: rebase on id-taken or duplicate-id (SKILL-091)
 
 ## 4. Agent blocks
-Files: crates/sj-adapters/assets/claude/**, crates/sj-adapters/assets/agents-md/**, crates/sj-adapters/tests/**, CLAUDE.md, AGENTS.md, .agents/**, .claude/**
+Files: crates/sj-adapters/assets/claude/**, crates/sj-adapters/assets/agents-md/**, crates/sj-adapters/tests/**, CLAUDE.md, AGENTS.md, .agents/**, .claude/**, adapters/**
 - [ ] 4.1 CLAUDE.md and AGENTS.md blocks name sj ids rebase (SKILL-093)
 
 ## 5. Docs
