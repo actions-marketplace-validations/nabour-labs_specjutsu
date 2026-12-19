@@ -92,6 +92,40 @@ fn ids_032_a_duplicate_after_merging_the_base_renumbers_the_changes_copy() {
 }
 
 #[test]
+fn ids_033_several_clashes_get_distinct_numbers() {
+    let repo = forked();
+    on_main(&repo, |r| {
+        r.write(
+            MAIN_SPEC,
+            &math_spec(&[
+                ("MATH-001", "Adds"),
+                ("MATH-002", "Subtracts"),
+                ("MATH-003", "Negates"),
+            ]),
+        )
+    });
+    repo.add_change(
+        "mult",
+        &[("MATH-002", "Multiplies"), ("MATH-003", "Divides")],
+    );
+    repo.commit("spec: propose mult");
+
+    let (code, out) = rebase(&repo);
+    assert_eq!(code, 0, "{out}");
+    let lines = stdout_lines(&out);
+    let first = lines
+        .iter()
+        .position(|l| *l == "renumbered MATH-002 to MATH-004 (Multiplies)");
+    let second = lines
+        .iter()
+        .position(|l| *l == "renumbered MATH-003 to MATH-005 (Divides)");
+    assert!(
+        matches!((first, second), (Some(a), Some(b)) if a < b),
+        "expected MATH-002 -> MATH-004 then MATH-003 -> MATH-005:\n{out}"
+    );
+}
+
+#[test]
 fn ids_034_the_same_scenario_on_both_sides_is_left_alone() {
     let repo = forked();
     on_main(&repo, |r| {
