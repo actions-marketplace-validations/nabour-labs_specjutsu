@@ -27,8 +27,8 @@ hand out the same number. `n` MUST be between 1 and 100.
 ### Requirement: Next IDs count every worktree and every reservation
 The next free ID that `sj spec new` and `sj instructions` print for a prefix SHALL be one more than
 the highest number used by a scenario in any worktree's specs or open changes, or held by any
-reservation. For a change that holds a reservation, `sj instructions` SHALL offer its lowest unused
-reserved number instead, marked `(reserved)`.
+reservation. For a change that holds a reservation, `sj spec new` and `sj instructions` SHALL offer
+its lowest unused reserved number instead, marked `(reserved)`.
 
 #### Scenario: IDS-033 Another worktree's open change moves the next ID
 - **WHEN** the main worktree's specs hold AUTH-001..004 and a linked worktree's open change `add-login` holds AUTH-005..006
@@ -38,10 +38,15 @@ reserved number instead, marked `(reserved)`.
 - **WHEN** `add-login` holds AUTH-005..007, its delta spec already uses AUTH-005, and `add-logout` holds AUTH-008..009
 - **THEN** `sj instructions add-login specs` prints `next AUTH-006 (reserved)`, and `sj instructions add-other specs` prints `next AUTH-010`
 
+#### Scenario: IDS-047 A change reserved before it exists is offered its own IDs
+- **WHEN** the specs hold AUTH-001..004, `add-login` holds AUTH-005..007 and no change folder `add-login` exists yet
+- **THEN** `sj spec new add-login` prints `next AUTH-005 (reserved)`
+
 ### Requirement: Reservations are released when a change is done
 `sj ids release <change>` SHALL drop every reservation of `<change>` and print
 `released <n> reserved IDs for <change>`. `sj spec archive <change>` SHALL do the same. IDs already
-written into specs stay used.
+written into specs stay used. When the release fails after an archive, the archive SHALL still
+succeed, with a warning naming the change and the `sj ids release` command to run.
 
 #### Scenario: IDS-035 Release drops a change's reservations
 - **WHEN** `add-login` holds AUTH-005..007 and `sj ids release add-login` runs
@@ -50,6 +55,10 @@ written into specs stay used.
 #### Scenario: IDS-036 Archiving releases the unused reservations
 - **WHEN** `add-login` holds AUTH-005..007, its specs use AUTH-005..006, and `sj spec archive add-login` runs
 - **THEN** `.specjutsu/ids.json` holds nothing for `add-login` and the next free AUTH number is 7
+
+#### Scenario: IDS-048 A failed release doesn't fail the archive
+- **WHEN** `.specjutsu/ids.json` is not valid JSON and `sj spec archive add-login` runs on a change whose tasks are all done
+- **THEN** it exits 0, the change is in `changes/archive/`, and stderr has `could not release reserved IDs for add-login` and `sj ids release add-login`
 
 ### Requirement: The local folder is never committed
 The first time sj writes to `.specjutsu/` of a repository it SHALL create `.specjutsu/.gitignore`

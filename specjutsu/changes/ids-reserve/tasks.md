@@ -11,6 +11,8 @@ Files: crates/sj-core/src/ids.rs, crates/sj-core/src/ids/**, crates/sj-core/src/
 - [x] 2.1 Next IDs count other worktrees' open changes (IDS-033)
 - [x] 2.2 A change's own reservation is offered first (IDS-034)
 - [x] 2.3 `sj spec new` refuses a name open in another worktree (SPEC-105)
+- [ ] 2.4 `sj spec new` offers a change its own reservation (IDS-047)
+- [ ] 2.5 A failed release after archiving is a warning (IDS-048)
 
 ## 3. The orchestrator uses them
 Files: skills/sj-orchestrate/**, crates/sj-adapters/assets/skills/sj-orchestrate/**, crates/sj-adapters/tests/skills.rs, .claude/skills/sj-orchestrate/**
