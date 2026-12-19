@@ -2421,3 +2421,93 @@ fn skill_070_sj_orchestrate_without_disable_model_invocation_fails_the_check() {
     let want = "sj-orchestrate: names missing reference notes.md";
     assert!(got.iter().any(|m| m == want), "{want}: {got:?}");
 }
+
+/// The embedded `sj-orchestrate/feature-brief.md`.
+fn orchestrate_brief() -> &'static str {
+    sj_adapters::claude::CLAUDE_REFERENCES
+        .iter()
+        .find(|(s, f, _)| *s == "sj-orchestrate" && *f == "feature-brief.md")
+        .map(|(_, _, t)| *t)
+        .expect("claude::CLAUDE_REFERENCES has no sj-orchestrate/feature-brief.md")
+}
+
+/// `text` with whitespace runs as one space, lowercased, with curly apostrophes straight,
+/// so a phrase matches however the line wraps and whatever its case.
+fn flat_lower(text: &str) -> String {
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+        .replace('\u{2019}', "'")
+}
+
+/// The phrases of `wants` that `text` lacks, matched case-insensitively across line wraps.
+fn lacks<'a>(text: &str, wants: &[&'a str]) -> Vec<&'a str> {
+    let flat = flat_lower(text);
+    wants
+        .iter()
+        .copied()
+        .filter(|w| !flat.contains(&flat_lower(w)))
+        .collect()
+}
+
+/// The exact strings of `wants` that `text` lacks.
+fn lacks_exact<'a>(text: &str, wants: &[&'a str]) -> Vec<&'a str> {
+    wants
+        .iter()
+        .copied()
+        .filter(|w| !text.contains(w))
+        .collect()
+}
+
+/// Asserts that the first occurrences of `order` (case-insensitive) come in that order.
+fn assert_in_order(what: &str, text: &str, order: &[&str]) {
+    let flat = flat_lower(text);
+    let mut last = 0;
+    let mut prev = "";
+    for want in order {
+        let at = flat
+            .find(&flat_lower(want))
+            .unwrap_or_else(|| panic!("{what} does not name {want}:\n{text}"));
+        assert!(
+            at >= last,
+            "{what}: {want} comes before {prev}, not after it:\n{text}"
+        );
+        last = at;
+        prev = want;
+    }
+}
+
+// spec: SKILL-071
+#[test]
+fn skill_071_the_feature_brief_runs_the_whole_chain_in_order() {
+    const CHAIN: [&str; 6] = [
+        "`sj-explore`",
+        "`sj-propose`",
+        "`sj-clarify`",
+        "`sj-apply`",
+        "`sj-review`",
+        "`sj-finish`",
+    ];
+    const NAMES: [&str; 4] = ["`spec/<feature>`", "`QUESTION`", "`DONE`", "`MERGED`"];
+    const PHRASES: [&str; 5] = [
+        "worktree",
+        "never straight to the user",
+        "never merge",
+        "after `merged`",
+        "don't archive",
+    ];
+    let text = orchestrate_brief();
+    assert_in_order("feature-brief.md", text, &CHAIN);
+    let missing = lacks_exact(text, &NAMES);
+    assert!(
+        missing.is_empty(),
+        "feature-brief.md lacks {missing:?}:\n{text}"
+    );
+    let missing = lacks(text, &PHRASES);
+    assert!(
+        missing.is_empty(),
+        "feature-brief.md lacks {missing:?}:\n{text}"
+    );
+    assert_in_order("feature-brief.md", text, &["`MERGED`", "send `DONE`"]);
+}
