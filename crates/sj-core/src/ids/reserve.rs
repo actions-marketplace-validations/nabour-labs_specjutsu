@@ -96,7 +96,7 @@ fn write(dir: &Path, path: &Path, all: &Reservations) -> Result<()> {
     Ok(())
 }
 
-/// `ids.lock`, created exclusively and removed on drop.
+/// `ids.lock`, created exclusively and removed on drop. It holds a token unique to its run.
 struct Lock(PathBuf);
 
 impl Lock {
@@ -109,10 +109,16 @@ impl Lock {
                 .create_new(true)
                 .open(&path)
             {
-                Ok(_) => return Ok(Lock(path)),
+                Ok(mut f) => {
+                    let nanos = SystemTime::now()
+                        .duration_since(SystemTime::UNIX_EPOCH)
+                        .map_or(0, |d| d.as_nanos());
+                    let _ = write!(f, "{}-{nanos}", std::process::id());
+                    return Ok(Lock(path));
+                }
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                    if is_stale(&path) {
-                        let _ = std::fs::remove_file(&path);
+                    if let Some(id) = stale_id(&path) {
+                        take_over(dir, &path, &id);
                         continue;
                     }
                     if start.elapsed() >= LOCK_WAIT {
@@ -130,12 +136,40 @@ impl Lock {
     }
 }
 
-fn is_stale(path: &Path) -> bool {
-    std::fs::metadata(path)
-        .and_then(|m| m.modified())
-        .ok()
-        .and_then(|t| SystemTime::now().duration_since(t).ok())
-        .is_some_and(|age| age > LOCK_STALE)
+/// The identity of the lock at `path` (its token and modified time) if it is stale. Both are
+/// read through one handle, so they belong to the same file.
+fn stale_id(path: &Path) -> Option<String> {
+    let mut f = std::fs::File::open(path).ok()?;
+    let modified = f.metadata().and_then(|m| m.modified()).ok()?;
+    let age = SystemTime::now().duration_since(modified).ok()?;
+    if age <= LOCK_STALE {
+        return None;
+    }
+    let mut text = String::new();
+    let _ = std::io::Read::read_to_string(&mut f, &mut text);
+    let token: String = text
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+        .collect();
+    let since = modified
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    Some(format!("{token}-{since}"))
+}
+
+/// Remove the stale lock `id` at `path`, if this run is the one to take it over: the first to
+/// create `ids.lock.stale-<id>`. That marker is never removed, so no later run can mistake the
+/// next holder's lock for this stale one and remove it too.
+fn take_over(dir: &Path, path: &Path, id: &str) {
+    let marker = dir.join(format!("ids.lock.stale-{id}"));
+    if std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(marker)
+        .is_ok()
+    {
+        let _ = std::fs::remove_file(path);
+    }
 }
 
 impl Drop for Lock {
