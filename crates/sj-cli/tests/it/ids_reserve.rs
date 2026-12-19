@@ -190,3 +190,93 @@ fn ids_037_the_local_folder_ignores_itself() {
         .collect();
     assert!(local.is_empty(), "git status shows .specjutsu/: {local:?}");
 }
+
+/// `reserved AUTH-<from>..<to> for <change>` as (from, to), or `None` for any other line.
+fn printed_range(line: &str, change: &str) -> Option<(u64, u64)> {
+    let rest = line.strip_prefix("reserved AUTH-")?;
+    let (range, who) = rest.split_once(" for ")?;
+    if who != change {
+        return None;
+    }
+    let (from, to) = range.split_once("..")?;
+    Some((from.parse().ok()?, to.parse().ok()?))
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig { cases: 12, ..Default::default() })]
+
+    // spec: IDS-032
+    #[test]
+    fn ids_032_parallel_reservations_never_share_a_number(
+        sizes in proptest::collection::vec(1u64..=5, 2..=8),
+        stale_lock in proptest::bool::ANY,
+    ) {
+        let tmp = tempfile::tempdir().unwrap();
+        let tmp = tmp.path().canonicalize().unwrap();
+        let main = repo(&tmp);
+        if stale_lock {
+            // A lock left by a crashed run, older than the 60 s after which it is stale.
+            put(&main, ".specjutsu/.gitignore", "*\n");
+            put(&main, ".specjutsu/ids.lock", "");
+            let lock = std::fs::File::options()
+                .write(true)
+                .open(main.join(".specjutsu/ids.lock"))
+                .unwrap();
+            lock.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(600))
+                .unwrap();
+        }
+        let bin = assert_cmd::cargo::cargo_bin("sj");
+
+        // Start every run before waiting on any of them.
+        let runs: Vec<(String, std::process::Child)> = sizes
+            .iter()
+            .enumerate()
+            .map(|(i, n)| {
+                let change = format!("change-{i}");
+                let child = Std::new(&bin)
+                    .args(["ids", "reserve", &change, "AUTH", &n.to_string()])
+                    .current_dir(&main)
+                    .stdout(std::process::Stdio::piped())
+                    .stderr(std::process::Stdio::piped())
+                    .spawn()
+                    .unwrap();
+                (change, child)
+            })
+            .collect();
+        let outs: Vec<(String, u64, std::process::Output)> = runs
+            .into_iter()
+            .zip(&sizes)
+            .map(|((change, child), n)| (change, *n, child.wait_with_output().unwrap()))
+            .collect();
+
+        let mut numbers: Vec<(u64, String)> = Vec::new();
+        for (change, n, out) in &outs {
+            if out.status.code() != Some(0) {
+                continue;
+            }
+            let text = stdout(out);
+            let range = printed_range(text.trim_end(), change);
+            proptest::prop_assert!(
+                range.is_some(),
+                "{change} exited 0 but printed {text:?}, stderr {:?}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            let (from, to) = range.unwrap();
+            proptest::prop_assert_eq!(to + 1 - from, *n, "{} printed {:?}", change, text);
+            proptest::prop_assert_eq!(
+                held(&main, change, "AUTH"),
+                vec![(from, to)],
+                "{} printed {:?} but ids.json holds otherwise", change, text
+            );
+            numbers.extend((from..=to).map(|k| (k, change.clone())));
+        }
+        numbers.sort();
+        for pair in numbers.windows(2) {
+            proptest::prop_assert!(
+                pair[0].0 != pair[1].0,
+                "AUTH-{:03} reserved for both {} and {} (stale lock: {stale_lock})",
+                pair[0].0, pair[0].1, pair[1].1
+            );
+        }
+    }
+}
