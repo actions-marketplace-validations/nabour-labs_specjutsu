@@ -248,7 +248,7 @@ enum Command {
         #[arg(long)]
         json: bool,
         /// One block per git worktree, each read from its own changes and ledger.
-        #[arg(long, conflicts_with_all = ["change", "json"])]
+        #[arg(long, conflicts_with = "change")]
         worktrees: bool,
     },
     /// One-screen project dashboard: capabilities, open changes, evidence totals, orphans.
@@ -886,7 +886,7 @@ fn run() -> Result<ExitCode> {
             worktrees,
         } => {
             if worktrees {
-                status_worktrees_cmd(&args)
+                status_worktrees_cmd(&args, json)
             } else {
                 status_cmd(change, &args, json)
             }
@@ -2590,12 +2590,16 @@ fn status_cmd(change: Option<String>, args: &SpecArgs, json: bool) -> Result<Exi
     Ok(ExitCode::SUCCESS)
 }
 
-fn status_worktrees_cmd(args: &SpecArgs) -> Result<ExitCode> {
+fn status_worktrees_cmd(args: &SpecArgs, json: bool) -> Result<ExitCode> {
     use sj_core::agent_loop::status;
-    for (i, w) in status::worktrees(&args.root, args.spec_root.as_deref())?
-        .iter()
-        .enumerate()
-    {
+    let worktrees = status::worktrees(&args.root, args.spec_root.as_deref())?;
+    if json {
+        // One object, so more top-level keys can join `worktrees`.
+        let report = serde_json::json!({ "worktrees": worktrees });
+        println!("{}", serde_json::to_string_pretty(&report)?);
+        return Ok(ExitCode::SUCCESS);
+    }
+    for (i, w) in worktrees.iter().enumerate() {
         if i > 0 {
             println!();
         }
