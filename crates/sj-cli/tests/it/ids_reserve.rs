@@ -521,3 +521,25 @@ fn spec_105_a_name_open_in_another_worktree_is_refused() {
         "sj spec new created openspec/changes/add-login"
     );
 }
+
+// spec: IDS-047
+#[test]
+fn ids_047_a_change_reserved_before_it_exists_is_offered_its_own_ids() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = repo(&tmp);
+
+    assert!(!main.join("openspec/changes/add-login").exists());
+    let login = reserve(&main, "add-login", "AUTH", "3");
+    assert_ok(&login, "sj ids reserve add-login AUTH 3");
+    assert_eq!(stdout(&login), "reserved AUTH-005..007 for add-login\n");
+    assert!(!main.join("openspec/changes/add-login").exists());
+
+    let out = sj_run(&main, &["spec", "new", "add-login"]);
+    assert_ok(&out, "sj spec new add-login");
+    let text = stdout(&out);
+    assert!(
+        text.lines().any(|l| l == "next AUTH-005 (reserved)"),
+        "expected `next AUTH-005 (reserved)`: {text:?}"
+    );
+}
