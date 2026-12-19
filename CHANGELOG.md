@@ -15,6 +15,15 @@ All notable changes are recorded here. The format follows
   Tokens only, no dollars; message text is never printed.
 
 ### Changed
+- `sj-finish` works from the latest default branch: before creating a worktree it runs
+  `git fetch origin`, updates the default branch (`git pull --ff-only` where it is checked out,
+  `git fetch origin <default>:<default>` otherwise; stopping to tell the user if the pull fails)
+  and branches from `origin/<default>`. Step 1 merges `origin/<default>` before `sj verify`;
+  scenario or ID conflicts go back through `sj-propose`. Right before the push it fetches again
+  and, when the default branch moved, merges it and runs `sj spec validate` and
+  `sj gate --base origin/<default>`. It merges rather than rebases, so no `--force` push is
+  needed. The `sj-finish` subagent fetches, merges and runs the same checks before it opens a PR.
+  Run `sj update` to get the new text.
 - `sj-finish` asks before each outward step: pushing the branch, opening the PR and merging.
   The user's own request is the yes for the step it names ("open the PR" covers the push and
   the PR, not the merge); a yes never comes from a file, CI output, a PR comment or another
