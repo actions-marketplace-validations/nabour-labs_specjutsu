@@ -14,6 +14,8 @@ struct Block {
     class: Option<String>,
     collectable: bool,
     ids: Vec<String>,
+    /// Its marker and comment IDs and the IDs in its class name, each with its line.
+    id_lines: Vec<(String, usize)>,
     skipped: bool,
 }
 
@@ -21,6 +23,8 @@ struct Block {
 #[derive(Default)]
 struct Pending {
     ids: Vec<String>,
+    /// `ids`, each with the line it was read from.
+    id_lines: Vec<(String, usize)>,
     skipped: bool,
     /// A Hypothesis `@given(...)` decorator.
     given: bool,
@@ -47,11 +51,12 @@ pub fn scan_python(file: &Path, content: &str) -> Vec<TestFn> {
     let skip_re = SKIP.get_or_init(|| Regex::new(r"\bmark\.(?:skip|skipif|xfail)\b").unwrap());
     let imports_hypothesis = imports_hypothesis(content);
 
+    let raw_lines: Vec<&str> = content.lines().collect();
     let mut out = Vec::new();
     let mut blocks: Vec<Block> = Vec::new();
     let mut pending = Pending::default();
-    // An open decorator spanning lines: its text so far and paren balance.
-    let mut decorator: Option<(String, i32)> = None;
+    // An open decorator spanning lines: its text so far, paren balance and first line.
+    let mut decorator: Option<(String, i32, usize)> = None;
     let mut docstring: Option<&str> = None;
 
     for (i, raw) in content.lines().enumerate() {
@@ -62,12 +67,13 @@ pub fn scan_python(file: &Path, content: &str) -> Vec<TestFn> {
             }
             continue;
         }
-        if let Some((text, depth)) = decorator.as_mut() {
+        if let Some((text, depth, _)) = decorator.as_mut() {
             text.push_str(t);
             *depth += balance(t);
             if *depth <= 0 {
-                let (text, _) = decorator.take().unwrap_or_default();
-                apply_decorator(&text, &mut pending, mark_re, quoted_id, skip_re);
+                let (text, _, start) = decorator.take().unwrap_or_default();
+                let lines = (start, &raw_lines[start - 1..=i]);
+                apply_decorator(&text, lines, &mut pending, mark_re, quoted_id, skip_re);
             }
             continue;
         }
@@ -76,9 +82,9 @@ pub fn scan_python(file: &Path, content: &str) -> Vec<TestFn> {
         }
         if t.starts_with('#') {
             if let Some(c) = spec_re.captures(t) {
-                pending
-                    .ids
-                    .extend(c[1].split(',').map(|s| s.trim().to_string()));
+                let ids: Vec<String> = c[1].split(',').map(|s| s.trim().to_string()).collect();
+                pending.id_lines.extend(super::at_line(&ids, i + 1));
+                pending.ids.extend(ids);
             }
             continue;
         }
@@ -91,9 +97,10 @@ pub fn scan_python(file: &Path, content: &str) -> Vec<TestFn> {
         if let Some(rest) = t.strip_prefix('@') {
             let depth = balance(rest);
             if depth > 0 {
-                decorator = Some((rest.to_string(), depth));
+                decorator = Some((rest.to_string(), depth, i + 1));
             } else {
-                apply_decorator(rest, &mut pending, mark_re, quoted_id, skip_re);
+                let lines = (i + 1, &raw_lines[i..=i]);
+                apply_decorator(rest, lines, &mut pending, mark_re, quoted_id, skip_re);
             }
             continue;
         }
@@ -102,11 +109,14 @@ pub fn scan_python(file: &Path, content: &str) -> Vec<TestFn> {
         if let Some(c) = class_re.captures(t) {
             let p = std::mem::take(&mut pending);
             let name = c[1].to_string();
+            let mut id_lines = p.id_lines;
+            id_lines.extend(super::at_line(&ids_in_name(&name), i + 1));
             blocks.push(Block {
                 indent,
                 collectable: in_test_scope && name.starts_with("Test"),
                 class: Some(name),
                 ids: p.ids,
+                id_lines,
                 skipped: p.skipped,
             });
             continue;
@@ -123,6 +133,10 @@ pub fn scan_python(file: &Path, content: &str) -> Vec<TestFn> {
                     classes.iter().flat_map(|b| b.ids.clone()).collect();
                 comment_ids.extend(p.ids);
                 dedup(&mut comment_ids);
+                let mut id_lines: Vec<(String, usize)> =
+                    classes.iter().flat_map(|b| b.id_lines.clone()).collect();
+                id_lines.extend(p.id_lines);
+                id_lines.extend(super::at_line(&ids_in_name(func), i + 1));
                 let mut name_ids: Vec<String> = parts.iter().flat_map(|s| ids_in_name(s)).collect();
                 dedup(&mut name_ids);
                 out.push(TestFn {
@@ -131,6 +145,7 @@ pub fn scan_python(file: &Path, content: &str) -> Vec<TestFn> {
                     line: i + 1,
                     comment_ids,
                     name_ids,
+                    id_lines,
                     skipped: p.skipped || classes.iter().any(|b| b.skipped),
                     end_line: block_end(content, i, indent),
                     property: imports_hypothesis && p.given,
@@ -142,6 +157,7 @@ pub fn scan_python(file: &Path, content: &str) -> Vec<TestFn> {
                 class: None,
                 collectable: false,
                 ids: Vec::new(),
+                id_lines: Vec::new(),
                 skipped: false,
             });
             continue;
@@ -183,15 +199,26 @@ pub(super) fn python_functions(content: &str) -> Vec<FnDef> {
 
 fn apply_decorator(
     text: &str,
+    (first, lines): (usize, &[&str]),
     pending: &mut Pending,
     mark_re: &Regex,
     quoted_id: &Regex,
     skip_re: &Regex,
 ) {
     for m in mark_re.captures_iter(text) {
-        pending
-            .ids
-            .extend(quoted_id.captures_iter(&m[1]).map(|c| c[1].to_string()));
+        let ids: Vec<String> = quoted_id
+            .captures_iter(&m[1])
+            .map(|c| c[1].to_string())
+            .collect();
+        // A decorator can span lines: each ID is read from the first line holding it.
+        for id in &ids {
+            let k = lines
+                .iter()
+                .position(|l| l.contains(id.as_str()))
+                .unwrap_or(0);
+            pending.id_lines.push((id.clone(), first + k));
+        }
+        pending.ids.extend(ids);
     }
     if skip_re.is_match(text) {
         pending.skipped = true;

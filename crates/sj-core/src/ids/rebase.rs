@@ -26,6 +26,9 @@ pub struct Renumbered {
     /// its task lines named the ID (IDS-030), then each test file whose links to the ID were
     /// rewritten (IDS-031).
     pub changed: Vec<PathBuf>,
+    /// Each test linked to the old ID whose link could not be rewritten, as (file relative to
+    /// the root, line, test name), so it is not left silently on the base's scenario.
+    pub not_renumbered: Vec<(PathBuf, usize, String)>,
 }
 
 /// Renumber, in the open changes' delta specs under `root`/`spec_root_rel`, each scenario whose
@@ -104,6 +107,7 @@ pub fn rebase(
             file,
             line,
             changed: Vec::new(),
+            not_renumbered: Vec::new(),
         });
     }
     let test_links = if out.is_empty() {
@@ -125,9 +129,10 @@ pub fn rebase(
                 r.changed.push(tasks);
             }
         }
-        for rel in test_links.rewrite(root, &r.from, &r.to)? {
-            r.changed.push(root.join(rel));
-        }
+        let tests = test_links.rewrite(root, &r.from, &r.to)?;
+        r.changed
+            .extend(tests.changed.into_iter().map(|rel| root.join(rel)));
+        r.not_renumbered = tests.not_renumbered;
     }
     Ok(out)
 }
@@ -182,8 +187,10 @@ impl TestLinks {
     }
 
     /// Rewrite, in each test linked to `from` at head and not at the base tip, the link itself:
-    /// the ID in its `spec:` comments and markers, and in its name. Returns the files changed.
-    fn rewrite(&self, root: &Path, from: &str, to: &str) -> Result<Vec<PathBuf>> {
+    /// the ID on each line the scanner read it from (its `spec:` comments, markers, group
+    /// title, class and name). Returns the files changed and, as (file, line, test name), each
+    /// such test whose link some line still holds.
+    fn rewrite(&self, root: &Path, from: &str, to: &str) -> Result<Rewritten> {
         let mut by_file: BTreeMap<&Path, Vec<&testscan::TestFn>> = BTreeMap::new();
         for t in self.head.tests_for(from) {
             if self
@@ -200,67 +207,100 @@ impl TestLinks {
                 by_file.entry(full.file.as_path()).or_default().push(full);
             }
         }
-        let mut changed = Vec::new();
+        let Some(id) = IdRewrite::new(from, to) else {
+            return Ok(Rewritten::default());
+        };
+        let mut out = Rewritten::default();
         for (rel, tests) in by_file {
             let path = root.join(rel);
             let content = std::fs::read_to_string(&path)
                 .with_context(|| format!("cannot read {}", path.display()))?;
             let mut lines: Vec<String> =
                 content.split_inclusive('\n').map(str::to_string).collect();
-            for t in tests {
-                let idx = t.line - 1;
-                if t.comment_ids.iter().any(|i| i == from) {
-                    // The `spec:` comment and marker lines directly above the test.
-                    for i in (0..idx).rev() {
-                        let l = lines[i].trim();
-                        let lead = l.starts_with("//") || l.starts_with('#') || l.starts_with('@');
-                        if !(l.is_empty() || lead) {
-                            break;
-                        }
-                        if l.contains("spec") {
-                            lines[i] = replace_id(&lines[i], from, to);
-                        }
-                    }
-                }
-                if t.name_ids.iter().any(|i| i == from) && idx < lines.len() {
-                    lines[idx] = replace_id(&lines[idx], from, to);
+            let link_lines = |t: &testscan::TestFn| -> BTreeSet<usize> {
+                t.id_lines
+                    .iter()
+                    .filter(|(i, _)| i == from)
+                    .map(|(_, l)| *l)
+                    .collect()
+            };
+            // Each line rewritten once, though several tests may read the ID from it.
+            let mut rewritten = BTreeSet::new();
+            for line in tests.iter().flat_map(|t| link_lines(t)) {
+                let new = lines.get(line.wrapping_sub(1)).and_then(|l| id.apply(l));
+                if let Some(new) = new {
+                    lines[line - 1] = new;
+                    rewritten.insert(line);
                 }
             }
-            let out = lines.concat();
-            if out != content {
-                std::fs::write(&path, out)
+            for t in &tests {
+                let held = link_lines(t);
+                if held.is_empty() || !held.is_subset(&rewritten) {
+                    out.not_renumbered
+                        .push((rel.to_path_buf(), t.line, t.name.clone()));
+                }
+            }
+            let new_content = lines.concat();
+            if new_content != content {
+                std::fs::write(&path, new_content)
                     .with_context(|| format!("cannot write {}", path.display()))?;
-                changed.push(rel.to_path_buf());
+                out.changed.push(rel.to_path_buf());
             }
         }
-        Ok(changed)
+        Ok(out)
     }
 }
 
-/// `line` with each whole occurrence of the ID `from` replaced by `to`: as written (`MATH-002`),
-/// or as a name's `_`-separated segments (`math_002`, `MATH_002`), keeping the prefix's case.
-fn replace_id(line: &str, from: &str, to: &str) -> String {
-    let (Some((fp, fnum)), Some((tp, tnum))) = (from.rsplit_once('-'), to.rsplit_once('-')) else {
-        return line.to_string();
-    };
-    let re = Regex::new(&format!(
-        r"(?i)(^|[^A-Za-z0-9])({}[-_]){}($|[^0-9])",
-        regex::escape(fp),
-        regex::escape(fnum)
-    ))
-    .unwrap();
-    re.replace_all(line, |c: &regex::Captures| {
-        let written = &c[2];
-        let prefix = &written[..written.len() - 1];
-        let sep = &written[written.len() - 1..];
-        let new_prefix = if prefix.chars().all(|ch| !ch.is_ascii_uppercase()) {
-            tp.to_ascii_lowercase()
-        } else {
-            tp.to_string()
-        };
-        format!("{}{new_prefix}{sep}{tnum}{}", &c[1], &c[3])
-    })
-    .into_owned()
+/// What [`TestLinks::rewrite`] did for one ID.
+#[derive(Default)]
+struct Rewritten {
+    changed: Vec<PathBuf>,
+    not_renumbered: Vec<(PathBuf, usize, String)>,
+}
+
+/// Replaces each whole occurrence of one ID with another: as written (`MATH-002`), or as a
+/// name's `_`-separated segments (`math_002`, `MATH_002`), keeping the prefix's case.
+struct IdRewrite {
+    re: Regex,
+    prefix: String,
+    num: String,
+}
+
+impl IdRewrite {
+    fn new(from: &str, to: &str) -> Option<Self> {
+        let (fp, fnum) = from.rsplit_once('-')?;
+        let (tp, tnum) = to.rsplit_once('-')?;
+        let re = Regex::new(&format!(
+            r"(?i)(^|[^A-Za-z0-9])({}[-_]){}($|[^0-9])",
+            regex::escape(fp),
+            regex::escape(fnum)
+        ))
+        .ok()?;
+        Some(IdRewrite {
+            re,
+            prefix: tp.to_string(),
+            num: tnum.to_string(),
+        })
+    }
+
+    /// `line` with the ID replaced, or `None` when it doesn't hold the ID.
+    fn apply(&self, line: &str) -> Option<String> {
+        if !self.re.is_match(line) {
+            return None;
+        }
+        let out = self.re.replace_all(line, |c: &regex::Captures| {
+            let written = &c[2];
+            let prefix = &written[..written.len() - 1];
+            let sep = &written[written.len() - 1..];
+            let new_prefix = if prefix.chars().all(|ch| !ch.is_ascii_uppercase()) {
+                self.prefix.to_ascii_lowercase()
+            } else {
+                self.prefix.clone()
+            };
+            format!("{}{new_prefix}{sep}{}{}", &c[1], self.num, &c[3])
+        });
+        Some(out.into_owned())
+    }
 }
 
 /// Whether a 1-based line of `content` lies under `## ADDED Requirements`.

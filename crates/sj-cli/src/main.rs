@@ -3064,6 +3064,10 @@ fn ids_rebase_cmd(root: &Path, spec_root: Option<PathBuf>, base: &str) -> Result
             let shown = f.strip_prefix(root).unwrap_or(f);
             println!("  {}", shown.display().to_string().replace('\\', "/"));
         }
+        for (file, line, test) in &r.not_renumbered {
+            let shown = file.display().to_string().replace('\\', "/");
+            println!("  not renumbered: {shown}:{line} {test}");
+        }
     }
     Ok(ExitCode::SUCCESS)
 }

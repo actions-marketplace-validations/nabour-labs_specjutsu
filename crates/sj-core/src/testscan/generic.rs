@@ -40,10 +40,13 @@ pub fn scan_generic(file: &Path, content: &str, pattern: &Regex) -> Vec<TestFn> 
 
     let mut out = Vec::new();
     let mut pending_ids: Vec<String> = Vec::new();
+    let mut pending_lines: Vec<(String, usize)> = Vec::new();
     let mut next = decls.iter().peekable();
     for (i, line) in lines.iter().enumerate() {
         if let Some(c) = spec_re.captures(line) {
-            pending_ids.extend(c[1].split(',').map(|s| s.trim().to_string()));
+            let ids: Vec<String> = c[1].split(',').map(|s| s.trim().to_string()).collect();
+            pending_lines.extend(super::at_line(&ids, i + 1));
+            pending_ids.extend(ids);
             continue;
         }
         let decl = next.next_if(|d| d.line == i);
@@ -51,6 +54,7 @@ pub fn scan_generic(file: &Path, content: &str, pattern: &Regex) -> Vec<TestFn> 
             continue;
         }
         let comment_ids = std::mem::take(&mut pending_ids);
+        let mut id_lines = std::mem::take(&mut pending_lines);
         let Some(decl) = decl.filter(|d| d.test) else {
             continue;
         };
@@ -59,6 +63,7 @@ pub fn scan_generic(file: &Path, content: &str, pattern: &Regex) -> Vec<TestFn> 
         if comment_ids.is_empty() && name_ids.is_empty() {
             continue;
         }
+        id_lines.extend(super::at_line(&name_ids, i + 1));
         let end = body_end(&lines, i, next.peek().map(|d| d.line));
         out.push(TestFn {
             name: name.to_string(),
@@ -67,6 +72,7 @@ pub fn scan_generic(file: &Path, content: &str, pattern: &Regex) -> Vec<TestFn> 
             end_line: end + 1,
             comment_ids,
             name_ids,
+            id_lines,
             generic_name: Some(decl.name.clone()),
             ..TestFn::default()
         });
