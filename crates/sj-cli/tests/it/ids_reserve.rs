@@ -371,7 +371,10 @@ fn ids_036_archiving_releases_the_unused_reservations() {
         .iter()
         .filter(|r| r["change"] == "add-login")
         .collect();
-    assert!(left.is_empty(), "ids.json still holds for add-login: {left:?}");
+    assert!(
+        left.is_empty(),
+        "ids.json still holds for add-login: {left:?}"
+    );
 
     // The archived specs use AUTH-005..006 and AUTH-007 was released: 7 is next.
     let next = reserve(&main, "add-logout", "AUTH", "1");
