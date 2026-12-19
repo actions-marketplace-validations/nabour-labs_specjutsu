@@ -10,7 +10,7 @@ Files: crates/sj-adapters/src/claude.rs, crates/sj-adapters/src/global.rs, crate
 
 ## 2. Skill check
 Files: crates/sj-adapters/src/skills.rs, crates/sj-adapters/tests/skills.rs
-- [ ] 2.1 Check Claude-only skills, require `disable-model-invocation: true` (SKILL-070)
+- [x] 2.1 Check Claude-only skills, require `disable-model-invocation: true` (SKILL-070)
 
 ## 3. The skill
 Files: skills/sj-orchestrate/**, crates/sj-adapters/assets/skills/sj-orchestrate/**, crates/sj-adapters/tests/skills.rs
