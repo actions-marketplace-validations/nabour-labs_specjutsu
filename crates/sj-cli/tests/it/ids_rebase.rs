@@ -274,7 +274,9 @@ fn ids_030_task_lines_follow_the_new_id() {
         .map(|l| l.trim())
         .collect();
     assert!(
-        files.iter().any(|f| f.contains("changes/mult/specs/math/spec.md")),
+        files
+            .iter()
+            .any(|f| f.contains("changes/mult/specs/math/spec.md")),
         "no indented line for the delta spec under the renumbered line:\n{out}"
     );
     assert!(
