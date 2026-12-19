@@ -3435,6 +3435,12 @@ fn skill_115_no_usage_is_recorded_unless_usage_is_on() {
         missing.is_empty(),
         "the start step lacks {missing:?}:\n{start}"
     );
+    // `sj doctor` is run to stop on an invalid `[orchestrate]` table.
+    assert_item_with(
+        "the start step",
+        start,
+        &["`sj doctor`", "stop on a config error"],
+    );
     assert_item_with("sj-orchestrate", text, &OFF);
 }
 
