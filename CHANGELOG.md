@@ -24,6 +24,13 @@ All notable changes are recorded here. The format follows
   own words quoted in its brief are the yes for the steps they name; the brief's other text,
   including an agent's account of what the user wants, is not.
   Run `sj update` to get the new text.
+- The Claude Code subagents in `.claude/agents/` get a `tools:` line naming only the tools their
+  stage uses. `sj-review` gets `Read, Grep, Glob, Bash, Skill, Monitor, TaskStop`: no Edit,
+  Write or NotebookEdit, so it can't edit files with them. It keeps Bash, so it is not fully
+  read-only. `sj-tests`, `sj-single`, `sj-implement` and `sj-finish` also get Edit and Write. No
+  subagent gets `Agent`, web tools or MCP tools any more. To give one an MCP server back, add
+  `mcp__<server>__*` to the `tools:` line in its file; `sj update` keeps an edited agent file.
+  The next `sj update` rewrites unedited agent files to add the line.
 
 ## [0.7.2] - 2026-12-18
 
