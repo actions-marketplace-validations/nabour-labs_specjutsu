@@ -215,3 +215,62 @@ impl Drop for Lock {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Write `ids.lock` in `dir` holding `token`, last modified 10 minutes ago.
+    fn stale_lock(dir: &Path, token: &str) -> PathBuf {
+        let path = dir.join("ids.lock");
+        std::fs::write(&path, token).unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(SystemTime::now() - Duration::from_secs(600))
+            .unwrap();
+        path
+    }
+
+    // spec: IDS-032
+    #[test]
+    fn ids_032_a_late_stale_takeover_leaves_the_next_holders_lock() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let path = stale_lock(dir, "4242-1");
+        let id = stale_id(&path).expect("a 10-minute-old lock is stale");
+
+        // One run takes the stale lock over and the next run takes the lock.
+        take_over(dir, &path, &id);
+        let next = Lock::take(dir).unwrap();
+
+        // A second run that saw the same stale lock now tries to take it over too.
+        take_over(dir, &path, &id);
+
+        assert!(path.exists(), "the next holder's ids.lock was removed");
+        assert!(
+            next.ours(),
+            "ids.lock no longer holds the next holder's token"
+        );
+    }
+
+    // spec: IDS-032
+    #[test]
+    fn ids_032_a_taken_over_lock_leaves_the_new_holders_lock_on_drop() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let lock = Lock::take(dir).unwrap();
+        let path = dir.join("ids.lock");
+
+        // Another run took our lock over as stale and now holds it.
+        std::fs::write(&path, "4242-2").unwrap();
+        drop(lock);
+
+        assert!(
+            path.exists(),
+            "dropping our lock removed the new holder's ids.lock"
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "4242-2");
+    }
+}
