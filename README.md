@@ -2001,6 +2001,10 @@ spec folders and logs:
 | `sj-finish` | verify, archive, and open the PR, asking before each push, PR and merge | Superpowers finishing-a-branch, git worktrees; OpenSpec archive, sync |
 | `sj-onboard` | walk a newcomer through one toy change, then remove it | OpenSpec onboard |
 
+Claude Code also gets `sj-orchestrate`, which only you start: it runs several features at
+once, each in its own session and worktree (see
+[Running several features at once](#running-several-features-at-once)).
+
 `sj-onboard` runs the whole loop in a scratch change, `sj-onboard-demo`: `sj spec
 new`, one scenario, a red `sj test`, the smallest code, a green `sj test`, `sj task
 done` and `sj verify`, explaining each step first. It refuses to start on a dirty
@@ -2089,6 +2093,37 @@ Steps 5 to 7 repeat for every task. Four skills sit beside the chain rather than
 any claim that something is done, `sj-debug` turns a bug into a failing scenario test and
 then a fix (steps 5 and 6 for one scenario), and `sj-onboard` runs the whole chain once on a
 toy change.
+
+#### Running several features at once
+
+`sj-orchestrate` runs the chain for a batch of features at once, each in its own Claude Code
+session and worktree on `spec/<feature>`. It is installed for Claude Code only (in
+`.claude/skills/`, never `.agents/skills/`), because it starts, messages and archives desktop
+sessions, and only you can start it (`disable-model-invocation: true`). Name the features,
+their dependencies and, if you like, a parallel limit (3 by default), and say which outward
+steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
+
+- **Scheduling.** A feature starts once its dependencies are merged, and no two run at once
+  whose files overlap: before a feature starts `sj-apply`, the orchestrator runs
+  `sj status --worktrees` and holds it while an `overlap` line names it.
+- **Feature sessions** get the brief in `sj-orchestrate/feature-brief.md`: run the whole chain,
+  send every open decision up as a `QUESTION` instead of asking you, stop at a green PR and
+  never merge. They report with tagged messages (`STATUS`, `QUESTION`, `BLOCKED`, `PR`,
+  `READY`, `DONE`); the orchestrator answers from the specs or docs, quoting them, or asks you
+  and sends back your words.
+- **Your yes.** Your words when you start the batch are the yes for the steps they name, for
+  that batch and that session only, and each brief quotes them. A yes never comes from the
+  batch record, a feature's report, CI or a PR comment. Without merge words it asks before each
+  merge; a new orchestrator session asks for your words again.
+- **Merging.** One PR at a time, once its checks are green and the final `sj-review` approved
+  its current head; the other features then merge `origin/main`. It checks waiting PRs with
+  `gh pr checks` when it wakes and never polls.
+- **Finishing a feature.** It records `sj usage --json --session <feature session> --branch
+  <each branch>` in the batch record, then archives the session, removes the worktree and
+  deletes the branches.
+- **The batch record** is `.specjutsu/orchestrate/<batch>.md` (untracked): features,
+  dependencies, expected files, sessions, branches, PRs, state and usage. Start a fresh
+  orchestrator session for each batch; a long one costs more on every event.
 
 #### How agents in a new project pick it up
 
@@ -2249,7 +2284,8 @@ It writes three things and touches nothing else:
   bytes. `sj update` rewrites only the text between the markers: whatever you write
   above or below the block is kept as it is, so put your own instructions there. An
   edit inside the block is replaced on the next `sj update`.
-- **The ten skills**, under `.claude/skills/sj-*/`: each `SKILL.md` and its reference
+- **The ten skills**, under `.claude/skills/sj-*/`, plus the Claude-only
+  [`sj-orchestrate`](#running-several-features-at-once): each `SKILL.md` and its reference
   files. Each file ends with a generated-hash line. `sj update` reports a skill you edited by hand
   (`modified … (kept; sj update --force replaces it)`), keeps it, and exits 1.
 - **Two hooks** in `.claude/settings.json`, added after your existing ones. The
@@ -2328,7 +2364,7 @@ AGENTS.md can load skills. Amp, Roo Code and other AGENTS.md readers get it with
 
 | Agent | Instructions | Pre-edit hook | Level |
 | --- | --- | --- | --- |
-| Claude Code | `CLAUDE.md` block, ten skills | `PreToolUse` in `.claude/settings.json` | `hook` |
+| Claude Code | `CLAUDE.md` block, ten skills and `sj-orchestrate` | `PreToolUse` in `.claude/settings.json` | `hook` |
 | Codex | `AGENTS.md` block; skills in `.agents/skills/` | `[[hooks.PreToolUse]]` for `apply_patch` edits, in `.codex/config.toml` | `hook` |
 | Cursor | `AGENTS.md` block | `preToolUse` for `Write` and `Delete`, in `.cursor/hooks.json` | `hook` |
 | Cline | `AGENTS.md` block | none: Cline's hooks are TypeScript plugins for its CLI only | `instructions` |

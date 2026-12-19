@@ -7,6 +7,11 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `sj-orchestrate`, a Claude Code skill only you start, runs a batch of features at once: one
+  session and worktree per feature through the whole chain, no two with overlapping files at
+  once, dependencies first, merges one green and approved PR at a time on your start words,
+  records `sj usage` before archiving each session and cleans up its worktree and branches.
+  `sj update` installs it in `.claude/skills/` only, and the `CLAUDE.md` block names it.
 - `sj status --worktrees`: every worktree's open changes, each read from that worktree's own
   spec root and ledger, with `missing` for a worktree whose folder is gone. It names each pair
   of open changes in different worktrees whose `Files:` globs can touch the same path
