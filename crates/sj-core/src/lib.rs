@@ -18,6 +18,7 @@ pub mod ids;
 pub mod import;
 pub mod ledger;
 pub mod linediff;
+pub mod local;
 pub mod migrate;
 pub mod registry;
 pub mod run;

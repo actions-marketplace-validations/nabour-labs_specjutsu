@@ -12,6 +12,8 @@ use anyhow::{bail, Context, Result};
 use crate::authoring::blocks;
 use crate::spec;
 
+pub mod reserve;
+
 /// One ID `sj ids --write` would insert.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Assignment {

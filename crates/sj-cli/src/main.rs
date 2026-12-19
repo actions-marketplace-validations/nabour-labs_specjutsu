@@ -491,6 +491,12 @@ enum IdsCommand {
         #[arg(long)]
         write: bool,
     },
+    /// Reserve the next <n> free numbers of <PREFIX> for <change>, shared by every worktree.
+    Reserve {
+        change: String,
+        prefix: String,
+        n: u64,
+    },
 }
 
 #[derive(Subcommand)]
@@ -870,6 +876,21 @@ fn run() -> Result<ExitCode> {
             spec_root,
             ..
         } => ids_prefixes_cmd(&root, spec_root, write),
+        Command::Ids {
+            command: Some(IdsCommand::Reserve { change, prefix, n }),
+            root,
+            spec_root,
+            ..
+        } => {
+            let (_, spec_root) = config_and_spec_root(&root, spec_root)?;
+            let r =
+                sj_core::ids::reserve::reserve(&root, &root.join(spec_root), &change, &prefix, n)?;
+            println!(
+                "reserved {}-{:03}..{:03} for {}",
+                r.prefix, r.from, r.to, r.change
+            );
+            Ok(ExitCode::SUCCESS)
+        }
         Command::Ids {
             command: None,
             write,
