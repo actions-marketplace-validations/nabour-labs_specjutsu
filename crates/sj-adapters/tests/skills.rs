@@ -2408,3 +2408,119 @@ fn skill_062_sj_finish_agent_needs_its_own_yes_for_a_force_push() {
          brief, even after the push had one: {sentences:?}"
     );
 }
+
+/// Whitespace-flattened, lower-cased text with backticks and curly quotes as `"`.
+fn flatten_for_finish(text: &str) -> String {
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+        .replace(['\u{201c}', '\u{201d}', '`'], "\"")
+}
+
+/// The flattened `sj-finish/SKILL.md` section whose heading starts with `heading`
+/// (lower case, without `## `), up to the next `## ` heading.
+fn sj_finish_section(heading: &str) -> String {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-finish")
+        .unwrap();
+    let flat = flatten_for_finish(text);
+    let start = flat
+        .find(&format!("## {heading}"))
+        .unwrap_or_else(|| panic!("sj-finish must have a \"## {heading}\" section: {flat}"));
+    let section = &flat[start..];
+    match section[3..].find("## ") {
+        Some(end) => section[..end + 3].to_string(),
+        None => section.to_string(),
+    }
+}
+
+/// Sentences split on ". " so paths such as `../repo` stay whole.
+fn sentences_of(text: &str) -> Vec<&str> {
+    text.split(". ").map(str::trim).collect()
+}
+
+// spec: SKILL-065
+#[test]
+fn skill_065_the_worktree_starts_from_the_latest_default_branch() {
+    let section = sj_finish_section("before you start");
+    for want in [
+        "git fetch origin",
+        "git pull --ff-only",
+        "git worktree add ../<repo>-<change> -b spec/<change> origin/<default>",
+    ] {
+        assert!(
+            section.contains(want),
+            "the branch-per-change section lacks {want:?}: {section}"
+        );
+    }
+    assert!(
+        sentences_of(&section).iter().any(|s| s.contains("pull")
+            && s.contains("fail")
+            && s.contains("stop")
+            && s.contains("tell the user")),
+        "the branch-per-change section must say to stop and tell the user when the pull \
+         fails: {section}"
+    );
+}
+
+// spec: SKILL-066
+#[test]
+fn skill_066_the_branch_merges_the_latest_default_branch_before_the_pr() {
+    let section = sj_finish_section("3. open the pr");
+    let merge = section
+        .find("git merge origin/<default>")
+        .unwrap_or_else(|| {
+            panic!("the PR section must name git merge origin/<default>: {section}")
+        });
+    let fetch = section
+        .find("git fetch origin")
+        .unwrap_or_else(|| panic!("the PR section must name git fetch origin: {section}"));
+    assert!(fetch < merge, "fetch must come before the merge: {section}");
+    assert!(
+        section[merge..].contains("sj verify <change>"),
+        "the PR section must run sj verify <change> after the merge: {section}"
+    );
+    let sentences = sentences_of(&section);
+    assert!(
+        sentences
+            .iter()
+            .any(|s| s.contains("verify: ok") && s.contains("push")),
+        "the PR section must say only verify: ok goes on to the push: {section}"
+    );
+    assert!(
+        sentences
+            .iter()
+            .any(|s| s.contains("merge") && s.contains("rather than rebase")),
+        "the PR section must say to merge rather than rebase: {section}"
+    );
+}
+
+// spec: SKILL-067
+#[test]
+fn skill_067_the_sj_finish_subagent_updates_the_branch_before_it_opens_a_pr() {
+    let (_, _, _, _, body) = sj_adapters::claude::AGENTS
+        .iter()
+        .find(|(name, _, _, _, _)| *name == "sj-finish")
+        .unwrap();
+    let flat = flatten_for_finish(body);
+    let sentences = sentences_of(&flat);
+    assert!(
+        sentences.iter().any(|s| s.contains("before")
+            && s.contains("pr")
+            && s.contains("git fetch origin")
+            && s.contains("origin/<default>")
+            && s.contains("sj verify")),
+        "the sj-finish subagent must fetch, merge origin/<default> and run sj verify before \
+         it opens a PR: {flat}"
+    );
+    assert!(
+        sentences.iter().any(|s| s.contains("conflict")
+            && s.contains("stop")
+            && s.contains("report")
+            && s.contains("behaviour")),
+        "the sj-finish subagent must stop and report a conflict it cannot settle without \
+         changing behaviour: {flat}"
+    );
+}
