@@ -8,9 +8,11 @@ use std::sync::OnceLock;
 use anyhow::{Context, Result};
 use regex::Regex;
 
+use crate::config::Config;
 use crate::gate::base_spec_root;
 use crate::git::Git;
-use crate::spec;
+use crate::spec::{self, Scenario};
+use crate::{testscan, trace};
 
 /// One ID `sj ids rebase` renumbered.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,14 +23,21 @@ pub struct Renumbered {
     pub file: PathBuf,
     pub line: usize,
     /// The files the rewrite changed: the delta spec, then the change's `tasks.md` if any of
-    /// its task lines named the ID (IDS-030).
+    /// its task lines named the ID (IDS-030), then each test file whose links to the ID were
+    /// rewritten (IDS-031).
     pub changed: Vec<PathBuf>,
 }
 
 /// Renumber, in the open changes' delta specs under `root`/`spec_root_rel`, each scenario whose
 /// ID clashes with `base` (taken on the base tip, or duplicated at head) and whose text the base
-/// tip doesn't have under that ID. Each takes the next free number.
-pub fn rebase(root: &Path, spec_root_rel: &Path, base: &str) -> Result<Vec<Renumbered>> {
+/// tip doesn't have under that ID. Each takes the next free number, and the tests linked to it
+/// at head but not at the base tip follow it.
+pub fn rebase(
+    root: &Path,
+    config: &Config,
+    spec_root_rel: &Path,
+    base: &str,
+) -> Result<Vec<Renumbered>> {
     let git = Git::new(root);
     let base_sha = git.resolve(base)?;
     let head_sha = git.resolve("HEAD")?;
@@ -52,11 +61,13 @@ pub fn rebase(root: &Path, spec_root_rel: &Path, base: &str) -> Result<Vec<Renum
     // The open changes' identified scenarios under `## ADDED Requirements`, the only ones
     // renumbered (IDS-039): (ID, file, line, name, text).
     let mut in_changes = Vec::new();
+    let mut head_scenarios = Vec::new();
     for file in spec::discover_spec_files(&head_spec_root)? {
         let content = std::fs::read_to_string(&file)
             .with_context(|| format!("cannot read {}", file.display()))?;
         let added = added_lines(&content);
         for (s, text) in spec::scenario_texts(&file, &content) {
+            head_scenarios.push(s.clone());
             let Some(id) = s.id else { continue };
             if file.starts_with(&changes_dir) && added(s.line) {
                 in_changes.push((id.clone(), file.clone(), s.line, s.name, text.clone()));
@@ -95,6 +106,11 @@ pub fn rebase(root: &Path, spec_root_rel: &Path, base: &str) -> Result<Vec<Renum
             changed: Vec::new(),
         });
     }
+    let test_links = if out.is_empty() {
+        TestLinks::default()
+    } else {
+        TestLinks::new(root, config, &git, &base_sha, &spec_root, &head_scenarios)?
+    };
     for r in &mut out {
         rewrite_heading(r)?;
         r.changed.push(r.file.clone());
@@ -109,8 +125,142 @@ pub fn rebase(root: &Path, spec_root_rel: &Path, base: &str) -> Result<Vec<Renum
                 r.changed.push(tasks);
             }
         }
+        for rel in test_links.rewrite(root, &r.from, &r.to)? {
+            r.changed.push(root.join(rel));
+        }
     }
     Ok(out)
+}
+
+/// The tests the trace matcher links to each ID at head and at the base tip.
+#[derive(Default)]
+struct TestLinks {
+    head: trace::Report,
+    head_tests: Vec<testscan::TestFn>,
+    /// (ID, file, test name) of each link on the base tip.
+    base: BTreeSet<(String, PathBuf, String)>,
+}
+
+impl TestLinks {
+    fn new(
+        root: &Path,
+        config: &Config,
+        git: &Git,
+        base_sha: &str,
+        spec_root: &str,
+        head_scenarios: &[Scenario],
+    ) -> Result<Self> {
+        let head_tests = testscan::scan_project(root, config)?.tests;
+        let head = trace::build_report(head_scenarios, &head_tests);
+
+        let paths = git.ls_tree(base_sha)?;
+        let base_root = base_spec_root(git, base_sha, spec_root, &paths);
+        let mut scenarios = Vec::new();
+        for path in &paths {
+            if spec::is_spec_path(path, &base_root) {
+                scenarios.extend(spec::parse_scenarios(
+                    Path::new(path),
+                    &git.show(base_sha, path)?,
+                ));
+            }
+        }
+        let tests = testscan::scan_listed(root, config, &paths, |p| git.show(base_sha, p))?;
+        let base = trace::build_report(&scenarios, &tests)
+            .mapped
+            .into_iter()
+            .flat_map(|m| {
+                m.tests
+                    .into_iter()
+                    .map(move |t| (m.id.clone(), t.file, t.name))
+            })
+            .collect();
+        Ok(TestLinks {
+            head,
+            head_tests,
+            base,
+        })
+    }
+
+    /// Rewrite, in each test linked to `from` at head and not at the base tip, the link itself:
+    /// the ID in its `spec:` comments and markers, and in its name. Returns the files changed.
+    fn rewrite(&self, root: &Path, from: &str, to: &str) -> Result<Vec<PathBuf>> {
+        let mut by_file: BTreeMap<&Path, Vec<&testscan::TestFn>> = BTreeMap::new();
+        for t in self.head.tests_for(from) {
+            if self
+                .base
+                .contains(&(from.to_string(), t.file.clone(), t.name.clone()))
+            {
+                continue;
+            }
+            let full = self
+                .head_tests
+                .iter()
+                .find(|f| f.file == t.file && f.line == t.line && f.name == t.name);
+            if let Some(full) = full {
+                by_file.entry(full.file.as_path()).or_default().push(full);
+            }
+        }
+        let mut changed = Vec::new();
+        for (rel, tests) in by_file {
+            let path = root.join(rel);
+            let content = std::fs::read_to_string(&path)
+                .with_context(|| format!("cannot read {}", path.display()))?;
+            let mut lines: Vec<String> =
+                content.split_inclusive('\n').map(str::to_string).collect();
+            for t in tests {
+                let idx = t.line - 1;
+                if t.comment_ids.iter().any(|i| i == from) {
+                    // The `spec:` comment and marker lines directly above the test.
+                    for i in (0..idx).rev() {
+                        let l = lines[i].trim();
+                        let lead = l.starts_with("//") || l.starts_with('#') || l.starts_with('@');
+                        if !(l.is_empty() || lead) {
+                            break;
+                        }
+                        if l.contains("spec") {
+                            lines[i] = replace_id(&lines[i], from, to);
+                        }
+                    }
+                }
+                if t.name_ids.iter().any(|i| i == from) && idx < lines.len() {
+                    lines[idx] = replace_id(&lines[idx], from, to);
+                }
+            }
+            let out = lines.concat();
+            if out != content {
+                std::fs::write(&path, out)
+                    .with_context(|| format!("cannot write {}", path.display()))?;
+                changed.push(rel.to_path_buf());
+            }
+        }
+        Ok(changed)
+    }
+}
+
+/// `line` with each whole occurrence of the ID `from` replaced by `to`: as written (`MATH-002`),
+/// or as a name's `_`-separated segments (`math_002`, `MATH_002`), keeping the prefix's case.
+fn replace_id(line: &str, from: &str, to: &str) -> String {
+    let (Some((fp, fnum)), Some((tp, tnum))) = (from.rsplit_once('-'), to.rsplit_once('-')) else {
+        return line.to_string();
+    };
+    let re = Regex::new(&format!(
+        r"(?i)(^|[^A-Za-z0-9])({}[-_]){}($|[^0-9])",
+        regex::escape(fp),
+        regex::escape(fnum)
+    ))
+    .unwrap();
+    re.replace_all(line, |c: &regex::Captures| {
+        let written = &c[2];
+        let prefix = &written[..written.len() - 1];
+        let sep = &written[written.len() - 1..];
+        let new_prefix = if prefix.chars().all(|ch| !ch.is_ascii_uppercase()) {
+            tp.to_ascii_lowercase()
+        } else {
+            tp.to_string()
+        };
+        format!("{}{new_prefix}{sep}{tnum}{}", &c[1], &c[3])
+    })
+    .into_owned()
 }
 
 /// Whether a 1-based line of `content` lies under `## ADDED Requirements`.

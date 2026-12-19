@@ -3054,7 +3054,7 @@ fn print_task_outcome(outcome: sj_core::agent_loop::task::Outcome) -> bool {
 fn ids_rebase_cmd(root: &Path, spec_root: Option<PathBuf>, base: &str) -> Result<ExitCode> {
     let config = sj_core::config::load(root)?;
     let spec_root = spec_root.unwrap_or_else(|| PathBuf::from(&config.spec_root));
-    let renumbered = sj_core::ids::rebase(root, &spec_root, base)?;
+    let renumbered = sj_core::ids::rebase(root, &config, &spec_root, base)?;
     if renumbered.is_empty() {
         println!("0 clashes");
     }
