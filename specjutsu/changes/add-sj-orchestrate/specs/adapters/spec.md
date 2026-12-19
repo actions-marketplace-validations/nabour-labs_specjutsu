@@ -31,3 +31,16 @@ features at once. The `AGENTS.md` block SHALL NOT name it.
 #### Scenario: ADAPT-119 Only the CLAUDE.md block names sj-orchestrate
 - **WHEN** `sj update` writes the `CLAUDE.md` block and the `AGENTS.md` block
 - **THEN** the `CLAUDE.md` block's `Also:` line names `sj-orchestrate` and the `AGENTS.md` block does not
+
+## MODIFIED Requirements
+
+### Requirement: Skills are shared through .agents/skills
+When an installed agent other than Claude Code reads skills from `.agents/skills/`, `sj init` SHALL write the shared `sj-*` skills there with the same content rules as `.claude/skills/`. Claude Code SHALL keep its copy under `.claude/skills/`, which also holds the Claude-only skills; skills SHALL be written as files, not symbolic links. `sj update` SHALL keep both copies in step, keep hand-edited skills unless `--force`, and `sj init --remove-agents` SHALL delete `.agents/skills/sj-*` once no installed agent reads that folder.
+
+#### Scenario: ADAPT-032 [keep] Codex and Gemini share one skills folder
+- **WHEN** `sj init --agents claude,codex,gemini` runs
+- **THEN** each shared `sj-*` skill exists once under `.agents/skills/` and once under `.claude/skills/`, and the two copies of `sj-apply/SKILL.md` are byte-identical
+
+#### Scenario: ADAPT-033 Removing the last reader removes the shared skills
+- **WHEN** `codex` and `gemini` are installed, `sj init --remove-agents codex` runs, then `sj init --remove-agents gemini` runs
+- **THEN** `.agents/skills/sj-apply/SKILL.md` still exists after the first removal and is gone after the second, and any non-`sj-` skill in `.agents/skills/` is untouched
