@@ -12,7 +12,7 @@ Files: crates/sj-core/src/agent_loop/**, crates/sj-core/src/authoring/**, crates
 - [x] 2.2 Skip small and bug changes (LOOP-209)
 - [x] 2.3 Unreadable approval line (LOOP-210)
 - [x] 2.4 Status line and JSON field (LOOP-211)
-- [ ] 2.5 Next warning line (LOOP-212)
+- [x] 2.5 Next warning line (LOOP-212)
 
 ## 3. Gate
 Files: crates/sj-core/src/gate.rs, crates/sj-core/src/gate/**, crates/sj-cli/tests/**
