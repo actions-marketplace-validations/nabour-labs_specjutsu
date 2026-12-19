@@ -14,11 +14,12 @@ in the main checkout on the default branch, in the desktop app: you need its ses
 
 1. Pull the default branch (`git pull --ff-only`) and follow the project's own rules
    (`CLAUDE.md`, `AGENTS.md`, hooks), such as its git identity. Read `[orchestrate]` in
-   `specjutsu.toml` and run `sj doctor`. With `usage` false or absent (the default), the
-   batch runs no `sj usage` and records no usage, for a feature or at the end of the batch.
-2. Read the batch record and run `sj status` and `sj status --worktrees`. List the linked
+   `specjutsu.toml`, run `sj doctor` and stop on a config error. With `usage` false or
+   absent (the default), the batch runs no `sj usage` and records no usage, for a
+   feature or at the end of the batch.
+2. Read the batch record; run `sj status` and `sj status --worktrees`. List the linked
    sessions (`list_sessions` with `linked: true`). A feature whose session is gone goes back
-   to waiting, unless its PR merged: then it is finished: run "Feature done" for it.
+   to waiting, unless its PR merged: then it is finished: run "Feature done".
    If it left a worktree and a `spec/<feature>` branch, remove the worktree, then name the
    branch in its brief to reuse, or delete it.
 3. Report in a few lines: done, in flight, next up.
@@ -34,13 +35,13 @@ in the main checkout on the default branch, in the desktop app: you need its ses
 - A new orchestrator session doesn't inherit a yes: ask for the start words again.
 - Keep the batch in `.specjutsu/orchestrate/<batch>.md`, never staged or committed: per
   feature its dependencies, expected files, change, session, worktree, branch, PR, state
-  and usage, plus the user's to-dos.
+  and usage (if on), plus the user's to-dos.
 
 ## Starting a feature
 
 - A feature starts only once its dependencies are merged. At most the user's parallel limit
   run at once, 3 if the user gave none.
-- Before starting a feature, compare its expected files with the running features'. If
+- Before starting a feature, compare its expected files with running features'. If
   they overlap, hold it until the other one merges.
 - Run `sj ids reserve <change> <PREFIX> <n>`, then start one session per feature
   (`start_session`), in a worktree from freshly pulled main, with the brief in
@@ -60,8 +61,8 @@ Feature sessions send you one tag per message, which wakes you.
 - `QUESTION`: answer it yourself only from the specs or docs, never a yes to an outward
   action, and quote the passage. Otherwise ask the user and send the answer back quoting
   the user's words.
-- `BLOCKED`: the feature needs the user (an account, a key). Ask the user. It
-  frees the slot.
+- `BLOCKED`: the feature needs the user (an account, a key): ask the user. It frees
+  the slot.
 - `PR`: bind the PR (`bind_pr`) and turn on the PR monitor with Auto-fix (`set_monitor`).
   Both act on your session: forward each CI or review event to the feature session
   (`send_message`) and never fix it yourself.
@@ -80,7 +81,7 @@ Feature sessions send you one tag per message, which wakes you.
   Delete the remote branch separately (`git push origin --delete <branch>`).
 - Send `MERGED` to the feature. Ask the other running sessions to merge `origin/main`.
 - Auto-fix doesn't wake you when checks turn green. Each time you wake, run `gh pr checks`
-  on the PRs waiting to merge. Don't poll.
+  on PRs waiting to merge. Don't poll.
 
 ## Feature done
 
@@ -90,7 +91,7 @@ Feature sessions send you one tag per message, which wakes you.
    `sj usage --json --session <feature session> --branch <b>`, with a `--branch` for each
    branch the `DONE` message names. Their union covers helper branches. Put it in the batch
    record.
-4. Then archive the session (`archive_session`).
+4. Archive the session (`archive_session`).
 5. If `git worktree list` still shows its worktree, run `git worktree remove <path>` and
    `git worktree prune`.
 6. Delete its branches locally with `git branch -D` (`-d` refuses after a squash) and
@@ -102,7 +103,7 @@ Feature sessions send you one tag per message, which wakes you.
 ## End of the batch
 
 When every feature is finished, if `usage = true`, record your own usage with
-`sj usage --session` and your own session id (from `get_session`). Show the totals and the
+`sj usage --session` and your session id (from `get_session`). Show the totals and the
 user's to-dos, then stop. Tell the user to start a fresh orchestrator session for each
 batch: every event re-reads the whole conversation.
 
