@@ -18,8 +18,9 @@ its session tools.
 2. Read the batch record and run `sj status` and `sj status --worktrees`. List the linked
    sessions (`list_sessions` with `linked: true`). A feature whose session is gone goes back
    to waiting, unless its PR merged: then it is finished, so run "Feature done" for it.
-   A feature back in waiting may leave a worktree and a `spec/<feature>` branch: name them
-   in its brief to reuse, or remove them as "Feature done" does before restarting it.
+   A feature back in waiting may leave a worktree and a `spec/<feature>` branch: remove
+   the worktree and name the branch in its brief to reuse, or remove both as "Feature
+   done" does, before restarting it.
 3. Report in a few lines: done, in flight, next up.
 
 ## The user's start words
@@ -67,7 +68,8 @@ Feature sessions send you one tag per message; you are woken when they do.
 - `READY`: run the merge gate.
 - `DONE`: run "Feature done".
 
-You send back answers, `MERGED`, or a PR sent back with the reason (`send_message`).
+You send back answers, go or hold, `MERGED`, or a PR sent back with the reason
+(`send_message`).
 
 ## Merge gate
 
@@ -77,7 +79,8 @@ You send back answers, `MERGED`, or a PR sent back with the reason (`send_messag
   on the current head. A behaviour fix after the review needs a re-review. Otherwise send it
   back with the reason.
 - Merge with `gh pr merge` and the method the repo allows (`--squash`, `--merge` or
-  `--rebase`), without `--delete-branch`: it fails while the branch is in a worktree. Delete the remote branch separately (`git push origin --delete <branch>`).
+  `--rebase`), without `--delete-branch`: it fails while the branch is in a worktree.
+  Delete the remote branch separately (`git push origin --delete <branch>`).
 - Send `MERGED` to the feature. Ask the other running sessions to merge `origin/main`.
 - Auto-fix doesn't wake you when checks turn green. Each time you wake, run `gh pr checks`
   on the PRs waiting to merge. Don't poll.
@@ -97,9 +100,10 @@ You send back answers, `MERGED`, or a PR sent back with the reason (`send_messag
 
 ## End of the batch
 
-When every feature is finished, record your own usage with `sj usage --session` and your own
-session id (from `get_session`) at the end of the batch. Show the totals and the user's to-dos, then stop. Tell the user to start a
-fresh orchestrator session for each batch: every event re-reads the whole conversation.
+When every feature is finished, record your own usage with `sj usage --session` and your
+own session id (from `get_session`) at the end of the batch. Show the totals and the
+user's to-dos, then stop. Tell the user to start a fresh orchestrator session for each
+batch: every event re-reads the whole conversation.
 
 ## Rules
 
@@ -107,4 +111,4 @@ fresh orchestrator session for each batch: every event re-reads the whole conver
 - Never merge a PR that is not green. Never release or deploy.
 - Send out-of-scope findings to the feature that owns the area, or to the user.
 - One line per event; summaries only when asked or at the end of the batch.
-<!-- specjutsu:generated 8d99159614daa381 -->
+<!-- specjutsu:generated cdc2a624e44dc86c -->

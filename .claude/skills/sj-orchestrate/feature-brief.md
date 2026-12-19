@@ -13,6 +13,7 @@ way.
 
 - What to build: `<the feature, in the user's words>`
 - Depends on (already merged): `<dependencies, or none>`
+- Branch to reuse: `<a leftover spec/<feature> branch, or none>`
 - Expected files: `<the paths it should touch>`. Stay inside them; tell the orchestrator before
   touching anything else.
 
@@ -27,11 +28,13 @@ outward action, send a `QUESTION`.
 
 ## Where you work
 
-You run in your own worktree, made from freshly pulled main. The app named its branch from a
-slug, such as `claude/<slug>-xxxx`. As your first step, rename it to `spec/<feature>`
-(`git branch -m spec/<feature>`), or create that branch if the name is taken, and list the
-old branch in `DONE`. Work and run every `sj` command there. Follow the project's own rules (`CLAUDE.md`,
-`AGENTS.md`, hooks), such as its git identity, before every commit, push or `gh` call.
+You run in your own worktree, made from freshly pulled main. The app named its branch from
+a slug, such as `claude/<slug>-xxxx`. As your first step, if `spec/<feature>` already
+exists (the branch to reuse), check it out (`git switch spec/<feature>`) once its old
+worktree is gone; otherwise rename yours to it (`git branch -m spec/<feature>`). List the
+old branch in `DONE`. Work and run every `sj` command there. Follow the project's own rules
+(`CLAUDE.md`, `AGENTS.md`, hooks), such as its git identity, before every commit, push or
+`gh` call.
 
 ## The chain
 
@@ -80,7 +83,7 @@ or deploy.
 
 ## After `MERGED`
 
-Stop the servers and background processes you started, by their id. Then send `DONE` with the PR and every branch
-you used, helper branches included. Don't archive your own session: the orchestrator records
-your usage first and archives it.
-<!-- specjutsu:generated ba48bc81195aa898 -->
+Stop the servers and background processes you started, by their id. Then send `DONE` with the
+PR and every branch you used, helper branches included. Don't archive your own session: the
+orchestrator records your usage first and archives it.
+<!-- specjutsu:generated 1147dd4076b69f9d -->
