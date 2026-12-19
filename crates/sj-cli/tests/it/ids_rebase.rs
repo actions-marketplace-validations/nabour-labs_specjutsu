@@ -284,3 +284,49 @@ fn ids_030_task_lines_follow_the_new_id() {
         "no indented line for tasks.md under the renumbered line:\n{out}"
     );
 }
+
+#[test]
+fn ids_031_tests_linked_to_the_branchs_scenario_follow_the_new_id() {
+    let repo = forked();
+    // `feature`: the change's scenario and two tests linked to it, one by name and one by a
+    // `// spec:` comment.
+    repo.add_change("mult", &[("MATH-002", "Multiplies")]);
+    let mult_tests = "tests/mult.rs";
+    let mult_before = "#[test]\nfn math_002_multiplies() {\n    assert_eq!(2 * 3, 6);\n}\n\n\
+                       // spec: MATH-002\n#[test]\nfn multiplies_by_one() {\n    \
+                       assert_eq!(7 * 1, 7);\n}\n";
+    repo.write(mult_tests, mult_before);
+    repo.commit("spec: propose mult");
+
+    // `main`: MATH-002 Subtracts and its test, merged into `feature`.
+    let sub_tests = "tests/sub.rs";
+    let sub_before = "#[test]\nfn math_002_subtracts() {\n    assert_eq!(5 - 3, 2);\n}\n";
+    on_main(&repo, |r| {
+        r.write(
+            MAIN_SPEC,
+            &math_spec(&[("MATH-001", "Adds"), ("MATH-002", "Subtracts")]),
+        );
+        r.write(sub_tests, sub_before);
+    });
+    repo.git(&["merge", "-q", "--no-edit", "main"]);
+
+    let (code, out) = rebase(&repo);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        stdout_lines(&out).contains(&"renumbered MATH-002 to MATH-003 (Multiplies)"),
+        "{out}"
+    );
+
+    let mult_after = read(&repo, mult_tests);
+    let expected = mult_before
+        .replace("fn math_002_multiplies()", "fn math_003_multiplies()")
+        .replace("// spec: MATH-002", "// spec: MATH-003");
+    assert_eq!(mult_after, expected, "{out}");
+    assert!(
+        mult_after.contains("fn math_003_multiplies()"),
+        "{mult_after}"
+    );
+    assert!(mult_after.contains("// spec: MATH-003"), "{mult_after}");
+
+    assert_eq!(read(&repo, sub_tests), sub_before, "{out}");
+}
