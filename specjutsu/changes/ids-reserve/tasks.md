@@ -7,7 +7,7 @@ Files: crates/sj-core/src/ids.rs, crates/sj-core/src/ids/**, crates/sj-core/src/
 - [x] 1.3 `sj ids release`, and `sj spec archive` releases (IDS-035, IDS-036)
 
 ## 2. Next IDs and names across worktrees
-Files: crates/sj-core/src/ids.rs, crates/sj-core/src/ids/**, crates/sj-core/src/authoring/**, crates/sj-core/src/agent_loop/instructions.rs, crates/sj-cli/src/**, crates/sj-cli/tests/it/**
+Files: crates/sj-core/src/ids.rs, crates/sj-core/src/ids/**, crates/sj-core/src/authoring/**, crates/sj-core/src/agent_loop/instructions.rs, crates/sj-core/src/agent_loop/status.rs, crates/sj-cli/src/**, crates/sj-cli/tests/it/**
 - [x] 2.1 Next IDs count other worktrees' open changes (IDS-033)
 - [x] 2.2 A change's own reservation is offered first (IDS-034)
 - [ ] 2.3 `sj spec new` refuses a name open in another worktree (SPEC-105)
