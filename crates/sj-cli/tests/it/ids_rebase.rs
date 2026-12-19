@@ -531,6 +531,36 @@ fn ids_035_a_dry_run_lists_the_renumbers() {
 }
 
 #[test]
+fn ids_036_an_unknown_base_is_refused() {
+    let repo = forked();
+    on_main(&repo, |r| {
+        r.write(
+            MAIN_SPEC,
+            &math_spec(&[("MATH-001", "Adds"), ("MATH-002", "Subtracts")]),
+        )
+    });
+    repo.add_change("mult", &[("MATH-002", "Multiplies")]);
+    repo.commit("spec: propose mult");
+
+    let before = tree(repo.path());
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .args(["ids", "rebase", "--base", "no-such-branch", "--root"])
+        .arg(repo.path())
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+
+    assert_eq!(out.status.code(), Some(2), "{stdout}\n[stderr]\n{stderr}");
+    assert!(
+        format!("{stdout}{stderr}").contains("no-such-branch"),
+        "{stdout}\n[stderr]\n{stderr}"
+    );
+    assert_eq!(tree(repo.path()), before, "the refusal changed a file");
+}
+
+#[test]
 fn ids_037_a_clash_outside_an_open_change_is_refused() {
     let repo = forked();
     on_main(&repo, |r| {
