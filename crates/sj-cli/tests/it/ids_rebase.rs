@@ -1,4 +1,4 @@
-//! IDS-029 to IDS-043 (specjutsu/changes/ids-rebase): `sj ids rebase --base <ref>` renumbers
+//! IDS-029 to IDS-045 (specjutsu/changes/ids-rebase): `sj ids rebase --base <ref>` renumbers
 //! the IDs an open change took that the base branch also took.
 
 use crate::gate_id_clash::{failures, forked, gate_json, math_spec, on_main, MAIN_SPEC};
@@ -708,4 +708,32 @@ fn ids_044_a_merge_in_progress_is_refused() {
     assert!(out.contains("merge is in progress"), "{out}");
     assert!(out.contains("commit or abort"), "{out}");
     assert_eq!(tree(repo.path()), before, "the refusal changed a file");
+}
+
+#[test]
+fn ids_045_a_duplicate_with_a_base_open_change_renumbers_the_branchs_copy() {
+    let repo = forked();
+    on_main(&repo, |r| r.add_change("sub", &[("MATH-002", "Subtracts")]));
+    repo.add_change("mult", &[("MATH-002", "Multiplies")]);
+    repo.commit("spec: propose mult");
+    repo.git(&["merge", "-q", "--no-edit", "main"]);
+    let sub_rel = "openspec/changes/sub/specs/math/spec.md";
+    let sub_before = read(&repo, sub_rel);
+
+    let (code, out) = rebase(&repo);
+    assert_eq!(code, 0, "{out}");
+    let mult = read(&repo, MULT_SPEC);
+    assert!(
+        mult.lines()
+            .any(|l| l == "#### Scenario: MATH-003 Multiplies"),
+        "{out}\n{mult}"
+    );
+    assert!(!mult.contains("MATH-002"), "{out}\n{mult}");
+    assert_eq!(read(&repo, sub_rel), sub_before, "{out}");
+
+    let v = gate_json(&repo);
+    assert!(
+        !failures(&v).iter().any(|f| f.starts_with("duplicate-id")),
+        "{out}\n{v}"
+    );
 }
