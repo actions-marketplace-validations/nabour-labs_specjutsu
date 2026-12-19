@@ -2,7 +2,7 @@
 
 ## 1. Worktree board
 Files: crates/sj-core/src/git.rs, crates/sj-core/src/agent_loop/**, crates/sj-cli/src/main.rs, crates/sj-core/tests/**, crates/sj-cli/tests/**
-- [ ] 1.1 List worktrees and read each one's changes and ledger (LOOP-180)
+- [x] 1.1 List worktrees and read each one's changes and ledger (LOOP-180)
 - [ ] 1.2 Missing worktree folder is reported (LOOP-181)
 - [ ] 1.3 `--worktrees --json` (LOOP-182)
 
