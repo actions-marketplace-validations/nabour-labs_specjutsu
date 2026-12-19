@@ -384,3 +384,86 @@ fn loop_183_overlapping_globs_in_two_worktrees_are_named() {
         "an overlap line names c:\n{text}"
     );
 }
+
+// spec: LOOP-185
+#[test]
+fn loop_185_no_repeated_lines_and_no_change_against_itself() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = checkouts_with_files(&tmp, &[("b", "crates/sj-core/src/**")]);
+
+    // Change `a` on `spec/a`, listing gain.rs in two task groups, committed so that
+    // `../app-s` stacked on `spec/a` holds the same open change.
+    git(
+        &main,
+        &["worktree", "add", "-q", "../app-a", "-b", "spec/a"],
+    );
+    let a = tmp.join("app-a");
+    change(
+        &a,
+        "a",
+        &["WORK-201", "WORK-202"],
+        "# Tasks\n\n## 1. Gain\n\nFiles: crates/sj-core/src/gain.rs\n\n- [ ] 1.1 One (WORK-201)\n\n\
+         ## 2. More gain\n\nFiles: crates/sj-core/src/gain.rs\n\n- [ ] 2.1 Two (WORK-202)\n",
+    );
+    git(&a, &["add", "-A"]);
+    git(&a, &["commit", "-q", "-m", "change a"]);
+    git(
+        &main,
+        &[
+            "worktree", "add", "-q", "../app-s", "-b", "spec/s", "spec/a",
+        ],
+    );
+    assert!(tmp.join("app-s/openspec/changes/a/tasks.md").is_file());
+
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .args(["status", "--worktrees"])
+        .current_dir(&main)
+        .output()
+        .unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{text}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let lines: Vec<&str> = text.lines().map(str::trim).collect();
+    assert!(
+        !lines.iter().any(|l| l.starts_with("overlap a a:")),
+        "a change is compared with itself:\n{text}"
+    );
+    // Two worktrees hold `a` (`../app-a` and `../app-s`): the line once for each.
+    let n = lines
+        .iter()
+        .filter(|l| **l == "overlap a b: crates/sj-core/src/gain.rs ~ crates/sj-core/src/**")
+        .count();
+    assert_eq!(n, 2, "{text}");
+}
+
+// spec: LOOP-186
+#[test]
+fn loop_186_json_lists_the_overlaps() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = checkouts_with_files(
+        &tmp,
+        &[
+            ("a", "crates/sj-core/src/gain.rs, README.md"),
+            ("b", "crates/sj-core/src/**"),
+            ("c", "site/**"),
+        ],
+    );
+
+    let v = json_out(&main, &["status", "--worktrees", "--json"]);
+    let overlaps = v["overlaps"].as_array().unwrap_or_else(|| panic!("{v}"));
+    assert_eq!(overlaps.len(), 1, "{v}");
+    assert_eq!(overlaps[0]["changes"], serde_json::json!(["a", "b"]), "{v}");
+    assert_eq!(
+        overlaps[0]["globs"],
+        serde_json::json!(["crates/sj-core/src/gain.rs", "crates/sj-core/src/**"]),
+        "{v}"
+    );
+}
