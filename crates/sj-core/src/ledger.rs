@@ -207,33 +207,32 @@ pub fn load(root: &Path) -> Result<Loaded> {
     Ok(Loaded { records, skipped })
 }
 
-/// Append one `renumbered` record per `(from, to, test names)`, naming each moved test by the
-/// path the ledger's records of it under `from` carry (a cargo path ends with `::<name>`), or
-/// by its name when it has none. Nothing is written when there is no ledger yet: no earlier
-/// record needs mapping.
-pub fn record_renumbers(root: &Path, renumbers: &[(&str, &str, &[String])]) -> Result<()> {
+/// One renumber to record: (from, to, each moved test as (file relative to the root, name)).
+pub type Renumbering<'a> = (&'a str, &'a str, &'a [(std::path::PathBuf, String)]);
+
+/// Append one `renumbered` record per `(from, to, moved tests)`, naming each moved test, given
+/// as (file relative to the root, name), by the `<file>::<name>` path the ledger records it
+/// under, or by its bare name when only records under that name exist (LEDGER-027: a
+/// same-named test in another file is not matched). Nothing is written when there is no
+/// ledger yet: no earlier record needs mapping.
+pub fn record_renumbers(root: &Path, renumbers: &[Renumbering<'_>]) -> Result<()> {
     if renumbers.is_empty() || !path(root).is_file() {
         return Ok(());
     }
     let records = load(root)?.records;
     let ts = now_ms();
     let mut buf = String::new();
-    for (from, to, names) in renumbers {
+    for (from, to, moved) in renumbers {
         let mut tests: Vec<String> = Vec::new();
-        for name in names.iter() {
-            let suffix = format!("::{name}");
-            let mut found = false;
-            for r in &records {
-                let is_test = r.test == *name || r.test.ends_with(&suffix);
-                if is_test && r.ids.iter().any(|id| id == from) {
-                    found = true;
-                    if !tests.contains(&r.test) {
-                        tests.push(r.test.clone());
-                    }
-                }
-            }
-            if !found && !tests.contains(name) {
-                tests.push(name.clone());
+        for (file, name) in moved.iter() {
+            let full = format!("{}::{name}", file.to_string_lossy().replace('\\', "/"));
+            let bare_only = !records.iter().any(|r| r.test == full)
+                && records
+                    .iter()
+                    .any(|r| r.test == *name && r.ids.iter().any(|id| id == from));
+            let id = if bare_only { name.clone() } else { full };
+            if !tests.contains(&id) {
+                tests.push(id);
             }
         }
         let n = Renumber {

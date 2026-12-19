@@ -29,8 +29,9 @@ pub struct Renumbered {
     /// Each test linked to the old ID whose link could not be rewritten, as (file relative to
     /// the root, line, test name), so it is not left silently on the base's scenario.
     pub not_renumbered: Vec<(PathBuf, usize, String)>,
-    /// The names of the tests whose links moved to the new ID (LEDGER-025).
-    pub tests: Vec<String>,
+    /// The tests whose links moved to the new ID, as (file relative to the root, test name)
+    /// (LEDGER-025, LEDGER-027).
+    pub tests: Vec<(PathBuf, String)>,
 }
 
 /// What `sj ids rebase` would do: the IDs it renumbers and the files' new contents, written
@@ -50,7 +51,7 @@ impl RebasePlan {
             std::fs::write(path, content)
                 .with_context(|| format!("cannot write {}", path.display()))?;
         }
-        let renumbers: Vec<(&str, &str, &[String])> = self
+        let renumbers: Vec<crate::ledger::Renumbering<'_>> = self
             .renumbered
             .iter()
             .map(|r| (r.from.as_str(), r.to.as_str(), r.tests.as_slice()))
@@ -386,7 +387,7 @@ impl TestLinks {
                     out.not_renumbered
                         .push((rel.to_path_buf(), t.line, t.name.clone()));
                 } else {
-                    out.moved.push(t.name.clone());
+                    out.moved.push((rel.to_path_buf(), t.name.clone()));
                 }
             }
             let new_content = lines.concat();
@@ -404,8 +405,8 @@ impl TestLinks {
 struct Rewritten {
     changed: Vec<PathBuf>,
     not_renumbered: Vec<(PathBuf, usize, String)>,
-    /// The names of the tests whose every link was rewritten.
-    moved: Vec<String>,
+    /// (file relative to the root, test name) of each test whose every link was rewritten.
+    moved: Vec<(PathBuf, String)>,
 }
 
 /// Replaces each whole occurrence of one ID with another: as written (`MATH-002`), or as a
