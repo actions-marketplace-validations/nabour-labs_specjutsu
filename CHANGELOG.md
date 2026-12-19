@@ -33,8 +33,9 @@ All notable changes are recorded here. The format follows
 - `sj gate` no longer fails with `test-changed` when the base branch, merged into the PR, edited a
   test file that the scenario's `test(<ID>)` commit also edited. The test-drift replay restored the
   commit's whole file, losing the base's edits (a renamed helper, a changed tuple), so it no longer
-  compiled. It now replays the commit's files with the base's later changes merged in; a file that
-  then matches head's isn't replayed, and a conflicting merge falls back to the commit's file. A
+  compiled. It now replays the commit's test and support files with the base's later changes merged in,
+  byte for byte; a file that then matches head's doesn't count as changed, and a conflicting merge
+  falls back to the commit's file. A
   test weakened on the branch after the merge is still `test-weakened`.
 
 ## [0.7.2] - 2026-12-18
