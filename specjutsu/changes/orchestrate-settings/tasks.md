@@ -2,7 +2,7 @@
 
 ## 1. The [orchestrate] table
 Files: crates/sj-core/src/config.rs, crates/sj-core/src/adopt.rs, crates/sj-core/tests/**, crates/sj-cli/tests/it/**
-- [ ] 1.1 Defaults and validation (CONF-075..080)
+- [x] 1.1 Defaults and validation (CONF-075..080)
 
 ## 2. sj-orchestrate keeps to it
 Files: skills/sj-orchestrate/**, crates/sj-adapters/assets/skills/sj-orchestrate/**, crates/sj-adapters/tests/skills.rs, .claude/skills/sj-orchestrate/**
