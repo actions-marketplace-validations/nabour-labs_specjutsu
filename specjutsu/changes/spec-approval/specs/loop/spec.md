@@ -59,7 +59,8 @@ problem or warning kind `spec-changed` or `unapproved`, the change name and the 
 `sj status` SHALL add one line `  approval: unapproved` or
 `  approval: changed (<differences>)` to a change's block when that applies, within its 10
 lines, and nothing when the approval matches or the change is skipped. `sj status --json`
-SHALL give each change an `approval` field: `approved`, `unapproved`, `changed` or `skipped`.
+SHALL give each change an `approval` field: `approved`, `unapproved`, `changed` or `skipped`. An unreadable approval file SHALL show as `changed`, with
+`approval line <n> unreadable` as its difference.
 `sj next` SHALL print as its first line, when the active change's specs differ from its approval,
 `⚠ specs changed since approval: <differences> (ask the user, then sj spec approve <change>)`.
 
