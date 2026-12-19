@@ -115,7 +115,11 @@ fn mig_001_adapter_plan_writes_nothing() {
     assert!(planned.contains(&Change::Created(".claude/settings.json".into())));
     assert_eq!(
         planned.len(),
-        2 + claude::SKILLS.len() + claude::REFERENCES.len() + claude::AGENTS.len()
+        2 + claude::SKILLS.len()
+            + claude::REFERENCES.len()
+            + claude::CLAUDE_SKILLS.len()
+            + claude::CLAUDE_REFERENCES.len()
+            + claude::AGENTS.len()
     );
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
     assert_eq!(claude::install(dir.path(), false).unwrap(), planned);

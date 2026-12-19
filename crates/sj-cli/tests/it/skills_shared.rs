@@ -44,10 +44,21 @@ fn adapt_032_codex_and_gemini_share_one_skills_folder() {
         .assert()
         .success();
 
+    // Each shared `sj-*` skill is once in `.agents/skills/` and once in `.claude/skills/`.
+    // `.claude/skills/` may also hold Claude-only skills, which are not compared here.
+    let mut names: Vec<String> = sj_adapters::claude::SKILLS
+        .iter()
+        .map(|(n, _)| n.to_string())
+        .collect();
+    names.sort();
     let shared = sj_skills(&root.join(".agents/skills"));
-    let claude = sj_skills(&root.join(".claude/skills"));
+    let claude: Vec<String> = sj_skills(&root.join(".claude/skills"))
+        .into_iter()
+        .filter(|n| names.contains(n))
+        .collect();
     assert!(shared.contains(&"sj-apply".to_string()), "{shared:?}");
-    assert_eq!(shared, claude);
+    assert_eq!(shared, names);
+    assert_eq!(claude, names);
     for name in &shared {
         let mut files: Vec<String> = std::fs::read_dir(root.join(".agents/skills").join(name))
             .unwrap()
