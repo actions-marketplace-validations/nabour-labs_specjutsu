@@ -2371,3 +2371,61 @@ fn skill_062_sj_finish_agent_needs_its_own_yes_for_a_force_push() {
          brief, even after the push had one: {sentences:?}"
     );
 }
+
+/// The installed body of a skill (frontmatter dropped), flattened and lowercased like
+/// `sj_finish_body_sentences`, split into sentences.
+fn skill_body_sentences(skill: &str) -> Vec<String> {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == skill)
+        .unwrap_or_else(|| panic!("no installed skill {skill}"));
+    let body = text
+        .strip_prefix("---")
+        .and_then(|rest| rest.split_once("\n---"))
+        .map(|(_, body)| body)
+        .unwrap_or(text);
+    let flat = body
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+        .replace(['\u{201c}', '\u{201d}', '`'], "\"");
+    flat.split('.').map(|s| s.trim().to_string()).collect()
+}
+
+// spec: SKILL-067
+#[test]
+fn skill_067_delegation_hints_are_limited_to_the_main_session() {
+    let review = skill_body_sentences("sj-review");
+    assert!(
+        review.iter().any(|s| s.contains("delegate")
+            && s.contains("subagents")
+            && s.contains("only")
+            && s.contains("main session")),
+        "sj-review's \"Delegate\" hint must say it applies only in the main session: {review:?}"
+    );
+    assert!(
+        review.iter().any(|s| s.contains("inside")
+            && s.contains("\"sj-review\" subagent")
+            && s.contains("yourself")),
+        "sj-review must say that inside the \"sj-review\" subagent the diff is read there: \
+         {review:?}"
+    );
+
+    let finish = skill_body_sentences("sj-finish");
+    assert!(
+        finish.iter().any(|s| s.contains("mechanical")
+            && s.contains("\"sj-finish\" subagent")
+            && s.contains("only")
+            && s.contains("main session")),
+        "sj-finish's hint to hand mechanical fixes to the \"sj-finish\" subagent must say it \
+         applies only in the main session: {finish:?}"
+    );
+    assert!(
+        finish.iter().any(|s| s.contains("inside")
+            && s.contains("\"sj-finish\" subagent")
+            && s.contains("yourself")),
+        "sj-finish must say that inside the \"sj-finish\" subagent the fixes are made there: \
+         {finish:?}"
+    );
+}
