@@ -7,7 +7,7 @@ rules: an ID the branch adds that the tip of `<ref>` uses for a scenario with ot
 both sides SHALL NOT be a clash. For each clash it SHALL renumber the branch's scenario, the one
 whose text the tip of `<ref>` doesn't have, and never the other one. A MODIFIED copy, a
 scenario under `## MODIFIED Requirements` whose requirement and scenario name match a scenario
-in `specs/` at the merge-base, SHALL keep its original's ID; every other scenario of an open
+in `specs/` at head or at the tip of `<ref>`, SHALL keep its original's ID; every other scenario of an open
 change, under `## ADDED Requirements` or new under a MODIFIED requirement, is the branch's own. When both
 copies of a duplicate are the branch's, only the second one, as the gate names them, SHALL be
 renumbered. The new ID SHALL be the
