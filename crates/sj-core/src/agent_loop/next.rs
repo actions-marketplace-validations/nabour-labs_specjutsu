@@ -10,7 +10,7 @@ use serde::Serialize;
 use sj_adapters::stages::Pairing;
 
 use super::default_base;
-use crate::authoring::{self, blocks, Change};
+use crate::authoring::{self, approval, blocks, Change};
 use crate::git::Git;
 use crate::{spec, testscan, trace};
 
@@ -30,6 +30,9 @@ pub struct ScenarioText {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Next {
     pub change: String,
+    /// The `⚠ specs changed since approval: …` line when the deltas differ from the
+    /// approval (LOOP-212).
+    pub approval_warning: Option<String>,
     pub task: String,
     /// The `Files:` globs of the task's group; empty when it has none.
     pub task_files: Vec<String>,
@@ -251,6 +254,7 @@ pub fn next_task_in(
     }
     let mut n = Next {
         change: c.name.clone(),
+        approval_warning: approval_warning(&c)?,
         task: task.text.clone(),
         task_files,
         pairing: (!task.text.contains("(no-scenario:"))
@@ -302,8 +306,27 @@ pub fn render_brief(n: &Next) -> String {
     render_with(n, false)
 }
 
+/// The warning line for change `c` when its deltas differ from its approval; an unreadable
+/// approval counts as changed, as in `sj status`.
+fn approval_warning(c: &Change) -> Result<Option<String>> {
+    let differences = match approval::state(c)? {
+        approval::State::Changed { differences, .. } => differences.join(", "),
+        approval::State::Unreadable { line } => format!("approval line {line} unreadable"),
+        _ => return Ok(None),
+    };
+    Ok(Some(format!(
+        "⚠ specs changed since approval: {differences} (ask the user, then sj spec approve {})",
+        c.name
+    )))
+}
+
 fn render_with(n: &Next, controller: bool) -> String {
-    let mut out = format!("change {}\ntask {}\n", n.change, n.task);
+    let mut out = String::new();
+    if let Some(w) = &n.approval_warning {
+        out.push_str(w);
+        out.push('\n');
+    }
+    out.push_str(&format!("change {}\ntask {}\n", n.change, n.task));
     if !n.task_files.is_empty() {
         out.push_str(&format!("files: {}\n", n.task_files.join(", ")));
     }
