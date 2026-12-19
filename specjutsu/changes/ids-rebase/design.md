@@ -54,7 +54,7 @@ JS/TS title or Python marker, per the trace rules), and the local ledger's recor
   red run (the code is written, so the test can't fail honestly any more).
 - **Exit codes follow `sj ids`.** 0 when done or nothing to do, 1 for a dry run that found
   clashes (like `sj ids` without `--write`), 2 for refusals.
-- **Refuse before anything is written.** An unknown base, a git merge in progress (the merge's
+- **Refuse before anything is written.** An unknown base, a git merge, rebase or cherry-pick in progress (its
   scenarios would look like the branch's own, so main's would be renumbered), and a clash whose
   branch side is already in `specs/` exit 2 with no file or ledger line written. Rejected:
   detecting the merge's side by commit, which a half-resolved tree can't answer.
@@ -70,7 +70,11 @@ JS/TS title or Python marker, per the trace rules), and the local ledger's recor
   `describe` title, a Python class marker), rewriting it would move the base's test, so the line
   is kept and printed as `not renumbered: <file>:<line> <test>` for a hand fix.
 - **The ledger matches moved tests by file and name.** Two files may hold a test of the same
-  name; matching by name alone would carry the base's test's records to the new ID.
+  name; matching by name alone would carry the base's test's records to the new ID. A cargo
+  record (`mult::math_002_multiplies`) carries a module path, not a file, so a `::<name>` suffix
+  still matches when its prefix isn't another test file. A record holding only the bare name
+  can't tell two files apart, so same-named tests in two files both carry over; traced runs
+  always record a path or module, so only hand-written or older records hit this.
 - **sj-finish rebases before merging the default branch.** Before the merge, every branch
   test linked to the old ID is the branch's own, and the renumber commit lands on the branch
   first; the merge then has no duplicate. The command still handles the after-merge state

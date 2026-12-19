@@ -35,7 +35,7 @@ All notable changes are recorded here. The format follows
   tests' spec comments, names, JS/TS `describe` titles and Python markers, in tests the base
   doesn't link to that ID; a link it leaves is listed as `not renumbered: <file>:<line> <test>`.
   `--dry-run` prints `would renumber …`, writes nothing and exits 1 on a clash. An unknown base,
-  a git merge in progress, or a clash already archived into `specs/`, exits 2 with nothing
+  a git merge, rebase or cherry-pick in progress, or a clash already archived into `specs/`, exits 2 with nothing
   written.
 - The ledger's `renumbered` record (old ID, new ID, moved tests), appended by `sj ids rebase`:
   `sj ledger` counts the moved tests' earlier records under the new ID, so red-before-green

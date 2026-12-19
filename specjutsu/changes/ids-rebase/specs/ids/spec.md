@@ -118,7 +118,7 @@ clash and 0 when there is none.
 
 ### Requirement: sj ids rebase refuses what it can't renumber safely
 `sj ids rebase` SHALL exit 2 and change no file when `<ref>` names no commit, when a git
-merge is in progress (its scenarios would look like the branch's own), or when the
+merge, rebase or cherry-pick is in progress (its scenarios would look like the branch's own), or when the
 branch's side of a clash is not in an open change, such as a scenario already archived into
 `specs/`. The message SHALL name the ID and its file, and say to renumber it by hand.
 
@@ -136,4 +136,10 @@ branch's side of a clash is not in an open change, such as a scenario already ar
 - **WHEN** `feature` runs `git merge main` and stops on a conflict, so the merge is not committed,
   and `sj ids rebase --base main` runs
 - **THEN** it exits 2 saying a merge is in progress and to commit or abort it first, and no file
+  changes
+
+#### Scenario: IDS-046 A rebase in progress is refused
+- **WHEN** `feature` runs `git rebase main` and stops on a conflict, and `sj ids rebase --base main`
+  runs
+- **THEN** it exits 2 saying a rebase is in progress and to commit or abort it first, and no file
   changes
