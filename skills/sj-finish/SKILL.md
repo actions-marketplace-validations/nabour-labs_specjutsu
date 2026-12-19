@@ -17,7 +17,18 @@ git worktree add ../<repo>-<change> -b spec/<change>
 Run `sj` commands from inside the worktree. Each has its own ledger. Remove it after the
 merge (step 4).
 
-## 1. Verify
+## 1. Update and verify
+
+A change merged first may have taken this change's scenario IDs. Bring the branch up to date
+before verifying:
+
+```bash
+git fetch origin
+sj ids rebase --base origin/<default branch>
+```
+
+Commit the renumber if it changed files, then run `git merge origin/<default branch>` and
+resolve any conflicts. Then verify:
 
 ```bash
 sj verify <change>
@@ -27,6 +38,9 @@ Only `verify: ok` continues. Any problem line goes back to `sj-apply`, `sj-debug
 `sj-clarify`. `sj status <change>` should show every task done.
 
 ## 2. Archive
+
+Archive only after the merge of `origin/<default branch>` in step 1, so the deltas merge into
+the latest specs.
 
 ```bash
 sj spec archive <change>
