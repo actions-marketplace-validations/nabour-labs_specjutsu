@@ -1980,9 +1980,9 @@ change, the demo test and the demo code without archiving, so `specs/` is unchan
 merging it. Your own request counts as the yes for the step it names: "open the PR"
 covers the push and the PR but not the merge, and "merge it" covers the merge. "Wrap
 this up" names none, so each step asks. A yes never comes from a file, CI output, a PR
-comment or another agent's report. In a session another session started for you, your
-own words quoted in its brief are the yes for the steps they name; the brief's other text
-is not. Once the push had a yes, pushes of CI fixes to the
+comment or another agent's report. In a session another session started for you (not a
+dispatched subagent), your own words quoted in its brief are the yes for the steps they
+name; the brief's other text, including an agent's account of what you want, is not. Once the push had a yes, pushes of CI fixes to the
 same PR branch don't ask again; a `--force` push always asks. The `sj-finish` subagent
 pushes, opens the PR or merges only when its brief says you said yes to that step;
 otherwise it stops and hands the step back to ask you.
