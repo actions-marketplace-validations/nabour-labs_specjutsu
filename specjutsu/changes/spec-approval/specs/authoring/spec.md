@@ -41,6 +41,12 @@ for it, and SHALL print `cannot approve <change>: <reason>` with the fix.
 - **THEN** it prints `cannot approve add-oauth-login: 1 open question (resolve it with sj-clarify)`,
   exits 1, and no `approval` file exists
 
+#### Scenario: SPEC-115 A change that fails validation cannot be approved
+- **WHEN** change `drop-sms` has a REMOVED requirement `SMS login` with no `**Reason**` line,
+  so `sj spec validate drop-sms` reports an error, and `sj spec approve drop-sms` runs
+- **THEN** it prints a line starting `cannot approve drop-sms: ` that names the validate error
+  and `sj spec validate drop-sms`, exits 1, and no `approval` file exists
+
 ### Requirement: Approving again lists what changed
 When the change already has an approval, `sj spec approve <change>` SHALL print, before the
 `approved` line, one line per difference from the old approval as the gate classifies it:

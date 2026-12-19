@@ -3,7 +3,7 @@
 ## 1. sj spec approve
 Files: crates/sj-core/src/authoring/**, crates/sj-core/src/spec.rs, crates/sj-core/src/gate.rs, crates/sj-cli/src/main.rs, crates/sj-cli/tests/**
 - [x] 1.1 Approval file: hash, lines, write and print (SPEC-110, SPEC-111, SPEC-112)
-- [ ] 1.2 Refuse an invalid change or one with open questions (SPEC-113)
+- [ ] 1.2 Refuse an invalid change or one with open questions (SPEC-113, SPEC-115)
 - [ ] 1.3 Re-approval lists the differences via gate::classify (SPEC-114)
 
 ## 2. sj verify, sj status, sj next
