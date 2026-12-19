@@ -1,6 +1,6 @@
 //! `sj status`: where each open change stands.
 
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 
 use anyhow::Result;
 use serde::Serialize;
@@ -182,7 +182,7 @@ pub fn worktrees(root: &Path, spec_root: Option<&Path>) -> Result<Vec<WorktreeSt
         .into_iter()
         .map(|w| {
             let project = w.path.join(&prefix);
-            let project = project.canonicalize().unwrap_or(project);
+            let project = canonical(&project);
             if !w.path.exists() {
                 return Ok(WorktreeStatus {
                     path: relative(&project, &here),
@@ -222,6 +222,29 @@ pub fn worktrees(root: &Path, spec_root: Option<&Path>) -> Result<Vec<WorktreeSt
             })
         })
         .collect()
+}
+
+/// `path` canonicalized; for a folder that is gone, its nearest existing ancestor
+/// canonicalized with the rest joined back on, so it compares with canonical paths (on Windows
+/// `canonicalize` gives `\\?\C:\…` while git gives `C:/…`) (LOOP-181).
+fn canonical(path: &Path) -> PathBuf {
+    let mut rest = Vec::new();
+    let mut cur = path;
+    loop {
+        if let Ok(c) = cur.canonicalize() {
+            return rest
+                .iter()
+                .rev()
+                .fold(c, |acc: PathBuf, part| acc.join(part));
+        }
+        match (cur.parent(), cur.file_name()) {
+            (Some(parent), Some(name)) => {
+                rest.push(name.to_os_string());
+                cur = parent;
+            }
+            _ => return path.to_path_buf(),
+        }
+    }
 }
 
 /// `path` relative to `base`, `/`-separated, climbing with `..` where needed; both absolute.
