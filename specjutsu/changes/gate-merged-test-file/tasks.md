@@ -2,3 +2,4 @@
 Files: crates/sj-core/src/gate/**, crates/sj-cli/tests/**, README.md, site/manual.html, CHANGELOG.md
 - [x] 1.1 Merge the base's changes into the replayed test files (GATE-179, GATE-180)
 - [x] 1.2 Review fixes: byte-exact merge of test and support files only, conflict fallback pinned (GATE-179, GATE-181, GATE-182)
+- [ ] 1.3 Merge only regular text files; binary files, links and submodules are not merged (GATE-179, GATE-183)

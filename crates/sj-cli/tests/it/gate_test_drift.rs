@@ -1111,3 +1111,27 @@ fn txt_002_slugifies_a_greeting() {
     assert!(!out.contains("test-weakened"), "{out}");
     assert_passes(code, &out);
 }
+
+#[test]
+fn gate_183_binary_fixture_changed_by_the_base_is_skipped() {
+    let write_bytes = |repo: &Repo, bytes: &[u8]| {
+        let path = repo.path().join("tests/fixtures/logo.bin");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, bytes).unwrap();
+    };
+    let repo = Repo::with_lib(STUB);
+    write_bytes(&repo, b"\x89PNG\0\0\0\x01old");
+    repo.commit("add the logo");
+    repo.branch("slug");
+    repo.add_change("slug", &[("TXT-002", "Slugifies a title")]);
+    commit(&repo, "test(TXT-002): red", &[("tests/slug.rs", TEST)]);
+    commit(&repo, "feat(TXT-002): green", &[("src/lib.rs", CORRECT)]);
+    repo.git(&["checkout", "-q", "main"]);
+    write_bytes(&repo, b"\x89PNG\0\0\0\x02new");
+    repo.commit("feat: new logo");
+    repo.git(&["checkout", "-q", "slug"]);
+    repo.git(&["merge", "-q", "--no-ff", "-m", "merge main", "main"]);
+    let (code, out) = gate(&repo);
+    assert!(!out.contains("merge-file"), "{out}");
+    assert_passes(code, &out);
+}

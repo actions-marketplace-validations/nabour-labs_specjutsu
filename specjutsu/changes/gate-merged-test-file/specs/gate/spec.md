@@ -22,3 +22,7 @@ merge conflicts, the gate SHALL replay the commit's file unchanged.
 #### Scenario: GATE-182 [keep] A merged support file keeps its bytes
 - **WHEN** TXT-002's test reads the first bytes of `tests/fixtures/name.txt`, a Latin-1 file holding `caf\xe9`, `test(TXT-002): red` edits its first line and main edits its last line and is merged into the branch
 - **THEN** the replayed fixture holds the same bytes as head's, so `sj gate --base main` passes with no `test-weakened` line
+
+#### Scenario: GATE-183 [keep] A binary fixture changed by the base is skipped, not merged
+- **WHEN** `tests/fixtures/logo.bin`, a file holding NUL bytes, exists before the branch, the branch adds `test(TXT-002): red` and `feat(TXT-002): green`, and main replaces the fixture's bytes and is merged into the branch
+- **THEN** `sj gate --base main` passes, with no `git merge-file` error

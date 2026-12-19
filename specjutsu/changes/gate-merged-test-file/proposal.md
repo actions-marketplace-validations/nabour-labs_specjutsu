@@ -35,7 +35,8 @@ replayed as before.
 A test weakened by the branch after such a merge is still caught: the replayed file is the merged
 one, so the weakening fails as `test-weakened`, not as `test-changed`. GATE-163 (a fixture changed
 only by the base) keeps passing. When the base and the red commit edited the same lines, the merge conflicts and the
-replay uses the red commit's file as before (GATE-181), so a merge never invents a resolution.
+replay uses the red commit's file as before (GATE-181), so a merge never invents a resolution. Binary files, links and submodules are never merged:
+the replay treats them as before (GATE-183).
 
 ## Impact
 
