@@ -104,7 +104,7 @@ pub struct WorktreeStatus {
 /// Two changes in different worktrees whose `Files:` globs overlap (LOOP-183).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Overlap {
-    /// The two changes, the earlier worktree's first.
+    /// The two changes, in name order.
     pub changes: [String; 2],
     /// The overlapping glob of each, in the same order.
     pub globs: [String; 2],
@@ -118,19 +118,27 @@ pub fn globs_overlap(a: &str, b: &str) -> bool {
     a.starts_with(&b) || b.starts_with(&a)
 }
 
-/// Every overlapping glob pair between open changes of different worktrees, in worktree
-/// order; changes in the same worktree are never compared.
+/// Every overlapping glob pair between different open changes of different worktrees, in
+/// worktree order. Changes in the same worktree are never compared, nor a change with
+/// itself in another checkout (a stacked branch). Each pair names its changes in name order.
 pub fn overlaps(worktrees: &[WorktreeStatus]) -> Vec<Overlap> {
     let mut out = Vec::new();
     for (i, x) in worktrees.iter().enumerate() {
         for y in &worktrees[i + 1..] {
             for (cx, gx) in &x.files {
-                for (cy, gy) in &y.files {
+                for (cy, gy) in y.files.iter().filter(|(cy, _)| cy != cx) {
                     for a in gx {
                         for b in gy.iter().filter(|b| globs_overlap(a, b)) {
-                            out.push(Overlap {
-                                changes: [cx.clone(), cy.clone()],
-                                globs: [a.clone(), b.clone()],
+                            out.push(if cx <= cy {
+                                Overlap {
+                                    changes: [cx.clone(), cy.clone()],
+                                    globs: [a.clone(), b.clone()],
+                                }
+                            } else {
+                                Overlap {
+                                    changes: [cy.clone(), cx.clone()],
+                                    globs: [b.clone(), a.clone()],
+                                }
                             });
                         }
                     }
@@ -181,10 +189,14 @@ pub fn worktrees(root: &Path, spec_root: Option<&Path>) -> Result<Vec<WorktreeSt
                 .iter()
                 .map(|c| {
                     let groups = authoring::task_groups(&c.dir.join("tasks.md"))?;
-                    Ok((
-                        c.name.clone(),
-                        groups.into_iter().flat_map(|g| g.files).collect(),
-                    ))
+                    // A glob repeated across task groups counts once, first-seen order.
+                    let mut globs: Vec<String> = Vec::new();
+                    for g in groups.into_iter().flat_map(|g| g.files) {
+                        if !globs.contains(&g) {
+                            globs.push(g);
+                        }
+                    }
+                    Ok((c.name.clone(), globs))
                 })
                 .collect::<Result<_>>()?;
             Ok(WorktreeStatus {
