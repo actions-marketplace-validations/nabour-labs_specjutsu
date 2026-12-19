@@ -842,6 +842,121 @@ fn ids_047_a_cherry_pick_in_progress_is_refused() {
     assert_eq!(tree(repo.path()), before, "the refusal changed a file");
 }
 
+/// Runs git in `repo` with a fixture identity, no signing, no editor and no line-ending
+/// conversion.
+fn fixture_git(repo: &Repo, args: &[&str]) -> std::process::Output {
+    std::process::Command::new("git")
+        .args([
+            "-c",
+            "user.name=fixture",
+            "-c",
+            "user.email=fixture@example.com",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "core.editor=true",
+            "-c",
+            "core.autocrlf=false",
+        ])
+        .args(args)
+        .current_dir(repo.path())
+        .output()
+        .unwrap()
+}
+
+/// The path git gives for `name` inside the git dir, relative to the work tree.
+fn git_path(repo: &Repo, name: &str) -> String {
+    let out = fixture_git(repo, &["rev-parse", "--git-path", name]);
+    String::from_utf8_lossy(&out.stdout).trim_end().to_string()
+}
+
+#[test]
+fn ids_048_a_revert_in_progress_is_refused() {
+    let repo = forked();
+    on_main(&repo, |r| {
+        r.write(
+            MAIN_SPEC,
+            &math_spec(&[("MATH-001", "Adds"), ("MATH-002", "Subtracts")]),
+        );
+    });
+    repo.add_change("mult", &[("MATH-002", "Multiplies")]);
+    repo.commit("spec: propose mult");
+    repo.write("src/lib.rs", "pub fn add(a: i32, b: i32) -> i32 { b + a }\n");
+    repo.commit("lib: swap the operands");
+    repo.write(
+        "src/lib.rs",
+        "pub fn add(a: i32, b: i32) -> i32 { a.wrapping_add(b) }\n",
+    );
+    repo.commit("lib: wrap the add");
+
+    let reverting = fixture_git(&repo, &["revert", "--no-edit", "HEAD~1"]);
+    assert!(
+        !reverting.status.success(),
+        "the revert did not stop on a conflict: {}",
+        String::from_utf8_lossy(&reverting.stdout)
+    );
+    let marker = git_path(&repo, "REVERT_HEAD");
+    assert!(
+        repo.path().join(&marker).exists(),
+        "no revert in progress: {marker} is missing"
+    );
+
+    let before = tree(repo.path());
+    let (code, out) = rebase(&repo);
+
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("revert is in progress"), "{out}");
+    assert!(out.contains("commit or abort"), "{out}");
+    assert_eq!(tree(repo.path()), before, "the refusal changed a file");
+}
+
+#[test]
+fn ids_049_a_git_am_in_progress_is_named_as_such() {
+    let repo = forked();
+    on_main(&repo, |r| {
+        r.write(
+            MAIN_SPEC,
+            &math_spec(&[("MATH-001", "Adds"), ("MATH-002", "Subtracts")]),
+        );
+        r.write(
+            "src/lib.rs",
+            "pub fn add(a: i32, b: i32) -> i32 { b + a }\n",
+        );
+    });
+    repo.add_change("mult", &[("MATH-002", "Multiplies")]);
+    repo.write(
+        "src/lib.rs",
+        "pub fn add(a: i32, b: i32) -> i32 { a.wrapping_add(b) }\n",
+    );
+    repo.commit("spec: propose mult");
+
+    let patch = fixture_git(&repo, &["format-patch", "-1", "main", "--stdout"]);
+    assert!(patch.status.success(), "format-patch failed");
+    let patch_rel = git_path(&repo, "main.patch");
+    std::fs::write(repo.path().join(&patch_rel), &patch.stdout).unwrap();
+
+    let applying = fixture_git(&repo, &["am", "--3way", &patch_rel]);
+    assert!(
+        !applying.status.success(),
+        "git am did not stop on a conflict: {}",
+        String::from_utf8_lossy(&applying.stdout)
+    );
+    let marker = git_path(&repo, "rebase-apply/applying");
+    assert!(
+        repo.path().join(&marker).exists(),
+        "no git am in progress: {marker} is missing"
+    );
+
+    let before = tree(repo.path());
+    let (code, out) = rebase(&repo);
+
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("git am is in progress"), "{out}");
+    assert!(!out.contains("rebase is in progress"), "{out}");
+    assert!(out.contains("commit or abort"), "{out}");
+    assert_eq!(tree(repo.path()), before, "the refusal changed a file");
+}
+
 #[test]
 fn ids_045_a_duplicate_with_a_base_open_change_renumbers_the_branchs_copy() {
     let repo = forked();
