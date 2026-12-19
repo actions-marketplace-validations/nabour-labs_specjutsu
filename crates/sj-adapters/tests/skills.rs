@@ -3054,16 +3054,16 @@ fn position_after(text: &str, needle: &str, from: usize) -> Option<usize> {
     text[from..].find(needle).map(|i| i + from)
 }
 
-/// Position of the merge of `origin/<default branch>` in the sj-finish body.
+/// Position of the merge of `origin/<default>` in the sj-finish body.
 fn sj_finish_merge_position(flat: &str) -> usize {
     [
-        "git merge origin/<default branch>",
-        "merge \"origin/<default branch>\"",
+        "git merge origin/<default>",
+        "merge \"origin/<default>\"",
     ]
     .iter()
     .filter_map(|needle| flat.find(needle))
     .min()
-    .unwrap_or_else(|| panic!("sj-finish must say to merge \"origin/<default branch>\": {flat}"))
+    .unwrap_or_else(|| panic!("sj-finish must say to merge \"origin/<default>\": {flat}"))
 }
 
 #[test]
@@ -3072,10 +3072,10 @@ fn skill_092_sj_finish_runs_sj_ids_rebase_before_merging_the_default_branch() {
     let fetch = flat
         .find("git fetch")
         .unwrap_or_else(|| panic!("sj-finish must say to fetch (\"git fetch\"): {flat}"));
-    let rebase = position_after(&flat, "sj ids rebase --base origin/<default branch>", fetch)
+    let rebase = position_after(&flat, "sj ids rebase --base origin/<default>", fetch)
         .unwrap_or_else(|| {
             panic!(
-                "sj-finish must say to run \"sj ids rebase --base origin/<default branch>\" \
+                "sj-finish must say to run \"sj ids rebase --base origin/<default>\" \
                  after the fetch: {flat}"
             )
         });
@@ -3096,7 +3096,7 @@ fn skill_092_sj_finish_runs_sj_ids_rebase_before_merging_the_default_branch() {
     assert!(
         fetch < rebase && rebase < commit && commit < merge && merge < verify,
         "sj-finish must say, before sj verify, to fetch, run sj ids rebase, commit the renumber \
-         and merge origin/<default branch>, in that order: fetch {fetch}, rebase {rebase}, \
+         and merge origin/<default>, in that order: fetch {fetch}, rebase {rebase}, \
          commit {commit}, merge {merge}, verify {verify}"
     );
 }
@@ -3110,7 +3110,7 @@ fn skill_090_sj_finish_archives_after_the_branch_is_up_to_date() {
         .unwrap_or_else(|| panic!("sj-finish must run \"sj spec archive <change>\": {flat}"));
     assert!(
         merge < archive,
-        "the archive step must come after the merge of origin/<default branch>: merge {merge}, \
+        "the archive step must come after the merge of origin/<default>: merge {merge}, \
          archive {archive}"
     );
     let heading = flat[..archive]
@@ -3119,8 +3119,8 @@ fn skill_090_sj_finish_archives_after_the_branch_is_up_to_date() {
     let end = position_after(&flat, "## ", archive).unwrap_or(flat.len());
     let step = &flat[heading..end];
     assert!(
-        step.contains("after") && step.contains("merg") && step.contains("origin/<default branch>"),
-        "the archive step must say it runs after the merge of origin/<default branch>: {step:?}"
+        step.contains("after") && step.contains("merg") && step.contains("origin/<default>"),
+        "the archive step must say it runs after the merge of origin/<default>: {step:?}"
     );
 }
 
@@ -3130,12 +3130,12 @@ fn skill_091_sj_finish_agent_runs_ids_rebase_on_an_id_clash() {
     let sentences = sj_finish_agent_body_sentences();
     assert!(
         sentences.iter().any(
-            |s| s.contains("sj ids rebase --base origin/<default branch>")
+            |s| s.contains("sj ids rebase --base origin/<default>")
                 && s.contains("id-taken")
                 && s.contains("duplicate-id")
                 && (s.contains("ci") || s.contains("sj verify"))
         ),
-        "the sj-finish subagent must say to run \"sj ids rebase --base origin/<default branch>\" \
+        "the sj-finish subagent must say to run \"sj ids rebase --base origin/<default>\" \
          when CI or sj verify reports id-taken or duplicate-id: {sentences:?}"
     );
 }
