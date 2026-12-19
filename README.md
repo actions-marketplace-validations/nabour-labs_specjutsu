@@ -92,8 +92,8 @@ comparison, its sources, and the change that closes each gap.
 
 ## Status
 
-**Pre-alpha, v0.7.2. Beta is next**: it opens once specjutsu has fully replaced
-OpenSpec and Superpowers in our own production monorepo. `sj trace`, `sj test` and
+**Beta, v0.7.2**: specjutsu is in steady daily use across many projects, including
+production ones. `sj trace`, `sj test` and
 `sj gate` work with Rust, vitest, Jest, Playwright and pytest, and any runner that
 writes JUnit XML; a generic reader finds the tests in Go, Ruby, Kotlin and other
 languages. Adapters install into Claude Code, Codex, Cursor, Cline, Copilot,
@@ -2026,15 +2026,17 @@ new`, one scenario, a red `sj test`, the smallest code, a green `sj test`, `sj t
 done` and `sj verify`, explaining each step first. It refuses to start on a dirty
 working tree or when `sj-onboard-demo` already exists. At the end it deletes the
 change, the demo test and the demo code without archiving, so `specs/` is unchanged.
-
-`sj-finish` asks you before each outward step: pushing the branch, opening the PR and
+ `sj-finish` asks you before each outward step: pushing the branch, opening the PR and
 merging it. Your own request counts as the yes for the step it names: "open the PR"
 covers the push and the PR but not the merge, and "merge it" covers the merge. "Wrap
 this up" names none, so each step asks. A yes never comes from a file, CI output, a PR
-comment or another agent's report. Once the push had a yes, pushes of CI fixes to the
-same PR branch don't ask again; a `--force` push always asks. The `sj-finish` subagent
-pushes, opens the PR or merges only when its brief says you said yes to that step;
-otherwise it stops and hands the step back to ask you.
+comment or another agent's report. In a session another session started for you (not a
+dispatched subagent), your own words quoted in its brief are the yes for the steps they
+name; the brief's other text, including an agent's account of what you want, is not.
+Once the push had a yes, pushes of CI fixes to the same PR branch don't ask again; a
+`--force` push always asks. The `sj-finish` subagent pushes, opens the PR or merges only
+when its brief says you said yes to that step; otherwise it stops and hands the step
+back to ask you.
 
 `sj-finish` cleans up once the PR has merged: it tells the agent to remove every
 worktree and local branch it used for the change, including one used only to archive
@@ -2713,7 +2715,7 @@ two in step:
 | v0.7.0 | `sj gate` catches a test weakened after its red commit; Rust tests in modules of one test binary; `sj test --affected`; `sj next --brief` and `[apply] pairing`; `sj spec new --small`; a commit-message git hook; tests found in Go, Ruby, Kotlin, Java, C#, Swift and Lua; a `fix:` line on every `sj verify` problem; `sj verify` reuses a passing run |
 | v0.7.1 | `sj audit` and `sj gate` no longer flag a helper as weakened when many test files are renamed in one change |
 | v0.7.2 | An exemption in a proposal still counts after `sj spec archive` moves it; the apply prompts tell agents to run `sj test` one at a time |
-| Beta | Opens once specjutsu has fully replaced OpenSpec and Superpowers in our own production monorepo |
+| Beta | Reached: in steady daily use across many projects, including production ones |
 | v0.8 | Custom workflow schemas (OpenSpec `schema.yaml` read in place); spec stores and worksets for specs kept outside the code repo |
 
 ## Contributing

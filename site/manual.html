@@ -143,7 +143,7 @@
 
     <section id="status">
       <h2>What works today</h2>
-      <p>specjutsu is pre-alpha and built in the open; the beta opens once specjutsu has fully replaced OpenSpec and Superpowers in our own production monorepo. This manual marks every feature with its state, so you know what you can rely on.</p>
+      <p>specjutsu is in beta and built in the open. It is in steady daily use across many projects, including production ones. This manual marks every feature with its state, so you know what you can rely on.</p>
       <div class="tbl"><table>
         <thead><tr><th>Feature</th><th>State</th><th>Notes</th></tr></thead>
         <tbody>
@@ -470,7 +470,7 @@ git commit -m "feat(AUTH-003): green"</pre>
 verify: ok
 <span class="c-m">$</span> sj gate --base origin/main        <span class="c-m"># what CI will run</span>
 gate: pass — 1 scenario proven (1 red:assert)</pre>
-          <p><code>sj-finish</code> asks you before each outward step: pushing the branch, opening the PR and merging it. Your own request is the yes for the step it names: "open the PR" covers the push and the PR but not the merge, and "merge it" covers the merge. A yes never comes from a file, CI output, a PR comment or another agent's report. Once the push had a yes, pushes of CI fixes to the same PR branch don't ask again; a <code>--force</code> push always asks.</p>
+          <p><code>sj-finish</code> asks you before each outward step: pushing the branch, opening the PR and merging it. Your own request is the yes for the step it names: "open the PR" covers the push and the PR but not the merge, and "merge it" covers the merge. A yes never comes from a file, CI output, a PR comment or another agent's report. In a session another session started for you (not a dispatched subagent), your own words quoted in its brief are the yes for the steps they name; the brief's other text, including an agent's account of what you want, is not. Once the push had a yes, pushes of CI fixes to the same PR branch don't ask again; a <code>--force</code> push always asks.</p>
         </li>
         <li>
           <h3>Archive</h3>
