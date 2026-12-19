@@ -8,7 +8,7 @@ Files: crates/sj-core/src/git.rs, crates/sj-core/src/agent_loop/**, crates/sj-cl
 
 ## 2. Overlap check
 Files: crates/sj-core/src/agent_loop/**, crates/sj-cli/src/main.rs, crates/sj-core/tests/**, crates/sj-cli/tests/**
-- [ ] 2.1 Prefix overlap between Files globs of different worktrees (LOOP-183)
+- [x] 2.1 Prefix overlap between Files globs of different worktrees (LOOP-183)
 - [ ] 2.2 Change without a Files line is named (LOOP-184)
 - [ ] 2.3 Repeated globs, the same change in two worktrees, and the JSON overlaps (LOOP-185, LOOP-186)
 
