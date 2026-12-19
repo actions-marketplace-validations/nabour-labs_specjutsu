@@ -20,4 +20,4 @@ Files: crates/sj-core/src/usage/**, crates/sj-cli/src/main.rs, crates/sj-cli/tes
 
 Files: README.md, site/**, docs/**, CHANGELOG.md
 
-- [ ] 3.1 README command reference, `site/manual.html`, `docs/` command lists and CHANGELOG describe `sj usage` (no-scenario: docs)
+- [x] 3.1 README command reference, `site/manual.html`, `docs/` command lists and CHANGELOG describe `sj usage` (no-scenario: docs)
