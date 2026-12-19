@@ -4,7 +4,7 @@
 For each open change it checks, `sj verify` SHALL compare the change's delta-spec scenarios and
 REMOVED requirements with its `approval` file using the gate's classification. When they
 differ it SHALL report `spec-changed <change>: <differences>`, the differences as
-`modified <ID>`, `added <ID>` and `removed <ID>` joined by `, ` in ID order, with the fix line
+`modified <ID>`, `added <ID>` and `removed <ID>` joined by `, `, modified, then added, then removed, each in ID order, with the fix line
 `        fix: ask the user to approve the new text, then run sj spec approve <change>`.
 A change with no `approval` file SHALL be reported as
 `unapproved <change> (run sj spec approve <change> once the user agrees)`. An `approval` line

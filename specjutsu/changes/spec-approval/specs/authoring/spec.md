@@ -56,7 +56,7 @@ for it, and SHALL print `cannot approve <change>: <reason>` with the fix.
 When the change already has an approval, `sj spec approve <change>` SHALL print, before the
 `approved` line, one line per difference from the old approval as the gate classifies it:
 `modified <ID>`, `added <ID>` or `removed <ID>` (and `removed <capability>: <requirement>`),
-in ID order, then replace the file.
+modified, then added, then removed, each in ID order, then replace the file.
 
 #### Scenario: SPEC-114 Re-approval shows the changed IDs
 - **WHEN** the approval of `add-oauth-login` holds AUTH-005 and AUTH-006, AUTH-006's THEN step
