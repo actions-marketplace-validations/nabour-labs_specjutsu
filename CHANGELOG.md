@@ -7,6 +7,20 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `sj-orchestrate`, a Claude Code skill only you start, runs a batch of features at once: one
+  session and worktree per feature through the whole chain, no two with overlapping files at
+  once, dependencies first, merges one green and approved PR at a time on your start words,
+  records `sj usage` before archiving each session and cleans up its worktree and branches.
+  `sj update` installs it in `.claude/skills/` only, and the `CLAUDE.md` block names it.
+- `sj-orchestrate` runs a retro after each merge (`retro.md`): it turns the feature's ledger,
+  review rounds and questions into proposals for `principles.md`, `[models]`, `[review]` or the
+  templates, each applied only on your yes, and writes lessons about specjutsu's own skills as
+  issue-ready reports instead of editing them.
+- `sj status --worktrees`: every worktree's open changes, each read from that worktree's own
+  spec root and ledger, with `missing` for a worktree whose folder is gone. It names each pair
+  of open changes in different worktrees whose `Files:` globs can touch the same path
+  (`overlap a b: <glob> ~ <glob>`) and each change with no `Files:` line. `--json` prints
+  `worktrees` and `overlaps` arrays.
 - `sj usage [<change>]` reports the tokens a change cost, read from Claude Code's session
   transcripts for this repository and its worktrees: API calls and input, output, cache-write and
   cache-read tokens, per stage (`main`, `sj-tests`, `sj-implement`, `sj-review`, …), per model and

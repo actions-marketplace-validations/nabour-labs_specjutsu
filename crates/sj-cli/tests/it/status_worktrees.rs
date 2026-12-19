@@ -1,0 +1,505 @@
+//! `sj status --worktrees` (specjutsu/changes/status-across-worktrees): one block per git
+//! worktree, each read from that worktree's own changes and ledger.
+
+use std::path::{Path, PathBuf};
+use std::process::Command as Std;
+
+use assert_cmd::Command;
+
+fn put(root: &Path, rel: &str, content: &str) {
+    let p = root.join(rel);
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(p, content).unwrap();
+}
+
+fn git(dir: &Path, args: &[&str]) {
+    let out = Std::new("git")
+        .args([
+            "-c",
+            "user.name=fixture",
+            "-c",
+            "user.email=fixture@example.com",
+        ])
+        .args(["-c", "commit.gpgsign=false", "-c", "core.autocrlf=false"])
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+/// An open change `name` whose delta adds `ids` and whose tasks.md is `tasks`.
+fn change(root: &Path, name: &str, ids: &[&str], tasks: &str) {
+    let mut delta = String::from(
+        "## ADDED Requirements\n\n### Requirement: Work\nThe system SHALL do the work.\n\n",
+    );
+    for id in ids {
+        delta.push_str(&format!(
+            "#### Scenario: {id} Step {id}\n- **WHEN** {id} runs\n- **THEN** {id} holds\n\n"
+        ));
+    }
+    put(
+        root,
+        &format!("openspec/changes/{name}/proposal.md"),
+        "## Why\n\nWork.\n",
+    );
+    put(
+        root,
+        &format!("openspec/changes/{name}/specs/work/spec.md"),
+        &delta,
+    );
+    put(root, &format!("openspec/changes/{name}/tasks.md"), tasks);
+}
+
+/// Ledger lines in `root`'s own ledger: (tree, ID, result).
+fn ledger(root: &Path, records: &[(&str, &str, &str)]) {
+    let mut s = String::new();
+    for (i, (tree, id, result)) in records.iter().enumerate() {
+        s.push_str(&format!(
+            "{{\"v\":1,\"run\":\"r{i}\",\"ts\":{i},\"tree\":\"{tree}\",\"test\":\"t\",\"ids\":[\"{id}\"],\"result\":\"{result}\"}}\n"
+        ));
+    }
+    put(root, ".specjutsu/ledger/runs.jsonl", &s);
+}
+
+/// `<tmp>/app` on `main` with no open change, `<tmp>/app-a` on `spec/a` with change `a`
+/// (2 of 4 tasks checked, one proven scenario in its own ledger) and `<tmp>/app-b` on
+/// `spec/b` with change `b` (0 of 3 tasks checked).
+fn checkouts(tmp: &Path) -> PathBuf {
+    let main = tmp.join("app");
+    std::fs::create_dir_all(&main).unwrap();
+    git(&main, &["init", "-q", "-b", "main"]);
+    put(&main, "specjutsu.toml", "schema = 1\nmode = \"guided\"\n");
+    put(&main, ".gitignore", ".specjutsu/\n");
+    put(&main, "openspec/specs/.gitkeep", "");
+    git(&main, &["add", "-A"]);
+    git(&main, &["commit", "-q", "-m", "base"]);
+
+    git(
+        &main,
+        &["worktree", "add", "-q", "../app-a", "-b", "spec/a"],
+    );
+    let a = tmp.join("app-a");
+    change(
+        &a,
+        "a",
+        &["WORK-001", "WORK-002", "WORK-003", "WORK-004"],
+        "# Tasks\n\n- [x] 1.1 One (WORK-001)\n- [x] 1.2 Two (WORK-002)\n\
+         - [ ] 1.3 Three (WORK-003)\n- [ ] 1.4 Four (WORK-004)\n",
+    );
+    ledger(
+        &a,
+        &[("t1", "WORK-001", "failed"), ("t2", "WORK-001", "passed")],
+    );
+
+    git(
+        &main,
+        &["worktree", "add", "-q", "../app-b", "-b", "spec/b"],
+    );
+    let b = tmp.join("app-b");
+    change(
+        &b,
+        "b",
+        &["WORK-011", "WORK-012", "WORK-013"],
+        "# Tasks\n\n- [ ] 1.1 One (WORK-011)\n- [ ] 1.2 Two (WORK-012)\n\
+         - [ ] 1.3 Three (WORK-013)\n",
+    );
+    main
+}
+
+/// The lines from `start` up to the next header in `headers`.
+fn block(lines: &[String], start: usize, headers: &[usize]) -> String {
+    let end = headers
+        .iter()
+        .copied()
+        .filter(|&h| h > start)
+        .min()
+        .unwrap_or(lines.len());
+    lines[start..end].join("\n")
+}
+
+// spec: LOOP-180
+#[test]
+fn loop_180_each_worktree_shows_its_own_changes_and_ledger() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = checkouts(&tmp);
+
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .args(["status", "--worktrees"])
+        .current_dir(&main)
+        .output()
+        .unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{text}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    // Whitespace runs collapse so column padding doesn't matter.
+    let lines: Vec<String> = text
+        .lines()
+        .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect();
+    let find = |pred: &dyn Fn(&str) -> bool, what: &str| {
+        lines
+            .iter()
+            .position(|l| pred(l))
+            .unwrap_or_else(|| panic!("no block for {what}:\n{text}"))
+    };
+    let a = find(
+        &|l| l.contains("../app-a") && l.contains("spec/a"),
+        "../app-a (spec/a)",
+    );
+    let b = find(
+        &|l| l.contains("../app-b") && l.contains("spec/b"),
+        "../app-b (spec/b)",
+    );
+    let m = find(
+        &|l| l.contains("main") && !l.contains("../app-a") && !l.contains("../app-b"),
+        "main",
+    );
+    let headers = [m, a, b];
+
+    let main_block = block(&lines, m, &headers);
+    assert!(
+        main_block.contains("no open changes"),
+        "main block:\n{main_block}\n\n{text}"
+    );
+
+    let a_block = block(&lines, a, &headers);
+    assert!(
+        a_block.contains("a 2/4 tasks"),
+        "../app-a block:\n{a_block}\n\n{text}"
+    );
+    assert!(
+        a_block.contains("1 proven"),
+        "../app-a block:\n{a_block}\n\n{text}"
+    );
+
+    let b_block = block(&lines, b, &headers);
+    assert!(
+        b_block.contains("b 0/3 tasks"),
+        "../app-b block:\n{b_block}\n\n{text}"
+    );
+}
+
+// spec: LOOP-181
+#[test]
+fn loop_181_a_worktree_whose_folder_is_gone_is_reported() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = checkouts(&tmp);
+    git(
+        &main,
+        &["worktree", "add", "-q", "../app-c", "-b", "spec/c"],
+    );
+    std::fs::remove_dir_all(tmp.join("app-c")).unwrap();
+
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .args(["status", "--worktrees"])
+        .current_dir(&main)
+        .output()
+        .unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{text}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let lines: Vec<String> = text
+        .lines()
+        .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect();
+    let find = |pred: &dyn Fn(&str) -> bool, what: &str| {
+        lines
+            .iter()
+            .position(|l| pred(l))
+            .unwrap_or_else(|| panic!("no block for {what}:\n{text}"))
+    };
+    let a = find(
+        &|l| l.contains("../app-a") && l.contains("spec/a"),
+        "../app-a (spec/a)",
+    );
+    let b = find(
+        &|l| l.contains("../app-b") && l.contains("spec/b"),
+        "../app-b (spec/b)",
+    );
+    let c = find(
+        &|l| l.contains("../app-c") && l.contains("spec/c"),
+        "../app-c (spec/c)",
+    );
+    let m = find(&|l| l.contains("main") && !l.contains("../app-"), "main");
+    let headers = [m, a, b, c];
+
+    let c_block = block(&lines, c, &headers);
+    assert!(
+        c_block.contains("missing (git worktree prune removes it)"),
+        "../app-c block:\n{c_block}\n\n{text}"
+    );
+
+    // The other worktrees are still shown with their own changes.
+    let a_block = block(&lines, a, &headers);
+    assert!(
+        a_block.contains("a 2/4 tasks"),
+        "../app-a block:\n{a_block}\n\n{text}"
+    );
+    let b_block = block(&lines, b, &headers);
+    assert!(
+        b_block.contains("b 0/3 tasks"),
+        "../app-b block:\n{b_block}\n\n{text}"
+    );
+    let main_block = block(&lines, m, &headers);
+    assert!(
+        main_block.contains("no open changes"),
+        "main block:\n{main_block}\n\n{text}"
+    );
+}
+
+fn json_out(dir: &Path, args: &[&str]) -> serde_json::Value {
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        out.status.success(),
+        "sj {args:?}: {text}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    serde_json::from_str(&text).unwrap_or_else(|e| panic!("sj {args:?}: {e}\n{text}"))
+}
+
+// spec: LOOP-182
+#[test]
+fn loop_182_json_lists_the_worktrees() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = checkouts(&tmp);
+
+    let v = json_out(&main, &["status", "--worktrees", "--json"]);
+    assert!(v.is_object(), "{v}");
+    let worktrees = v["worktrees"].as_array().unwrap_or_else(|| panic!("{v}"));
+    assert_eq!(worktrees.len(), 3, "{v}");
+
+    for (branch, dir, current) in [
+        ("main", tmp.join("app"), true),
+        ("spec/a", tmp.join("app-a"), false),
+        ("spec/b", tmp.join("app-b"), false),
+    ] {
+        let w = worktrees
+            .iter()
+            .find(|w| w["branch"] == branch)
+            .unwrap_or_else(|| panic!("no worktree on {branch}: {v}"));
+        for key in ["path", "branch", "current", "missing", "changes"] {
+            assert!(w.get(key).is_some(), "{branch} has no {key}: {w}");
+        }
+        assert!(w["path"].is_string(), "{w}");
+        assert_eq!(w["current"], current, "{w}");
+        assert_eq!(w["missing"], false, "{w}");
+
+        let own = json_out(&dir, &["status", "--json", "--root", dir.to_str().unwrap()]);
+        assert_eq!(w["changes"], own, "{branch}");
+    }
+}
+
+/// `<tmp>/app` on `main` and worktrees `../app-a`, `../app-b`, `../app-c`, each with one
+/// open change whose task group has the given `Files:` line.
+fn checkouts_with_files(tmp: &Path, files: &[(&str, &str)]) -> PathBuf {
+    let main = tmp.join("app");
+    std::fs::create_dir_all(&main).unwrap();
+    git(&main, &["init", "-q", "-b", "main"]);
+    put(&main, "specjutsu.toml", "schema = 1\nmode = \"guided\"\n");
+    put(&main, ".gitignore", ".specjutsu/\n");
+    put(&main, "openspec/specs/.gitkeep", "");
+    git(&main, &["add", "-A"]);
+    git(&main, &["commit", "-q", "-m", "base"]);
+
+    for (i, (name, globs)) in files.iter().enumerate() {
+        let rel = format!("../app-{name}");
+        let branch = format!("spec/{name}");
+        git(&main, &["worktree", "add", "-q", &rel, "-b", &branch]);
+        let id = format!("WORK-{:03}", 100 + i);
+        change(
+            &tmp.join(format!("app-{name}")),
+            name,
+            &[&id],
+            &format!("# Tasks\n\n## 1. Work\n\nFiles: {globs}\n\n- [ ] 1.1 Work ({id})\n"),
+        );
+    }
+    main
+}
+
+// spec: LOOP-183
+#[test]
+fn loop_183_overlapping_globs_in_two_worktrees_are_named() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = checkouts_with_files(
+        &tmp,
+        &[
+            ("a", "crates/sj-core/src/gain.rs, README.md"),
+            ("b", "crates/sj-core/src/**"),
+            ("c", "site/**"),
+        ],
+    );
+
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .args(["status", "--worktrees"])
+        .current_dir(&main)
+        .output()
+        .unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{text}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let lines: Vec<&str> = text.lines().map(str::trim).collect();
+    assert!(
+        lines.contains(&"overlap a b: crates/sj-core/src/gain.rs ~ crates/sj-core/src/**"),
+        "{text}"
+    );
+    let overlaps: Vec<&&str> = lines.iter().filter(|l| l.starts_with("overlap ")).collect();
+    assert!(
+        overlaps.iter().all(|l| {
+            let changes = l.split(':').next().unwrap();
+            !changes.split_whitespace().skip(1).any(|c| c == "c")
+        }),
+        "an overlap line names c:\n{text}"
+    );
+}
+
+// spec: LOOP-185
+#[test]
+fn loop_185_no_repeated_lines_and_no_change_against_itself() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = checkouts_with_files(&tmp, &[("b", "crates/sj-core/src/**")]);
+
+    // Change `a` on `spec/a`, listing gain.rs in two task groups, committed so that
+    // `../app-s` stacked on `spec/a` holds the same open change.
+    git(
+        &main,
+        &["worktree", "add", "-q", "../app-a", "-b", "spec/a"],
+    );
+    let a = tmp.join("app-a");
+    change(
+        &a,
+        "a",
+        &["WORK-201", "WORK-202"],
+        "# Tasks\n\n## 1. Gain\n\nFiles: crates/sj-core/src/gain.rs\n\n- [ ] 1.1 One (WORK-201)\n\n\
+         ## 2. More gain\n\nFiles: crates/sj-core/src/gain.rs\n\n- [ ] 2.1 Two (WORK-202)\n",
+    );
+    git(&a, &["add", "-A"]);
+    git(&a, &["commit", "-q", "-m", "change a"]);
+    git(
+        &main,
+        &[
+            "worktree", "add", "-q", "../app-s", "-b", "spec/s", "spec/a",
+        ],
+    );
+    assert!(tmp.join("app-s/openspec/changes/a/tasks.md").is_file());
+
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .args(["status", "--worktrees"])
+        .current_dir(&main)
+        .output()
+        .unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{text}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let lines: Vec<&str> = text.lines().map(str::trim).collect();
+    assert!(
+        !lines.iter().any(|l| l.starts_with("overlap a a:")),
+        "a change is compared with itself:\n{text}"
+    );
+    // Two worktrees hold `a` (`../app-a` and `../app-s`): the line once for each.
+    let n = lines
+        .iter()
+        .filter(|l| **l == "overlap a b: crates/sj-core/src/gain.rs ~ crates/sj-core/src/**")
+        .count();
+    assert_eq!(n, 2, "{text}");
+}
+
+// spec: LOOP-186
+#[test]
+fn loop_186_json_lists_the_overlaps() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = checkouts_with_files(
+        &tmp,
+        &[
+            ("a", "crates/sj-core/src/gain.rs, README.md"),
+            ("b", "crates/sj-core/src/**"),
+            ("c", "site/**"),
+        ],
+    );
+
+    let v = json_out(&main, &["status", "--worktrees", "--json"]);
+    let overlaps = v["overlaps"].as_array().unwrap_or_else(|| panic!("{v}"));
+    assert_eq!(overlaps.len(), 1, "{v}");
+    assert_eq!(overlaps[0]["changes"], serde_json::json!(["a", "b"]), "{v}");
+    assert_eq!(
+        overlaps[0]["globs"],
+        serde_json::json!(["crates/sj-core/src/gain.rs", "crates/sj-core/src/**"]),
+        "{v}"
+    );
+}
+
+// spec: LOOP-184
+#[test]
+fn loop_184_a_change_without_a_files_line_is_named() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = checkouts_with_files(&tmp, &[]);
+    git(
+        &main,
+        &["worktree", "add", "-q", "../app-d", "-b", "spec/d"],
+    );
+    change(
+        &tmp.join("app-d"),
+        "d",
+        &["WORK-301"],
+        "# Tasks\n\n## 1. Work\n\n- [ ] 1.1 Work (WORK-301)\n",
+    );
+
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .args(["status", "--worktrees"])
+        .current_dir(&main)
+        .output()
+        .unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{text}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        text.lines().any(|l| l.trim() == "no Files: line in d"),
+        "{text}"
+    );
+}
