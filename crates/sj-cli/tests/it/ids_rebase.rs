@@ -654,3 +654,58 @@ fn ids_037_a_clash_outside_an_open_change_is_refused() {
     assert!(out.contains("by hand"), "{out}");
     assert_eq!(tree(repo.path()), before, "the refusal changed a file");
 }
+
+#[test]
+fn ids_044_a_merge_in_progress_is_refused() {
+    let repo = forked();
+    on_main(&repo, |r| {
+        r.write(
+            MAIN_SPEC,
+            &math_spec(&[("MATH-001", "Adds"), ("MATH-002", "Subtracts")]),
+        );
+        r.write(
+            "src/lib.rs",
+            "pub fn add(a: i32, b: i32) -> i32 { b + a }\n",
+        );
+    });
+    repo.add_change("mult", &[("MATH-002", "Multiplies")]);
+    repo.write(
+        "src/lib.rs",
+        "pub fn add(a: i32, b: i32) -> i32 { a.wrapping_add(b) }\n",
+    );
+    repo.commit("spec: propose mult");
+
+    let merge = std::process::Command::new("git")
+        .args([
+            "-c",
+            "user.name=fixture",
+            "-c",
+            "user.email=fixture@example.com",
+        ])
+        .args(["-c", "commit.gpgsign=false", "merge", "--no-edit", "main"])
+        .current_dir(repo.path())
+        .output()
+        .unwrap();
+    assert!(
+        !merge.status.success(),
+        "the merge did not stop on a conflict: {}",
+        String::from_utf8_lossy(&merge.stdout)
+    );
+    assert!(
+        repo.path().join(".git/MERGE_HEAD").exists(),
+        "no merge in progress"
+    );
+    assert_eq!(
+        read(&repo, MAIN_SPEC),
+        math_spec(&[("MATH-001", "Adds"), ("MATH-002", "Subtracts")]),
+        "main's scenario did not reach the working tree"
+    );
+
+    let before = tree(repo.path());
+    let (code, out) = rebase(&repo);
+
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("merge is in progress"), "{out}");
+    assert!(out.contains("commit or abort"), "{out}");
+    assert_eq!(tree(repo.path()), before, "the refusal changed a file");
+}
