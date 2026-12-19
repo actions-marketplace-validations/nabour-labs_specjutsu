@@ -228,6 +228,7 @@ proptest::proptest! {
         let bin = assert_cmd::cargo::cargo_bin("sj");
 
         // Start every run before waiting on any of them.
+        let started = std::time::Instant::now();
         let runs: Vec<(String, std::process::Child)> = sizes
             .iter()
             .enumerate()
@@ -248,6 +249,26 @@ proptest::proptest! {
             .zip(&sizes)
             .map(|((change, child), n)| (change, *n, child.wait_with_output().unwrap()))
             .collect();
+        let elapsed = started.elapsed();
+
+        let failed: Vec<(&String, String)> = outs
+            .iter()
+            .filter(|(_, _, out)| out.status.code() != Some(0))
+            .map(|(change, _, out)| (change, String::from_utf8_lossy(&out.stderr).into_owned()))
+            .collect();
+        proptest::prop_assert!(
+            failed.len() < outs.len(),
+            "no run exited 0 (stale lock: {stale_lock}): {failed:?}"
+        );
+        if !stale_lock {
+            // At most 8 short runs, with no stale lock: each gets the lock well within the
+            // 5 s a run waits for it.
+            proptest::prop_assert!(failed.is_empty(), "runs failed: {failed:?}");
+            proptest::prop_assert!(
+                elapsed < std::time::Duration::from_secs(5),
+                "{} runs took {elapsed:?}", outs.len()
+            );
+        }
 
         let mut numbers: Vec<(u64, String)> = Vec::new();
         for (change, n, out) in &outs {
