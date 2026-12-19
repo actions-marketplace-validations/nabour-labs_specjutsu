@@ -5,8 +5,10 @@
 rules: an ID the branch adds that the tip of `<ref>` uses for a scenario with other text
 (`id-taken`), and an ID defined twice at head (`duplicate-id`). A scenario with the same text on
 both sides SHALL NOT be a clash. For each clash it SHALL renumber the branch's scenario, the one
-whose text the tip of `<ref>` doesn't have, and never the other one. Only a scenario under
-`## ADDED Requirements` SHALL be renumbered; a MODIFIED copy keeps its original's ID. When both
+whose text the tip of `<ref>` doesn't have, and never the other one. A MODIFIED copy, a
+scenario under `## MODIFIED Requirements` whose requirement and scenario name match a scenario
+in `specs/` at the merge-base, SHALL keep its original's ID; every other scenario of an open
+change, under `## ADDED Requirements` or new under a MODIFIED requirement, is the branch's own. When both
 copies of a duplicate are the branch's, only the second one, as the gate names them, SHALL be
 renumbered. The new ID SHALL be the
 next free one, counted as the gate counts it (GATE-103), and several clashes SHALL get distinct
@@ -89,6 +91,13 @@ of `<ref>` links to the old ID also reads, SHALL be left unchanged and named on 
 - **WHEN** an open change on `feature` has a MODIFIED copy of `MATH-002 Subtracts` with reworded
   steps, so the base tip has `MATH-002` with other text, and `sj ids rebase --base main` runs
 - **THEN** it prints `0 clashes`, and the MODIFIED copy still reads `MATH-002`
+
+#### Scenario: IDS-043 A new scenario under a MODIFIED requirement is renumbered
+- **WHEN** an open change on `feature` has `## MODIFIED Requirements` › `### Requirement: Math`
+  holding a copy of `MATH-001 Adds` and a new `MATH-002 Multiplies`, `main` added `MATH-002
+  Subtracts` after the fork, and `sj ids rebase --base main` runs
+- **THEN** it prints `renumbered MATH-002 to MATH-003 (Multiplies)`, and the copy still reads
+  `MATH-001 Adds`
 
 ### Requirement: sj ids rebase --dry-run writes nothing
 With `--dry-run`, `sj ids rebase` SHALL print the same lines with `would renumber` in place of
