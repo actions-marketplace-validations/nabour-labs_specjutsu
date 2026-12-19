@@ -6,7 +6,7 @@ Files: crates/sj-core/src/config.rs, crates/sj-core/src/adopt.rs, crates/sj-core
 
 ## 2. sj-orchestrate keeps to it
 Files: skills/sj-orchestrate/**, crates/sj-adapters/assets/skills/sj-orchestrate/**, crates/sj-adapters/tests/skills.rs, .claude/skills/sj-orchestrate/**
-- [ ] 2.1 Usage only when on, read at start with sj doctor (SKILL-115, SKILL-116)
+- [x] 2.1 Usage only when on, read at start with sj doctor (SKILL-115, SKILL-116)
 - [ ] 2.2 Holding a feature over its token budget (SKILL-117)
 
 ## 3. Docs
