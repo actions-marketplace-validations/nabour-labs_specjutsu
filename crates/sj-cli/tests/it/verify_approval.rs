@@ -1,4 +1,4 @@
-//! LOOP-205..LOOP-208 (specjutsu/changes/spec-approval): `sj verify` reports a change whose
+//! LOOP-205..LOOP-209 (specjutsu/changes/spec-approval): `sj verify` reports a change whose
 //! scenarios differ from its approval, or that has no approval, by the project's mode.
 
 use crate::support;
@@ -247,4 +247,79 @@ fn loop_208_advisory_mode_only_warns_about_a_changed_spec() {
     );
     assert!(out.stdout.lines().any(|l| l == "verify: ok"), "{}", out.all);
     assert_eq!(out.code, Some(0), "{}", out.all);
+}
+
+#[test]
+fn loop_209_small_and_bug_changes_skip_the_approval_check() {
+    let repo = Repo::with_lib("");
+    repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/\n");
+    set_mode(&repo, "strict");
+    repo.commit("config");
+    repo.branch("feature");
+
+    // `fix-rounding`, as `sj spec new --bug` scaffolds it: a reproduction and a keep scenario.
+    let bug = "openspec/changes/fix-rounding";
+    repo.write(
+        &format!("{bug}/proposal.md"),
+        "## Why\n\nTotals round down.\n\nKind: bug\n\n## Current Behaviour\n\n\
+         - 2.5 rounds to 2.\n\n## Expected Behaviour\n\n- 2.5 rounds to 3.\n\n\
+         ## Unchanged Behaviour\n\n- 2.4 rounds to 2.\n",
+    );
+    repo.write(
+        &format!("{bug}/specs/pay/spec.md"),
+        "## ADDED Requirements\n\n### Requirement: Rounding\n\
+         The system SHALL round totals half up.\n\n\
+         #### Scenario: PAY-012 Halves round up\n\
+         - **WHEN** a total is 2.5\n- **THEN** it rounds to 3\n\n\
+         #### Scenario: PAY-013 [keep] Below a half rounds down\n\
+         - **WHEN** a total is 2.4\n- **THEN** it rounds to 2\n",
+    );
+    repo.write(
+        &format!("{bug}/tasks.md"),
+        "# Tasks\n\n- [ ] 1.1 Round half up (PAY-012, PAY-013)\n",
+    );
+
+    // `tweak-help`, as `sj spec new --small` scaffolds it.
+    let small = "openspec/changes/tweak-help";
+    repo.write(
+        &format!("{small}/proposal.md"),
+        "## Why\n\nThe help text is vague.\n\nSize: small\n\n## What Changes\n\n\
+         - Clearer help text.\n",
+    );
+    repo.write(
+        &format!("{small}/specs/cli/spec.md"),
+        "## ADDED Requirements\n\n### Requirement: Help\n\
+         The system SHALL print clear help.\n\n\
+         #### Scenario: CLI-001 Help names every command\n\
+         - **WHEN** the user runs help\n- **THEN** every command is listed\n",
+    );
+    repo.write(
+        &format!("{small}/tasks.md"),
+        "# Tasks\n\n- [ ] 1.1 Help text (CLI-001)\n",
+    );
+
+    for change in ["fix-rounding", "tweak-help"] {
+        sj(repo.path(), &["spec", "validate", change])
+            .assert()
+            .success();
+    }
+    assert!(!repo.path().join(bug).join("approval").exists());
+    assert!(!repo.path().join(small).join("approval").exists());
+    repo.commit("changes");
+
+    let out = run(repo.path(), &["verify", "--fresh"]);
+    for change in ["fix-rounding", "tweak-help"] {
+        let flagged: Vec<&str> = out
+            .all
+            .lines()
+            .filter(|l| {
+                (l.contains("unapproved") || l.contains("spec-changed")) && l.contains(change)
+            })
+            .collect();
+        assert!(
+            flagged.is_empty(),
+            "{change} flagged by the approval check: {flagged:?}\n{}",
+            out.all
+        );
+    }
 }
