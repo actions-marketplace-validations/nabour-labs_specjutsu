@@ -9,7 +9,8 @@ use super::{
     classification, default_base, fix_hint, not_property, targets, why_unproven_against_base,
     BaseSource, Ledger, WhyUnproven,
 };
-use crate::authoring::{self, archive, check};
+use crate::authoring::{self, approval, archive, check};
+use crate::config::Mode;
 use crate::gate;
 use crate::git::Git;
 use crate::hook::Unchecked;
@@ -20,10 +21,17 @@ use crate::run::{self, Outcome, Scope};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Problem {
     /// `untested`, `not-property`, `failing`, `build-failed`, `unproven`, `orphan`, `baseline-added`,
-    /// `uncovered`, `unknown`, `clarify`, `archive`, `gate`, `id-clash`, `audit` or `drift`.
+    /// `uncovered`, `unknown`, `clarify`, `archive`, `gate`, `id-clash`, `audit`, `drift`,
+    /// `spec-changed` or `unapproved`.
     pub kind: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
+    /// The change a `spec-changed` or `unapproved` line is about (LOOP-205).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub change: Option<String>,
+    /// The scenario IDs that differ from a change's approval, in ID order (LOOP-205).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ids: Vec<String>,
     pub message: String,
     /// How to fix it, for an unproven scenario the gate can prove (LOOP-061), an
     /// unspecified change (LOOP-082, LOOP-090), or an ID clash (LOOP-108).
@@ -51,6 +59,10 @@ pub struct VerifyReport {
     /// on stdout with the result, never failing.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub gate_warnings: Vec<String>,
+    /// `spec-changed` and `unapproved` lines the mode makes warnings, not problems (LOOP-207,
+    /// LOOP-208); shown on stdout with the result, never failing.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub approval_warnings: Vec<Problem>,
     /// What verify couldn't check and why, e.g. with no default branch (LOOP-067); never failing.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<String>,
@@ -197,6 +209,8 @@ fn problem(kind: &'static str, id: Option<&str>, message: String) -> Problem {
     Problem {
         kind,
         id: id.map(str::to_string),
+        change: None,
+        ids: Vec::new(),
         message,
         hint: None,
         allow: None,
@@ -477,6 +491,7 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
     }
 
     for c in &changes {
+        approval_check(c, config.mode, &mut r)?;
         let ck = check::check(&spec_root, &c.name)?;
         for id in &ck.uncovered {
             r.problems.push(fixable(
@@ -647,6 +662,51 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
     r.slow_after = config.test_slow_after;
     r.ok = r.problems.is_empty();
     Ok(r)
+}
+
+/// Report change `c` as `spec-changed` or `unapproved` against its approval file, as a problem
+/// or a warning by `mode` (LOOP-205..LOOP-208).
+fn approval_check(c: &authoring::Change, mode: Mode, r: &mut VerifyReport) -> Result<()> {
+    let (kind, message, ids) = match approval::state(c)? {
+        approval::State::Approved => return Ok(()),
+        approval::State::Unapproved => (
+            "unapproved",
+            format!(
+                "unapproved {0} (run sj spec approve {0} once the user agrees)",
+                c.name
+            ),
+            Vec::new(),
+        ),
+        approval::State::Changed { differences, ids } => (
+            "spec-changed",
+            format!("spec-changed {}: {}", c.name, differences.join(", ")),
+            ids,
+        ),
+        approval::State::Unreadable(u) => (
+            "spec-changed",
+            format!("spec-changed {}: {u}", c.name),
+            Vec::new(),
+        ),
+    };
+    let mut p = problem(kind, None, message);
+    p.change = Some(c.name.clone());
+    p.ids = ids;
+    if kind == "spec-changed" {
+        p.hint = Some(format!(
+            "ask the user to approve the new text, then run sj spec approve {}",
+            c.name
+        ));
+    }
+    let fails = match kind {
+        "unapproved" => mode == Mode::Strict,
+        _ => mode != Mode::Advisory,
+    };
+    if fails {
+        r.problems.push(p);
+    } else {
+        r.approval_warnings.push(p);
+    }
+    Ok(())
 }
 
 /// Build the tests of each Cargo workspace once and return the files that failed to compile,

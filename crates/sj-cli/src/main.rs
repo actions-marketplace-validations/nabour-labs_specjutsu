@@ -3039,6 +3039,9 @@ fn verify_cmd(
         for w in &r.gate_warnings {
             writeln!(out, "warn    {w}")?;
         }
+        for w in &r.approval_warnings {
+            writeln!(out, "warn    {}", w.message)?;
+        }
         for id in &r.assumed {
             writeln!(
                 out,

@@ -127,9 +127,9 @@ pub fn parse(text: &str) -> std::result::Result<Approval, Unreadable> {
     Ok(a)
 }
 
-/// What changed from approval `old` to `new`: `modified <ID>`, `added <ID>` and `removed <ID>`
-/// lines in ID order via [`gate::classify`], then `removed <r>` for each newly removed
-/// requirement.
+/// What changed from approval `old` to `new` via [`gate::classify`]: the `modified <ID>`, then
+/// `added <ID>`, then `removed <ID>` lines, each kind in ID order (LOOP-206), then `removed <r>`
+/// for each newly removed requirement.
 pub fn differences(old: &Approval, new: &Approval) -> Vec<String> {
     fn fps(a: &Approval) -> Vec<Fingerprint> {
         a.scenarios
@@ -141,15 +141,20 @@ pub fn differences(old: &Approval, new: &Approval) -> Vec<String> {
             })
             .collect()
     }
-    let mut out: Vec<String> = gate::classify(&fps(old), &fps(new))
-        .into_iter()
-        .filter_map(|(id, d)| match d {
-            Diff::Added => Some(format!("added {id}")),
-            Diff::Modified => Some(format!("modified {id}")),
-            Diff::Removed => Some(format!("removed {id}")),
-            Diff::Unchanged | Diff::Implemented => None,
-        })
-        .collect();
+    let classified = gate::classify(&fps(old), &fps(new));
+    let mut out: Vec<String> = [
+        (Diff::Modified, "modified"),
+        (Diff::Added, "added"),
+        (Diff::Removed, "removed"),
+    ]
+    .iter()
+    .flat_map(|(kind, word)| {
+        classified
+            .iter()
+            .filter(move |(_, d)| *d == kind)
+            .map(move |(id, _)| format!("{word} {id}"))
+    })
+    .collect();
     out.extend(
         new.removed
             .iter()
@@ -196,4 +201,50 @@ pub fn today() -> NaiveDate {
         .ok()
         .and_then(|d| NaiveDate::parse_from_str(&d, "%Y-%m-%d").ok())
         .unwrap_or_else(|| chrono::Utc::now().date_naive())
+}
+
+/// How a change's deltas stand against its approval file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum State {
+    /// The approval matches the deltas.
+    Approved,
+    /// The change has no approval file.
+    Unapproved,
+    /// The deltas differ from the approval: the [`differences`] lines and the scenario IDs
+    /// added, modified or removed, in ID order.
+    Changed {
+        differences: Vec<String>,
+        ids: Vec<String>,
+    },
+    /// The approval file has a line that can't be read.
+    Unreadable(Unreadable),
+}
+
+/// The approval state of change `c`, read from its approval file and its deltas now.
+pub fn state(c: &Change) -> Result<State> {
+    let path = c.dir.join(FILE);
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(State::Unapproved),
+        Err(e) => return Err(e).with_context(|| format!("cannot read {}", path.display())),
+    };
+    let old = match parse(&text) {
+        Ok(old) => old,
+        Err(u) => return Ok(State::Unreadable(u)),
+    };
+    let new = compute(c)?;
+    let differences = differences(&old, &new);
+    if differences.is_empty() {
+        return Ok(State::Approved);
+    }
+    let mut ids: Vec<String> = old
+        .scenarios
+        .keys()
+        .chain(new.scenarios.keys())
+        .filter(|id| old.scenarios.get(*id) != new.scenarios.get(*id))
+        .cloned()
+        .collect();
+    ids.sort();
+    ids.dedup();
+    Ok(State::Changed { differences, ids })
 }
