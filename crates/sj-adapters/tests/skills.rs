@@ -2262,9 +2262,9 @@ fn skill_059_sj_finish_ci_fix_pushes_need_no_new_ask_force_push_asks() {
 }
 
 fn sj_finish_agent_body_sentences() -> Vec<String> {
-    let (_, _, _, body) = sj_adapters::claude::AGENTS
+    let (_, _, _, _, body) = sj_adapters::claude::AGENTS
         .iter()
-        .find(|(name, _, _, _)| *name == "sj-finish")
+        .find(|(name, _, _, _, _)| *name == "sj-finish")
         .unwrap();
     let flat = body
         .split_whitespace()
