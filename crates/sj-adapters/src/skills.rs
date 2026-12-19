@@ -23,6 +23,14 @@ pub const SKILLS: [&str; 10] = [
     "sj-onboard",
 ];
 
+/// The skills only Claude Code's own copy ships (`claude::CLAUDE_SKILLS`), checked after
+/// [`SKILLS`].
+pub const CLAUDE_SKILLS: [&str; 1] = ["sj-orchestrate"];
+
+/// Frontmatter fields a skill must set, as (skill, [(field, value)]).
+const REQUIRED_FIELDS: [(&str, &[(&str, &str)]); 1] =
+    [("sj-orchestrate", &[("disable-model-invocation", "true")])];
+
 /// Most bytes in a skill's body, after the frontmatter.
 pub const BODY_LIMIT: usize = 6000;
 
@@ -526,6 +534,13 @@ fn check_skill(dir: &Path, name: &str, out: &mut Vec<Problem>) -> Result<()> {
             if name == EXPLORE && !brainstorms {
                 out.push(problem(name, "description does not name brainstorming"));
             }
+            if let Some((_, req)) = REQUIRED_FIELDS.iter().find(|(s, _)| *s == name) {
+                for (k, v) in *req {
+                    if fields.get(*k).map(String::as_str) != Some(*v) {
+                        out.push(problem(name, format!("frontmatter needs {k}: {v}")));
+                    }
+                }
+            }
             if body.len() > BODY_LIMIT {
                 out.push(problem(
                     name,
@@ -645,11 +660,17 @@ fn check_coverage(dir: &Path, out: &mut Vec<Problem>) -> Result<()> {
     Ok(())
 }
 
-/// Every problem in `skills_dir`, skills in [`SKILLS`] order, then coverage.
+/// Every problem in `skills_dir`, skills in [`SKILLS`] order, then each [`CLAUDE_SKILLS`]
+/// skill the folder holds, then coverage.
 pub fn check(skills_dir: &Path) -> Result<Vec<Problem>> {
     let mut out = Vec::new();
     for name in SKILLS {
         check_skill(skills_dir, name, &mut out)?;
+    }
+    for name in CLAUDE_SKILLS {
+        if skills_dir.join(name).join("SKILL.md").is_file() {
+            check_skill(skills_dir, name, &mut out)?;
+        }
     }
     check_coverage(skills_dir, &mut out)?;
     Ok(out)
