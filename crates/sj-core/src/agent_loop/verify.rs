@@ -680,6 +680,15 @@ fn approval_check(c: &authoring::Change, mode: Mode, r: &mut VerifyReport) -> Re
             ),
             mode == Mode::Strict,
         ),
+        approval::State::Unreadable { line } => {
+            let mut p = problem(
+                "spec-changed",
+                None,
+                format!("spec-changed {}: approval line {line} unreadable", c.name),
+            );
+            p.hint = Some(approve_hint(&c.name));
+            (p, mode != Mode::Advisory)
+        }
         approval::State::Changed { differences, ids } => {
             let mut p = problem(
                 "spec-changed",
@@ -687,10 +696,7 @@ fn approval_check(c: &authoring::Change, mode: Mode, r: &mut VerifyReport) -> Re
                 format!("spec-changed {}: {}", c.name, differences.join(", ")),
             );
             p.ids = ids;
-            p.hint = Some(format!(
-                "ask the user to approve the new text, then run sj spec approve {}",
-                c.name
-            ));
+            p.hint = Some(approve_hint(&c.name));
             (p, mode != Mode::Advisory)
         }
     };
@@ -701,6 +707,11 @@ fn approval_check(c: &authoring::Change, mode: Mode, r: &mut VerifyReport) -> Re
         r.approval_warnings.push(p);
     }
     Ok(())
+}
+
+/// The fix line of a `spec-changed` problem for change `name`.
+fn approve_hint(name: &str) -> String {
+    format!("ask the user to approve the new text, then run sj spec approve {name}")
 }
 
 /// Build the tests of each Cargo workspace once and return the files that failed to compile,

@@ -89,39 +89,39 @@ pub fn refusal(spec_root: &Path, c: &Change) -> Result<Option<String>> {
         .map(|e| format!("{} (see sj spec validate {})", e.message, c.name)))
 }
 
-/// An approval file line that isn't a header, date, `<ID> <hash>` or `removed <r>` line.
+/// An approval file line that isn't the header, the `approved <YYYY-MM-DD>` line, an
+/// `<ID> <16 hex digits>` line or a `removed <capability>: <name>` line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unreadable {
     /// 1-based line number in the approval file.
     pub line: usize,
 }
 
-impl std::fmt::Display for Unreadable {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "approval line {} unreadable", self.line)
-    }
-}
-
-impl std::error::Error for Unreadable {}
-
 /// Parse an approval file's text, the inverse of [`render`].
 pub fn parse(text: &str) -> std::result::Result<Approval, Unreadable> {
     let mut a = Approval::default();
     for (i, line) in text.lines().enumerate() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') || line.starts_with("approved ") {
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        if line == HEADER {
             continue;
         }
-        if let Some(r) = line.strip_prefix("removed ") {
-            a.removed.push(r.to_string());
-            continue;
-        }
-        match line.split_once(' ') {
-            Some((id, hash)) if !hash.contains(' ') => {
-                a.scenarios.insert(id.to_string(), hash.to_string());
+        if let Some(d) = line.strip_prefix("approved ") {
+            if NaiveDate::parse_from_str(d, "%Y-%m-%d").is_ok() && d.len() == 10 {
+                continue;
             }
-            _ => return Err(Unreadable { line: i + 1 }),
+        } else if let Some(r) = line.strip_prefix("removed ") {
+            if matches!(r.split_once(": "), Some((cap, name)) if !cap.is_empty() && !name.is_empty())
+            {
+                a.removed.push(r.to_string());
+                continue;
+            }
+        } else if let Some((id, hash)) = line.split_once(' ') {
+            if !id.is_empty() && hash.len() == 16 && hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+                a.scenarios.insert(id.to_string(), hash.to_string());
+                continue;
+            }
         }
+        return Err(Unreadable { line: i + 1 });
     }
     a.removed.sort();
     Ok(a)
@@ -227,10 +227,13 @@ pub enum State {
         differences: Vec<String>,
         ids: Vec<String>,
     },
+    /// The approval file has an [`Unreadable`] line.
+    Unreadable { line: usize },
 }
 
 /// The approval state of change `c`, read from its approval file and its deltas now. A small
-/// or bug change is [`State::Skipped`]. An approval file with an unreadable line is an error.
+/// or bug change is [`State::Skipped`]; an approval file with an unreadable line is
+/// [`State::Unreadable`].
 pub fn state(c: &Change) -> Result<State> {
     let proposal = c.dir.join("proposal.md");
     if proposal.is_file() {
@@ -245,7 +248,10 @@ pub fn state(c: &Change) -> Result<State> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(State::Unapproved),
         Err(e) => return Err(e).with_context(|| format!("cannot read {}", path.display())),
     };
-    let old = parse(&text).with_context(|| format!("cannot read {}", path.display()))?;
+    let old = match parse(&text) {
+        Ok(old) => old,
+        Err(Unreadable { line }) => return Ok(State::Unreadable { line }),
+    };
     let new = compute(c)?;
     let classified = classify(&old, &new);
     let differences = lines(&old, &new, &classified);
