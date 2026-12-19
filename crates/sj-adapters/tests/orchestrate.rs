@@ -118,3 +118,31 @@ fn adapt_116_shared_skills_and_other_tools_never_get_sj_orchestrate() {
         "files outside .claude/ name sj-orchestrate: {named:?}"
     );
 }
+
+// spec: ADAPT-117
+#[test]
+fn adapt_117_the_global_claude_install_has_it_too() {
+    // A temporary home folder; the real one is never touched.
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    // Codex beside Claude Code, so `~/.agents/skills/` exists and the check below means something.
+    let agents: Vec<String> = ["claude", "codex"].map(String::from).to_vec();
+    sj_adapters::plan::apply(sj_adapters::global::plan(home, &agents, false).unwrap()).unwrap();
+
+    let skill = home.join(".claude/skills/sj-orchestrate/SKILL.md");
+    assert!(
+        skill.is_file(),
+        "~/.claude/skills/sj-orchestrate/SKILL.md was not installed"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&skill).unwrap(),
+        claude::generated(embedded("sj-orchestrate", "SKILL.md"))
+    );
+
+    let shared = home.join(".agents/skills");
+    assert!(shared.join("sj-apply/SKILL.md").is_file());
+    assert!(
+        !shared.join("sj-orchestrate").exists(),
+        "~/.agents/skills/ has sj-orchestrate"
+    );
+}
