@@ -38,3 +38,13 @@ worktree. The gate's ID-clash check still catches those at merge.
 
 - [A stale lock after a crash] → 60 s staleness; the message names the lock file.
 - [A reservation outlives its change] → `sj ids release`; archive releases automatically.
+- [Stale-lock takeover] → each lock holds a token (pid and time). Only the run that creates the
+  marker `ids.lock.stale-<token>-<mtime>` with create-new may remove a stale lock; a run removes
+  `ids.lock` on exit only while it still holds its own token, and checks its token before writing
+  `ids.json`. A short read-then-act window remains, reachable only by a run stalled for more than
+  60 s at that moment; closing it needs an OS file lock (`File::try_lock`, Rust 1.89, above the
+  workspace minimum of 1.80). The takeover path is checked by reasoning: no test can force two
+  processes into that window without a hook in production code. IDS-032's property test proves the
+  live behaviour, and is red on a base without `sj ids reserve`.
+- [Takeover markers accumulate] → one empty marker per takeover, which only follows a crash; they
+  are left in place so a late run that saw the same stale lock cannot take over the next holder's.
