@@ -1,7 +1,7 @@
 # Tasks
 
 ## 1. sj ids rebase
-Files: crates/sj-core/src/gate.rs, crates/sj-core/src/ids.rs, crates/sj-core/src/ids/**, crates/sj-cli/src/main.rs, crates/sj-cli/tests/**
+Files: crates/sj-core/src/gate.rs, crates/sj-core/src/ids.rs, crates/sj-core/src/ids/**, crates/sj-core/src/testscan/**, crates/sj-cli/src/main.rs, crates/sj-cli/tests/**
 - [x] 1.1 Clash checks shared with the gate; renumber the delta heading and print the result (IDS-029, IDS-032, IDS-034, IDS-038, IDS-039)
 - [x] 1.2 Distinct next-free numbers for several clashes (IDS-033)
 - [x] 1.3 Rewrite task lines, splitting ranges, and print an indented line per changed file (IDS-030)
