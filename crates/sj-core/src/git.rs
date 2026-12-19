@@ -293,6 +293,54 @@ impl Git {
         self.run(&["show", &format!("{rev}:./{path}")])
     }
 
+    /// Raw bytes of `path`, relative to the root, at `rev`; `None` when `rev` has no such file.
+    pub fn show_bytes(&self, rev: &str, path: &str) -> Result<Option<Vec<u8>>> {
+        let spec = format!("{rev}:./{path}");
+        let found = Command::new("git")
+            .args(["rev-parse", "--verify", "--quiet", &spec])
+            .current_dir(&self.root)
+            .output()
+            .context("running git (is it installed and on PATH?)")?;
+        // `--quiet` exits 1, printing nothing, when there is no such file.
+        if !found.status.success() {
+            return Ok(None);
+        }
+        let blob = String::from_utf8_lossy(&found.stdout).trim().to_string();
+        let out = Command::new("git")
+            .args(["cat-file", "blob", &blob])
+            .current_dir(&self.root)
+            .output()
+            .context("running git (is it installed and on PATH?)")?;
+        if !out.status.success() {
+            bail!(
+                "git cat-file blob {blob} ({spec}) failed: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            );
+        }
+        Ok(Some(out.stdout))
+    }
+
+    /// The three-way merge of `ours`, `base` and `theirs` (`git merge-file`); `None` when it
+    /// conflicts.
+    pub fn merge_file(&self, ours: &Path, base: &Path, theirs: &Path) -> Result<Option<Vec<u8>>> {
+        let out = Command::new("git")
+            .arg("merge-file")
+            .arg("-p")
+            .args([ours, base, theirs])
+            .current_dir(&self.root)
+            .output()
+            .context("running git (is it installed and on PATH?)")?;
+        match out.status.code() {
+            Some(0) => Ok(Some(out.stdout)),
+            // The exit code counts the conflicts, up to 127; an error is negative.
+            Some(1..=127) => Ok(None),
+            _ => bail!(
+                "git merge-file failed: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            ),
+        }
+    }
+
     /// Commits in `range`, oldest first.
     pub fn log(&self, range: &str) -> Result<Vec<Commit>> {
         let raw = self.run(&["log", "--reverse", "--format=%s%x00%b%x1e", range])?;
