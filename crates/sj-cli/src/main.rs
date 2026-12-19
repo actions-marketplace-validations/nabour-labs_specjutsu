@@ -2456,9 +2456,12 @@ fn spec_cmd(command: SpecCommand) -> Result<ExitCode> {
                 return Ok(ExitCode::from(1));
             }
             let a = authoring::approval::approve(&c, authoring::approval::today())?;
+            for line in &a.differences {
+                println!("{line}");
+            }
             println!(
                 "approved {change}: {}",
-                plural(a.scenarios.len(), "scenario")
+                plural(a.approval.scenarios.len(), "scenario")
             );
             Ok(ExitCode::SUCCESS)
         }

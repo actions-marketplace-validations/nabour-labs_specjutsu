@@ -7,7 +7,8 @@ use anyhow::{Context, Result};
 use chrono::NaiveDate;
 
 use super::{blocks, read, spec_files, Change};
-use crate::spec;
+use crate::gate::{self, Change as Diff};
+use crate::spec::{self, Fingerprint};
 
 /// The approval file's name inside the change folder.
 pub const FILE: &str = "approval";
@@ -88,13 +89,107 @@ pub fn refusal(spec_root: &Path, c: &Change) -> Result<Option<String>> {
         .map(|e| format!("{} (see sj spec validate {})", e.message, c.name)))
 }
 
-/// Compute and write `changes/<change>/approval`, returning what it covers.
-pub fn approve(c: &Change, date: NaiveDate) -> Result<Approval> {
+/// An approval file line that isn't a header, date, `<ID> <hash>` or `removed <r>` line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unreadable {
+    /// 1-based line number in the approval file.
+    pub line: usize,
+}
+
+impl std::fmt::Display for Unreadable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "approval line {} unreadable", self.line)
+    }
+}
+
+impl std::error::Error for Unreadable {}
+
+/// Parse an approval file's text, the inverse of [`render`].
+pub fn parse(text: &str) -> std::result::Result<Approval, Unreadable> {
+    let mut a = Approval::default();
+    for (i, line) in text.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') || line.starts_with("approved ") {
+            continue;
+        }
+        if let Some(r) = line.strip_prefix("removed ") {
+            a.removed.push(r.to_string());
+            continue;
+        }
+        match line.split_once(' ') {
+            Some((id, hash)) if !hash.contains(' ') => {
+                a.scenarios.insert(id.to_string(), hash.to_string());
+            }
+            _ => return Err(Unreadable { line: i + 1 }),
+        }
+    }
+    a.removed.sort();
+    Ok(a)
+}
+
+/// What changed from approval `old` to `new`: `modified <ID>`, `added <ID>` and `removed <ID>`
+/// lines in ID order via [`gate::classify`], then `removed <r>` for each newly removed
+/// requirement and `restored <r>` for each no longer removed.
+pub fn differences(old: &Approval, new: &Approval) -> Vec<String> {
+    fn fps(a: &Approval) -> Vec<Fingerprint> {
+        a.scenarios
+            .iter()
+            .map(|(id, hash)| Fingerprint {
+                id: id.clone(),
+                text: hash.clone(),
+                keep: false,
+            })
+            .collect()
+    }
+    let mut out: Vec<String> = gate::classify(&fps(old), &fps(new))
+        .into_iter()
+        .filter_map(|(id, d)| match d {
+            Diff::Added => Some(format!("added {id}")),
+            Diff::Modified => Some(format!("modified {id}")),
+            Diff::Removed => Some(format!("removed {id}")),
+            Diff::Unchanged | Diff::Implemented => None,
+        })
+        .collect();
+    out.extend(
+        new.removed
+            .iter()
+            .filter(|r| !old.removed.contains(r))
+            .map(|r| format!("removed {r}")),
+    );
+    out.extend(
+        old.removed
+            .iter()
+            .filter(|r| !new.removed.contains(r))
+            .map(|r| format!("restored {r}")),
+    );
+    out
+}
+
+/// What one `sj spec approve` did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Approved {
+    /// What the approval now covers.
+    pub approval: Approval,
+    /// The [`differences`] from the previous approval; empty on a first approval.
+    pub differences: Vec<String>,
+}
+
+/// Compute and write `changes/<change>/approval`, returning what it covers and what changed
+/// since the previous approval (SPEC-114).
+pub fn approve(c: &Change, date: NaiveDate) -> Result<Approved> {
     let a = compute(c)?;
     let path = c.dir.join(FILE);
+    let differences = match std::fs::read_to_string(&path) {
+        Ok(text) => differences(&parse(&text)?, &a),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => return Err(e).with_context(|| format!("cannot read {}", path.display())),
+    };
     std::fs::write(&path, render(&a, date))
         .with_context(|| format!("cannot write {}", path.display()))?;
-    Ok(a)
+    Ok(Approved {
+        approval: a,
+        differences,
+    })
 }
 
 /// Today, or `SJ_TODAY` (`YYYY-MM-DD`) when set, so tests are deterministic.
