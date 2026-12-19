@@ -2118,9 +2118,18 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
 - **Merging.** One PR at a time, once its checks are green and the final `sj-review` approved
   its current head; the other features then merge `origin/main`. It checks waiting PRs with
   `gh pr checks` when it wakes and never polls.
-- **Finishing a feature.** It records `sj usage --json --session <feature session> --branch
-  <each branch>` in the batch record, then archives the session, removes the worktree and
-  deletes the branches.
+- **The retro.** After each merge it runs the retro in `sj-orchestrate/retro.md`: it reads
+  the feature's `sj ledger`, review rounds (`fix(<ID>)` commits, `CHANGES_REQUESTED`, tasks at
+  `max_rounds`), subagent statuses, `sj-clarify` questions and the feature's messages, and
+  turns each finding into one proposal with its evidence. Proposals go only to what the project
+  owns: `principles.md` through `sj-principles`, `[models]` and `[review]` in `specjutsu.toml`,
+  and the templates (`sj templates`). It never edits the skills or agents `sj update` writes,
+  since `sj update` would replace them or freeze a hand-edited copy; a lesson about those
+  becomes an issue-ready report in the batch record, filed only on your yes. It applies each
+  proposal only on your yes for that one; unanswered ones stay listed, unapplied.
+- **Finishing a feature.** After the retro it records `sj usage --json --session <feature
+  session> --branch <each branch>` in the batch record, then archives the session, removes the
+  worktree and deletes the branches.
 - **The batch record** is `.specjutsu/orchestrate/<batch>.md` (untracked): features,
   dependencies, expected files, sessions, branches, PRs, state and usage. Start a fresh
   orchestrator session for each batch; a long one costs more on every event.

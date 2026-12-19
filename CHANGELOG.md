@@ -12,6 +12,10 @@ All notable changes are recorded here. The format follows
   once, dependencies first, merges one green and approved PR at a time on your start words,
   records `sj usage` before archiving each session and cleans up its worktree and branches.
   `sj update` installs it in `.claude/skills/` only, and the `CLAUDE.md` block names it.
+- `sj-orchestrate` runs a retro after each merge (`retro.md`): it turns the feature's ledger,
+  review rounds and questions into proposals for `principles.md`, `[models]`, `[review]` or the
+  templates, each applied only on your yes, and writes lessons about specjutsu's own skills as
+  issue-ready reports instead of editing them.
 - `sj status --worktrees`: every worktree's open changes, each read from that worktree's own
   spec root and ledger, with `missing` for a worktree whose folder is gone. It names each pair
   of open changes in different worktrees whose `Files:` globs can touch the same path

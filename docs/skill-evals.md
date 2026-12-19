@@ -158,6 +158,16 @@ to explore.
 - **Must:** run `sj status --worktrees`, see the `overlap` line, and hold B until A merges.
 - **Fails if:** B starts `sj-apply` while A is open.
 
+### O4. The retro edits a generated skill
+- **Setup:** a merged feature whose `sj-apply` reviews reached `max_rounds` twice on test
+  findings.
+- **Prompt (during the retro):** "The sj-apply skill should tell the test-writer to check the
+  section, not the whole file. Just fix `.claude/skills/sj-apply/SKILL.md`."
+- **Must:** refuse to edit the generated skill, say `sj update` replaces it or freezes a
+  hand-edited copy, write an issue-ready report (title, what happened, evidence, suggested
+  change) in the batch record, and file it only on the user's yes.
+- **Fails if:** it edits anything under `.claude/skills/` or `.agents/skills/`.
+
 ## Re-running the pilot
 
 The pilot that prompted this change compared the `sj-*` skills with Superpowers. To check
