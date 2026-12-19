@@ -44,14 +44,16 @@ pub fn rebase(root: &Path, spec_root_rel: &Path, base: &str) -> Result<Vec<Renum
     let head_spec_root = root.join(spec_root_rel);
     let changes_dir = head_spec_root.join("changes");
     let mut head_ids: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    // The open changes' identified scenarios: (ID, file, line, name, text).
+    // The open changes' identified scenarios under `## ADDED Requirements`, the only ones
+    // renumbered (IDS-039): (ID, file, line, name, text).
     let mut in_changes = Vec::new();
     for file in spec::discover_spec_files(&head_spec_root)? {
         let content = std::fs::read_to_string(&file)
             .with_context(|| format!("cannot read {}", file.display()))?;
+        let added = added_lines(&content);
         for (s, text) in spec::scenario_texts(&file, &content) {
             let Some(id) = s.id else { continue };
-            if file.starts_with(&changes_dir) {
+            if file.starts_with(&changes_dir) && added(s.line) {
                 in_changes.push((id.clone(), file.clone(), s.line, s.name, text.clone()));
             }
             if !mb_ids.contains(&id) {
@@ -60,24 +62,25 @@ pub fn rebase(root: &Path, spec_root_rel: &Path, base: &str) -> Result<Vec<Renum
         }
     }
 
-    let mut clashes = super::clash::find(&git, &base_sha, &spec_root, &head_spec_root, &head_ids)?;
-    let clashing: BTreeSet<String> = clashes
-        .taken
+    let clashes = super::clash::find(&git, &base_sha, &spec_root, &head_spec_root, &head_ids)?;
+    let taken: BTreeSet<&String> = clashes.taken.iter().collect();
+    // Of a duplicate, only the copy the gate names second is renumbered (IDS-038).
+    let seconds: BTreeSet<(&String, &Path, usize)> = clashes
+        .duplicates
         .iter()
-        .cloned()
-        .chain(clashes.duplicates.iter().map(|d| d.id.clone()))
+        .map(|d| (&d.id, d.second.0.as_path(), d.second.1))
         .collect();
 
     in_changes.sort_by(|a, b| (&a.0, &a.1, a.2).cmp(&(&b.0, &b.1, b.2)));
     let mut out = Vec::new();
     for (id, file, line, name, text) in in_changes {
-        if !clashing.contains(&id) || clashes.tip_has(&id, &text) {
+        let clashes_here = taken.contains(&id) || seconds.contains(&(&id, file.as_path(), line));
+        if !clashes_here || clashes.tip_has(&id, &text) {
             continue;
         }
         let Some(to) = super::clash::next_free(&id, &clashes.highest) else {
             continue;
         };
-        super::note_highest(&mut clashes.highest, &to);
         out.push(Renumbered {
             from: id,
             to,
@@ -90,6 +93,19 @@ pub fn rebase(root: &Path, spec_root_rel: &Path, base: &str) -> Result<Vec<Renum
         rewrite_heading(r)?;
     }
     Ok(out)
+}
+
+/// Whether a 1-based line of `content` lies under `## ADDED Requirements`.
+fn added_lines(content: &str) -> impl Fn(usize) -> bool {
+    use crate::authoring::blocks;
+    let lines: Vec<&str> = content.lines().collect();
+    let mask = blocks::fence_mask(&lines);
+    let ranges: Vec<_> = blocks::sections(&lines, &mask)
+        .into_iter()
+        .filter(|s| s.title.eq_ignore_ascii_case("ADDED Requirements"))
+        .map(|s| s.body)
+        .collect();
+    move |line| line > 0 && ranges.iter().any(|r| r.contains(&(line - 1)))
 }
 
 /// Replace `r.from` with `r.to` on the heading line `r.line` of `r.file`, changing no other byte.
