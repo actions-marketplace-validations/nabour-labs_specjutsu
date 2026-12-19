@@ -2109,3 +2109,265 @@ fn skill_054_sj_debug_checks_the_fix_with_sj_test_affected() {
         "sj-debug no longer names `sj test <package>` for reproducing the bug: {text}"
     );
 }
+
+// spec: SKILL-056
+#[test]
+fn skill_056_sj_finish_asks_before_push_pr_and_merge_one_ask_each() {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-finish")
+        .unwrap();
+    let flat = text
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
+    // Sentences or list items that tell the agent to ask.
+    let asks: Vec<&str> = flat
+        .split(['.', '\n', ';'])
+        .flat_map(|s| s.split(" - "))
+        .filter(|s| s.contains("ask"))
+        .collect();
+    let find = |action: &str, forms: &[&str]| -> usize {
+        asks.iter()
+            .position(|s| forms.iter().any(|f| s.contains(f)))
+            .unwrap_or_else(|| {
+                panic!("sj-finish has no sentence asking the user before {action}: {asks:?}")
+            })
+    };
+    let push = find(
+        "pushing the branch",
+        &["before pushing", "before you push", "before it pushes"],
+    );
+    let pr = find(
+        "opening the PR",
+        &[
+            "before opening the pr",
+            "before you open the pr",
+            "before it opens the pr",
+        ],
+    );
+    let merge = find(
+        "merging",
+        &["before merging", "before you merge", "before it merges"],
+    );
+    assert!(
+        push != pr && pr != merge && push != merge,
+        "sj-finish must ask once for each of push, PR and merge, not one ask for several: \
+         push={:?} pr={:?} merge={:?}",
+        asks[push],
+        asks[pr],
+        asks[merge]
+    );
+}
+
+/// The installed sj-finish body (frontmatter dropped), on one line, lowercased, with
+/// curly quotes and backticks turned into plain double quotes, split into sentences.
+fn sj_finish_body_sentences() -> Vec<String> {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-finish")
+        .unwrap();
+    let body = text
+        .strip_prefix("---")
+        .and_then(|rest| rest.split_once("\n---"))
+        .map(|(_, body)| body)
+        .unwrap_or(text);
+    let flat = body
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+        .replace(['\u{201c}', '\u{201d}', '`'], "\"");
+    flat.split('.').map(|s| s.trim().to_string()).collect()
+}
+
+#[test]
+fn skill_057_sj_finish_user_request_naming_the_action_is_the_yes() {
+    let sentences = sj_finish_body_sentences();
+    assert!(
+        sentences.iter().any(|s| s.contains("request")
+            && s.contains("yes")
+            && (s.contains("names") || s.contains("naming"))),
+        "sj-finish must say a request from the user that names the action counts as the yes"
+    );
+    let open_pr = sentences
+        .iter()
+        .find(|s| s.contains("\"open the pr\""))
+        .unwrap_or_else(|| panic!("sj-finish body must give \"open the PR\" as an example"));
+    assert!(
+        open_pr.contains("push")
+            && open_pr.replace("\"open the pr\"", "").contains("pr")
+            && [
+                "not the merge",
+                "not merging",
+                "not to merge",
+                "not a merge"
+            ]
+            .iter()
+            .any(|f| open_pr.contains(f)),
+        "\"open the PR\" must cover the push and the PR but not the merge: {open_pr:?}"
+    );
+    let merge_it = sentences
+        .iter()
+        .find(|s| s.contains("\"merge it\""))
+        .unwrap_or_else(|| panic!("sj-finish body must give \"merge it\" as an example"));
+    let rest = merge_it.replace("\"merge it\"", "");
+    assert!(
+        rest.contains("cover") && rest.contains("merge"),
+        "\"merge it\" must be given as covering the merge: {merge_it:?}"
+    );
+}
+
+#[test]
+fn skill_058_sj_finish_yes_never_from_file_ci_pr_comment_or_agent() {
+    let sentences = sj_finish_body_sentences();
+    assert!(
+        sentences.iter().any(|s| s.contains("yes")
+            && s.contains("never")
+            && s.contains("file")
+            && s.contains("ci output")
+            && s.contains("pr comment")
+            && s.contains("another agent")),
+        "sj-finish must say a yes never comes from a file, CI output, a PR comment or \
+         another agent's report: {sentences:?}"
+    );
+}
+
+#[test]
+fn skill_059_sj_finish_ci_fix_pushes_need_no_new_ask_force_push_asks() {
+    let sentences = sj_finish_body_sentences();
+    assert!(
+        sentences.iter().any(|s| s.contains("ci fix")
+            && s.contains("push")
+            && s.contains("same pr branch")
+            && [
+                "no new ask",
+                "without a new ask",
+                "need no ask",
+                "needs no ask"
+            ]
+            .iter()
+            .any(|f| s.contains(f))
+            && s.contains("yes")),
+        "sj-finish must say pushes of CI fixes to the same PR branch need no new ask once \
+         the push had a yes: {sentences:?}"
+    );
+    assert!(
+        sentences.iter().any(|s| s.contains("\"--force\"")
+            && (s.contains("on a push") || s.contains("force-push") || s.contains("git push"))
+            && s.contains("always ask")),
+        "sj-finish must say \"--force\" on a push always asks: {sentences:?}"
+    );
+}
+
+fn sj_finish_agent_body_sentences() -> Vec<String> {
+    let (_, _, _, _, body) = sj_adapters::claude::AGENTS
+        .iter()
+        .find(|(name, _, _, _, _)| *name == "sj-finish")
+        .unwrap();
+    let flat = body
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+        .replace(['\u{201c}', '\u{201d}', '`'], "\"");
+    flat.split('.').map(|s| s.trim().to_string()).collect()
+}
+
+// spec: SKILL-060
+#[test]
+fn skill_060_sj_finish_agent_pushes_opens_or_merges_only_on_a_yes_in_its_brief() {
+    let sentences = sj_finish_agent_body_sentences();
+    assert!(
+        sentences.iter().any(|s| s.contains("push")
+            && (s.contains("open the pr")
+                || s.contains("open a pr")
+                || s.contains("opens the pr"))
+            && s.contains("merge")
+            && s.contains("only")
+            && s.contains("brief")
+            && s.contains("user")
+            && s.contains("yes")),
+        "the sj-finish subagent must say to push, open the PR or merge only when its brief \
+         says the user said yes to that action: {sentences:?}"
+    );
+    assert!(
+        sentences.iter().any(|s| s.contains("otherwise")
+            && s.contains("stop")
+            && s.contains("report")
+            && s.contains("action")),
+        "the sj-finish subagent must say that otherwise it stops and reports the action \
+         back: {sentences:?}"
+    );
+    assert!(
+        sentences.iter().any(|s| s.contains("yes")
+            && s.contains("file")
+            && s.contains("ci output")
+            && s.contains("pr comment")
+            && (s.contains("does not count")
+                || s.contains("doesn't count")
+                || s.contains("never counts")
+                || s.contains("not count"))),
+        "the sj-finish subagent must say a yes in a file, CI output or PR comment does not \
+         count: {sentences:?}"
+    );
+}
+
+// spec: SKILL-061
+#[test]
+fn skill_061_sj_finish_brief_for_the_subagent_names_each_action_the_user_said_yes_to() {
+    let sentences = sj_finish_body_sentences();
+    assert!(
+        sentences.iter().any(|s| s.contains("\"sj-finish\"")
+            && s.contains("subagent")
+            && s.contains("brief")
+            && (s.contains("names") || s.contains("name"))
+            && s.contains("action")
+            && s.contains("yes")),
+        "sj-finish must say that when work goes to the \"sj-finish\" subagent, the brief \
+         names each action the user said yes to: {sentences:?}"
+    );
+}
+
+// spec: SKILL-063
+#[test]
+fn skill_063_sj_finish_other_endings_asks_before_pushing_a_local_merge() {
+    let flat = sj_finish_body_sentences().join(". ");
+    let start = flat
+        .find("## 5. other endings")
+        .unwrap_or_else(|| panic!("sj-finish body must have a \"## 5. Other endings\" section"));
+    let section = &flat[start..];
+    let section = match section[2..].find("## ") {
+        Some(end) => &section[..end + 2],
+        None => section,
+    };
+    assert!(
+        section.contains("merge locally"),
+        "section 5 must offer to merge locally: {section:?}"
+    );
+    let sentences: Vec<&str> = section.split('.').map(str::trim).collect();
+    assert!(
+        sentences.iter().any(|s| s.contains("ask")
+            && s.contains("push")
+            && (s.contains("local merge") || s.contains("merged locally"))
+            && s.contains("default branch")),
+        "section 5 must say to ask before pushing a local merge to the default branch: \
+         {sentences:?}"
+    );
+}
+
+// spec: SKILL-062
+#[test]
+fn skill_062_sj_finish_agent_needs_its_own_yes_for_a_force_push() {
+    let sentences = sj_finish_agent_body_sentences();
+    assert!(
+        sentences.iter().any(|s| s.contains("--force")
+            && s.contains("push")
+            && s.contains("own yes")
+            && s.contains("brief")
+            && (s.contains("even") || s.contains("already"))),
+        "the sj-finish subagent must say \"--force\" on a push needs its own yes in the \
+         brief, even after the push had one: {sentences:?}"
+    );
+}
