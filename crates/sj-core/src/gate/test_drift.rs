@@ -59,10 +59,21 @@ pub(super) fn check(
             &format!("^{mb}"),
         ])?;
         let touched: BTreeSet<&str> = touched.split('\0').map(|p| p.trim_matches('\n')).collect();
-        let changed: BTreeSet<String> = git
-            .changed_files(commit)?
+        // The commit's files with the base's later changes merged in, which is what the
+        // replay restores. One that then matches head's was changed only by the base (GATE-179).
+        let fork = git.merge_base(commit, mb)?;
+        let since_commit = git.changed_files(commit)?;
+        let merged: BTreeMap<String, String> = since_commit
+            .iter()
+            .filter_map(|f| Some((f.clone(), with_base_changes(&git, commit, &fork, mb, f)?)))
+            .collect();
+        let changed: BTreeSet<String> = since_commit
             .into_iter()
             .filter(|f| off_base.contains(f) || touched.contains(f.as_str()))
+            .filter(|f| match merged.get(f) {
+                Some(text) => std::fs::read(root.join(f)).ok().as_deref() != Some(text.as_bytes()),
+                None => true,
+            })
             .collect();
         let holds_tests: BTreeSet<String> = tests
             .iter()
@@ -159,7 +170,11 @@ pub(super) fn check(
                 copy_working_tree(&git, root, wt)?;
                 let mut args = vec!["checkout", commit.as_str(), "--"];
                 args.extend(overlay.iter().map(String::as_str));
-                Git::new(wt).run(&args).map(|_| ())
+                Git::new(wt).run(&args)?;
+                for (path, text) in merged.iter().filter(|(p, _)| overlay.contains(*p)) {
+                    std::fs::write(wt.join(path), text)?;
+                }
+                Ok(())
             },
             &jobs,
             &suite_jobs,
@@ -214,6 +229,31 @@ pub(super) fn check(
         gate.summary = format!("gate: fail — {}", plural(gate.failures.len(), "problem"));
     }
     Ok(())
+}
+
+/// `path` as `commit` has it, with the base's changes since `fork` (where `commit` branched from
+/// the base) up to `mb` merged in (GATE-179/180). `None` when the base didn't change it, a
+/// version is missing or binary, or the merge conflicts: the commit's file is replayed as it is.
+fn with_base_changes(git: &Git, commit: &str, fork: &str, mb: &str, path: &str) -> Option<String> {
+    let theirs = git.show(mb, path).ok()?;
+    let ancestor = git.show(fork, path).ok()?;
+    if theirs == ancestor {
+        return None;
+    }
+    let ours = git.show(commit, path).ok()?;
+    if [&ours, &ancestor, &theirs].iter().any(|t| t.contains('\0')) {
+        return None;
+    }
+    let dir = tempfile::tempdir().ok()?;
+    let mut files = Vec::new();
+    for (name, text) in [("ours", &ours), ("base", &ancestor), ("theirs", &theirs)] {
+        let file = dir.path().join(name);
+        std::fs::write(&file, text).ok()?;
+        files.push(file.to_str()?.to_string());
+    }
+    // `-p` prints the result; a conflict exits non-zero, so `run` fails.
+    git.run(&["merge-file", "-p", &files[0], &files[1], &files[2]])
+        .ok()
 }
 
 /// The last commit after `mb` whose `test(<IDs>)` subject names each of `targets`, with the IDs
