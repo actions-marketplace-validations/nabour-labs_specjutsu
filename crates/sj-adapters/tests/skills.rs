@@ -2465,3 +2465,19 @@ fn skill_090_sj_finish_archives_after_the_branch_is_up_to_date() {
         "the archive step must say it runs after the merge of origin/<default branch>: {step:?}"
     );
 }
+
+// spec: SKILL-091
+#[test]
+fn skill_091_sj_finish_agent_runs_ids_rebase_on_an_id_clash() {
+    let sentences = sj_finish_agent_body_sentences();
+    assert!(
+        sentences.iter().any(
+            |s| s.contains("sj ids rebase --base origin/<default branch>")
+                && s.contains("id-taken")
+                && s.contains("duplicate-id")
+                && (s.contains("ci") || s.contains("sj verify"))
+        ),
+        "the sj-finish subagent must say to run \"sj ids rebase --base origin/<default branch>\" \
+         when CI or sj verify reports id-taken or duplicate-id: {sentences:?}"
+    );
+}
