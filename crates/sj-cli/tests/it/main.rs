@@ -78,6 +78,7 @@ mod skill_references;
 mod skill_references_update;
 mod skills_global;
 mod skills_shared;
+mod spec_approve;
 mod spec_cmd;
 mod spec_infer;
 mod spec_root_default;
