@@ -467,3 +467,39 @@ fn loop_186_json_lists_the_overlaps() {
         "{v}"
     );
 }
+
+// spec: LOOP-184
+#[test]
+fn loop_184_a_change_without_a_files_line_is_named() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = checkouts_with_files(&tmp, &[]);
+    git(
+        &main,
+        &["worktree", "add", "-q", "../app-d", "-b", "spec/d"],
+    );
+    change(
+        &tmp.join("app-d"),
+        "d",
+        &["WORK-301"],
+        "# Tasks\n\n## 1. Work\n\n- [ ] 1.1 Work (WORK-301)\n",
+    );
+
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .args(["status", "--worktrees"])
+        .current_dir(&main)
+        .output()
+        .unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{text}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        text.lines().any(|l| l.trim() == "no Files: line in d"),
+        "{text}"
+    );
+}
