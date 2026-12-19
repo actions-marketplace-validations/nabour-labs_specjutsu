@@ -971,8 +971,12 @@ fn merged_rename() -> Repo {
     );
     repo.git(&["checkout", "-q", "slug"]);
     repo.git(&["merge", "-q", "--no-ff", "-m", "merge main", "main"]);
-    assert!(std::fs::read_to_string(repo.path().join("tests/slug.rs")).unwrap().contains("new_name"));
-    assert!(std::fs::read_to_string(repo.path().join("tests/slug.rs")).unwrap().contains(NAME));
+    assert!(std::fs::read_to_string(repo.path().join("tests/slug.rs"))
+        .unwrap()
+        .contains("new_name"));
+    assert!(std::fs::read_to_string(repo.path().join("tests/slug.rs"))
+        .unwrap()
+        .contains(NAME));
     repo
 }
 
