@@ -106,7 +106,7 @@ fn ledger_026_other_tests_records_keep_the_old_id() {
     let repo = renumber_fixture();
     let before = record("r1", 1, "A", "math_002_multiplies", "MATH-002", "failed")
         + &record("r2", 2, "B", "math_002_multiplies", "MATH-002", "passed")
-        + &record("r3", 3, "B", "math_002_subtracts", "MATH-002", "passed");
+        + &record("r3", 3, "B", "math_002_subtracts", "MATH-002", "failed");
     repo.write(RUNS, &before);
 
     rebase(&repo);
@@ -116,13 +116,14 @@ fn ledger_026_other_tests_records_keep_the_old_id() {
         after.starts_with(&before),
         "the ledger's earlier records changed:\nbefore:\n{before}\nafter:\n{after}"
     );
-    // Only `math_002_subtracts`'s passed record is left on MATH-002: open, latest passed.
+    // Only `math_002_subtracts`'s failed record is left on MATH-002: open, latest failed.
     assert_eq!(
         ledger(&repo, "MATH-002"),
-        "ledger: 1 scenario, 0 proven red-before-green\nopen    MATH-002  latest passed\n",
+        "ledger: 1 scenario, 0 proven red-before-green\nopen    MATH-002  latest failed\n",
         "ledger:\n{after}"
     );
-    // MATH-003 has the moved test's red then green, and nothing else.
+    // MATH-003 has the moved test's red then green; carrying over the later failed record
+    // would make its latest `failed`.
     assert_eq!(
         ledger(&repo, "MATH-003"),
         "ledger: 1 scenario, 1 proven red-before-green\nproven  MATH-003  latest passed\n",
