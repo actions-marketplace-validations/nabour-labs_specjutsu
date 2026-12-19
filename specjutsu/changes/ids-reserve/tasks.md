@@ -18,5 +18,5 @@ Files: skills/sj-orchestrate/**, crates/sj-adapters/assets/skills/sj-orchestrate
 
 ## 4. Docs
 Files: README.md, site/manual.html, docs/**, CHANGELOG.md
-- [ ] 4.1 README and site/manual.html: `sj ids reserve|release`, the `.specjutsu/` folder, next IDs across worktrees (no-scenario: docs)
-- [ ] 4.2 CHANGELOG `[Unreleased]` → Added (no-scenario: docs)
+- [x] 4.1 README and site/manual.html: `sj ids reserve|release`, the `.specjutsu/` folder, next IDs across worktrees (no-scenario: docs)
+- [x] 4.2 CHANGELOG `[Unreleased]` → Added (no-scenario: docs)
