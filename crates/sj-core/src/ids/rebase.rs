@@ -189,21 +189,33 @@ impl TestLinks {
     /// Rewrite, in each test linked to `from` at head and not at the base tip, the link itself:
     /// the ID on each line the scanner read it from (its `spec:` comments, markers, group
     /// title, class and name). Returns the files changed and, as (file, line, test name), each
-    /// such test whose link some line still holds.
+    /// such test whose link some line still holds, as a line a base-linked test also reads does.
     fn rewrite(&self, root: &Path, from: &str, to: &str) -> Result<Rewritten> {
+        let link_lines = |t: &testscan::TestFn| -> BTreeSet<usize> {
+            t.id_lines
+                .iter()
+                .filter(|(i, _)| i == from)
+                .map(|(_, l)| *l)
+                .collect()
+        };
         let mut by_file: BTreeMap<&Path, Vec<&testscan::TestFn>> = BTreeMap::new();
+        // Per file, the lines a test the base tip links to `from` reads it from: left as they are.
+        let mut shared: BTreeMap<&Path, BTreeSet<usize>> = BTreeMap::new();
         for t in self.head.tests_for(from) {
-            if self
-                .base
-                .contains(&(from.to_string(), t.file.clone(), t.name.clone()))
-            {
-                continue;
-            }
             let full = self
                 .head_tests
                 .iter()
                 .find(|f| f.file == t.file && f.line == t.line && f.name == t.name);
-            if let Some(full) = full {
+            let Some(full) = full else { continue };
+            if self
+                .base
+                .contains(&(from.to_string(), t.file.clone(), t.name.clone()))
+            {
+                shared
+                    .entry(full.file.as_path())
+                    .or_default()
+                    .extend(link_lines(full));
+            } else {
                 by_file.entry(full.file.as_path()).or_default().push(full);
             }
         }
@@ -217,16 +229,13 @@ impl TestLinks {
                 .with_context(|| format!("cannot read {}", path.display()))?;
             let mut lines: Vec<String> =
                 content.split_inclusive('\n').map(str::to_string).collect();
-            let link_lines = |t: &testscan::TestFn| -> BTreeSet<usize> {
-                t.id_lines
-                    .iter()
-                    .filter(|(i, _)| i == from)
-                    .map(|(_, l)| *l)
-                    .collect()
-            };
+            let keep = shared.get(rel).cloned().unwrap_or_default();
             // Each line rewritten once, though several tests may read the ID from it.
             let mut rewritten = BTreeSet::new();
             for line in tests.iter().flat_map(|t| link_lines(t)) {
+                if keep.contains(&line) || rewritten.contains(&line) {
+                    continue;
+                }
                 let new = lines.get(line.wrapping_sub(1)).and_then(|l| id.apply(l));
                 if let Some(new) = new {
                     lines[line - 1] = new;
