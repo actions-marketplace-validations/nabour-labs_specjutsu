@@ -378,8 +378,8 @@ comparison, its sources, and the change that closes each gap.
 
 ## Status
 
-**Pre-alpha, v0.7.2. Beta is next**: it opens once specjutsu has fully replaced
-OpenSpec and Superpowers in our own production monorepo. `sj trace`, `sj test` and
+**Beta, v0.7.2**: specjutsu is in steady daily use across many projects, including
+production ones. `sj trace`, `sj test` and
 `sj gate` work with Rust, vitest, Jest, Playwright and pytest, and any runner that
 writes JUnit XML; a generic reader finds the tests in Go, Ruby, Kotlin and other
 languages. Adapters install into Claude Code, Codex, Cursor, Cline, Copilot,
@@ -2998,7 +2998,7 @@ two in step:
 | v0.7.0 | `sj gate` catches a test weakened after its red commit; Rust tests in modules of one test binary; `sj test --affected`; `sj next --brief` and `[apply] pairing`; `sj spec new --small`; a commit-message git hook; tests found in Go, Ruby, Kotlin, Java, C#, Swift and Lua; a `fix:` line on every `sj verify` problem; `sj verify` reuses a passing run |
 | v0.7.1 | `sj audit` and `sj gate` no longer flag a helper as weakened when many test files are renamed in one change |
 | v0.7.2 | An exemption in a proposal still counts after `sj spec archive` moves it; the apply prompts tell agents to run `sj test` one at a time |
-| Beta | Opens once specjutsu has fully replaced OpenSpec and Superpowers in our own production monorepo |
+| Beta | Reached: in steady daily use across many projects, including production ones |
 | v0.8 | Custom workflow schemas (OpenSpec `schema.yaml` read in place); spec stores and worksets for specs kept outside the code repo |
 
 ## Contributing
