@@ -2592,7 +2592,10 @@ fn status_cmd(change: Option<String>, args: &SpecArgs, json: bool) -> Result<Exi
 
 fn status_worktrees_cmd(args: &SpecArgs) -> Result<ExitCode> {
     use sj_core::agent_loop::status;
-    for (i, w) in status::worktrees(&args.root)?.iter().enumerate() {
+    for (i, w) in status::worktrees(&args.root, args.spec_root.as_deref())?
+        .iter()
+        .enumerate()
+    {
         if i > 0 {
             println!();
         }

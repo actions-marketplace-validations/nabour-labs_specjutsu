@@ -1,6 +1,6 @@
 //! `sj status`: where each open change stands.
 
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path};
 
 use anyhow::Result;
 use serde::Serialize;
@@ -96,26 +96,27 @@ pub struct WorktreeStatus {
 }
 
 /// Every worktree of `root`'s repository, the main one first, each with the status of its
-/// open changes (LOOP-180).
-pub fn worktrees(root: &Path) -> Result<Vec<WorktreeStatus>> {
+/// open changes (LOOP-180). Each worktree is read at the project's folder in it (`root`'s
+/// prefix in the repository), with its own config and ledger; `spec_root`, when given,
+/// overrides each one's configured spec root.
+pub fn worktrees(root: &Path, spec_root: Option<&Path>) -> Result<Vec<WorktreeStatus>> {
     let here = root.canonicalize()?;
-    let top = PathBuf::from(
-        crate::git::Git::new(&here)
-            .run(&["rev-parse", "--show-toplevel"])?
-            .trim_end_matches(['\n', '\r']),
-    )
-    .canonicalize()?;
-    crate::git::Git::new(&here)
-        .worktrees()?
+    let git = crate::git::Git::new(&here);
+    let prefix = git.prefix()?;
+    git.worktrees()?
         .into_iter()
         .map(|w| {
-            let path = w.path.canonicalize().unwrap_or(w.path);
-            let spec_root = path.join(crate::config::load(&path)?.spec_root);
+            let project = w.path.join(&prefix);
+            let project = project.canonicalize().unwrap_or(project);
+            let spec_root = match spec_root {
+                Some(s) => project.join(s),
+                None => project.join(crate::config::load(&project)?.spec_root),
+            };
             Ok(WorktreeStatus {
-                path: relative(&path, &here),
+                path: relative(&project, &here),
                 branch: w.branch,
-                current: path == top,
-                changes: status(&path, &spec_root, None)?,
+                current: project == here,
+                changes: status(&project, &spec_root, None)?,
             })
         })
         .collect()
