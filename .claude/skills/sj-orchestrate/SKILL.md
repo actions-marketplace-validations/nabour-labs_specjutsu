@@ -41,8 +41,8 @@ its session tools.
   run at once, 3 if the user gave none.
 - Before starting a feature, compare its expected files with those of the running
   features. If they overlap, hold it until the other one merges.
-- Reserve its IDs (`sj ids reserve <change> <PREFIX> <n>`) for its brief. Start one
-  session per feature (`start_session`), in a worktree from freshly pulled main, with
+- Run `sj ids reserve <change> <PREFIX> <n>`, then start one session per feature
+  (`start_session`), in a worktree from freshly pulled main, with the brief in
   `feature-brief.md` filled in. The session moves to `spec/<feature>`.
 - If starting a session is refused, as it is on a turn another session's message started,
   offer it as a card instead, tell the user to click it, and don't retry.
@@ -53,7 +53,7 @@ its session tools.
 
 ## Messages
 
-Feature sessions send one tag per message, which wakes you.
+Feature sessions send you one tag per message; you are woken when they do.
 
 - `STATUS`: record it. Tell the user only on a stage change, in one line.
 - `QUESTION`: answer it yourself only from the specs or docs, never a yes to an outward
@@ -91,14 +91,14 @@ You send back answers, go or hold, `MERGED`, or a PR sent back with the reason
 3. Record usage before archiving: `sj usage --json --session <feature session> --branch <b>`,
    with a `--branch` for each branch the `DONE` message names. They are OR'd: the union
    covers helper branches. Put it in the batch record.
-4. Archive the session (`archive_session`).
+4. Then archive the session (`archive_session`).
 5. If `git worktree list` still shows its worktree, run `git worktree remove <path>` and
    `git worktree prune`.
 6. Delete its branches locally with `git branch -D` (`-d` refuses after a squash;
    step 1 confirmed the merge) and remotely if still there.
-7. Release its unused IDs (`sj ids release <change>`) and mark it finished. Run `sj status --worktrees` and send go to each held feature that no
-   `overlap` line names any more, unless its change still has a `no Files:` line. Start the
-   next feature that is ready.
+7. Run `sj ids release <change>` and mark it finished. Run `sj status --worktrees` and
+   send go to each held feature that no `overlap` line names any more, unless its change
+   still has a `no Files:` line. Start the next feature that is ready.
 
 ## End of the batch
 
@@ -113,4 +113,4 @@ the whole conversation.
 - Never merge a PR that is not green. Never release or deploy.
 - Send out-of-scope findings to the feature that owns the area, or to the user.
 - One line per event; summaries only when asked or at the end of the batch.
-<!-- specjutsu:generated 00722aa15cde0ad4 -->
+<!-- specjutsu:generated 5009cff549613a09 -->
