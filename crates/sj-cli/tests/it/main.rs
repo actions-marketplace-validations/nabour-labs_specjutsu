@@ -64,6 +64,7 @@ mod install_scripts;
 mod instructions_cmd;
 mod ledger_cmd;
 mod ledger_counterexample;
+mod ledger_renumber;
 mod ledger_time;
 mod loop_cmd;
 mod migrate_cmd;
