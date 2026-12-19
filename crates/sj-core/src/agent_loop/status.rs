@@ -149,6 +149,19 @@ pub fn overlaps(worktrees: &[WorktreeStatus]) -> Vec<Overlap> {
     out
 }
 
+/// Names of the open changes with no `Files:` line in any task group, each once even when
+/// open in several worktrees, in worktree order (LOOP-184): their reach is unknown, so
+/// [`overlaps`] cannot check them.
+pub fn without_files(worktrees: &[WorktreeStatus]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for (name, globs) in worktrees.iter().flat_map(|w| &w.files) {
+        if globs.is_empty() && !out.contains(name) {
+            out.push(name.clone());
+        }
+    }
+    out
+}
+
 /// `overlap <change> <change>: <glob> ~ <glob>`.
 pub fn render_overlap(o: &Overlap) -> String {
     format!(

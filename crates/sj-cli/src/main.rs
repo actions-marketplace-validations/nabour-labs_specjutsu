@@ -2617,6 +2617,13 @@ fn status_worktrees_cmd(args: &SpecArgs, json: bool) -> Result<ExitCode> {
     for o in &overlaps {
         println!("{}", status::render_overlap(o));
     }
+    let unlisted = status::without_files(&worktrees);
+    if overlaps.is_empty() && !unlisted.is_empty() {
+        println!();
+    }
+    for name in &unlisted {
+        println!("no Files: line in {name}");
+    }
     Ok(ExitCode::SUCCESS)
 }
 
