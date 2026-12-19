@@ -47,6 +47,6 @@ None.
 - `crates/sj-core/src/ledger.rs`: a new `renumbered` record kind.
 - `crates/sj-cli/src/main.rs`: the `rebase` subcommand of `sj ids`.
 - `crates/sj-adapters/assets/skills/sj-finish/SKILL.md` and
-  `crates/sj-adapters/assets/agents/sj-finish.md`.
+  `crates/sj-adapters/assets/claude/agents/sj-finish.md`.
 - Docs: `site/manual.html`, `README.md`, `CHANGELOG.md`.
 - No new dependencies.
