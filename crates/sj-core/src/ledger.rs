@@ -264,6 +264,30 @@ fn is_module_path(prefix: &str) -> bool {
     !prefix.is_empty() && !prefix.contains(['/', '\\', '.'])
 }
 
+/// The cargo module path of a test file: the path after the first `src` component, or after
+/// `tests/<binary>/`, with `/` read as `::` and `.rs` dropped; `lib.rs`, `main.rs` and `mod.rs`
+/// stand for their folder. A crate root, or a path under neither `src` nor `tests`, has none.
+pub fn module_path(file: &Path) -> Option<String> {
+    let text = file.to_str()?.replace('\\', "/");
+    let parts: Vec<&str> = text
+        .split('/')
+        .filter(|p| !p.is_empty() && *p != ".")
+        .collect();
+    let at = parts.iter().position(|p| *p == "src" || *p == "tests")?;
+    let rest = match parts[at] {
+        "src" if parts.get(at + 1) == Some(&"bin") => return None,
+        "src" => &parts[at + 1..],
+        _ => parts.get(at + 2..).filter(|r| !r.is_empty())?,
+    };
+    let (last, dirs) = rest.split_last()?;
+    let stem = last.strip_suffix(".rs")?;
+    let mut segs = dirs.to_vec();
+    if !matches!(stem, "lib" | "main" | "mod") {
+        segs.push(stem);
+    }
+    (!segs.is_empty()).then(|| segs.join("::"))
+}
+
 /// Read a JSON Lines file: the records that parse and pass `keep`, in file order, and the
 /// number of non-blank lines that don't. A missing file is empty.
 pub(crate) fn load_lines<T: serde::de::DeserializeOwned>(
