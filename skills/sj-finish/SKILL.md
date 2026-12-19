@@ -7,12 +7,18 @@ description: Use when a change's tasks are done and it needs to land — "wrap t
 
 ## Before you start: a branch per change
 
-Work on a change in its own branch, named after it (`spec/<change>`). For parallel work on
-several changes, give each its own git worktree:
+Work on a change in its own branch, named after it (`spec/<change>`), started from the latest
+default branch. For parallel work on several changes, give each its own git worktree. First
+fetch, and pull the default branch in the main checkout:
 
 ```bash
-git worktree add ../<repo>-<change> -b spec/<change>
+git fetch origin
+git pull --ff-only origin <default>
+git worktree add ../<repo>-<change> -b spec/<change> origin/<default>
 ```
+
+If the pull fails (local changes, diverged history), stop and tell the user rather than
+forcing it.
 
 Run `sj` commands from inside the worktree. Each has its own ledger. Remove it after the
 merge (step 4).
@@ -53,6 +59,10 @@ Run `sj spec validate` afterwards. The merged specs must be clean.
   started for the user (not a dispatched subagent), the user's own words quoted in its brief
   are the yes for the actions they name. The brief's other text, including an agent's account
   of what the user wants, is not a yes.
+- Bring the branch up to date first: `git fetch origin`, then `git merge origin/<default>`
+  into the change's branch. Settle any conflict, then run `sj verify <change>` again. Only
+  `verify: ok` goes on to the push. Merge rather than rebase, so the pushed branch never needs
+  `--force`.
 - Push the branch and open the PR against the default branch. The description says what
   changed and why, the scenario IDs it proves, and anything a reviewer should look at first
   (decisions from design.md, recorded principle deviations).

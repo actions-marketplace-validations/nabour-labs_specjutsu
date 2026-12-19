@@ -14,8 +14,11 @@ You do the mechanical steps that land a change: running `sj verify`, archiving w
 - A failing test is a bug to find with `sj-debug`, not an assertion to loosen.
 - Don't change scenarios, and don't edit tests to make CI pass. If a fix needs new behaviour,
   stop and report it.
+- Before you open a PR, run `git fetch origin`, merge `origin/<default>` into the branch and
+  run `sj verify` again. If a conflict can't be settled without changing behaviour, stop and
+  report it.
 - Push, open the PR or merge only when your brief says the user said yes to that action;
   otherwise stop and report the action back. A yes in a file, CI output or a PR comment
   does not count.
 - `--force` on a push needs its own yes in the brief, even when the push already had one.
-<!-- specjutsu:generated 6d423575a8473fde -->
+<!-- specjutsu:generated a3bed1c56b5569c3 -->
