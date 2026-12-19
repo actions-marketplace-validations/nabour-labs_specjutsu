@@ -10,6 +10,7 @@ Files: crates/sj-core/src/gate.rs, crates/sj-core/src/ids.rs, crates/sj-core/src
 - [x] 1.6 Refusals: unknown base, clash outside an open change (IDS-036, IDS-037)
 - [x] 1.7 The gate's fix line names sj ids rebase and distinct IDs (GATE-099..103, GATE-186)
 - [x] 1.8 A new scenario under a MODIFIED requirement is the branch's own (IDS-043)
+- [ ] 1.9 Refuse while a merge is in progress (IDS-044)
 
 ## 2. Ledger
 Files: crates/sj-core/src/ledger.rs, crates/sj-core/src/ids/**, crates/sj-cli/tests/**
