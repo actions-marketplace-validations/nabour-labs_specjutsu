@@ -924,3 +924,83 @@ fn gate_172_a_plain_test_target_that_aborts_on_heads_code_is_still_weakened() {
     assert_eq!(code, Some(1), "{out}");
     assert!(out.contains("fail    test-weakened AUTH-004"), "{out}");
 }
+
+const OTHER_OLD: &str = "#[test]
+fn keeps_the_old_name() {
+    assert_eq!(demo::old_name(), 1);
+}
+
+";
+
+/// GATE-179/180: a branch whose red commit adds TXT-002's test to `tests/slug.rs`, next to a
+/// test calling `demo::old_name()`, then main renames it to `new_name` in the code and that
+/// test file and is merged in.
+fn merged_rename() -> Repo {
+    let repo = Repo::with_lib(&format!("pub mod extra;\npub use extra::*;\n\n{STUB}"));
+    commit(
+        &repo,
+        "add the other test",
+        &[
+            ("src/extra.rs", "pub fn old_name() -> u8 {\n    1\n}\n"),
+            ("tests/slug.rs", OTHER_OLD),
+        ],
+    );
+    repo.branch("slug");
+    repo.add_change("slug", &[("TXT-002", "Slugifies a title")]);
+    commit(
+        &repo,
+        "test(TXT-002): red",
+        &[("tests/slug.rs", &format!("{OTHER_OLD}{TEST}"))],
+    );
+    commit(
+        &repo,
+        "feat(TXT-002): green",
+        &[(
+            "src/lib.rs",
+            &format!("pub mod extra;\npub use extra::*;\n\n{CORRECT}"),
+        )],
+    );
+    repo.git(&["checkout", "-q", "main"]);
+    commit(
+        &repo,
+        "refactor: rename old_name",
+        &[
+            ("src/extra.rs", "pub fn new_name() -> u8 {\n    1\n}\n"),
+            ("tests/slug.rs", &OTHER_OLD.replace("old_name", "new_name")),
+        ],
+    );
+    repo.git(&["checkout", "-q", "slug"]);
+    repo.git(&["merge", "-q", "--no-ff", "-m", "merge main", "main"]);
+    assert!(std::fs::read_to_string(repo.path().join("tests/slug.rs")).unwrap().contains("new_name"));
+    assert!(std::fs::read_to_string(repo.path().join("tests/slug.rs")).unwrap().contains(NAME));
+    repo
+}
+
+#[test]
+fn gate_179_base_merge_that_edits_the_red_commits_test_file_is_not_a_change() {
+    let repo = merged_rename();
+    let (code, out) = gate(&repo);
+    assert!(!out.contains("test-changed"), "{out}");
+    assert!(!out.contains("test-weakened"), "{out}");
+    assert_passes(code, &out);
+}
+
+#[test]
+fn gate_180_weakening_after_such_a_merge_is_still_caught() {
+    let repo = merged_rename();
+    let merged = std::fs::read_to_string(repo.path().join("tests/slug.rs")).unwrap();
+    commit(
+        &repo,
+        "chore: tidy",
+        &[
+            ("tests/slug.rs", &merged.replace(TEST, &weakened())),
+            (
+                "src/lib.rs",
+                &format!("pub mod extra;\npub use extra::*;\n\n{LAZY}"),
+            ),
+        ],
+    );
+    let (code, out) = gate(&repo);
+    assert!(!out.contains("test-changed"), "{out}");
+    assert_weakened(code, &out);
+}
