@@ -88,15 +88,16 @@ You send back answers, go or hold, `MERGED`, or a PR sent back with the reason
 ## Feature done
 
 1. Check the PR merged (`gh pr view --json state`) and pull the default branch.
-2. Record usage before archiving: `sj usage --json --session <feature session> --branch <b>`,
+2. Run the retro in `retro.md`.
+3. Record usage before archiving: `sj usage --json --session <feature session> --branch <b>`,
    with a `--branch` for each branch the `DONE` message names. They are OR'd, so the figure
    is the union and covers helper branches. Put it in the batch record.
-3. Then archive the session (`archive_session`).
-4. If `git worktree list` still shows its worktree, run `git worktree remove <path>` and
+4. Then archive the session (`archive_session`).
+5. If `git worktree list` still shows its worktree, run `git worktree remove <path>` and
    `git worktree prune`.
-5. Delete its branches locally with `git branch -D` (after a squash or rebase `-d` refuses;
+6. Delete its branches locally with `git branch -D` (after a squash or rebase `-d` refuses;
    step 1 confirmed the merge) and remotely if still there.
-6. Mark it finished and start the next feature that is ready.
+7. Mark it finished and start the next feature that is ready.
 
 ## End of the batch
 
@@ -111,4 +112,4 @@ batch: every event re-reads the whole conversation.
 - Never merge a PR that is not green. Never release or deploy.
 - Send out-of-scope findings to the feature that owns the area, or to the user.
 - One line per event; summaries only when asked or at the end of the batch.
-<!-- specjutsu:generated cdc2a624e44dc86c -->
+<!-- specjutsu:generated eaf101889e650273 -->
