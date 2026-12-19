@@ -1,20 +1,90 @@
-# specjutsu
+<div align="center">
 
-**Master the art of the spec.**
+<a href="https://nabour-labs.github.io/specjutsu/"><img src="site/assets/banner.jpg" alt="specjutsu" width="100%"></a>
 
-**[Website](https://nabour-labs.github.io/specjutsu/)** · **[User manual](https://nabour-labs.github.io/specjutsu/manual.html)** · **[Benchmarks](https://nabour-labs.github.io/specjutsu-bench/)** · **[GitHub Marketplace](https://github.com/marketplace/actions/specjutsu-gate)**
+### Master the art of the spec.
 
-[![GitHub Marketplace](https://img.shields.io/badge/Marketplace-specjutsu%20gate-2ea44f?logo=github)](https://github.com/marketplace/actions/specjutsu-gate)
+**The quality gate for AI-generated code.** Every spec scenario gets a test, every test must fail<br/>
+before the code exists, and the pull request is refused until both hold. One binary, one Action, no LLM in the loop.
 
-**The power tool for spec-driven development with AI.** Think OpenSpec or Spec Kit on
-steroids: the same durable Markdown specs, plus a deterministic engine that proves your
-coding agent actually built them, at a fraction of the token cost.
+<!-- Status -->
+[![Release](https://img.shields.io/github/v/release/nabour-labs/specjutsu?logo=github&logoColor=white&color=8b5cf6)](https://github.com/nabour-labs/specjutsu/releases)
+[![crates.io](https://img.shields.io/crates/v/specjutsu?logo=rust&logoColor=white&color=e43717)](https://crates.io/crates/specjutsu)
+[![Downloads](https://img.shields.io/crates/d/specjutsu?logo=rust&logoColor=white&label=downloads&color=e43717)](https://crates.io/crates/specjutsu)
+[![CI](https://img.shields.io/github/actions/workflow/status/nabour-labs/specjutsu/ci.yml?branch=main&logo=githubactions&logoColor=white&label=CI)](https://github.com/nabour-labs/specjutsu/actions/workflows/ci.yml)
+[![Release build](https://img.shields.io/github/actions/workflow/status/nabour-labs/specjutsu/release.yml?logo=githubactions&logoColor=white&label=release%20build)](https://github.com/nabour-labs/specjutsu/actions/workflows/release.yml)
+[![Site](https://img.shields.io/github/actions/workflow/status/nabour-labs/specjutsu/pages.yml?logo=github&logoColor=white&label=site)](https://nabour-labs.github.io/specjutsu/)
+[![GitHub Marketplace](https://img.shields.io/badge/Marketplace-specjutsu%20gate-2ea44f?logo=github&logoColor=white)](https://github.com/marketplace/actions/specjutsu-gate)
+[![License: MIT](https://img.shields.io/github/license/nabour-labs/specjutsu?color=34d399)](LICENSE)
+[![Status](https://img.shields.io/badge/status-pre--alpha-fbbf24)](#status)
 
-**The quality gate for AI-generated code.** specjutsu stops your coding agent from
-shipping work it can't prove: every spec scenario gets a test, every test must fail
-before the code exists, and the pull request is refused until both hold. It's one
-open-source binary and one GitHub Action, with no LLM in the loop: every check is
-deterministic, so CI gives the same answer every time.
+<!-- Built with -->
+![Rust 1.80+](https://img.shields.io/crates/msrv/specjutsu?logo=rust&logoColor=white&label=rust&color=000000)
+![Single binary](https://img.shields.io/badge/runtime-none%2C%20single%20binary-22d3ee)
+![macOS](https://img.shields.io/badge/macOS-arm64%20%7C%20x64-000000?logo=apple&logoColor=white)
+![Linux](https://img.shields.io/badge/Linux-x64%20%7C%20arm64-FCC624?logo=linux&logoColor=black)
+![Windows](https://img.shields.io/badge/Windows-x64%20%7C%20arm64-0078D4)
+[![Homebrew](https://img.shields.io/badge/Homebrew-nabour--labs%2Ftap-FBB040?logo=homebrew&logoColor=black)](#install)
+[![cargo binstall](https://img.shields.io/badge/cargo-binstall-e43717?logo=rust&logoColor=white)](#install)
+![Shell completions](https://img.shields.io/badge/completions-bash%20%7C%20zsh%20%7C%20fish%20%7C%20pwsh%20%7C%20elvish-4EAA25?logo=gnubash&logoColor=white)
+
+<!-- Proof -->
+![specjutsu](https://img.shields.io/badge/specjutsu-883%20scenarios-8044f6)
+![Trace](https://img.shields.io/badge/trace-0%20gaps%20%C2%B7%200%20orphans-34d399)
+![Red first](https://img.shields.io/badge/tests-red%20before%20green-fb7185)
+![No LLM](https://img.shields.io/badge/checks-deterministic%2C%20no%20LLM-d946ef)
+![Skills](https://img.shields.io/badge/agent%20skills-10-a78bfa)
+![Commit activity](https://img.shields.io/github/commit-activity/m/nabour-labs/specjutsu?logo=git&logoColor=white&color=f05033)
+![Last commit](https://img.shields.io/github/last-commit/nabour-labs/specjutsu?logo=git&logoColor=white)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-34d399?logo=github&logoColor=white)](CONTRIBUTING.md)
+
+<!-- Works with -->
+![Claude Code](https://img.shields.io/badge/Claude%20Code-adapter-D97757?logo=claude&logoColor=white)
+![Codex](https://img.shields.io/badge/Codex-adapter-412991)
+![Cursor](https://img.shields.io/badge/Cursor-adapter-000000?logo=cursor&logoColor=white)
+![Copilot](https://img.shields.io/badge/Copilot-adapter-000000?logo=githubcopilot&logoColor=white)
+![Gemini CLI](https://img.shields.io/badge/Gemini%20CLI-adapter-8E75B2?logo=googlegemini&logoColor=white)
+![Windsurf](https://img.shields.io/badge/Windsurf-adapter-0B100F?logo=windsurf&logoColor=white)
+![Cline](https://img.shields.io/badge/Cline-adapter-000000?logo=cline&logoColor=white)
+![Kiro](https://img.shields.io/badge/Kiro-adapter-7B42F6)
+![Antigravity](https://img.shields.io/badge/Antigravity-adapter-4285F4?logo=google&logoColor=white)
+![AGENTS.md](https://img.shields.io/badge/AGENTS.md-any%20agent-555555?logo=markdown&logoColor=white)
+
+<!-- Test runners -->
+![cargo test](https://img.shields.io/badge/cargo%20test-native-000000?logo=rust&logoColor=white)
+![vitest](https://img.shields.io/badge/vitest-supported-6E9F18?logo=vitest&logoColor=white)
+![Jest](https://img.shields.io/badge/Jest-supported-C21325?logo=jest&logoColor=white)
+![Playwright](https://img.shields.io/badge/Playwright-supported-2EAD33)
+![pytest](https://img.shields.io/badge/pytest-supported-0A9EDC?logo=pytest&logoColor=white)
+![JUnit XML](https://img.shields.io/badge/JUnit%20XML-any%20runner-25A162?logo=junit5&logoColor=white)
+![Go](https://img.shields.io/badge/Go-tests%20found-00ADD8?logo=go&logoColor=white)
+![Ruby](https://img.shields.io/badge/Ruby-tests%20found-CC342D?logo=ruby&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-tests%20found-7F52FF?logo=kotlin&logoColor=white)
+![Java](https://img.shields.io/badge/Java-tests%20found-ED8B00?logo=openjdk&logoColor=white)
+![C#](https://img.shields.io/badge/C%23-tests%20found-512BD4?logo=dotnet&logoColor=white)
+![Swift](https://img.shields.io/badge/Swift-tests%20found-F05138?logo=swift&logoColor=white)
+![Lua](https://img.shields.io/badge/Lua-tests%20found-2C2D72?logo=lua&logoColor=white)
+
+**[Website](https://nabour-labs.github.io/specjutsu/)** · **[User manual](https://nabour-labs.github.io/specjutsu/manual.html)** · **[Benchmarks](https://nabour-labs.github.io/specjutsu-bench/)** · **[GitHub Marketplace](https://github.com/marketplace/actions/specjutsu-gate)** · **[Changelog](CHANGELOG.md)**
+
+[Why](#verification-not-vibes) · [How it works](#how-it-works) · [Architecture](#architecture) · [Compare](#how-specjutsu-compares) · [Install](#install) · [Quickstart](#quickstart) · [The gate](#how-the-gate-works) · [Action](#the-github-action) · [Skills](#skills) · [Contributing](#contributing)
+
+</div>
+
+---
+
+## At a glance
+
+| | |
+| --- | --- |
+| 🎯 **Specs with IDs** | Durable Markdown specs, like OpenSpec or Spec Kit, where every scenario has a stable ID such as `AUTH-003` that tests point at. |
+| 🔴 **Red first, for real** | `sj test` records each run in a ledger. A task closes only after its tests were seen failing, then passing. |
+| 🛡️ **The gate** | `sj gate` re-runs the change's new tests against the base branch's code. A test that already passed there didn't drive the change. |
+| 🕵️ **Tamper checks** | `sj audit` catches deleted, skipped and focused tests, lost assertions, weakened tests and dependencies that don't exist. No specs needed. |
+| 🤖 **Agent adapters** | Instruction blocks, hooks, subagents and ten skills for Claude Code, Codex, Cursor, Cline, Copilot, Gemini CLI, Windsurf, Kiro, Antigravity and `AGENTS.md`. |
+| 🪶 **Few tokens** | The binary decides what a program can decide and hands the agent a few lines: `sj next` is one task's brief, a green run is one line. |
+| 🔁 **Migrations** | `sj migrate` replaces OpenSpec, Spec Kit and Superpowers; OpenSpec repos keep their `openspec/` folder unchanged. |
+| ⚙️ **Deterministic** | No model decides whether the work is done, so CI gives the same answer every time. Every command takes `--json`. |
 
 ## Verification, not vibes
 
@@ -31,6 +101,222 @@ specjutsu does in the binary and in CI what other spec-driven tools hand to the 
   `--json`. The [public token benchmark](https://nabour-labs.github.io/specjutsu-bench/) runs the same three tasks with
   specjutsu, Spec Kit, OpenSpec and Superpowers and counts every byte each puts into
   the agent's context.
+
+**The power tool for spec-driven development with AI.** Think OpenSpec or Spec Kit on
+steroids: the same durable Markdown specs, plus a deterministic engine that proves your
+coding agent actually built them, at a fraction of the token cost.
+
+## How it works
+
+<p align="center">
+  <img src=".github/assets/how-it-works.svg" alt="Spec, red, green, proof, gate: each scenario gets an ID, its test fails first, the code makes it pass, the ledger proves red before green, and CI re-runs the new tests on the old code" width="100%">
+</p>
+
+One change, end to end, as the agent sees it. Every line below is real `sj` output from a
+two-scenario change in a fresh Rust crate:
+
+<p align="center">
+  <img src=".github/assets/terminal.svg" alt="Terminal session: sj status shows two untested scenarios, sj test fails both, sj test then passes, sj task done closes the task, sj verify prints verify: ok and sj gate prints gate: pass with 2 scenarios proven (2 red:assert)" width="820">
+</p>
+
+And the comment the GitHub Action keeps up to date on that pull request:
+
+> ### ✅ gate: pass — 2 scenarios proven (2 red:assert)
+>
+> | Scenario | Evidence | Test | Fix |
+> | --- | --- | --- | --- |
+> | AUTH-001 | red:assert | `auth_001_rejects_expired_token` |  |
+> | AUTH-002 | red:assert | `auth_002_accepts_fresh_token` |  |
+
+Delete a test to make the build green, and the gate refuses it, with the fix:
+
+```text
+gate: fail — 1 problem
+fail    removed-test src/lib.rs › it_works
+        fix: restore the test, or allow the removal with a `Specjutsu-Allow:` trailer and a reason
+```
+
+### The agent loop
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant D as 🧑‍💻 You
+    participant A as 🤖 Coding agent
+    participant H as 🪝 sj hooks
+    participant S as ⚙️ sj
+    participant L as 📒 Ledger
+    participant CI as 🛡️ GitHub Action
+
+    D->>A: "add token expiry"
+    A->>S: sj-propose: sj spec new, scenarios with IDs, tasks
+    A->>S: sj next
+    S-->>A: one task: scenarios, files, test commands
+    A->>H: edit src/lib.rs
+    H-->>A: blocked: write a failing test for AUTH-001 first
+    A->>S: sj test AUTH-001 (new test)
+    S->>L: record red
+    A->>H: edit src/lib.rs
+    H-->>A: allowed
+    A->>S: sj test
+    S->>L: record green
+    A->>S: sj task done · sj verify
+    S-->>A: verify: ok
+    A->>CI: open the pull request
+    CI->>CI: sj gate: new tests on the base code must fail
+    CI-->>D: one PR comment: scenarios, evidence, fixes
+```
+
+### The skill chain
+
+```mermaid
+flowchart LR
+    explore["💡 sj-explore<br/>options, one chosen"]
+    propose["📝 sj-propose<br/>proposal · specs · tasks"]
+    clarify["❓ sj-clarify<br/>no open questions"]
+    subgraph apply["sj-apply · per task"]
+        direction LR
+        tests["🔴 sj-tests<br/>test(ID): red"]
+        impl["🟢 sj-implement<br/>feat(ID): green"]
+        rev["🔍 sj-review<br/>APPROVED"]
+        tests --> impl --> rev
+        rev -. "next task" .-> tests
+    end
+    review["🔎 sj-review<br/>whole diff"]
+    finish["🚀 sj-finish<br/>verify · archive · PR"]
+
+    explore --> propose --> clarify --> apply --> review --> finish
+
+    principles["📜 sj-principles"] -.-> propose
+    principles -.-> review
+    debug["🐞 sj-debug"] -.-> tests
+    verify["✅ sj-verify"] -.-> finish
+
+    classDef red fill:#3b0d1c,stroke:#fb7185,color:#ffe4e6
+    classDef green fill:#062e22,stroke:#34d399,color:#d1fae5
+    classDef plan fill:#1e1442,stroke:#a78bfa,color:#ede9fe
+    classDef ship fill:#2a0b33,stroke:#d946ef,color:#fae8ff
+    class tests red
+    class impl green
+    class explore,propose,clarify,principles plan
+    class review,rev,finish,verify,debug ship
+```
+
+## Architecture
+
+specjutsu is one Rust workspace that builds one binary, `sj`. Agents and CI call it; it
+reads the spec folder, runs your test suites through runner adapters and keeps the
+evidence in a ledger in the repository.
+
+```mermaid
+flowchart LR
+    subgraph users["Who calls sj"]
+        dev(["🧑‍💻 Developer"])
+        agent(["🤖 Coding agent<br/>Claude Code · Codex · Cursor<br/>Copilot · Gemini CLI · …"])
+        action(["🛡️ GitHub Action<br/>nabour-labs/specjutsu@v0"])
+    end
+
+    subgraph sj["sj · one binary, no runtime"]
+        cli["sj-cli<br/>commands · --json"]
+        core["sj-core<br/>specs · trace · gate · audit<br/>ledger · agent loop · migrate"]
+        runners["sj-runners<br/>cargo · JUnit XML"]
+        adapters["sj-adapters<br/>instruction blocks · skills<br/>hooks · subagents"]
+    end
+
+    subgraph repo["Your repository"]
+        specs[("specjutsu/<br/>specs · changes")]
+        tests[("Test suites<br/>Rust · TS · Python · …")]
+        ledger[("📒 .specjutsu/ledger")]
+        agentfiles[("CLAUDE.md · AGENTS.md<br/>.claude/ · .agents/ · …")]
+        toml[["specjutsu.toml"]]
+    end
+
+    pr["💬 PR comment<br/>job summary"]
+
+    dev & agent --> cli
+    action --> cli
+    cli --> core
+    cli --> adapters
+    core --> runners
+    core --> adapters
+    core <--> specs
+    core <--> ledger
+    core --> toml
+    runners --> tests
+    adapters --> agentfiles
+    agentfiles -. "hooks call sj" .-> agent
+    action --> pr
+
+    classDef bin fill:#1e1442,stroke:#8b5cf6,color:#ede9fe
+    classDef store fill:#0b2530,stroke:#22d3ee,color:#cffafe
+    class cli,core,runners,adapters bin
+    class specs,tests,ledger,agentfiles,toml store
+```
+
+### How the gate decides
+
+```mermaid
+flowchart TD
+    start(["Pull request"]) --> diff["Diff head against the base branch"]
+    diff --> src{"Source files changed?"}
+    src -- "no: docs, tests, config" --> trace
+    src -- yes --> scen{"A changed scenario<br/>or an exemption?"}
+    scen -- no --> f1["❌ unspecified change"]
+    scen -- yes --> trace{"Every changed scenario<br/>has a test?"}
+    trace -- no --> f2["❌ untested"]
+    trace -- yes --> base["Check out base,<br/>overlay only the new tests"]
+    base --> red{"Do they fail on base?"}
+    red -- "no, they pass" --> f3["❌ green-on-base"]
+    red -- "yes: red:assert / red:compile" --> head["Run them on head"]
+    head --> green{"Pass on head?"}
+    green -- no --> f4["❌ failing"]
+    green -- yes --> tamper{"A test weakened<br/>or removed?"}
+    tamper -- yes --> f5["❌ test-weakened · removed-test"]
+    tamper -- no --> pass(["✅ gate: pass<br/>scenarios proven"])
+
+    classDef bad fill:#3b0d1c,stroke:#fb7185,color:#ffe4e6
+    classDef good fill:#062e22,stroke:#34d399,color:#d1fae5
+    class f1,f2,f3,f4,f5 bad
+    class pass good
+```
+
+### Repository layout
+
+```text
+crates/
+  sj-cli/        the sj binary: argument parsing, output, --json
+  sj-core/       spec parsing, IDs, trace engine, gate, audit, drift, ledger, agent loop,
+                 authoring, Spec Kit import, migrations, gain and usage
+  sj-runners/    test-runner adapters: cargo and JUnit XML (vitest, Jest, Playwright, pytest, …)
+  sj-adapters/   agent adapter generators: Claude Code, Codex, Cursor, Copilot, Gemini CLI,
+                 Windsurf, Kiro, Antigravity, AGENTS.md, shared and global skills, git hook
+skills/          the ten sj-* skills and the specjutsu setup skill
+adapters/        instruction blocks and subagents installed into agent projects
+specjutsu/       specjutsu's own specs: every behaviour of sj is a scenario with a test
+action.yml       the GitHub Action (specjutsu gate on the Marketplace)
+site/            the website and the user manual
+docs/            design doc, analysis, competitive analysis, skill evals
+fixtures/        a sample project the tests run against
+```
+
+### Crate boundaries
+
+```mermaid
+flowchart TB
+    cli["sj-cli<br/><sub>binary: sj</sub>"] --> core["sj-core"]
+    cli --> adapters["sj-adapters"]
+    core --> runners["sj-runners"]
+    core --> adapters
+
+    style cli fill:#1e1442,stroke:#8b5cf6,color:#ede9fe
+    style core fill:#2a0b33,stroke:#d946ef,color:#fae8ff
+```
+
+> [!NOTE]
+> **specjutsu is built with specjutsu.** Every behaviour of `sj` is one of its 883
+> scenarios in [`specjutsu/specs/`](specjutsu/specs), each with a test, and CI gates this
+> repository's own pull requests with the released `sj`, never the binary built from the
+> PR, so a change can't approve itself.
 
 ## One Action, every pull request
 
@@ -2728,3 +3014,17 @@ is the intended first PR.
 ## License
 
 [MIT](LICENSE)
+
+---
+
+<div align="center">
+
+<img src="site/assets/mascot.jpg" alt="The specjutsu sensei" width="320">
+
+**Master the art of the spec.**
+
+[Website](https://nabour-labs.github.io/specjutsu/) · [User manual](https://nabour-labs.github.io/specjutsu/manual.html) · [Benchmarks](https://nabour-labs.github.io/specjutsu-bench/) · [Releases](https://github.com/nabour-labs/specjutsu/releases) · [Report a bug](https://github.com/nabour-labs/specjutsu/issues)
+
+<sub>Made by <a href="https://github.com/nabour-labs">Nabour Labs</a> · MIT licensed · Built with specjutsu</sub>
+
+</div>
