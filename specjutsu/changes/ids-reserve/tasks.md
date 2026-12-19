@@ -14,7 +14,7 @@ Files: crates/sj-core/src/ids.rs, crates/sj-core/src/ids/**, crates/sj-core/src/
 
 ## 3. The orchestrator uses them
 Files: skills/sj-orchestrate/**, crates/sj-adapters/assets/skills/sj-orchestrate/**, crates/sj-adapters/tests/skills.rs, .claude/skills/sj-orchestrate/**
-- [ ] 3.1 Reserve before start, IDs in the brief, release when done (SKILL-094)
+- [x] 3.1 Reserve before start, IDs in the brief, release when done (SKILL-094)
 
 ## 4. Docs
 Files: README.md, site/manual.html, docs/**, CHANGELOG.md
