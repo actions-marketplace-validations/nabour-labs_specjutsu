@@ -529,3 +529,59 @@ fn ids_035_a_dry_run_lists_the_renumbers() {
     assert_eq!(out.status.code(), Some(1), "{stdout}\n[stderr]\n{stderr}");
     assert_eq!(tree(repo.path()), before, "the dry run changed a file");
 }
+
+#[test]
+fn ids_037_a_clash_outside_an_open_change_is_refused() {
+    let repo = forked();
+    on_main(&repo, |r| {
+        r.write(
+            MAIN_SPEC,
+            &math_spec(&[("MATH-001", "Adds"), ("MATH-002", "Subtracts")]),
+        )
+    });
+    repo.add_change("mult", &[]);
+    repo.write(
+        MULT_SPEC,
+        "## ADDED Requirements\n\n### Requirement: Multiply\nThe system SHALL multiply.\n\n\
+         #### Scenario: MATH-002 Multiplies\n- **WHEN** called\n- **THEN** it works\n",
+    );
+    repo.commit("spec: propose mult");
+    let archive = Command::cargo_bin("sj")
+        .unwrap()
+        .args(["spec", "archive", "mult", "--force", "--root"])
+        .arg(repo.path())
+        .output()
+        .unwrap();
+    assert!(
+        archive.status.success(),
+        "archive failed: {}{}",
+        String::from_utf8_lossy(&archive.stdout),
+        String::from_utf8_lossy(&archive.stderr)
+    );
+    repo.commit("spec: archive mult");
+    let spec = read(&repo, MAIN_SPEC);
+    assert!(
+        spec.lines()
+            .any(|l| l == "#### Scenario: MATH-002 Multiplies"),
+        "{spec}"
+    );
+    assert!(
+        !repo.path().join("openspec/changes/mult").exists(),
+        "mult is still open"
+    );
+    assert!(
+        std::fs::read_dir(repo.path().join("openspec/changes/archive"))
+            .unwrap()
+            .any(|e| e.unwrap().file_name().to_string_lossy().ends_with("mult")),
+        "mult is not under changes/archive/"
+    );
+
+    let before = tree(repo.path());
+    let (code, out) = rebase(&repo);
+
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("MATH-002"), "{out}");
+    assert!(out.contains(MAIN_SPEC), "{out}");
+    assert!(out.contains("by hand"), "{out}");
+    assert_eq!(tree(repo.path()), before, "the refusal changed a file");
+}
