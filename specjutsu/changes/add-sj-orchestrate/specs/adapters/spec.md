@@ -14,7 +14,7 @@ receive it.
 
 #### Scenario: ADAPT-116 Shared skills and other tools never get sj-orchestrate
 - **WHEN** a project installs the Codex, Gemini CLI, Antigravity, Cursor, Copilot, Windsurf and Kiro adapters alongside Claude Code and runs `sj update`
-- **THEN** `.agents/skills/` holds the ten `sj-*` skills and no `sj-orchestrate`, and no file outside `.claude/` names `sj-orchestrate`
+- **THEN** `.agents/skills/` holds the ten `sj-*` skills and no `sj-orchestrate`, and no file outside `.claude/` and the `CLAUDE.md` block (ADAPT-119) names `sj-orchestrate`
 
 #### Scenario: ADAPT-117 The global Claude install has it too
 - **WHEN** the user installs the Claude Code adapter in the home folder
