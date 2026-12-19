@@ -92,13 +92,15 @@ fn spec_111_a_removed_requirement_is_part_of_the_approval() {
     put(
         root,
         "openspec/changes/drop-sms/specs/auth/spec.md",
-        "## REMOVED Requirements\n\n### Requirement: SMS login\n",
+        "## REMOVED Requirements\n\n### Requirement: SMS login\n\
+         **Reason**: SMS is costly.\n**Migration**: sign in with a password.\n",
     );
     put(
         root,
         "openspec/changes/drop-sms/tasks.md",
-        "# Tasks\n\n- [ ] 1.1 Remove SMS login\n",
+        "# Tasks\n\n- [ ] 1.1 Remove SMS login (no-scenario: removal only)\n",
     );
+    sj(root, &["validate", "drop-sms"]).assert().success();
 
     sj(root, &["approve", "drop-sms"])
         .assert()
@@ -203,6 +205,57 @@ fn spec_113_an_open_question_blocks_approval() {
         !root
             .join("openspec/changes/add-oauth-login/approval")
             .exists(),
+        "{text}"
+    );
+}
+
+#[test]
+fn spec_115_a_change_that_fails_validation_cannot_be_approved() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    put(root, "openspec/specs/auth/spec.md", AUTH_BASE);
+    put(
+        root,
+        "openspec/changes/drop-sms/proposal.md",
+        "## Why\n\nSMS is costly.\n\n## What Changes\n\n- Drop SMS login.\n",
+    );
+    put(
+        root,
+        "openspec/changes/drop-sms/specs/auth/spec.md",
+        "## REMOVED Requirements\n\n### Requirement: SMS login\n\
+         **Migration**: sign in with a password.\n",
+    );
+    put(
+        root,
+        "openspec/changes/drop-sms/tasks.md",
+        "# Tasks\n\n- [ ] 1.1 Remove SMS login (no-scenario: removal only)\n",
+    );
+
+    let v = sj(root, &["validate", "drop-sms"]).output().unwrap();
+    let vtext = format!(
+        "{}{}",
+        String::from_utf8_lossy(&v.stdout),
+        String::from_utf8_lossy(&v.stderr)
+    );
+    assert!(!v.status.success(), "validate should fail: {vtext}");
+    let error = "REMOVED requirement SMS login needs **Reason** and **Migration**";
+    assert!(vtext.contains(error), "{vtext}");
+
+    let out = sj(root, &["approve", "drop-sms"]).output().unwrap();
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(out.status.code(), Some(1), "{text}");
+    assert!(
+        text.lines().any(|l| l.starts_with("cannot approve drop-sms: ")
+            && l.contains(error)
+            && l.contains("sj spec validate drop-sms")),
+        "{text}"
+    );
+    assert!(
+        !root.join("openspec/changes/drop-sms/approval").exists(),
         "{text}"
     );
 }
