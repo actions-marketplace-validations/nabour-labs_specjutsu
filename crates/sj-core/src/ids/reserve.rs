@@ -126,11 +126,10 @@ impl Lock {
                 }
                 // On Windows a lock just removed while another run had it open stays
                 // delete-pending for a moment, and creating it fails with PermissionDenied.
+                // Elsewhere PermissionDenied means a folder this run cannot write to.
                 Err(e)
-                    if matches!(
-                        e.kind(),
-                        std::io::ErrorKind::AlreadyExists | std::io::ErrorKind::PermissionDenied
-                    ) =>
+                    if e.kind() == std::io::ErrorKind::AlreadyExists
+                        || (cfg!(windows) && e.kind() == std::io::ErrorKind::PermissionDenied) =>
                 {
                     if e.kind() == std::io::ErrorKind::PermissionDenied {
                         if start.elapsed() >= LOCK_WAIT {
