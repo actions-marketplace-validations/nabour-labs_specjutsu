@@ -59,7 +59,9 @@ fn conf_078_a_token_budget_is_a_positive_whole_number() {
 #[test]
 fn conf_079_an_empty_issue_label_is_an_error() {
     assert_eq!(
-        err_text(&format!("{SCHEMA_ONLY}\n[orchestrate]\nissue_label = \"\"\n")),
+        err_text(&format!(
+            "{SCHEMA_ONLY}\n[orchestrate]\nissue_label = \"\"\n"
+        )),
         "specjutsu.toml: orchestrate.issue_label must not be empty"
     );
 }
