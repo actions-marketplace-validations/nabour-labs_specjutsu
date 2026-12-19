@@ -2321,6 +2321,15 @@ Once the push had a yes, pushes of CI fixes to the same PR branch don't ask agai
 when its brief says you said yes to that step; otherwise it stops and hands the step
 back to ask you.
 
+`sj-finish` always works from the latest default branch. Before it creates a change's
+worktree it runs `git fetch origin` and `git pull --ff-only` on the default branch, and
+branches from `origin/<default>`; if the pull fails (local changes, diverged history) it
+stops and tells you. Before it pushes and opens the PR it fetches again, merges
+`origin/<default>` into the change's branch, settles any conflict and runs `sj verify`
+again: only `verify: ok` goes on to the push. It merges rather than rebases, so the pushed
+branch never needs `--force`. The `sj-finish` subagent does the same before it opens a PR,
+and stops and reports a conflict it can't settle without changing behaviour.
+
 `sj-finish` cleans up once the PR has merged: it tells the agent to remove every
 worktree and local branch it used for the change, including one used only to archive
 and one an agent tool created, such as `.claude/worktrees/<name>`, and to check
