@@ -1434,10 +1434,12 @@ prints `reserved AUTH-005..007 for add-login`. Reservations live in `.specjutsu/
 the main worktree, a local folder that ignores itself (its `.gitignore` holds `*`), so every
 worktree of the repository shares them and none is committed. A lock file (`ids.lock`) makes
 reservations taken at the same moment never overlap; one left by a crashed run is taken over
-after 60 seconds. For a change that holds a reservation, `sj instructions` offers its lowest
-reserved number no worktree uses yet, as `next AUTH-006 (reserved)`; other changes get the
-number after every reservation. `sj ids release <change>` drops what a change still holds and
-prints `released 3 reserved IDs for add-login`; `sj spec archive` releases it too.
+after 60 seconds. For a change that holds a reservation, `sj spec new` and `sj instructions`
+offer its lowest reserved number no worktree uses yet, as `next AUTH-006 (reserved)`; other
+changes get the number after every reservation. `sj ids release <change>` drops what a change
+still holds and prints `released 3 reserved IDs for add-login`; `sj spec archive` releases it
+too, and if that fails the archive still succeeds with a `warn` line naming the
+`sj ids release` command to run.
 
 `sj spec new` refuses a name that's open in another worktree:
 `change add-login is already open in ../app-login`, exit 1, nothing created.

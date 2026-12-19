@@ -12,8 +12,8 @@ All notable changes are recorded here. The format follows
   live in `.specjutsu/ids.json` in the main worktree, a self-ignoring local folder every
   worktree shares, written under a lock so parallel runs never get the same number.
 - Next IDs from `sj spec new`, `sj instructions` and `sj ids reserve` count every worktree's
-  specs and open changes and every reservation; `sj instructions` offers a change its own
-  reserved number first (`next AUTH-006 (reserved)`).
+  specs and open changes and every reservation; `sj spec new` and `sj instructions` offer a
+  change its own reserved number first (`next AUTH-006 (reserved)`).
 - `sj spec new` refuses a change name already open in another worktree.
 - `sj-orchestrate` reserves each feature's IDs before starting its session, lists them in the
   brief (a worker asks before using an ID outside them) and releases them when it's done.
