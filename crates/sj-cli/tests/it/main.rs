@@ -56,6 +56,7 @@ mod hook_gemini;
 mod hook_unchanged;
 mod hook_worktree;
 mod ids_cmd;
+mod ids_rebase;
 mod import_cmd;
 mod init_cmd;
 mod init_models;

@@ -6,10 +6,10 @@ use crate::support;
 use assert_cmd::Command;
 use support::{spec_md, Repo};
 
-const MAIN_SPEC: &str = "openspec/specs/math/spec.md";
+pub(crate) const MAIN_SPEC: &str = "openspec/specs/math/spec.md";
 
 /// A main spec file for the `math` capability with the given scenarios.
-fn math_spec(scenarios: &[(&str, &str)]) -> String {
+pub(crate) fn math_spec(scenarios: &[(&str, &str)]) -> String {
     let mut s = String::from(
         "# math Specification\n\n## Purpose\nMath.\n\n## Requirements\n\n\
          ### Requirement: Math\nThe system SHALL do math.\n\n",
@@ -34,7 +34,7 @@ fn heading_line(content: &str, id: &str) -> usize {
 
 /// A repo on `main` with `MATH-001` in the math spec, and branch `feature` forked from it.
 /// Leaves `feature` checked out.
-fn forked() -> Repo {
+pub(crate) fn forked() -> Repo {
     let repo = Repo::with_lib("pub fn add(a: i32, b: i32) -> i32 { a + b }\n");
     repo.write(MAIN_SPEC, &math_spec(&[("MATH-001", "Adds")]));
     repo.commit("spec: math");
@@ -43,7 +43,7 @@ fn forked() -> Repo {
 }
 
 /// Commit `edit` on `main` after the fork, then return to `feature`.
-fn on_main(repo: &Repo, edit: impl FnOnce(&Repo)) {
+pub(crate) fn on_main(repo: &Repo, edit: impl FnOnce(&Repo)) {
     repo.git(&["checkout", "-q", "main"]);
     edit(repo);
     repo.commit("main: after the fork");
@@ -51,7 +51,7 @@ fn on_main(repo: &Repo, edit: impl FnOnce(&Repo)) {
 }
 
 /// `sj gate --base main --json` on `repo`.
-fn gate_json(repo: &Repo) -> serde_json::Value {
+pub(crate) fn gate_json(repo: &Repo) -> serde_json::Value {
     let out = Command::cargo_bin("sj")
         .unwrap()
         .args(["gate", "--base", "main", "--json", "--root"])
@@ -62,7 +62,7 @@ fn gate_json(repo: &Repo) -> serde_json::Value {
         .unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(&out.stdout)))
 }
 
-fn failures(v: &serde_json::Value) -> Vec<String> {
+pub(crate) fn failures(v: &serde_json::Value) -> Vec<String> {
     v["failures"]
         .as_array()
         .unwrap_or_else(|| panic!("no failures array: {v}"))
