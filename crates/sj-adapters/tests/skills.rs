@@ -3021,6 +3021,139 @@ fn skill_089_each_proposal_waits_for_its_own_yes() {
     );
 }
 
+/// Whitespace-flattened, lower-cased text with backticks and curly quotes as `"`.
+fn flatten_for_finish(text: &str) -> String {
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+        .replace(['\u{201c}', '\u{201d}', '`'], "\"")
+}
+
+/// The flattened `sj-finish/SKILL.md` section whose heading starts with `heading`
+/// (lower case, without `## `), up to the next `## ` heading.
+fn sj_finish_section(heading: &str) -> String {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-finish")
+        .unwrap();
+    let flat = flatten_for_finish(text);
+    let start = flat
+        .find(&format!("## {heading}"))
+        .unwrap_or_else(|| panic!("sj-finish must have a \"## {heading}\" section: {flat}"));
+    let section = &flat[start..];
+    match section[3..].find("## ") {
+        Some(end) => section[..end + 3].to_string(),
+        None => section.to_string(),
+    }
+}
+
+/// Sentences split on ". " so paths such as `../repo` stay whole.
+fn sentences_of(text: &str) -> Vec<&str> {
+    text.split(". ").map(str::trim).collect()
+}
+
+// spec: SKILL-065
+#[test]
+fn skill_065_the_worktree_starts_from_the_latest_default_branch() {
+    let section = sj_finish_section("before you start");
+    for want in [
+        "git fetch origin",
+        "git pull --ff-only",
+        "git fetch origin <default>:<default>",
+        "git worktree add ../<repo>-<change> -b spec/<change> origin/<default>",
+    ] {
+        assert!(
+            section.contains(want),
+            "the branch-per-change section lacks {want:?}: {section}"
+        );
+    }
+    let sentences = sentences_of(&section);
+    assert!(
+        sentences.iter().any(|s| s.contains("<default>:<default>")
+            && (s.contains("another branch") || s.contains("not on the default branch"))),
+        "the branch-per-change section must use git fetch origin <default>:<default> when the \
+         main checkout is on another branch: {section}"
+    );
+    assert!(
+        sentences.iter().any(|s| s.contains("pull")
+            && s.contains("fail")
+            && s.contains("stop")
+            && s.contains("tell the user")),
+        "the branch-per-change section must say to stop and tell the user when the pull \
+         fails: {section}"
+    );
+}
+
+// spec: SKILL-066
+#[test]
+fn skill_066_the_branch_merges_the_latest_default_branch_before_verify() {
+    let section = sj_finish_section("1. verify");
+    let fetch = section
+        .find("git fetch origin")
+        .unwrap_or_else(|| panic!("the verify section must name git fetch origin: {section}"));
+    let merge = section
+        .find("git merge origin/<default>")
+        .unwrap_or_else(|| {
+            panic!("the verify section must name git merge origin/<default>: {section}")
+        });
+    let verify = section
+        .find("sj verify <change>")
+        .unwrap_or_else(|| panic!("the verify section must name sj verify <change>: {section}"));
+    assert!(
+        fetch < merge && merge < verify,
+        "fetch, then merge, then sj verify <change>: {section}"
+    );
+    let sentences = sentences_of(&section);
+    assert!(
+        sentences.iter().any(|s| s.contains("conflict")
+            && (s.contains("scenario") || s.contains("id"))
+            && s.contains("sj-propose")),
+        "a scenario or ID conflict must go back through sj-propose: {section}"
+    );
+    assert!(
+        sentences
+            .iter()
+            .any(|s| s.contains("conflict") && s.contains("ask") && !s.contains("sj-propose")),
+        "a conflict the merge cannot settle must be asked about: {section}"
+    );
+    assert!(
+        sentences
+            .iter()
+            .any(|s| s.contains("merge") && s.contains("rather than rebase")),
+        "the verify section must say to merge rather than rebase: {section}"
+    );
+}
+
+// spec: SKILL-068
+#[test]
+fn skill_068_the_default_branch_is_fetched_again_before_the_push() {
+    let section = sj_finish_section("3. open the pr");
+    let push = section
+        .find("push the branch and open the pr")
+        .unwrap_or_else(|| {
+            panic!("the PR section must push the branch and open the PR: {section}")
+        });
+    let before = &section[..push];
+    for want in [
+        "git fetch origin",
+        "git merge origin/<default>",
+        "sj spec validate",
+        "sj gate --base origin/<default>",
+    ] {
+        assert!(
+            before.contains(want),
+            "the PR section must name {want:?} before the push: {section}"
+        );
+    }
+    assert!(
+        sentences_of(before)
+            .iter()
+            .any(|s| s.contains("push") && s.contains("both pass")),
+        "the PR section must say to push only when both pass: {section}"
+    );
+}
+
 /// The installed body of a skill (frontmatter dropped), on one line, lowercased, with curly
 /// quotes and backticks turned into plain double quotes, split into sentences.
 fn skill_body_sentences(skill: &str) -> Vec<String> {
@@ -3077,5 +3210,35 @@ fn skill_067_delegation_hints_are_limited_to_the_main_session() {
             && s.contains("yourself")),
         "sj-finish must say that inside the \"sj-finish\" subagent the fixes are made there: \
          {finish:?}"
+    );
+}
+
+// spec: SKILL-069
+#[test]
+fn skill_069_the_sj_finish_subagent_updates_the_branch_before_it_opens_a_pr() {
+    let (_, _, _, _, body) = sj_adapters::claude::AGENTS
+        .iter()
+        .find(|(name, _, _, _, _)| *name == "sj-finish")
+        .unwrap();
+    let flat = flatten_for_finish(body);
+    let sentences = sentences_of(&flat);
+    assert!(
+        sentences.iter().any(|s| s.contains("before")
+            && s.contains("pr")
+            && s.contains("git fetch origin")
+            && s.contains("merge")
+            && s.contains("origin/<default>")
+            && s.contains("sj spec validate")
+            && s.contains("sj gate --base origin/<default>")),
+        "the sj-finish subagent must fetch, merge origin/<default> and run sj spec validate \
+         and sj gate before it opens a PR: {flat}"
+    );
+    assert!(
+        sentences.iter().any(|s| s.contains("conflict")
+            && s.contains("stop")
+            && s.contains("report")
+            && s.contains("behaviour")),
+        "the sj-finish subagent must stop and report a conflict it cannot settle without \
+         changing behaviour: {flat}"
     );
 }
