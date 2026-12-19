@@ -1248,8 +1248,7 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
     head_ids.retain(|id, _| !mb_ids.contains(id.as_str()));
     // The clash rules `sj ids rebase` shares, so the two can't disagree (GATE-099..103).
     let clashes = crate::ids::clash::find(&git, &base_sha, &spec_root, &head_spec_root, &head_ids)?;
-    let mut id_clashes = taken_failures(base, &clashes);
-    id_clashes.extend(head_duplicates(root, &clashes));
+    let id_clashes = id_clash_failures(root, base, &clashes);
     let mut changes = classify(&base_fps, &head_fps);
     // GATE-036: an added ID whose text (last occurrence, as `classify`) existed without an ID.
     let head_text: BTreeMap<&str, &str> = head_fps
@@ -1346,22 +1345,22 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
 }
 
 /// `id-taken <ID> (<base>: <file>:<line> <name>)` for each ID the branch adds that the base tip
-/// uses for a scenario with other text, with the fix naming the next free ID (GATE-099/100/102).
-fn taken_failures(base: &str, clashes: &crate::ids::clash::Clashes) -> Vec<(String, Fix)> {
+/// uses for a scenario with other text (GATE-099/100/102).
+fn taken_failures(base: &str, clashes: &crate::ids::clash::Clashes) -> Vec<(String, String)> {
     clashes
         .taken
         .iter()
         .map(|id| {
             let t = &clashes.tip[id][0];
             let failure = format!("id-taken {id} ({base}: {}:{} {})", t.file, t.line, t.name);
-            (failure, renumber_fix(id, &clashes.highest))
+            (id.clone(), failure)
         })
         .collect()
 }
 
-/// `duplicate-id <ID> (<file>:<line> and <file>:<line>)` for each ID defined twice at head, with
-/// the fix naming the next free ID (GATE-101).
-fn head_duplicates(root: &Path, clashes: &crate::ids::clash::Clashes) -> Vec<(String, Fix)> {
+/// `duplicate-id <ID> (<file>:<line> and <file>:<line>)` for each ID defined twice at head
+/// (GATE-101).
+fn head_duplicates(root: &Path, clashes: &crate::ids::clash::Clashes) -> Vec<(String, String)> {
     let rel = |p: &Path| {
         p.strip_prefix(root)
             .unwrap_or(p)
@@ -1380,16 +1379,40 @@ fn head_duplicates(root: &Path, clashes: &crate::ids::clash::Clashes) -> Vec<(St
                 rel(&d.second.0),
                 d.second.1
             );
-            (failure, renumber_fix(&d.id, &clashes.highest))
+            (d.id.clone(), failure)
         })
         .collect()
 }
 
-/// Renumber `id` to the next free ID (GATE-103).
-fn renumber_fix(id: &str, highest: &BTreeMap<String, u64>) -> Fix {
-    let hint = match crate::ids::clash::next_free(id, highest) {
-        Some(next) => format!("renumber {id} to {next} in the change and in its tests' spec tags"),
-        None => format!("renumber {id} in the change and in its tests' spec tags"),
+/// The id-taken and duplicate-id failures, each with a fix naming the ID `sj ids rebase --base
+/// <base>` gives it: numbers are taken in the order of the clashing IDs, as the rebase takes
+/// them, so several clashes get distinct IDs (GATE-099, GATE-103, GATE-186).
+fn id_clash_failures(
+    root: &Path,
+    base: &str,
+    clashes: &crate::ids::clash::Clashes,
+) -> Vec<(String, Fix)> {
+    let mut found = taken_failures(base, clashes);
+    found.extend(head_duplicates(root, clashes));
+    let mut order: Vec<usize> = (0..found.len()).collect();
+    order.sort_by(|a, b| found[*a].0.cmp(&found[*b].0));
+    let mut highest = clashes.highest.clone();
+    let mut next = vec![None; found.len()];
+    for i in order {
+        next[i] = crate::ids::clash::take_next(&found[i].0, &mut highest);
+    }
+    found
+        .into_iter()
+        .zip(next)
+        .map(|((id, failure), to)| (failure, renumber_fix(&id, to.as_deref(), base)))
+        .collect()
+}
+
+/// Renumber `id` to `to` with `sj ids rebase` (GATE-099).
+fn renumber_fix(id: &str, to: Option<&str>, base: &str) -> Fix {
+    let hint = match to {
+        Some(to) => format!("renumber {id} to {to}: run sj ids rebase --base {base}"),
+        None => format!("renumber {id}: run sj ids rebase --base {base}"),
     };
     Fix {
         hint,

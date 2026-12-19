@@ -163,7 +163,7 @@ pub fn rebase(
         (taken.contains(id) || seconds.contains(&(id, file, line))) && !clashes.tip_has(id, text)
     };
 
-    // A clash outside an open change's added scenarios is refused before anything is written.
+    // A clash outside an open change is refused before anything is written.
     let stuck: Vec<String> = elsewhere
         .iter()
         .filter(|(id, file, line, text)| clashes_at(id, file, *line, text))
@@ -175,7 +175,7 @@ pub fn rebase(
         .collect();
     if !stuck.is_empty() {
         anyhow::bail!(
-            "{} clash{} with {base} outside an open change's ADDED Requirements, so sj ids rebase \
+            "{} clash{} with {base} outside an open change, so sj ids rebase \
              can't renumber {}: {}; renumber {} by hand",
             stuck.len(),
             if stuck.len() == 1 { "" } else { "es" },
