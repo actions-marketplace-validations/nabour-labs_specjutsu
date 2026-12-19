@@ -8,6 +8,7 @@ Files: crates/sj-core/src/gate.rs, crates/sj-core/src/ids.rs, crates/sj-core/src
 - [ ] 1.4 Rewrite linked tests' spec comments and names, branch side only (IDS-031)
 - [ ] 1.5 Dry run (IDS-035)
 - [ ] 1.6 Refusals: unknown base, clash outside an open change (IDS-036, IDS-037)
+- [ ] 1.7 The gate's fix line names sj ids rebase and distinct IDs (GATE-099..103, GATE-179)
 
 ## 2. Ledger
 Files: crates/sj-core/src/ledger.rs, crates/sj-core/src/ids/**, crates/sj-cli/tests/**
@@ -18,6 +19,10 @@ Files: crates/sj-adapters/assets/skills/sj-finish/**, crates/sj-adapters/assets/
 - [ ] 3.1 Skill: fetch, rebase, commit, merge, then verify and archive (SKILL-064, SKILL-065)
 - [ ] 3.2 Subagent: rebase on id-taken or duplicate-id (SKILL-066)
 
-## 4. Docs
+## 4. Agent blocks
+Files: crates/sj-adapters/assets/claude/**, crates/sj-adapters/assets/agents-md/**, crates/sj-adapters/tests/**, CLAUDE.md, AGENTS.md
+- [ ] 4.1 CLAUDE.md and AGENTS.md blocks name sj ids rebase (SKILL-067)
+
+## 5. Docs
 Files: site/**, README.md, CHANGELOG.md, docs/**
-- [ ] 4.1 `sj ids rebase` in the manual and README, sj-finish flow, CHANGELOG (no-scenario: docs)
+- [ ] 5.1 `sj ids rebase` in the manual and README, sj-finish flow, CHANGELOG (no-scenario: docs)

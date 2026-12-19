@@ -20,8 +20,7 @@ JS/TS title or Python marker, per the trace rules), and the local ledger's recor
 **Non-Goals:**
 - Preventing the clash. Every way to prevent it costs more than fixing it (see Decisions).
 - Renumbering a scenario that is already archived into `specs/`: refused, by hand.
-- Changing the gate's or verify's fix line to name `sj ids rebase`. A follow-up once the
-  command exists; it would modify GATE-099 and LOOP-108.
+- Changing the verify skill: it already follows the fix line, which now names the command.
 - Committing. The command writes files; the agent or the user commits.
 
 ## Decisions
@@ -59,6 +58,12 @@ JS/TS title or Python marker, per the trace rules), and the local ledger's recor
   test linked to the old ID is the branch's own, and the renumber commit lands on the branch
   first; the merge then has no duplicate. The command still handles the after-merge state
   (IDS-031, IDS-032) for PR fixes.
+
+- **Agents learn the command from the fix line.** The gate's `id-taken` / `duplicate-id` fix
+  line, which `sj verify` prints too, names `sj ids rebase --base <base>`, and the CLAUDE.md
+  and AGENTS.md blocks mention it. Rejected: a paragraph in the sj-verify skill, which by
+  SKILL-037 leaves fixes to the printed `fix:` line. LOOP-108 checks only that the fix line
+  starts with `renumber MATH-002 to MATH-003`, so it keeps passing unchanged.
 
 ## Risks / Trade-offs
 

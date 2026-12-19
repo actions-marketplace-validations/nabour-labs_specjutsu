@@ -20,6 +20,9 @@ merges the default branch, so the clash never reaches CI.
   and prints one line per renumber. `--dry-run` lists the renumbers and writes nothing.
 - The ledger carries a renumbered test's earlier records over to its new ID, so the
   red-before-green proof survives the renumber.
+- The gate's and verify's fix line for an ID clash names `sj ids rebase --base <base>`, and
+  several clashes of one prefix get distinct IDs. The CLAUDE.md and AGENTS.md blocks mention
+  the command.
 - `sj-finish` fetches and runs `sj ids rebase --base origin/<default branch>` before it
   merges the default branch and before `sj verify`, and archives only once the branch is up
   to date. The `sj-finish` subagent runs it when CI reports `id-taken` or `duplicate-id`.
@@ -34,6 +37,7 @@ None.
 
 - `ids`: `sj ids rebase`.
 - `ledger`: records carried over a renumber.
+- `gate`: the clash fix line.
 - `skills`: `sj-finish` skill and subagent.
 
 ## Impact
