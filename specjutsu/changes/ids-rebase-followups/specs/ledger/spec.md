@@ -46,7 +46,7 @@ rather than another test file SHALL match. The ledger SHALL stay append-only: no
 - **THEN** `sj ledger MATH-003` counts the first record only, `sj ledger MATH-002` still reports
   `MATH-002` latest failed, and the `renumbered` record does not name `sub::math_002_multiplies`
 
-#### Scenario: LEDGER-030 A test in a module inside the moved file carries over
+#### Scenario: LEDGER-030 [keep] A test in a module inside the moved file carries over
 - **WHEN** the ledger holds a `failed` record for `MATH-002` from `mult::tests::math_002_multiplies`,
   and `sj ids rebase` moves the test in `tests/it/mult.rs` to `math_003_multiplies`
 - **THEN** `sj ledger MATH-003` counts that record and the `renumbered` record names
