@@ -2791,3 +2791,46 @@ fn skill_077_usage_is_recorded_before_the_session_is_archived() {
         );
     }
 }
+
+// spec: SKILL-078
+#[test]
+fn skill_078_the_batch_record_and_a_fresh_session_per_batch() {
+    const RECORD: &str = "`.specjutsu/orchestrate/<batch>.md`";
+    // What the record keeps per feature.
+    const FIELDS: [&str; 8] = [
+        "dependencies",
+        "expected files",
+        "session",
+        "worktree",
+        "branch",
+        "pr",
+        "state",
+        "usage",
+    ];
+    const NAMES: [&str; 1] = ["`sj usage --session`"];
+    const PHRASES: [&str; 3] = [
+        "end of the batch",
+        "fresh orchestrator session",
+        "each batch",
+    ];
+    let text = orchestrate_skill();
+    let (_, record) = items(text)
+        .into_iter()
+        .find(|(_, item)| item.contains(RECORD))
+        .unwrap_or_else(|| panic!("sj-orchestrate does not name {RECORD}:\n{text}"));
+    let missing = lacks(&record, &FIELDS);
+    assert!(
+        missing.is_empty(),
+        "the batch record's step lacks {missing:?}: {record}"
+    );
+    let missing = lacks_exact(text, &NAMES);
+    assert!(
+        missing.is_empty(),
+        "sj-orchestrate lacks {missing:?}:\n{text}"
+    );
+    let missing = lacks(text, &PHRASES);
+    assert!(
+        missing.is_empty(),
+        "sj-orchestrate lacks {missing:?}:\n{text}"
+    );
+}
