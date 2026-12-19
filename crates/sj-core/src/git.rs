@@ -324,10 +324,12 @@ impl Git {
     }
 
     /// Blob `id` as a checkout writes it at `path`, relative to the root: with the line-ending
-    /// and filter attributes for `path` applied.
+    /// and filter attributes for `path` applied (GATE-184/185).
     pub fn blob_for_checkout(&self, id: &str, path: &str) -> Result<Vec<u8>> {
+        // `--path` is read from the repository's top, not from the folder git runs in.
+        let full = format!("{}{path}", self.prefix()?);
         let out = Command::new("git")
-            .args(["cat-file", "--filters", &format!("--path={path}"), id])
+            .args(["cat-file", "--filters", &format!("--path={full}"), id])
             .current_dir(&self.root)
             .output()
             .context("running git (is it installed and on PATH?)")?;
