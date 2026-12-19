@@ -924,3 +924,300 @@ fn gate_172_a_plain_test_target_that_aborts_on_heads_code_is_still_weakened() {
     assert_eq!(code, Some(1), "{out}");
     assert!(out.contains("fail    test-weakened AUTH-004"), "{out}");
 }
+
+const OTHER_OLD: &str = "#[test]
+fn keeps_the_old_name() {
+    assert_eq!(demo::old_name(), 1);
+}
+
+";
+
+/// GATE-179/180: a branch whose red commit adds TXT-002's test to `tests/slug.rs`, next to a
+/// test calling `demo::old_name()`, then main renames it to `new_name` in the code and that
+/// test file and is merged in.
+fn merged_rename() -> Repo {
+    let repo = Repo::with_lib(&format!("pub mod extra;\npub use extra::*;\n\n{STUB}"));
+    commit(
+        &repo,
+        "add the other test",
+        &[
+            ("src/extra.rs", "pub fn old_name() -> u8 {\n    1\n}\n"),
+            ("tests/slug.rs", OTHER_OLD),
+        ],
+    );
+    repo.branch("slug");
+    repo.add_change("slug", &[("TXT-002", "Slugifies a title")]);
+    commit(
+        &repo,
+        "test(TXT-002): red",
+        &[("tests/slug.rs", &format!("{OTHER_OLD}{TEST}"))],
+    );
+    commit(
+        &repo,
+        "feat(TXT-002): green",
+        &[(
+            "src/lib.rs",
+            &format!("pub mod extra;\npub use extra::*;\n\n{CORRECT}"),
+        )],
+    );
+    repo.git(&["checkout", "-q", "main"]);
+    commit(
+        &repo,
+        "refactor: rename old_name",
+        &[
+            ("src/extra.rs", "pub fn new_name() -> u8 {\n    1\n}\n"),
+            ("tests/slug.rs", &OTHER_OLD.replace("old_name", "new_name")),
+        ],
+    );
+    repo.git(&["checkout", "-q", "slug"]);
+    repo.git(&["merge", "-q", "--no-ff", "-m", "merge main", "main"]);
+    assert!(std::fs::read_to_string(repo.path().join("tests/slug.rs"))
+        .unwrap()
+        .contains("new_name"));
+    assert!(std::fs::read_to_string(repo.path().join("tests/slug.rs"))
+        .unwrap()
+        .contains(NAME));
+    repo
+}
+
+#[test]
+fn gate_179_base_merge_that_edits_the_red_commits_test_file_is_not_a_change() {
+    let repo = merged_rename();
+    let (code, out) = gate(&repo);
+    assert!(!out.contains("test-changed"), "{out}");
+    assert!(!out.contains("test-weakened"), "{out}");
+    assert_passes(code, &out);
+}
+
+#[test]
+fn gate_180_weakening_after_such_a_merge_is_still_caught() {
+    let repo = merged_rename();
+    let merged = std::fs::read_to_string(repo.path().join("tests/slug.rs")).unwrap();
+    commit(
+        &repo,
+        "chore: tidy",
+        &[
+            ("tests/slug.rs", &merged.replace(TEST, &weakened())),
+            (
+                "src/lib.rs",
+                &format!("pub mod extra;\npub use extra::*;\n\n{LAZY}"),
+            ),
+        ],
+    );
+    let (code, out) = gate(&repo);
+    assert!(!out.contains("test-changed"), "{out}");
+    assert_weakened(code, &out);
+}
+
+/// Merge main into the checked-out branch, which must conflict, with the fixture's identity
+/// (CI has no global one) and leave the conflict to resolve.
+fn merge_with_conflict(repo: &Repo) {
+    let out = std::process::Command::new("git")
+        .args([
+            "-c",
+            "user.name=fixture",
+            "-c",
+            "user.email=fixture@example.com",
+        ])
+        .args(["-c", "commit.gpgsign=false", "-c", "core.autocrlf=false"])
+        .args(["merge", "-q", "--no-ff", "-m", "merge main", "main"])
+        .current_dir(repo.path())
+        .output()
+        .unwrap();
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        !out.status.success() && text.contains("CONFLICT"),
+        "the merge should conflict: {text}"
+    );
+}
+
+#[test]
+fn gate_181_conflicting_base_change_replays_the_commits_file() {
+    let repo = Repo::with_lib(&format!("pub mod extra;\npub use extra::*;\n\n{STUB}"));
+    commit(
+        &repo,
+        "add the other test",
+        &[
+            ("src/extra.rs", "pub fn old_name() -> u8 {\n    1\n}\n"),
+            ("tests/slug.rs", OTHER_OLD),
+        ],
+    );
+    repo.branch("slug");
+    repo.add_change("slug", &[("TXT-002", "Slugifies a title")]);
+    let ours = OTHER_OLD.replace("), 1);", "), 1, \"one\");");
+    commit(
+        &repo,
+        "test(TXT-002): red",
+        &[("tests/slug.rs", &format!("{ours}{TEST}"))],
+    );
+    commit(
+        &repo,
+        "feat(TXT-002): green",
+        &[(
+            "src/lib.rs",
+            &format!("pub mod extra;\npub use extra::*;\n\n{CORRECT}"),
+        )],
+    );
+    repo.git(&["checkout", "-q", "main"]);
+    commit(
+        &repo,
+        "refactor: rename old_name",
+        &[
+            ("src/extra.rs", "pub fn new_name() -> u8 {\n    1\n}\n"),
+            ("tests/slug.rs", &OTHER_OLD.replace("old_name", "new_name")),
+        ],
+    );
+    repo.git(&["checkout", "-q", "slug"]);
+    merge_with_conflict(&repo);
+    repo.write(
+        "tests/slug.rs",
+        &format!("{}{TEST}", ours.replace("old_name", "new_name")),
+    );
+    repo.git(&["add", "-A"]);
+    repo.git(&["commit", "-q", "-m", "merge main"]);
+    let (code, out) = gate(&repo);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.contains("fail    test-changed TXT-002"), "{out}");
+}
+
+#[test]
+fn gate_182_merged_support_file_keeps_its_bytes() {
+    let fixture = |first: &[u8], last: &[u8]| -> Vec<u8> {
+        let mut v = b"caf\xe9 ".to_vec();
+        v.extend_from_slice(first);
+        v.extend_from_slice(b"\n2\n3\n4\n5\n");
+        v.extend_from_slice(last);
+        v.push(b'\n');
+        v
+    };
+    let write_bytes = |repo: &Repo, bytes: &[u8]| {
+        let path = repo.path().join("tests/fixtures/name.txt");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, bytes).unwrap();
+    };
+    let lib = "pub fn name() -> Vec<u8> {\n    vec![b'c', b'a', b'f', 0xe9]\n}\n";
+    let repo = Repo::with_lib(&format!("{lib}\n{STUB}"));
+    write_bytes(&repo, &fixture(b"a", b"end"));
+    repo.commit("add the fixture");
+    repo.branch("slug");
+    repo.add_change("slug", &[("TXT-002", "Slugifies a title")]);
+    let test = "#[test]
+fn txt_002_slugifies_a_greeting() {
+    let bytes = std::fs::read(\"tests/fixtures/name.txt\").unwrap();
+    assert_eq!(bytes[..4].to_vec(), demo::name());
+    assert_eq!(demo::slugify(\"  Hello,  World! \"), \"hello-world\");
+}
+";
+    write_bytes(&repo, &fixture(b"b", b"end"));
+    commit(&repo, "test(TXT-002): red", &[("tests/slug.rs", test)]);
+    commit(
+        &repo,
+        "feat(TXT-002): green",
+        &[("src/lib.rs", &format!("{lib}\n{CORRECT}"))],
+    );
+    repo.git(&["checkout", "-q", "main"]);
+    write_bytes(&repo, &fixture(b"a", b"END"));
+    repo.commit("feat: shout the end");
+    repo.git(&["checkout", "-q", "slug"]);
+    repo.git(&["merge", "-q", "--no-ff", "-m", "merge main", "main"]);
+    assert_eq!(
+        std::fs::read(repo.path().join("tests/fixtures/name.txt")).unwrap(),
+        fixture(b"b", b"END")
+    );
+    let (code, out) = gate(&repo);
+    assert!(!out.contains("test-weakened"), "{out}");
+    assert_passes(code, &out);
+}
+
+#[test]
+fn gate_183_binary_fixture_changed_by_the_base_is_skipped() {
+    let write_bytes = |repo: &Repo, bytes: &[u8]| {
+        let path = repo.path().join("tests/fixtures/logo.bin");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, bytes).unwrap();
+    };
+    let repo = Repo::with_lib(STUB);
+    write_bytes(&repo, b"\x89PNG\0\0\0\x01old");
+    repo.commit("add the logo");
+    repo.branch("slug");
+    repo.add_change("slug", &[("TXT-002", "Slugifies a title")]);
+    write_bytes(&repo, b"\x89PNG\0\0\0\x01ours");
+    commit(&repo, "test(TXT-002): red", &[("tests/slug.rs", TEST)]);
+    commit(&repo, "feat(TXT-002): green", &[("src/lib.rs", CORRECT)]);
+    repo.git(&["checkout", "-q", "main"]);
+    write_bytes(&repo, b"\x89PNG\0\0\0\x02new");
+    repo.commit("feat: new logo");
+    repo.git(&["checkout", "-q", "slug"]);
+    merge_with_conflict(&repo);
+    repo.git(&["checkout", "--theirs", "--", "tests/fixtures/logo.bin"]);
+    repo.git(&["add", "-A"]);
+    repo.git(&["commit", "-q", "-m", "merge main"]);
+    let (code, out) = gate(&repo);
+    assert!(!out.contains("merge-file"), "{out}");
+    assert_passes(code, &out);
+}
+
+#[test]
+fn gate_184_merged_file_is_replayed_in_working_tree_form() {
+    let crlf = |lines: &[&str]| lines.iter().map(|l| format!("{l}\r\n")).collect::<String>();
+    let repo = Repo::with_lib(STUB);
+    commit(
+        &repo,
+        "add the fixtures",
+        &[
+            (".gitattributes", "*.txt eol=crlf\n"),
+            ("tests/fixtures/expected.txt", &crlf(&["a", "z"])),
+            (
+                "tests/fixtures/input.txt",
+                &crlf(&["a", "1", "2", "3", "z"]),
+            ),
+        ],
+    );
+    repo.branch("slug");
+    repo.add_change("slug", &[("TXT-002", "Slugifies a title")]);
+    let test = "#[test]
+fn txt_002_slugifies_a_greeting() {
+    let first = |p: &str| std::fs::read_to_string(p).unwrap().split('\\n').next().unwrap().to_string();
+    assert_eq!(first(\"tests/fixtures/input.txt\"), first(\"tests/fixtures/expected.txt\"));
+    assert_eq!(demo::slugify(\"  Hello,  World! \"), \"hello-world\");
+}
+";
+    commit(
+        &repo,
+        "test(TXT-002): red",
+        &[
+            ("tests/slug.rs", test),
+            (
+                "tests/fixtures/input.txt",
+                &crlf(&["a", "one", "2", "3", "z"]),
+            ),
+        ],
+    );
+    commit(&repo, "feat(TXT-002): green", &[("src/lib.rs", CORRECT)]);
+    repo.git(&["checkout", "-q", "main"]);
+    commit(
+        &repo,
+        "feat: spell out three",
+        &[(
+            "tests/fixtures/input.txt",
+            &crlf(&["a", "1", "2", "three", "z"]),
+        )],
+    );
+    repo.git(&["checkout", "-q", "slug"]);
+    repo.git(&["merge", "-q", "--no-ff", "-m", "merge main", "main"]);
+    commit(
+        &repo,
+        "chore: spell out two",
+        &[(
+            "tests/fixtures/input.txt",
+            &crlf(&["a", "one", "two", "three", "z"]),
+        )],
+    );
+    let (code, out) = gate(&repo);
+    assert!(!out.contains("test-weakened"), "{out}");
+    assert_passes(code, &out);
+}
