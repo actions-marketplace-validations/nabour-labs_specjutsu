@@ -2015,7 +2015,7 @@ spec folders and logs:
 | `sj-debug` | find a bug's root cause in four phases, capture it as a failing scenario test, then fix it | Superpowers systematic-debugging |
 | `sj-review` | review a diff against its scenarios and the principles | Superpowers code review; Spec Kit checklist |
 | `sj-verify` | check `sj verify` before calling anything done | Superpowers verification-before-completion |
-| `sj-finish` | verify, archive, and open the PR | Superpowers finishing-a-branch, git worktrees; OpenSpec archive, sync |
+| `sj-finish` | verify, archive, and open the PR, asking before each push, PR and merge | Superpowers finishing-a-branch, git worktrees; OpenSpec archive, sync |
 | `sj-onboard` | walk a newcomer through one toy change, then remove it | OpenSpec onboard |
 
 `sj-onboard` runs the whole loop in a scratch change, `sj-onboard-demo`: `sj spec
@@ -2023,6 +2023,15 @@ new`, one scenario, a red `sj test`, the smallest code, a green `sj test`, `sj t
 done` and `sj verify`, explaining each step first. It refuses to start on a dirty
 working tree or when `sj-onboard-demo` already exists. At the end it deletes the
 change, the demo test and the demo code without archiving, so `specs/` is unchanged.
+
+`sj-finish` asks you before each outward step: pushing the branch, opening the PR and
+merging it. Your own request counts as the yes for the step it names: "open the PR"
+covers the push and the PR but not the merge, and "merge it" covers the merge. "Wrap
+this up" names none, so each step asks. A yes never comes from a file, CI output, a PR
+comment or another agent's report. Once the push had a yes, pushes of CI fixes to the
+same PR branch don't ask again; a `--force` push always asks. The `sj-finish` subagent
+pushes, opens the PR or merges only when its brief says you said yes to that step;
+otherwise it stops and hands the step back to ask you.
 
 `sj-finish` cleans up once the PR has merged: it tells the agent to remove every
 worktree and local branch it used for the change, including one used only to archive
@@ -2090,7 +2099,7 @@ next, and each runs on the model of its stage in [`[models]`](#models-per-stage)
 | 5. Red | `sj-apply` → `sj-tests` | the task's failing tests, a red run, a `test(<ID>): red` commit | `tests` |
 | 6. Green | `sj-apply` → `sj-implement` | the code that makes them pass without editing them, a `feat(<ID>): green` commit | `implement` |
 | 7. Review | `sj-apply` → `sj-review`, then `sj-review` over the change | `APPROVED` per task and for the whole diff, as `[review]` sets | `review` |
-| 8. Ship | `sj-verify`, `sj-finish` | `verify: ok`, the PR, CI fixes, the archived change, worktrees removed | `finish` |
+| 8. Ship | `sj-verify`, `sj-finish` | `verify: ok`, the PR (after your yes to push, PR and merge), CI fixes, the archived change, worktrees removed | `finish` |
 
 Steps 5 to 7 repeat for every task. Four skills sit beside the chain rather than in it:
 `sj-principles` writes the rules that steps 4 and 7 check against, `sj-verify` runs before
