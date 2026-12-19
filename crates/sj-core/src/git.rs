@@ -293,31 +293,34 @@ impl Git {
         self.run(&["show", &format!("{rev}:./{path}")])
     }
 
-    /// Raw bytes of `path`, relative to the root, at `rev`; `None` when `rev` has no such file.
-    pub fn show_bytes(&self, rev: &str, path: &str) -> Result<Option<Vec<u8>>> {
-        let spec = format!("{rev}:./{path}");
-        let found = Command::new("git")
-            .args(["rev-parse", "--verify", "--quiet", &spec])
-            .current_dir(&self.root)
-            .output()
-            .context("running git (is it installed and on PATH?)")?;
-        // `--quiet` exits 1, printing nothing, when there is no such file.
-        if !found.status.success() {
+    /// The object id and raw bytes of `path`, relative to the root, at `rev`, when it is a
+    /// regular file there; `None` when `rev` has no such file, or has a link or a submodule.
+    pub fn show_blob(&self, rev: &str, path: &str) -> Result<Option<(String, Vec<u8>)>> {
+        // Paths after `--` are read from the folder git runs in, as `rev:./path` is.
+        let entry = self.run(&["ls-tree", "-z", rev, "--", path])?;
+        let Some((meta, _)) = entry.split('\0').next().and_then(|e| e.split_once('\t')) else {
+            return Ok(None);
+        };
+        let mut fields = meta.split(' ');
+        let (Some(mode), Some("blob"), Some(id)) = (fields.next(), fields.next(), fields.next())
+        else {
+            return Ok(None);
+        };
+        if mode != "100644" && mode != "100755" {
             return Ok(None);
         }
-        let blob = String::from_utf8_lossy(&found.stdout).trim().to_string();
         let out = Command::new("git")
-            .args(["cat-file", "blob", &blob])
+            .args(["cat-file", "blob", id])
             .current_dir(&self.root)
             .output()
             .context("running git (is it installed and on PATH?)")?;
         if !out.status.success() {
             bail!(
-                "git cat-file blob {blob} ({spec}) failed: {}",
+                "git cat-file blob {id} ({rev}:{path}) failed: {}",
                 String::from_utf8_lossy(&out.stderr).trim()
             );
         }
-        Ok(Some(out.stdout))
+        Ok(Some((id.to_string(), out.stdout)))
     }
 
     /// The three-way merge of `ours`, `base` and `theirs` (`git merge-file`); `None` when it

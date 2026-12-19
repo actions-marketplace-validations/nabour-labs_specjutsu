@@ -69,20 +69,23 @@ pub(super) fn check(
         let fork = git.merge_base(commit, mb)?;
         let by_base: BTreeSet<String> = git.diff_names(&fork, mb)?.into_iter().collect();
         let since_commit = git.changed_files(commit)?;
-        let mut merged: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+        let mut merged: BTreeMap<String, (String, Vec<u8>)> = BTreeMap::new();
         for f in since_commit
             .iter()
             .filter(|f| by_base.contains(*f) && (holds_tests.contains(*f) || is_support(f)))
         {
-            if let Some(bytes) = with_base_changes(&git, commit, &fork, mb, f)? {
-                merged.insert(f.clone(), bytes);
+            if let Some(blob) = with_base_changes(&git, commit, &fork, mb, f)? {
+                merged.insert(f.clone(), blob);
             }
         }
+        // Compared as git stores them, so line-ending conversion of the working tree is no change.
         let changed: BTreeSet<String> = since_commit
             .into_iter()
             .filter(|f| off_base.contains(f) || touched.contains(f.as_str()))
             .filter(|f| match merged.get(f) {
-                Some(bytes) => std::fs::read(root.join(f)).ok().as_ref() != Some(bytes),
+                Some((id, _)) => git
+                    .run(&["hash-object", "--", f])
+                    .map_or(true, |head| head.trim() != id),
                 None => true,
             })
             .collect();
@@ -178,7 +181,7 @@ pub(super) fn check(
                 let mut args = vec!["checkout", commit.as_str(), "--"];
                 args.extend(overlay.iter().map(String::as_str));
                 Git::new(wt).run(&args)?;
-                for (path, bytes) in merged.iter().filter(|(p, _)| overlay.contains(*p)) {
+                for (path, (_, bytes)) in merged.iter().filter(|(p, _)| overlay.contains(*p)) {
                     std::fs::write(wt.join(path), bytes)?;
                 }
                 Ok(())
@@ -239,34 +242,57 @@ pub(super) fn check(
 }
 
 /// `path` as `commit` has it, with the base's changes since `fork` (where `commit` branched from
-/// the base) up to `mb` merged in, byte for byte (GATE-179/182). `None` when the base didn't change
-/// it, a version is missing, or the merge conflicts (GATE-181): the commit's file is replayed as
-/// it is.
+/// the base) up to `mb` merged in, byte for byte, as its object id and bytes (GATE-179/182).
+/// `None` when the base didn't change it, a version is missing or isn't a regular file, a side
+/// that both changed is binary (GATE-183), or the merge conflicts (GATE-181): the commit's file is
+/// replayed as it is.
 fn with_base_changes(
     git: &Git,
     commit: &str,
     fork: &str,
     mb: &str,
     path: &str,
-) -> Result<Option<Vec<u8>>> {
+) -> Result<Option<(String, Vec<u8>)>> {
     let (Some(ours), Some(ancestor), Some(theirs)) = (
-        git.show_bytes(commit, path)?,
-        git.show_bytes(fork, path)?,
-        git.show_bytes(mb, path)?,
+        git.show_blob(commit, path)?,
+        git.show_blob(fork, path)?,
+        git.show_blob(mb, path)?,
     ) else {
         return Ok(None);
     };
-    if theirs == ancestor {
+    if theirs.0 == ancestor.0 {
+        return Ok(None);
+    }
+    // Only the base changed it, or both changed it the same way.
+    if ours.0 == ancestor.0 || ours.0 == theirs.0 {
+        return Ok(Some(theirs));
+    }
+    // `git merge-file` refuses what git takes for binary: a NUL in the first 8000 bytes.
+    let binary = |b: &[u8]| b[..b.len().min(8000)].contains(&0);
+    if [&ours.1, &ancestor.1, &theirs.1]
+        .into_iter()
+        .any(|b| binary(b))
+    {
         return Ok(None);
     }
     let dir = tempfile::tempdir().context("creating temp dir for a three-way merge")?;
     let mut files = Vec::new();
-    for (name, bytes) in [("ours", &ours), ("base", &ancestor), ("theirs", &theirs)] {
+    for (name, bytes) in [
+        ("ours", &ours.1),
+        ("base", &ancestor.1),
+        ("theirs", &theirs.1),
+    ] {
         let file = dir.path().join(name);
         std::fs::write(&file, bytes)?;
         files.push(file);
     }
-    git.merge_file(&files[0], &files[1], &files[2])
+    let Some(bytes) = git.merge_file(&files[0], &files[1], &files[2])? else {
+        return Ok(None);
+    };
+    std::fs::write(&files[0], &bytes)?;
+    let file = files[0].to_string_lossy();
+    let id = git.run(&["hash-object", "--no-filters", "--", &file])?;
+    Ok(Some((id.trim().to_string(), bytes)))
 }
 
 /// The last commit after `mb` whose `test(<IDs>)` subject names each of `targets`, with the IDs
