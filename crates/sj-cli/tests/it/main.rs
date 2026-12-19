@@ -9,6 +9,7 @@ mod adopt_support;
 mod agent_cline;
 mod agents_md;
 mod agents_multi;
+mod approved;
 mod audit_cmd;
 mod audit_registry;
 mod badge_cmd;

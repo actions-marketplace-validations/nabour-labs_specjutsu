@@ -1,6 +1,7 @@
 //! LOOP-080, LOOP-082, LOOP-085, LOOP-086, LOOP-087, LOOP-088 (specjutsu/changes/prove-red-against-base-source): an `sj test`
 //! red run counts only when the branch's changed source files still matched the merge-base.
 
+use crate::approved;
 use crate::support;
 
 use assert_cmd::Command;
@@ -42,6 +43,7 @@ fn branch_with_auth_006_red_only_after_source_changed(tasks: &str) -> Repo {
         ],
     );
     repo.write("openspec/changes/auth/tasks.md", tasks);
+    approved::approve(repo.path(), "auth");
     repo.write(
         "tests/auth.rs",
         "#[test]\nfn auth_006_rejects_expired() {\n    assert!(!demo::auth::refresh(0));\n}\n\n\
@@ -433,6 +435,7 @@ fn loop_088_on_the_default_branch_a_red_run_after_a_source_edit_still_counts() {
         "openspec/changes/auth/tasks.md",
         "- [ ] 1.1 Reject expired tokens (AUTH-006)\n",
     );
+    approved::approve(repo.path(), "auth");
     repo.write(
         "tests/auth.rs",
         "#[test]\nfn auth_006_rejects_expired() {\n    assert!(!demo::auth::refresh(0));\n}\n",

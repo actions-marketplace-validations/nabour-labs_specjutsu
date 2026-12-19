@@ -7,6 +7,7 @@
 
 #![cfg(unix)]
 
+use crate::approved;
 use crate::support;
 
 use assert_cmd::Command;
@@ -74,6 +75,7 @@ fn repo() -> Repo {
         "openspec/changes/autorun-window/tasks.md",
         "- [ ] 1.1 Hold the window (AUTO-007)\n",
     );
+    approved::approve(repo.path(), "autorun-window");
     repo
 }
 
