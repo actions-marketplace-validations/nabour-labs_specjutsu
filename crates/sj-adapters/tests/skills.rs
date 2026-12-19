@@ -2688,3 +2688,37 @@ fn skill_075_no_merge_words_means_asking_before_each_merge() {
         "sj-orchestrate lacks {missing:?}:\n{text}"
     );
 }
+
+// spec: SKILL-076
+#[test]
+fn skill_076_merging_avoids_delete_branch_and_checks_green_on_wake() {
+    const NAMES: [&str; 5] = [
+        "`APPROVED`",
+        "`sj-review`",
+        "`--delete-branch`",
+        "`origin/main`",
+        "`gh pr checks`",
+    ];
+    const PHRASES: [&str; 9] = [
+        "one pr at a time",
+        "checks are green",
+        "on the current head",
+        "send it back with the reason",
+        "without `--delete-branch`",
+        "delete the remote branch",
+        "merge `origin/main`",
+        "wake",
+        "don't poll",
+    ];
+    let text = orchestrate_skill();
+    let missing = lacks_exact(text, &NAMES);
+    assert!(
+        missing.is_empty(),
+        "sj-orchestrate lacks {missing:?}:\n{text}"
+    );
+    let missing = lacks(text, &PHRASES);
+    assert!(
+        missing.is_empty(),
+        "sj-orchestrate lacks {missing:?}:\n{text}"
+    );
+}
