@@ -95,6 +95,58 @@ pub struct WorktreeStatus {
     /// Whether git still lists the worktree but its folder is gone (LOOP-181).
     pub missing: bool,
     pub changes: Vec<Status>,
+    /// Each open change's name and the `Files:` globs of all its task groups, in change
+    /// order; what [`overlaps`] compares. Not part of the JSON.
+    #[serde(skip)]
+    pub files: Vec<(String, Vec<String>)>,
+}
+
+/// Two changes in different worktrees whose `Files:` globs overlap (LOOP-183).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Overlap {
+    /// The two changes, the earlier worktree's first.
+    pub changes: [String; 2],
+    /// The overlapping glob of each, in the same order.
+    pub globs: [String; 2],
+}
+
+/// Whether two `Files:` globs may match the same path: the part of one before its first
+/// `*`, `?` or `[` is a prefix of the other's, or the reverse (LOOP-183).
+pub fn globs_overlap(a: &str, b: &str) -> bool {
+    let literal = |g: &str| -> String { g.chars().take_while(|c| !"*?[".contains(*c)).collect() };
+    let (a, b) = (literal(a), literal(b));
+    a.starts_with(&b) || b.starts_with(&a)
+}
+
+/// Every overlapping glob pair between open changes of different worktrees, in worktree
+/// order; changes in the same worktree are never compared.
+pub fn overlaps(worktrees: &[WorktreeStatus]) -> Vec<Overlap> {
+    let mut out = Vec::new();
+    for (i, x) in worktrees.iter().enumerate() {
+        for y in &worktrees[i + 1..] {
+            for (cx, gx) in &x.files {
+                for (cy, gy) in &y.files {
+                    for a in gx {
+                        for b in gy.iter().filter(|b| globs_overlap(a, b)) {
+                            out.push(Overlap {
+                                changes: [cx.clone(), cy.clone()],
+                                globs: [a.clone(), b.clone()],
+                            });
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `overlap <change> <change>: <glob> ~ <glob>`.
+pub fn render_overlap(o: &Overlap) -> String {
+    format!(
+        "overlap {} {}: {} ~ {}",
+        o.changes[0], o.changes[1], o.globs[0], o.globs[1]
+    )
 }
 
 /// Every worktree of `root`'s repository, the main one first, each with the status of its
@@ -117,18 +169,31 @@ pub fn worktrees(root: &Path, spec_root: Option<&Path>) -> Result<Vec<WorktreeSt
                     current: false,
                     missing: true,
                     changes: Vec::new(),
+                    files: Vec::new(),
                 });
             }
             let spec_root = match spec_root {
                 Some(s) => project.join(s),
                 None => project.join(crate::config::load(&project)?.spec_root),
             };
+            let open = changes(&spec_root, None)?;
+            let files = open
+                .iter()
+                .map(|c| {
+                    let groups = authoring::task_groups(&c.dir.join("tasks.md"))?;
+                    Ok((
+                        c.name.clone(),
+                        groups.into_iter().flat_map(|g| g.files).collect(),
+                    ))
+                })
+                .collect::<Result<_>>()?;
             Ok(WorktreeStatus {
                 path: relative(&project, &here),
                 branch: w.branch,
                 current: project == here,
                 missing: false,
-                changes: status(&project, &spec_root, None)?,
+                changes: status_of_changes(&project, &open)?,
+                files,
             })
         })
         .collect()

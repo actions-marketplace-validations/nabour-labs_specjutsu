@@ -2595,7 +2595,10 @@ fn status_worktrees_cmd(args: &SpecArgs, json: bool) -> Result<ExitCode> {
     let worktrees = status::worktrees(&args.root, args.spec_root.as_deref())?;
     if json {
         // One object, so more top-level keys can join `worktrees`.
-        let report = serde_json::json!({ "worktrees": worktrees });
+        let report = serde_json::json!({
+            "worktrees": worktrees,
+            "overlaps": status::overlaps(&worktrees),
+        });
         println!("{}", serde_json::to_string_pretty(&report)?);
         return Ok(ExitCode::SUCCESS);
     }
@@ -2606,6 +2609,13 @@ fn status_worktrees_cmd(args: &SpecArgs, json: bool) -> Result<ExitCode> {
         for l in status::render_worktree(w) {
             println!("{l}");
         }
+    }
+    let overlaps = status::overlaps(&worktrees);
+    if !overlaps.is_empty() {
+        println!();
+    }
+    for o in &overlaps {
+        println!("{}", status::render_overlap(o));
     }
     Ok(ExitCode::SUCCESS)
 }
