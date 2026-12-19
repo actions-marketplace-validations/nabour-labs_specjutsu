@@ -7,7 +7,8 @@ use std::process::Command as Std;
 use assert_cmd::Command;
 
 /// A spec whose scenarios use AUTH-001..AUTH-004.
-const AUTH_SPEC: &str = "## Requirements\n\n### Requirement: Login\nThe system SHALL log users in.\n\n\
+const AUTH_SPEC: &str =
+    "## Requirements\n\n### Requirement: Login\nThe system SHALL log users in.\n\n\
 #### Scenario: AUTH-001 One\n- **WHEN** one\n- **THEN** one holds\n\n\
 #### Scenario: AUTH-002 Two\n- **WHEN** two\n- **THEN** two holds\n\n\
 #### Scenario: AUTH-003 Three\n- **WHEN** three\n- **THEN** three holds\n\n\
@@ -135,7 +136,14 @@ fn ids_031_reservations_are_shared_by_every_worktree() {
 
     git(
         &main,
-        &["worktree", "add", "-q", "../app-logout", "-b", "spec/add-logout"],
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "../app-logout",
+            "-b",
+            "spec/add-logout",
+        ],
     );
     let linked = tmp.join("app-logout");
 
