@@ -5,7 +5,10 @@
 rules: an ID the branch adds that the tip of `<ref>` uses for a scenario with other text
 (`id-taken`), and an ID defined twice at head (`duplicate-id`). A scenario with the same text on
 both sides SHALL NOT be a clash. For each clash it SHALL renumber the branch's scenario, the one
-whose text the tip of `<ref>` doesn't have, and never the other one. The new ID SHALL be the
+whose text the tip of `<ref>` doesn't have, and never the other one. Only a scenario under
+`## ADDED Requirements` SHALL be renumbered; a MODIFIED copy keeps its original's ID. When both
+copies of a duplicate are the branch's, only the second one, as the gate names them, SHALL be
+renumbered. The new ID SHALL be the
 next free one, counted as the gate counts it (GATE-103), and several clashes SHALL get distinct
 numbers, in the order of their old IDs. It SHALL write the new ID in the scenario's heading in
 its open change's delta spec, in that change's `tasks.md`, and in the tests linked to the
@@ -52,6 +55,17 @@ and exit 0. With no clash it SHALL print `0 clashes`, change no file and exit 0.
 - **WHEN** `feature` adds `MATH-002 Subtracts` with the same steps that `main` added after the
   fork, and `sj ids rebase --base main` runs
 - **THEN** it prints `0 clashes`, exits 0 and no file changes
+
+#### Scenario: IDS-038 A duplicate inside the branch renumbers only the second copy
+- **WHEN** the base tip has no `MATH-005`, open changes `add` and `mult` on `feature` both ADD a
+  `MATH-005` scenario with other text, and `sj ids rebase --base main` runs
+- **THEN** only the copy that `sj gate`'s `duplicate-id MATH-005` line names second is renumbered,
+  to `MATH-006`, and the other copy keeps `MATH-005`
+
+#### Scenario: IDS-039 A MODIFIED copy is never renumbered
+- **WHEN** an open change on `feature` has a MODIFIED copy of `MATH-002 Subtracts` with reworded
+  steps, so the base tip has `MATH-002` with other text, and `sj ids rebase --base main` runs
+- **THEN** it prints `0 clashes`, and the MODIFIED copy still reads `MATH-002`
 
 ### Requirement: sj ids rebase --dry-run writes nothing
 With `--dry-run`, `sj ids rebase` SHALL print the same lines with `would renumber` in place of
