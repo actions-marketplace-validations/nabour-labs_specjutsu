@@ -498,6 +498,8 @@ sj ids              # list scenarios without IDs and the IDs they would get
 sj ids --write      # assign them in place
 sj ids --write staff  # only one capability (a name, or a path to a spec file or folder)
 sj ids prefixes     # suggest a short ID prefix per capability; --write adds them to specjutsu.toml
+sj ids reserve add-login AUTH 3  # hold the next 3 AUTH numbers for a change, across worktrees
+sj ids release add-login     # give back what a change still holds
 sj ids rebase --base origin/main  # renumber IDs this branch took that main took too; --dry-run lists them
 sj spec new add-oauth-login  # scaffold a change; prints the next free ID per prefix
 sj spec list        # open changes: tasks done, scenarios added or modified
@@ -1421,6 +1423,29 @@ keywords kept in English: `### Requirement:`, `#### Scenario:`, `WHEN`, `THEN`,
 those English words. `sj spec validate` warns at a heading that looks translated,
 such as `#### Scénario:`. An invalid tag exits 2. When `specjutsu.toml` sets no
 `language`, an unmigrated `openspec/config.yaml`'s `language` is used.
+
+## Scenario IDs across worktrees
+
+Changes worked on in parallel, each in its own worktree, would otherwise pick the same next
+ID. The next free ID that `sj spec new`, `sj instructions` and `sj ids reserve` print is one
+more than the highest number any worktree's specs or open changes use (from `git worktree
+list`, skipping a worktree whose folder is gone) or any reservation holds. Outside git, only
+the current spec root counts.
+
+`sj ids reserve <change> <PREFIX> <n>` holds the next `n` numbers (1 to 100) for a change and
+prints `reserved AUTH-005..007 for add-login`. Reservations live in `.specjutsu/ids.json` in
+the main worktree, a local folder that ignores itself (its `.gitignore` holds `*`), so every
+worktree of the repository shares them and none is committed. A lock file (`ids.lock`) makes
+reservations taken at the same moment never overlap; one left by a crashed run is taken over
+after 60 seconds. For a change that holds a reservation, `sj spec new` and `sj instructions`
+offer its lowest reserved number no worktree uses yet, as `next AUTH-006 (reserved)`; other
+changes get the number after every reservation. `sj ids release <change>` drops what a change
+still holds and prints `released 3 reserved IDs for add-login`; `sj spec archive` releases it
+too, and if that fails the archive still succeeds with a `warn` line naming the
+`sj ids release` command to run.
+
+`sj spec new` refuses a name that's open in another worktree:
+`change add-login is already open in ../app-login`, exit 1, nothing created.
 
 ## Adding IDs to existing scenarios
 
