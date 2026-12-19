@@ -1,7 +1,7 @@
 # Tasks
 
 ## 1. The [orchestrate] table
-Files: crates/sj-core/src/config.rs, crates/sj-core/tests/**, crates/sj-cli/tests/it/**
+Files: crates/sj-core/src/config.rs, crates/sj-core/src/adopt.rs, crates/sj-core/tests/**, crates/sj-cli/tests/it/**
 - [ ] 1.1 Defaults and validation (CONF-075..080)
 
 ## 2. sj-orchestrate keeps to it
