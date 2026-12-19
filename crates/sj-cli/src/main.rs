@@ -2498,7 +2498,12 @@ fn spec_cmd(command: SpecCommand) -> Result<ExitCode> {
                 archive::Planned::Ready(plan) => {
                     for a in archive::apply(plan)? {
                         print_archived(&a, &root);
-                        sj_core::ids::reserve::release_archived(&root, &a.change)?;
+                        if let Err(e) = sj_core::ids::reserve::release_archived(&root, &a.change) {
+                            eprintln!(
+                                "warn    could not release reserved IDs for {}: {e:#}; run sj ids release {}",
+                                a.change, a.change
+                            );
+                        }
                     }
                     Ok(ExitCode::SUCCESS)
                 }
