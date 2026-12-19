@@ -124,8 +124,19 @@ impl Lock {
                     }
                     return Ok(Lock { path, token });
                 }
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                    if let Some(id) = stale_id(&path) {
+                // On Windows a lock just removed while another run had it open stays
+                // delete-pending for a moment, and creating it fails with PermissionDenied.
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::AlreadyExists | std::io::ErrorKind::PermissionDenied
+                    ) =>
+                {
+                    if e.kind() == std::io::ErrorKind::PermissionDenied {
+                        if start.elapsed() >= LOCK_WAIT {
+                            return Err(e).with_context(|| format!("creating {}", path.display()));
+                        }
+                    } else if let Some(id) = stale_id(&path) {
                         take_over(dir, &path, &id);
                         continue;
                     }
