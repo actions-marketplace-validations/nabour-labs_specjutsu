@@ -90,6 +90,13 @@ pub fn rebase(
     let git = Git::new(root);
     let base_sha = git.resolve(base)?;
     let head_sha = git.resolve("HEAD")?;
+    // Asked of git, not `.git/MERGE_HEAD`: in a worktree `.git` is a file (IDS-044).
+    if git
+        .run(&["rev-parse", "-q", "--verify", "MERGE_HEAD"])
+        .is_ok()
+    {
+        anyhow::bail!("a merge is in progress: commit or abort it first, then run sj ids rebase");
+    }
     let mb = git.merge_base(&base_sha, &head_sha)?;
     let spec_root = spec_root_rel.to_string_lossy().replace('\\', "/");
 
