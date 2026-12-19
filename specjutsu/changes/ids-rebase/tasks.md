@@ -17,7 +17,7 @@ Files: crates/sj-core/src/ledger.rs, crates/sj-core/src/ids/**, crates/sj-cli/te
 
 ## 3. sj-finish
 Files: crates/sj-adapters/assets/skills/sj-finish/**, crates/sj-adapters/assets/agents/sj-finish.md, crates/sj-adapters/tests/**, skills/**, .claude/**, .agents/**
-- [ ] 3.1 Skill: fetch, rebase, commit, merge, then verify and archive (SKILL-092, SKILL-090)
+- [x] 3.1 Skill: fetch, rebase, commit, merge, then verify and archive (SKILL-092, SKILL-090)
 - [ ] 3.2 Subagent: rebase on id-taken or duplicate-id (SKILL-091)
 
 ## 4. Agent blocks
