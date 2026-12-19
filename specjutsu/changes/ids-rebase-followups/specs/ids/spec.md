@@ -29,7 +29,7 @@ progress SHALL be named as git names it: `git am` stopping on a patch is not cal
 - **THEN** it exits 2 saying a rebase is in progress and to commit or abort it first, and no file
   changes
 
-#### Scenario: IDS-047 A cherry-pick in progress is refused
+#### Scenario: IDS-047 [keep] A cherry-pick in progress is refused
 - **WHEN** `feature` runs `git cherry-pick` of `main`'s commit that took `MATH-002 Subtracts` and
   stops on a conflict, and `sj ids rebase --base main` runs
 - **THEN** it exits 2 saying a cherry-pick is in progress and to commit or abort it first, and no
