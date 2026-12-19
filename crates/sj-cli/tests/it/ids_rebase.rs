@@ -1,4 +1,4 @@
-//! IDS-029 to IDS-041 (specjutsu/changes/ids-rebase): `sj ids rebase --base <ref>` renumbers
+//! IDS-029 to IDS-042 (specjutsu/changes/ids-rebase): `sj ids rebase --base <ref>` renumbers
 //! the IDs an open change took that the base branch also took.
 
 use crate::gate_id_clash::{failures, forked, gate_json, math_spec, on_main, MAIN_SPEC};
@@ -420,4 +420,52 @@ fn ids_041_a_spec_comment_above_a_doc_block_follows_the_new_id() {
         before.replace("// spec: MATH-002", "// spec: MATH-003"),
         "{out}"
     );
+}
+
+#[test]
+fn ids_042_a_link_shared_with_the_bases_test_is_left_and_named() {
+    let repo = forked();
+    let ts = "tests/math.test.ts";
+    let main_ts = "import { describe, it, expect } from \"vitest\";\n\n\
+                   describe(\"MATH-002\", () => {\n  it(\"subtracts\", () => {\n    \
+                   expect(3 - 1).toBe(2);\n  });\n});\n";
+    on_main(&repo, |r| {
+        r.write("specjutsu.toml", JS_PY_CONFIG);
+        r.write(
+            MAIN_SPEC,
+            &math_spec(&[("MATH-001", "Adds"), ("MATH-002", "Subtracts")]),
+        );
+        r.write(ts, main_ts);
+    });
+    repo.git(&["merge", "-q", "--no-edit", "main"]);
+
+    repo.add_change("mult", &[("MATH-002", "Multiplies")]);
+    let before = main_ts.replace(
+        "  });\n});\n",
+        "  });\n  it(\"multiplies\", () => {\n    expect(7 * 1).toBe(7);\n  });\n});\n",
+    );
+    repo.write(ts, &before);
+    repo.commit("spec: propose mult");
+    let line = before
+        .lines()
+        .position(|l| l.contains("it(\"multiplies\""))
+        .unwrap()
+        + 1;
+
+    let (code, out) = rebase(&repo);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(read(&repo, ts), before, "{out}");
+
+    let lines = stdout_lines(&out);
+    let head = lines
+        .iter()
+        .position(|l| *l == "renumbered MATH-002 to MATH-003 (Multiplies)")
+        .unwrap_or_else(|| panic!("{out}"));
+    let block: Vec<&str> = lines[head + 1..]
+        .iter()
+        .take_while(|l| l.starts_with("  "))
+        .copied()
+        .collect();
+    let named = format!("  not renumbered: tests/math.test.ts:{line} MATH-002 > multiplies");
+    assert!(block.contains(&named.as_str()), "{named}\n{out}");
 }
