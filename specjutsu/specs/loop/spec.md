@@ -559,7 +559,8 @@ as a problem: with no problems `sj verify` still prints `verify: ok` and exits 0
 
 #### Scenario: LOOP-106 Default review settings
 - **WHEN** `specjutsu.toml` has no `[review]` table and `sj next` runs on a change whose only task is open and is `(no-scenario: docs)`
-- **THEN** it prints the line `review: per-task, final, 3 rounds`
+- **THEN** it prints the line `review: plan, per-task, final, 3 rounds`
+- **AND** with `[review]` `plan = false`, it prints `review: per-task, final, 3 rounds`
 
 #### Scenario: LOOP-107 Configured review settings
 - **WHEN** `specjutsu.toml` has `[review]` with `plan = true`, `per_task = false` and `max_rounds = 2`, and `sj next --json` and `sj next` run
@@ -567,10 +568,10 @@ as a problem: with no problems `sj verify` still prints `verify: ok` and exits 0
 
 #### Scenario: LOOP-144 A one-task change needs no final review
 - **WHEN** `specjutsu.toml` has no `[review]` table and change `fix-typo` has one task, `- [ ] 1.1 Fix the message (AUTH-005)`, and `sj next fix-typo` and `sj next fix-typo --json` run
-- **THEN** the text output has the line `review: per-task, 3 rounds` and the JSON has `"final": false` under `review`
-- **AND** with a second task added, `sj next fix-typo` prints `review: per-task, final, 3 rounds`
-- **AND** with one task again and `[review]` `per_task = false`, it prints `review: final, 3 rounds`
-- **AND** with no `[review]` table and the one task `- [ ] 1.1 Document UTF-8 output (no-scenario: docs)`, it prints `review: per-task, final, 3 rounds`
+- **THEN** the text output has the line `review: plan, per-task, 3 rounds` and the JSON has `"final": false` under `review`
+- **AND** with a second task added, `sj next fix-typo` prints `review: plan, per-task, final, 3 rounds`
+- **AND** with one task again and `[review]` `per_task = false`, it prints `review: plan, final, 3 rounds`
+- **AND** with no `[review]` table and the one task `- [ ] 1.1 Document UTF-8 output (no-scenario: docs)`, it prints `review: plan, per-task, final, 3 rounds`
 
 ### Requirement: The loop lists a subfolder project's files from its root
 `sj verify` and `sj next` SHALL read changed files relative to the project root and leave out files outside it, so a project in a subfolder of its repository gets the same results as one at the top.
