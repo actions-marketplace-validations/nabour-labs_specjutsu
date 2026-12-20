@@ -145,7 +145,8 @@ fn classify(old: &Approval, new: &Approval) -> BTreeMap<String, Diff> {
 
 /// What changed from approval `old` to `new` via [`gate::classify`]: the `modified <ID>`, then
 /// `added <ID>`, then `removed <ID>` lines, each kind in ID order (LOOP-206), then `removed <r>`
-/// for each newly removed requirement.
+/// for each newly removed requirement, then `restored <r>` for each approved removal withdrawn
+/// (LOOP-213).
 pub fn differences(old: &Approval, new: &Approval) -> Vec<String> {
     lines(old, new, &classify(old, new))
 }
@@ -170,6 +171,12 @@ fn lines(old: &Approval, new: &Approval, classified: &BTreeMap<String, Diff>) ->
             .iter()
             .filter(|r| !old.removed.contains(r))
             .map(|r| format!("removed {r}")),
+    );
+    out.extend(
+        old.removed
+            .iter()
+            .filter(|r| !new.removed.contains(r))
+            .map(|r| format!("restored {r}")),
     );
     out
 }
