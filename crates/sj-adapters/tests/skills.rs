@@ -3412,3 +3412,82 @@ fn skill_094_reserved_ids_go_in_the_brief_and_are_released_when_done() {
          reserved IDs:\n{brief}"
     );
 }
+
+/// The shipped `SKILL.md` of `name`, as embedded in the crate.
+fn shipped_skill(name: &str) -> &'static str {
+    sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, t)| *t)
+        .unwrap_or_else(|| panic!("claude::SKILLS has no {name}"))
+}
+
+/// The last numbered `## <n>. …` step of `text`, heading included, up to the next `## `
+/// heading or the end.
+fn last_numbered_step(text: &str) -> Option<&str> {
+    let mut found = None;
+    let mut at = 0;
+    for line in text.split_inclusive('\n') {
+        let numbered = line.strip_prefix("## ").is_some_and(|rest| {
+            rest.split_once(". ")
+                .is_some_and(|(n, _)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        });
+        if numbered {
+            found = Some(at);
+        }
+        at += line.len();
+    }
+    let start = found?;
+    let rest = &text[start + 3..];
+    let end = rest.find("\n## ").map_or(text.len(), |i| start + 3 + i + 1);
+    Some(&text[start..end])
+}
+
+// spec: SKILL-101
+#[test]
+fn skill_101_sj_propose_asks_before_it_approves() {
+    let text = shipped_skill("sj-propose");
+    let check = section(text, "check it")
+        .unwrap_or_else(|| panic!("sj-propose has no `## 6. Check it` step:\n{text}"));
+    let missing = lacks_exact(check, &["sj spec approve <change>"]);
+    assert!(
+        missing.is_empty(),
+        "sj-propose's check step does not name {missing:?}:\n{check}"
+    );
+    assert!(
+        item_with(check, &["approve", "user", "yes"]).is_some(),
+        "sj-propose's check step does not say to approve only after the user says yes:\n{check}"
+    );
+    assert!(
+        item_with(check, &["small", "bug", "skip"]).is_some(),
+        "sj-propose's check step does not say small and bug changes skip approval:\n{check}"
+    );
+}
+
+// spec: SKILL-102
+#[test]
+fn skill_102_sj_clarify_ends_with_approval() {
+    let text = shipped_skill("sj-clarify");
+    let last = last_numbered_step(text)
+        .unwrap_or_else(|| panic!("sj-clarify has no numbered steps:\n{text}"));
+    let missing = lacks_exact(last, &["sj spec check", "sj spec approve <change>"]);
+    assert!(
+        missing.is_empty(),
+        "sj-clarify's last step does not name {missing:?}:\n{last}"
+    );
+    assert_in_order(
+        "sj-clarify's last step",
+        last,
+        &["sj spec check", "sj spec approve <change>"],
+    );
+    assert!(
+        item_with(last, &["ask", "user", "approve", "sj spec check"]).is_some(),
+        "sj-clarify's last step does not say to ask the user to approve once `sj spec check` \
+         is clean:\n{last}"
+    );
+    assert!(
+        item_with(last, &["sj spec approve <change>", "yes"]).is_some(),
+        "sj-clarify's last step does not say to run `sj spec approve <change>` on the user's \
+         yes:\n{last}"
+    );
+}
