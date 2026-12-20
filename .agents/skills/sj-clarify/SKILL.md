@@ -61,4 +61,10 @@ sj spec validate <change>
 ```
 
 Done when `sj spec check` has no `clarify` lines and both commands are clean.
-<!-- specjutsu:generated 754718318ad98ff3 -->
+
+## 5. Approve
+
+Once `sj spec check` is clean, ask the user to approve the change.
+
+On their yes, run `sj spec approve <change>`. Small and bug changes skip this.
+<!-- specjutsu:generated 2d38e5517297bf6b -->
