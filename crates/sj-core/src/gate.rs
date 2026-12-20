@@ -1145,6 +1145,8 @@ pub struct Prepared {
     pub id_clashes: Vec<(String, Fix)>,
     /// Folder names in `changes/archive/` on the merge base (GATE-191).
     pub base_archived: BTreeSet<String>,
+    /// Each change open on the merge base with its `approval` file's text (GATE-193).
+    pub base_approvals: BTreeMap<String, String>,
 }
 
 /// Gather the gate's inputs against the merge-base of `base` and `HEAD`, without running tests.
@@ -1212,6 +1214,19 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
         .filter_map(|p| p.strip_prefix(&archive_dir)?.split_once('/'))
         .map(|(name, _)| name.to_string())
         .collect();
+    let changes_dir = under_root(&base_root, "changes/");
+    let mut base_approvals = BTreeMap::new();
+    for path in &base_paths {
+        let Some((name, "approval")) = path
+            .strip_prefix(&changes_dir)
+            .and_then(|p| p.split_once('/'))
+        else {
+            continue;
+        };
+        if name != "archive" {
+            base_approvals.insert(name.to_string(), git.show(&mb, path)?);
+        }
+    }
     let head_specs = head_spec_root.join("specs");
     let mut head_fps = Vec::new();
     // Scenarios without an ID: new text fails, text already on base only counts (GATE-024/025).
@@ -1350,6 +1365,7 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
         untouched,
         id_clashes,
         base_archived,
+        base_approvals,
     })
 }
 
@@ -1474,6 +1490,7 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         untouched,
         id_clashes,
         base_archived,
+        base_approvals,
     } = prepare(root, &opts.spec_root, &config, &opts.base)?;
 
     let targets: Vec<&String> = changes
@@ -1715,11 +1732,12 @@ pub fn run(opts: &Options) -> Result<GateReport> {
     })?;
     merge_drift(&mut gate, &drift);
     // GATE-190, GATE-192: every change open at head, checked against its approval as verify does;
-    // GATE-191: and every change the branch archived.
+    // GATE-191: and every change the branch archived; GATE-193: re-approvals are listed.
     merge_approval(
         &mut gate,
         &root.join(&opts.spec_root),
         &base_archived,
+        &base_approvals,
         config.mode,
     )?;
     // LEDGER-019: a proof that can't be written is a warning; the gate's result stands.
@@ -1862,11 +1880,13 @@ pub fn merge_drift(gate: &mut GateReport, drift: &crate::drift::DriftReport) {
 
 /// Add the approval [`Finding`](crate::authoring::approval::Finding) of each change open in
 /// `spec_root`, and of each archived change whose folder isn't in `base_archived`, to a gate
-/// report: a failure or a warning by `mode` (GATE-190, GATE-191, GATE-192).
+/// report: a failure or a warning by `mode` (GATE-190, GATE-191, GATE-192). A change whose
+/// approval differs from its copy in `base_approvals` gets a `re-approved` info line (GATE-193).
 pub fn merge_approval(
     gate: &mut GateReport,
     spec_root: &Path,
     base_archived: &BTreeSet<String>,
+    base_approvals: &BTreeMap<String, String>,
     mode: crate::config::Mode,
 ) -> Result<()> {
     use crate::authoring::{approval, open_changes};
@@ -1874,6 +1894,18 @@ pub fn merge_approval(
     let mut changes = open_changes(spec_root)?;
     changes.extend(archived_on_branch(spec_root, base_archived)?);
     for c in changes {
+        if let (Some(base), Ok(head)) = (
+            base_approvals.get(&c.name),
+            std::fs::read_to_string(c.dir.join("approval")),
+        ) {
+            if let (Ok(old), Ok(new)) = (approval::parse(base), approval::parse(&head)) {
+                let diffs = approval::differences(&old, &new);
+                if !diffs.is_empty() {
+                    gate.info
+                        .push(format!("re-approved {}: {}", c.name, diffs.join(", ")));
+                }
+            }
+        }
         let Some(f) = approval::finding(&c, mode)? else {
             continue;
         };
