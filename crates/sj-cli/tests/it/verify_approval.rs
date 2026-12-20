@@ -409,3 +409,53 @@ fn loop_212_next_warns_before_the_task_when_the_specs_changed() {
         out.all
     );
 }
+
+#[test]
+fn loop_213_withdrawing_an_approved_removal_counts_as_a_change() {
+    const LINE: &str = "spec-changed add-oauth-login: restored auth: SMS login";
+    const REMOVED: &str = "## REMOVED Requirements\n\n### Requirement: SMS login\n\
+                           **Reason**: SMS is costly.\n**Migration**: sign in with OAuth.\n";
+    let repo = Repo::with_lib("");
+    repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/\n");
+    set_mode(&repo, "guided");
+    repo.write(
+        "openspec/specs/auth/spec.md",
+        "# auth Specification\n\n## Purpose\nSign users in.\n\n## Requirements\n\n\
+         ### Requirement: SMS login\nThe system SHALL send a code by SMS.\n",
+    );
+    repo.commit("config");
+    repo.branch("feature");
+    repo.write(
+        &format!("{CHANGE}/proposal.md"),
+        "## Why\n\nOAuth login.\n\n## What Changes\n\n- Sign in with OAuth.\n- Drop SMS login.\n",
+    );
+    repo.write(
+        &format!("{CHANGE}/specs/auth/spec.md"),
+        &format!("{}\n{REMOVED}", delta(&[AUTH_005])),
+    );
+    repo.write(
+        &format!("{CHANGE}/tasks.md"),
+        "# Tasks\n\n- [ ] 1.1 OAuth login (AUTH-005)\n",
+    );
+    sj(repo.path(), &["spec", "validate", "add-oauth-login"])
+        .assert()
+        .success();
+    approve(&repo);
+    let approval = std::fs::read_to_string(repo.path().join(CHANGE).join("approval")).unwrap();
+    assert!(
+        approval.lines().any(|l| l == "removed auth: SMS login"),
+        "{approval}"
+    );
+
+    // The removal is withdrawn: the delta spec keeps only the ADDED requirement.
+    repo.write(&format!("{CHANGE}/specs/auth/spec.md"), &delta(&[AUTH_005]));
+    prove(&repo, &["auth_005_redirects_to_the_provider"]);
+
+    let out = run(repo.path(), &["verify", "--fresh"]);
+    assert!(
+        out.stdout.lines().any(|l| l == LINE),
+        "no `{LINE}` line in:\n{}",
+        out.all
+    );
+    assert_eq!(out.code, Some(1), "{}", out.all);
+}
