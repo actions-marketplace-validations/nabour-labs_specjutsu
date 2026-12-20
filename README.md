@@ -81,7 +81,7 @@ before the code exists, and the pull request is refused until both hold. One bin
 | 🔴 **Red first, for real** | `sj test` records each run in a ledger. A task closes only after its tests were seen failing, then passing. |
 | 🛡️ **The gate** | `sj gate` re-runs the change's new tests against the base branch's code. A test that already passed there didn't drive the change. |
 | 🕵️ **Tamper checks** | `sj audit` catches deleted, skipped and focused tests, lost assertions, weakened tests and dependencies that don't exist. No specs needed. |
-| 🤖 **Agent adapters** | Instruction blocks, hooks, subagents and ten skills for Claude Code, Codex, Cursor, Cline, Copilot, Gemini CLI, Windsurf, Kiro, Antigravity and `AGENTS.md`. |
+| 🤖 **Agent adapters** | Instruction blocks, hooks, subagents and eleven skills for Claude Code, Codex, Cursor, Cline, Copilot, Gemini CLI, Windsurf, Kiro, Antigravity and `AGENTS.md`. |
 | 🪶 **Few tokens** | The binary decides what a program can decide and hands the agent a few lines: `sj next` is one task's brief, a green run is one line. |
 | 🔁 **Migrations** | `sj migrate` replaces OpenSpec, Spec Kit and Superpowers; OpenSpec repos keep their `openspec/` folder unchanged. |
 | ⚙️ **Deterministic** | No model decides whether the work is done, so CI gives the same answer every time. Every command takes `--json`. |
@@ -294,7 +294,7 @@ crates/
   sj-runners/    test-runner adapters: cargo and JUnit XML (vitest, Jest, Playwright, pytest, …)
   sj-adapters/   agent adapter generators: Claude Code, Codex, Cursor, Copilot, Gemini CLI,
                  Windsurf, Kiro, Antigravity, AGENTS.md, shared and global skills, git hook
-skills/          the ten sj-* skills and the specjutsu setup skill
+skills/          the eleven sj-* skills and the specjutsu setup skill
 adapters/        instruction blocks and subagents installed into agent projects
 specjutsu/       specjutsu's own specs: every behaviour of sj is a scenario with a test
 action.yml       the GitHub Action (specjutsu gate on the Marketplace)
@@ -350,7 +350,7 @@ tests, lost assertions, and dependencies that don't exist. See
 Under the Action is `sj`, a CLI that covers the whole loop: authoring (`sj spec`),
 the agent's working loop (`sj status`, `next`, `verify`), the proof layer
 (`sj trace`, `sj test`, `sj gate`), adapters for Claude Code, Codex, Cursor, Cline,
-Copilot, Gemini CLI, Windsurf, Kiro, Antigravity and `AGENTS.md` with ten skills, and `sj migrate`. Specs live in `specjutsu/`;
+Copilot, Gemini CLI, Windsurf, Kiro, Antigravity and `AGENTS.md` with eleven skills, and `sj migrate`. Specs live in `specjutsu/`;
 projects coming from OpenSpec keep their `openspec/` folder unchanged, and it replaces
 the OpenSpec, Spec Kit and Superpowers stack with one binary.
 
@@ -2576,7 +2576,7 @@ so lines `sj usage` doesn't recognise are ignored. Other agents aren't read yet.
 
 ## Skills
 
-`skills/` holds ten agent skills that cover spec-driven work from idea to merge,
+`skills/` holds eleven agent skills that cover spec-driven work from idea to merge,
 plus the setup skill `specjutsu` (see [Let your agent install it](#let-your-agent-install-it)).
 Each one drives the work through `sj` commands instead of having the agent read
 spec folders and logs:
@@ -2592,6 +2592,7 @@ spec folders and logs:
 | `sj-review` | review a diff against its scenarios and the principles | Superpowers code review; Spec Kit checklist |
 | `sj-verify` | check `sj verify` before calling anything done | Superpowers verification-before-completion |
 | `sj-finish` | verify, archive, and open the PR, asking before each push, PR and merge | Superpowers finishing-a-branch, git worktrees; OpenSpec archive, sync |
+| `sj-retro` | after a change's PR merges, turn what went wrong (repeated reds, review rounds, blocked subagents, clarify questions, token use) into proposals for `principles.md`, `[models]`, `[review]` and the templates, each applied only on your yes | — |
 | `sj-onboard` | walk a newcomer through one toy change, then remove it | OpenSpec onboard |
 
 Claude Code also gets `sj-orchestrate`, which only you start: it runs several features at
@@ -2684,7 +2685,33 @@ commands from the tools they replace, the `sj` commands each workflow needs, the
 loop and discipline sections above, the brainstorming rules of `sj-explore` (a description
 that names brainstorming, a go-wide step, and a reference with a YAGNI pass that presents the
 design one section at a time), and complete coverage. Agent adapters install the
-ten `sj-*` skills with their reference files; the setup skill is fetched on its own.
+eleven `sj-*` skills with their reference files; the setup skill is fetched on its own.
+
+### The retro
+
+`sj-retro` runs once a change's PR has merged, from the change's worktree before it is
+removed, since the ledger lives there. `sj-finish` offers it after the merge. It reads:
+
+- `sj ledger`: scenarios red more than once, or green without a red;
+- the review rounds: `fix(<ID>)` commits, `CHANGES_REQUESTED` verdicts, tasks at `max_rounds`;
+- subagent statuses `BLOCKED`, `NEEDS_CONTEXT` and `DONE_WITH_CONCERNS`, the questions
+  `sj-clarify` asked, and the building session's last report;
+- `sj usage <change> --json` per stage and model (Claude Code sessions only; without it the
+  retro goes on) and the PR's review comments (`gh pr view <pr> --comments`).
+
+Each finding becomes one numbered proposal with its evidence, and only for what the project
+owns: `principles.md` through `sj-principles`, `[models]` and `[review]` in
+`specjutsu.toml`, and the templates (`sj templates`). A `[models]` proposal cites the
+stage's tokens, or without usage its review rounds or repeated reds. It never edits the
+skills or agents `sj update` writes, since `sj update` would replace them or keep a
+hand-edited copy frozen; a lesson about those becomes an issue-ready report (title, what
+happened, evidence, suggested change), filed upstream only on your yes.
+
+Each proposal is applied only on your yes for that one. Unanswered proposals and the reports
+go in `<spec_root>/changes/archive/<date>-<change>/retro.md`, committed with the approved
+changes on a branch of their own for a follow-up PR, asking before the push and the PR. With
+nothing to record or apply there is no branch, PR or file. The Claude Code copy runs on the
+`review` model from `[models]`.
 
 ### The skill chain
 
@@ -2756,15 +2783,10 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
 - **Merging.** One PR at a time, once its checks are green and the final `sj-review` approved
   its current head; the other features then merge `origin/main`. It checks waiting PRs with
   `gh pr checks` when it wakes and never polls.
-- **The retro.** After each merge it runs the retro in `sj-orchestrate/retro.md`: it reads
-  the feature's `sj ledger`, review rounds (`fix(<ID>)` commits, `CHANGES_REQUESTED`, tasks at
-  `max_rounds`), subagent statuses, `sj-clarify` questions and the feature's messages, and
-  turns each finding into one proposal with its evidence. Proposals go only to what the project
-  owns: `principles.md` through `sj-principles`, `[models]` and `[review]` in `specjutsu.toml`,
-  and the templates (`sj templates`). It never edits the skills or agents `sj update` writes,
-  since `sj update` would replace them or freeze a hand-edited copy; a lesson about those
-  becomes an issue-ready report in the batch record, filed only on your yes. It applies each
-  proposal only on your yes for that one; unanswered ones stay listed, unapplied.
+- **The retro.** After each merge it runs [`sj-retro`](#the-retro) for the feature's change,
+  adding the feature's `QUESTION`, `BLOCKED` and `note:` messages as evidence and reading its
+  ledger with `sj ledger --root <feature worktree>`. Unanswered proposals and issue-ready
+  reports go in the batch record, and it runs `sj usage` only with `usage = true`.
 - **Finishing a feature.** After the retro it archives the session, removes the worktree and
   deletes the branches. With `usage = true` it first records `sj usage --json --session <feature
   session> --branch <each branch>` in the batch record.
@@ -2870,7 +2892,7 @@ generated skills and subagents:
 [models]
 explore   = { model = "opus",   effort = "high" }   # sj-explore, sj-propose, sj-clarify
 tests     = { model = "opus",   effort = "medium" } # sj-tests: writes failing tests, records red
-review    = { model = "opus",   effort = "high" }   # sj-review: plan, per-task and final review
+review    = { model = "opus",   effort = "high" }   # sj-review: plan, per-task and final review; sj-retro
 implement = { model = "sonnet", effort = "medium" } # sj-implement: makes red tests green
 finish    = { model = "sonnet", effort = "low" }    # sj-verify, sj-finish, the sj-finish agent
 
@@ -2884,7 +2906,7 @@ max_rounds = 3      # fix rounds before the user decides, 1 to 10
 The Claude Code adapter writes five subagents, `.claude/agents/sj-tests.md`,
 `sj-single.md`, `sj-implement.md`, `sj-review.md` and `sj-finish.md`, each with its stage's
 `model` (or `inherit`) and `effort` (`sj-single` uses the `tests` stage), and adds `model:` and `effort:` to the Claude Code copy of
-`sj-explore`, `sj-propose` and `sj-clarify` (explore), `sj-review` (review), and
+`sj-explore`, `sj-propose` and `sj-clarify` (explore), `sj-review` and `sj-retro` (review), and
 `sj-verify` and `sj-finish` (finish). A stage left out inherits the session's model, so a
 project without `[models]` behaves as before. `model` is an alias (`opus`, `sonnet`,
 `haiku`) or a full model ID; `effort` is `low`, `medium`, `high`, `xhigh` or `max`;
@@ -3007,7 +3029,7 @@ It writes three things and touches nothing else:
   bytes. `sj update` rewrites only the text between the markers: whatever you write
   above or below the block is kept as it is, so put your own instructions there. An
   edit inside the block is replaced on the next `sj update`.
-- **The ten skills**, under `.claude/skills/sj-*/`, plus the Claude-only
+- **The eleven skills**, under `.claude/skills/sj-*/`, plus the Claude-only
   [`sj-orchestrate`](#running-several-features-at-once): each `SKILL.md` and its reference
   files. Each file ends with a generated-hash line. `sj update` reports a skill you edited by hand
   (`modified … (kept; sj update --force replaces it)`), keeps it, and exits 1.
@@ -3092,7 +3114,7 @@ AGENTS.md can load skills. Amp, Roo Code and other AGENTS.md readers get it with
 
 | Agent | Instructions | Pre-edit hook | Level |
 | --- | --- | --- | --- |
-| Claude Code | `CLAUDE.md` block, ten skills and `sj-orchestrate` | `PreToolUse` in `.claude/settings.json` | `hook` |
+| Claude Code | `CLAUDE.md` block, eleven skills and `sj-orchestrate` | `PreToolUse` in `.claude/settings.json` | `hook` |
 | Codex | `AGENTS.md` block; skills in `.agents/skills/` | `[[hooks.PreToolUse]]` for `apply_patch` edits, in `.codex/config.toml` | `hook` |
 | Cursor | `AGENTS.md` block | `preToolUse` for `Write` and `Delete`, in `.cursor/hooks.json` | `hook` |
 | Cline | `AGENTS.md` block | none: Cline's hooks are TypeScript plugins for its CLI only | `instructions` |
@@ -3173,7 +3195,7 @@ test first, and run `sj verify` before saying anything is done.
 ### Shared skills
 
 Codex, Gemini CLI and Antigravity load skills from `.agents/skills/`. Installing
-any of them writes the ten `sj-*` skills there, beside Claude Code's
+any of them writes the eleven `sj-*` skills there, beside Claude Code's
 `.claude/skills/` copy, and `sj update` keeps both copies in step. Your own skills
 in the folder stay. Removing the last of the three removes the `sj-*` skills
 from it, and the folder too if nothing else is left.

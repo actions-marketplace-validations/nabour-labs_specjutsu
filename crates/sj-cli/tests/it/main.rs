@@ -65,6 +65,7 @@ mod import_cmd;
 mod init_cmd;
 mod init_models;
 mod init_orchestrate;
+mod init_retro;
 mod install_scripts;
 mod instructions_cmd;
 mod ledger_cmd;

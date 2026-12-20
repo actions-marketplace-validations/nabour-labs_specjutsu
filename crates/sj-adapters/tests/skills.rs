@@ -4,7 +4,7 @@ use std::path::Path;
 
 use sj_adapters::skills::{self, Problem};
 
-const SKILLS: [&str; 10] = [
+const SKILLS: [&str; 11] = [
     "sj-explore",
     "sj-propose",
     "sj-clarify",
@@ -14,6 +14,7 @@ const SKILLS: [&str; 10] = [
     "sj-review",
     "sj-verify",
     "sj-finish",
+    "sj-retro",
     "sj-onboard",
 ];
 
@@ -3059,13 +3060,13 @@ fn skill_081_the_orchestrator_does_not_code_push_to_main_or_release() {
     );
 }
 
-/// The embedded `sj-orchestrate/retro.md`.
-fn orchestrate_retro() -> &'static str {
-    sj_adapters::claude::CLAUDE_REFERENCES
+/// The embedded `sj-retro/SKILL.md`.
+fn retro_skill() -> &'static str {
+    sj_adapters::claude::SKILLS
         .iter()
-        .find(|(s, f, _)| *s == "sj-orchestrate" && *f == "retro.md")
-        .map(|(_, _, t)| *t)
-        .expect("claude::CLAUDE_REFERENCES has no sj-orchestrate/retro.md")
+        .find(|(n, _)| *n == "sj-retro")
+        .map(|(_, t)| *t)
+        .expect("claude::SKILLS has no sj-retro")
 }
 
 /// Asserts that one paragraph or list item of `text` names every phrase of `wants`.
@@ -3083,25 +3084,41 @@ fn skill_085_the_retro_comes_between_the_merge_and_the_usage_record() {
     let done = section(text, "feature done")
         .unwrap_or_else(|| panic!("sj-orchestrate has no `## Feature done` section:\n{text}"));
     assert!(
-        done.contains("`retro.md`"),
-        "the Feature done section does not name `retro.md`:\n{done}"
+        done.contains("`sj-retro`"),
+        "the Feature done section does not name `sj-retro`:\n{done}"
+    );
+    assert!(
+        !done.contains("`retro.md`"),
+        "the Feature done section still names a bare `retro.md`:\n{done}"
     );
     assert_in_order(
         "the Feature done section",
         done,
         &[
             "`gh pr view",
-            "`retro.md`",
+            "`sj-retro`",
             "`sj usage",
-            "archive the session",
+            "`archive_session`",
         ],
     );
+    // The `sj-orchestrate` folder has no `retro.md`: neither embedded nor in the assets.
+    let shipped: Vec<&str> = sj_adapters::claude::CLAUDE_REFERENCES
+        .iter()
+        .filter(|(skill, _, _)| *skill == "sj-orchestrate")
+        .map(|(_, file, _)| *file)
+        .collect();
+    assert!(
+        !shipped.contains(&"retro.md"),
+        "CLAUDE_REFERENCES still ships sj-orchestrate/retro.md: {shipped:?}"
+    );
+    let asset = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/skills/sj-orchestrate/retro.md");
+    assert!(!asset.exists(), "{} still exists", asset.display());
 }
 
 // spec: SKILL-086
 #[test]
 fn skill_086_the_retro_names_its_inputs() {
-    const NAMES: [&str; 10] = [
+    const NAMES: [&str; 8] = [
         "`sj ledger`",
         "`fix(<ID>)`",
         "`CHANGES_REQUESTED`",
@@ -3110,35 +3127,28 @@ fn skill_086_the_retro_names_its_inputs() {
         "`NEEDS_CONTEXT`",
         "`DONE_WITH_CONCERNS`",
         "`sj-clarify`",
-        "`QUESTION`",
-        "`note:`",
     ];
-    let text = orchestrate_retro();
+    let text = retro_skill();
     let missing = lacks_exact(text, &NAMES);
-    assert!(missing.is_empty(), "retro.md lacks {missing:?}:\n{text}");
-    assert_item_with("retro.md", text, &["`fix(<ID>)`", "commits"]);
-    assert_item_with("retro.md", text, &["`sj-clarify`", "questions"]);
-    assert_item_with(
-        "retro.md",
-        text,
-        &["`QUESTION`", "`BLOCKED`", "`note:`", "batch record"],
-    );
-    assert_item_with("retro.md", text, &["feature session's last report"]);
-    assert_item_with("retro.md", text, &["each proposal", "evidence"]);
+    assert!(missing.is_empty(), "sj-retro lacks {missing:?}:\n{text}");
+    assert_item_with("sj-retro", text, &["`fix(<ID>)`", "commits"]);
+    assert_item_with("sj-retro", text, &["`sj-clarify`", "questions"]);
+    assert_item_with("sj-retro", text, &["building session's last report"]);
+    assert_item_with("sj-retro", text, &["each proposal", "evidence"]);
 }
 
 // spec: SKILL-087
 #[test]
 fn skill_087_proposals_go_to_principles_models_review_and_templates() {
     const NAMES: [&str; 3] = ["`[models]`", "`[review]`", "`sj templates`"];
-    let text = orchestrate_retro();
+    let text = retro_skill();
     let missing = lacks_exact(text, &NAMES);
-    assert!(missing.is_empty(), "retro.md lacks {missing:?}:\n{text}");
-    assert_item_with("retro.md", text, &["principles.md", "`sj-principles`"]);
+    assert!(missing.is_empty(), "sj-retro lacks {missing:?}:\n{text}");
+    assert_item_with("sj-retro", text, &["principles.md", "`sj-principles`"]);
     // Never edit what `sj update` writes, and why: it replaces them or keeps a
     // hand-edited copy frozen.
     assert_item_with(
-        "retro.md",
+        "sj-retro",
         text,
         &["never edit", "skills", "agents", "`sj update`", "because"],
     );
@@ -3147,35 +3157,136 @@ fn skill_087_proposals_go_to_principles_models_review_and_templates() {
 // spec: SKILL-088
 #[test]
 fn skill_088_a_lesson_about_specjutsus_skills_becomes_an_issue_ready_report() {
-    let text = orchestrate_retro();
+    let text = retro_skill();
     assert_item_with(
-        "retro.md",
+        "sj-retro",
         text,
         &[
             "specjutsu's own skills or agents",
-            "batch record",
+            "report",
             "title",
             "what happened",
             "evidence",
             "suggested change",
         ],
     );
-    assert_item_with("retro.md", text, &["file", "only", "user's yes"]);
+    assert_item_with("sj-retro", text, &["file", "only", "user's yes"]);
 }
 
 // spec: SKILL-089
 #[test]
 fn skill_089_each_proposal_waits_for_its_own_yes() {
-    let text = orchestrate_retro();
+    let text = retro_skill();
     assert_item_with(
-        "retro.md",
+        "sj-retro",
         text,
         &["apply", "only", "user's yes", "for that proposal"],
     );
     assert_item_with(
-        "retro.md",
+        "sj-retro",
         text,
-        &["unanswered", "batch record", "unapplied", "archiv"],
+        &["unanswered", "recorded", "unapplied", "archiving", "clean"],
+    );
+}
+
+// spec: SKILL-110
+#[test]
+fn skill_110_the_retro_reads_usage_and_pr_comments() {
+    const NAMES: [&str; 3] = ["sj usage <change> --json", "gh pr view", "--comments"];
+    let text = retro_skill();
+    let missing = lacks_exact(text, &NAMES);
+    assert!(missing.is_empty(), "sj-retro lacks {missing:?}:\n{text}");
+    assert_item_with("sj-retro", text, &["gh pr view", "--comments"]);
+    // No session found by `sj usage`: the retro goes on without usage.
+    assert_item_with(
+        "sj-retro",
+        text,
+        &["sj usage", "no session", "without usage"],
+    );
+    // A `[models]` proposal cites the stage's tokens, or without usage that
+    // stage's review rounds or repeated reds.
+    assert_item_with(
+        "sj-retro",
+        text,
+        &["`[models]`", "tokens", "review rounds", "reds"],
+    );
+}
+
+// spec: SKILL-111
+#[test]
+fn skill_111_the_retro_runs_after_the_merge_from_the_changes_worktree() {
+    let text = retro_skill();
+    // Once the PR has merged, from the change's worktree before it is removed,
+    // because the ledger lives there.
+    assert_item_with(
+        "sj-retro",
+        text,
+        &["merged", "worktree", "before", "removed", "ledger"],
+    );
+    assert!(
+        text.contains("changes/archive/"),
+        "sj-retro does not name `changes/archive/`:\n{text}"
+    );
+    assert_item_with("sj-retro", text, &["archived", "changes/archive/"]);
+}
+
+// spec: SKILL-112
+#[test]
+fn skill_112_open_proposals_and_reports_are_written_down() {
+    const RETRO: &str = "<spec_root>/changes/archive/<date>-<change>/retro.md";
+    let text = retro_skill();
+    assert!(
+        text.contains(RETRO),
+        "sj-retro does not name `{RETRO}`:\n{text}"
+    );
+    assert_item_with("sj-retro", text, &[RETRO, "unanswered", "report"]);
+    // That file and the approved changes go on their own branch and PR, with
+    // the push and the PR each asked for.
+    assert_item_with(
+        "sj-retro",
+        text,
+        &[
+            "own branch",
+            "approved",
+            "follow-up pr",
+            "ask",
+            "before the push",
+            "before opening the pr",
+        ],
+    );
+    // Neither the branch nor the PR when there is nothing to record or apply.
+    assert_item_with(
+        "sj-retro",
+        text,
+        &["nothing to record", "apply", "make no branch", "no pr"],
+    );
+}
+
+// spec: SKILL-114
+#[test]
+fn skill_114_in_a_batch_the_record_is_both_input_and_output() {
+    let text = retro_skill();
+    // Input: the `QUESTION`, `BLOCKED` and `note:` messages of the batch record.
+    assert_item_with(
+        "sj-retro",
+        text,
+        &["batch record", "`QUESTION`", "`BLOCKED`", "`note:`"],
+    );
+    // Output: unanswered proposals and reports are written to the batch record.
+    assert_item_with("sj-retro", text, &["batch record", "unanswered", "report"]);
+    assert!(
+        text.contains("sj ledger --root <feature worktree>"),
+        "sj-retro does not name `sj ledger --root <feature worktree>`:\n{text}"
+    );
+    // In a batch, `sj usage` runs only under `usage = true`.
+    assert_item_with(
+        "sj-retro",
+        text,
+        &["batch", "sj usage", "only", "usage = true"],
+    );
+    assert!(
+        !text.contains("sj-orchestrate"),
+        "sj-retro must not name `sj-orchestrate`:\n{text}"
     );
 }
 
@@ -4490,5 +4601,34 @@ fn skill_125_only_the_user_approves_after_seeing_the_scenarios() {
     assert!(
         says(&["start words", "never", "yes"]),
         "sj-orchestrate does not say the start words are never the yes to an approval:\n{text}"
+    );
+}
+
+// spec: SKILL-113
+#[test]
+fn skill_113_sj_finish_offers_sj_retro_before_removing_the_worktree() {
+    let text = shipped_skill("sj-finish");
+    let merged = section(text, "after the pr merges")
+        .unwrap_or_else(|| panic!("sj-finish has no `## After the PR merges` section:\n{text}"));
+    assert!(
+        merged.contains("`sj-retro`"),
+        "the After the PR merges step does not name `sj-retro`:\n{merged}"
+    );
+    assert_item_with(
+        "the After the PR merges step",
+        merged,
+        &["offer", "`sj-retro`"],
+    );
+    // The offer comes before the worktree is removed.
+    assert_in_order(
+        "the After the PR merges step",
+        merged,
+        &["`sj-retro`", "git worktree remove"],
+    );
+    // Skipped in a session started for a batch that runs the retro.
+    assert_item_with(
+        "the After the PR merges step",
+        merged,
+        &["skip", "session", "batch", "runs the retro"],
     );
 }

@@ -110,8 +110,18 @@ All notable changes are recorded here. The format follows
   moved test's file's module (`tests/it/mult.rs` → `mult`) or a module inside it, so a same-named
   test in another Rust module keeps the old ID.
   Older `sj` versions skip the record as an unreadable line.
+- `sj-retro`, an eleventh shared skill for every adapter: after a change's PR merges it reads
+  the ledger, review rounds, subagent statuses, clarify questions, `sj usage <change> --json`
+  and the PR's review comments, and turns each finding into a proposal for `principles.md`,
+  `[models]`, `[review]` or the templates, each applied only on the user's yes. It never edits
+  the skills `sj update` writes; lessons about specjutsu become issue-ready reports. Unanswered
+  proposals go in `<spec_root>/changes/archive/<date>-<change>/retro.md` in a follow-up PR.
+  `sj-finish` offers it after the merge, and its Claude Code copy takes the `review` model.
 
 ### Changed
+- **Breaking:** the orchestrator's retro moved from `sj-orchestrate/retro.md` into the shared
+  `sj-retro` skill, which `sj-orchestrate` now runs for each merged feature. `sj update` removes
+  an unedited `retro.md` and keeps a hand-edited one.
 - **Breaking:** `[review]` `plan` now defaults to `true`: without a `[review]` table `sj next`
   prints `review: plan, per-task, final, 3 rounds`, and `sj-apply` runs a plan review before
   the first task. Set `plan = false` under `[review]` to turn it off.
