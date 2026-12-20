@@ -1256,7 +1256,8 @@ packages and test suites the project has. Without one, every command uses
 `specjutsu/` (or `openspec/`, when only that folder exists) and, when there is a root
 `Cargo.toml`, one Cargo suite at the root.
 It may also set the model per stage of the skill chain and when changes are
-reviewed, in `[models]` and `[review]`; see [Models per stage](#models-per-stage).
+reviewed, in `[models]` and `[review]`; see [Models per stage](#models-per-stage). `[orchestrate]`
+holds `sj-orchestrate`'s settings, with usage recording off by default.
 
 Nobody should write it by hand. `sj init` writes it for a new project. `sj adopt`
 reads an existing one's manifests (Cargo, pnpm, npm and yarn workspaces,
@@ -2577,11 +2578,30 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
   since `sj update` would replace them or freeze a hand-edited copy; a lesson about those
   becomes an issue-ready report in the batch record, filed only on your yes. It applies each
   proposal only on your yes for that one; unanswered ones stay listed, unapplied.
-- **Finishing a feature.** After the retro it records `sj usage --json --session <feature
-  session> --branch <each branch>` in the batch record, then archives the session, removes the
-  worktree and deletes the branches.
+- **Finishing a feature.** After the retro it archives the session, removes the worktree and
+  deletes the branches. With `usage = true` it first records `sj usage --json --session <feature
+  session> --branch <each branch>` in the batch record.
+- **Settings.** `[orchestrate]` in `specjutsu.toml` holds the orchestrator's settings. The
+  orchestrator reads it at start and runs `sj doctor`, stopping on a config error:
+
+  ```toml
+  [orchestrate]
+  usage        = false        # record token usage per feature and per batch (off by default)
+  token_budget = 2000000      # tokens per feature before it is held; needs usage = true
+  backlog      = "BACKLOG.md" # checked only, for a later intake step: a file of waiting work
+  issue_label  = "sj"         # checked only, for a later intake step: a GitHub label
+  ```
+
+  With `usage` false or absent it runs no `sj usage` and records no usage. With `usage = true`
+  it follows `sj-orchestrate/usage.md`: usage per feature before archiving and its own at the
+  end of the batch. With a `token_budget`, each time it wakes it reads each running feature's
+  tokens, holds a feature over the budget and asks you whether to let it go on. A budget
+  without `usage = true`, a `usage` that isn't true or false, a budget below 1, an empty
+  `issue_label` and an unknown key are errors. `backlog` and `issue_label` are only checked for
+  now; nothing reads them yet. An older `sj` refuses a `specjutsu.toml` that has
+  `[orchestrate]`, so upgrade everyone before committing the table.
 - **The batch record** is `.specjutsu/orchestrate/<batch>.md`, never committed: features,
-  dependencies, expected files, sessions, branches, PRs, state and usage. Start a fresh
+  dependencies, expected files, sessions, branches, PRs, state and usage (if on). Start a fresh
   orchestrator session for each batch; a long one costs more on every event.
 
 #### How agents in a new project pick it up
