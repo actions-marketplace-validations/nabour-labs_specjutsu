@@ -17,11 +17,17 @@ For the change, read:
 - Subagent statuses: every `BLOCKED`, `NEEDS_CONTEXT` and `DONE_WITH_CONCERNS`, with its reason.
 - The `sj-clarify` questions, and how the user answered them.
 - The building session's last report.
+- `sj usage <change> --json`: the tokens each stage used. It reads Claude Code sessions
+  only. When `sj usage` finds no session, go on without usage.
+- The PR's comments: `gh pr view <pr> --comments`.
 
 ## Turn findings into proposals
 
 Turn each finding into one improvement. Write each proposal with the evidence it rests on: the
 scenario ID, commit, verdict or message. Drop a finding no evidence supports.
+
+A `[models]` proposal cites the stage's tokens, or without usage that stage's review rounds
+or repeated reds.
 
 ## Where proposals go
 
@@ -48,4 +54,4 @@ Apply a proposal only on the user's yes for that proposal. A yes to one is not a
 rest.
 
 Unanswered proposals stay recorded, unapplied. Archiving and cleanup go ahead anyway.
-<!-- specjutsu:generated 5ede2eaf4587df08 -->
+<!-- specjutsu:generated d18450ac83b25406 -->
