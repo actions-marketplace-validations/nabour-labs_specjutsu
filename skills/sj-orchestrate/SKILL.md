@@ -16,7 +16,8 @@ in the main checkout on the default branch, in the desktop app: you need its ses
    (`CLAUDE.md`, `AGENTS.md`, hooks), such as its git identity. Read `[orchestrate]` in
    `specjutsu.toml`, run `sj doctor` and stop on a config error. With `usage` false or
    absent (the default), the batch runs no `sj usage` and records no usage, for a
-   feature or at the end of the batch.
+   feature or at the end of the batch. With `usage = true`, read `usage.md` now and follow
+   it each time you wake.
 2. Read the batch record; run `sj status` and `sj status --worktrees`. List the linked
    sessions (`list_sessions` with `linked: true`). A feature whose session is gone goes back
    to waiting, unless its PR merged: then it is finished: run "Feature done".
