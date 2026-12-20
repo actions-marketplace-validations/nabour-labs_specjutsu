@@ -2,7 +2,7 @@
 
 ## 1. The sj-retro skill
 Files: skills/sj-retro/**, crates/sj-adapters/assets/skills/sj-retro/**, .claude/skills/sj-retro/**, .agents/skills/sj-retro/**, crates/sj-adapters/src/claude.rs, crates/sj-adapters/src/skills.rs, crates/sj-adapters/src/stages.rs, crates/sj-adapters/tests/**
-- [ ] 1.1 Ship `sj-retro` in both `SKILLS` arrays; the shared copy gets it (SKILL-001, ADAPT-115..118, ADAPT-125)
+- [x] 1.1 Ship `sj-retro` in both `SKILLS` arrays; the shared copy gets it (SKILL-001, ADAPT-115..118, ADAPT-125)
 - [ ] 1.2 The `review` stage's model on the Claude Code copy (ADAPT-126)
 - [ ] 1.3 Move the retro rules from `retro.md` into `sj-retro/SKILL.md` (SKILL-086..089)
 - [ ] 1.4 Usage and PR comments as inputs (SKILL-110)
