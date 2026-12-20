@@ -3,7 +3,7 @@
 ## 1. The [orchestrate] keys
 Files: crates/sj-core/src/config.rs, crates/sj-core/src/adopt.rs, crates/sj-adapters/src/stages.rs, crates/sj-core/tests/**, crates/sj-cli/tests/it/**
 - [x] 1.1 model, effort, feature_model and feature_effort are read and checked (CONF-075..083)
-- [ ] 1.2 init and adopt write the commented `[orchestrate]` block (CONF-071..073, CONF-084..086)
+- [x] 1.2 init and adopt write the commented `[orchestrate]` block (CONF-071..073, CONF-084..086)
 
 ## 2. sj-orchestrate applies them
 Files: skills/sj-orchestrate/**, crates/sj-adapters/assets/skills/sj-orchestrate/**, crates/sj-adapters/src/claude.rs, crates/sj-adapters/tests/skills.rs, crates/sj-adapters/tests/orchestrate.rs, .claude/skills/sj-orchestrate/**
