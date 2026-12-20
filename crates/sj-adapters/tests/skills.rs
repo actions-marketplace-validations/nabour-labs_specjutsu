@@ -3550,6 +3550,107 @@ fn skill_117_a_feature_over_budget_is_held() {
     );
 }
 
+/// The embedded `sj-orchestrate/model.md`.
+fn orchestrate_model() -> &'static str {
+    sj_adapters::claude::CLAUDE_REFERENCES
+        .iter()
+        .find(|(s, f, _)| *s == "sj-orchestrate" && *f == "model.md")
+        .map(|(_, _, t)| *t)
+        .expect("claude::CLAUDE_REFERENCES has no sj-orchestrate/model.md")
+}
+
+/// Whether `item` holds a negating word: `not`, `never`, `don't` or `without`. A bare `no`
+/// does not count, so "the user says no" negates nothing.
+fn negates(item: &str) -> bool {
+    flat_lower(item)
+        .split(|c: char| !c.is_alphanumeric() && c != '\'')
+        .any(|w| matches!(w, "not" | "never" | "don't" | "without"))
+}
+
+/// The first paragraph or list item of `text` that names every phrase of `wants` and
+/// negates.
+fn negating_item_with(text: &str, wants: &[&str]) -> Option<String> {
+    items(text).into_iter().map(|(_, item)| item).find(|item| {
+        let flat = flat_lower(item);
+        wants.iter().all(|w| flat.contains(&flat_lower(w))) && negates(item)
+    })
+}
+
+// spec: SKILL-118
+#[test]
+fn skill_118_the_start_step_names_model_md() {
+    let text = orchestrate_skill();
+    let start = section(text, "start")
+        .unwrap_or_else(|| panic!("sj-orchestrate has no `## ` section on starting:\n{text}"));
+    let missing = lacks_exact(start, &["`[orchestrate]`", "`model.md`"]);
+    assert!(
+        missing.is_empty(),
+        "the start step lacks {missing:?}:\n{start}"
+    );
+    // The step that names `model.md` says what it is for: a model or an effort that
+    // `[orchestrate]` sets. The file's own name does not count as naming the setting.
+    let for_a_setting = items(start).into_iter().any(|(_, item)| {
+        let flat = flat_lower(&item);
+        let rest = flat.replace("`model.md`", "");
+        flat.contains("`model.md`") && (rest.contains("model") || rest.contains("effort"))
+    });
+    assert!(
+        for_a_setting,
+        "the start step names `model.md` without a model or an effort setting:\n{start}"
+    );
+}
+
+// spec: SKILL-119
+#[test]
+fn skill_119_the_orchestrator_switches_its_own_session_once_at_start() {
+    const NAMES: [&str; 5] = [
+        "`model`",
+        "`effort`",
+        "`set_session_model`",
+        "`set_session_effort`",
+        "`self`",
+    ];
+    // The four keys of `[orchestrate]` that set a model or an effort.
+    const KEYS: [&str; 4] = ["`model`", "`effort`", "`feature_model`", "`feature_effort`"];
+    let text = orchestrate_model();
+    let missing = lacks_exact(text, &NAMES);
+    assert!(missing.is_empty(), "model.md lacks {missing:?}:\n{text}");
+    // Each tool is called on the orchestrator's own session.
+    assert_item_with("model.md", text, &["`set_session_model`", "`self`"]);
+    assert_item_with("model.md", text, &["`set_session_effort`", "`self`"]);
+    assert_item_with("model.md", text, &["the app asks the user to confirm"]);
+    // Once, at start, and not on later wakes.
+    assert!(
+        negating_item_with(text, &["once", "at start", "later wake"]).is_some(),
+        "model.md does not say the check runs once at start and not on later wakes:\n{text}"
+    );
+    // With none of the four keys set, nothing changes.
+    let missing = lacks_exact(text, &KEYS);
+    assert!(missing.is_empty(), "model.md lacks {missing:?}:\n{text}");
+    assert_item_with("model.md", text, &["none of", "set", "nothing changes"]);
+}
+
+// spec: SKILL-120
+#[test]
+fn skill_120_a_refused_switch_does_not_stop_the_batch() {
+    let text = orchestrate_model();
+    // The user says no or the app refuses: one line to the user, and the batch goes on.
+    assert_item_with(
+        "model.md",
+        text,
+        &[
+            "says no",
+            "refuses",
+            "tell the user in one line",
+            "carry on",
+        ],
+    );
+    assert!(
+        negating_item_with(text, &["retry", "ask again"]).is_some(),
+        "model.md does not say not to retry or ask again after a refused switch:\n{text}"
+    );
+}
+
 /// The shipped `SKILL.md` of `name`, as embedded in the crate.
 fn shipped_skill(name: &str) -> &'static str {
     sj_adapters::claude::SKILLS
