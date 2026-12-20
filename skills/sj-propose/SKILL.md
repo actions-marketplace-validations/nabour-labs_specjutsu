@@ -104,9 +104,9 @@ Files: src/auth/**, tests/auth/**
 - Give each group a `Files:` line: comma-separated globs its tasks may touch; the change
   folder and linked tests are always in scope. `sj next` shows it, and `sj watch` prints
   `⚠ out of scope` for other edits.
-- Mark `[P]` on tasks that can run in parallel with neighbours.
+- Mark `[P]` on tasks that can run beside neighbours.
   `sj next --parallel` confirms their tests don't share files.
-- Order tasks so each builds on finished work.
+- Order tasks so each builds on done work.
 
 A cheaper model or subagent can draft tasks.md from the scenarios.
 
@@ -119,8 +119,8 @@ sj spec check <change>     # uncovered scenarios, unknown IDs, open questions
 
 Fix what they report until both are clean, except `clarify` lines, which go to `sj-clarify`
 with the user. Show the user the proposal and scenarios (`sj status <change>`), not the
-whole folder, and ask them to approve. On their yes, run `sj spec approve <change>`. Small
-and bug changes skip it.
+folder, and ask them to approve. On their yes, run `sj spec approve <change>`,
+never on your own judgment. Small and bug changes skip it.
 
 ## From existing tests
 

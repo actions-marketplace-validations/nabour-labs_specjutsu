@@ -2203,7 +2203,7 @@ takes `--json`, except `sj task done`.
 
   After the change blocks, one project-wide line `assumed: <N> (<ID>, …)` lists the
   scenarios marked [`[assumed]`](#assumed-contracts), also with no open changes or with
-  `sj status <change>`. `sj status --json` is unchanged.
+  `sj status <change>`. `sj status --json` has no `assumed` line.
 
   **`sj status --worktrees`** shows every worktree of the repository, as
   `git worktree list` reports it, so parallel changes can be followed from one place. Each

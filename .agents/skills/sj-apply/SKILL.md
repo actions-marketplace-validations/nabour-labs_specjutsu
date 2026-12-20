@@ -10,8 +10,7 @@ You are the controller: don't write code; hand out tasks, judge reviews, close t
 **Subagents.** Dispatch `sj-tests`, `sj-implement`, `sj-single` and `sj-review` by name, on
 `specjutsu.toml`'s `[models]`. Without them, use a general subagent, same prompt.
 
-**Review settings.** Follow the `review:` line of `sj next`
-(`review: per-task, final, 3 rounds`): `plan` adds the plan review, `per-task`
+**Review settings.** Follow the `review:` line of `sj next`: `plan` adds the plan review, `per-task`
 reviews each task, `final` runs the final review, and `<N> rounds` caps each fix loop.
 
 ## Plan review (when `review:` lists `plan`)
@@ -23,8 +22,9 @@ findings with `sj-propose` before any test.
 
 ### 1. Get the task
 
-If `sj status` shows `approval: changed`, or `approval: unapproved` in strict mode, stop
-and ask the user; on a yes, run `sj spec approve <change>`.
+Before the first task, run `sj status <change>`; if it shows `approval: changed`, or
+`approval: unapproved` in strict mode, stop and ask the user; on a yes, run
+`sj spec approve <change>`.
 
 Run `sj next <change>`; before a no-scenario task, note `git rev-parse HEAD` for its
 review's `--since`. A brief is `sj next <change> --task <N> --brief <stage>`.
@@ -45,39 +45,41 @@ needs a property test (`proptest`, `Hypothesis`, `fast-check`), or the gate fail
 ### 3. Code: `sj-implement`
 
 Send `sj next --brief implement`. It makes the tests pass without editing them and commits
-`feat(<ID>): green`. Each reports one status:
+`feat(<ID>): green`. Each reports one of:
 
 - `DONE`: go on.
-- `DONE_WITH_CONCERNS`: read them; settle correctness or scope concerns before review. A
+- `DONE_WITH_CONCERNS`: read them; settle correctness or scope ones before review. A
   task reported `DONE_WITH_CONCERNS` is always reviewed.
-- `NEEDS_CONTEXT`: answer fully and send it back to the same subagent. If a test passed
+- `NEEDS_CONTEXT`: answer fully and resend it to the same subagent. If a test passed
   before any code, the test or scenario is wrong: settle it first.
-- `BLOCKED`: if the scenario is wrong, fix the spec with `sj-propose`; if the task is too
-  big, split it in tasks.md; otherwise tell the user.
+- `BLOCKED`: if the scenario is wrong, fix the spec with `sj-propose`, then the user
+  approves it again; if the task is too big, split it in tasks.md; else tell the user.
+
+Never edit a scenario to make a test pass without asking the user.
 
 ### 4. Review: a fresh reviewer subagent (when `review:` lists `per-task`)
 
 Start `sj-review` with `sj next --brief review` (`--since` step 1's HEAD for a
 no-scenario task); it must not have seen the work. Add no subagent reports, nor what to ignore.
 
-Without `per-task`, skip this step unless the task is `single`, is a `(no-scenario: …)` task
-that edits source, or was reported `DONE_WITH_CONCERNS`: those are always reviewed.
+Without `per-task`, skip this step unless the task is `single`, a `(no-scenario: …)` task
+that edits source, or reported `DONE_WITH_CONCERNS`.
 
 ### 5. The fix loop: at most the `review:` rounds (default 3 rounds)
 
 On `CHANGES_REQUESTED`, note `git rev-parse HEAD` and send the findings, as written, to
 `sj-implement` (`sj-tests` for a test finding), never `sj-single`. Then start a fresh
 `sj-review` with `sj next --brief re-review --since <that HEAD>`, the findings appended. The
-first review is round 1. If the last round says `CHANGES_REQUESTED`, stop and tell the user
-the open findings and each side's view. If a finding is wrong, say why next round;
-don't drop it quietly.
+first review is round 1. If the last round is `CHANGES_REQUESTED`, stop and tell the user
+the open findings and each side's view. If a finding is wrong, say why next round, never
+drop it quietly.
 
 ### 6. Close the task
 
 After `APPROVED` (if reviewed), check yourself:
 
 ```bash
-sj verify <change>   # no problem line for its scenarios (or, with none, its diff)
+sj verify <change> # no problem line for its scenarios (or, with none, its diff)
 sj task done <change> <task-number>
 ```
 
@@ -109,10 +111,10 @@ A `green-on-base` goes to `sj-tests`. Run it again if a fix changes a test or sc
 
 Start `sj-review` with the `sj-review` skill in final mode (what
 crosses tasks), giving it the `review:` line, over `git diff <base>...HEAD`; with
-`per-task`, tell it each task was reviewed on its own. Send blocking and should-fix findings
+`per-task`, tell it each task was reviewed alone. Send blocking and should-fix findings
 through the fix loop. Tell the user any finding you won't fix and why. Then `sj-verify`.
 
-Without `final`, a fix after the task's review (e.g. `green-on-base`) goes to a fresh
+Without `final`, a fix after the task's review goes to a fresh
 `sj-review`.
 
 ## Rationalizations
@@ -132,6 +134,6 @@ Go back to the loop if:
 - You're about to run `sj task done` without `APPROVED` on a reviewed task.
 - Your reviewer prompt contains a subagent's summary or "don't flag".
 - A test you didn't touch fails. Use `sj-debug`.
-- Code with no scenario (a refactor, a build script) needs an exemption line in the
+- Code with no scenario needs an exemption line in the
   proposal; ask the user.
-<!-- specjutsu:generated 0ade4341c9bf243d -->
+<!-- specjutsu:generated e1a627b5c7e489eb -->

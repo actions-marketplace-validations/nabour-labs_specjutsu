@@ -954,7 +954,7 @@ AUTH-006 b81c04e9d2f65a17</pre>
       <h3>Agent loop</h3>
       <div class="cmd">
         <h3>sj status [change]</h3>
-        <p>At most five lines per open change: tasks done, scenarios by evidence (proven, green-unproven, red, untested), and the next task, plus <code>approval: unapproved</code> or <code>approval: changed (modified AUTH-006)</code> when the change lacks its <a href="#cmd-spec-approve">approval</a> or its specs changed since (<code>approval</code> in <code>--json</code>: <code>approved</code>, <code>unapproved</code>, <code>changed</code> or <code>skipped</code>). When any scenario is <a href="#assumed"><code>[assumed]</code></a>, one project-wide line <code>assumed: &lt;N&gt; (&lt;ID&gt;, …)</code> follows the change blocks, even with no open changes; <code>--json</code> is unchanged.</p>
+        <p>At most five lines per open change: tasks done, scenarios by evidence (proven, green-unproven, red, untested), and the next task, plus <code>approval: unapproved</code> or <code>approval: changed (modified AUTH-006)</code> when the change lacks its <a href="#cmd-spec-approve">approval</a> or its specs changed since (<code>approval</code> in <code>--json</code>: <code>approved</code>, <code>unapproved</code>, <code>changed</code> or <code>skipped</code>). When any scenario is <a href="#assumed"><code>[assumed]</code></a>, one project-wide line <code>assumed: &lt;N&gt; (&lt;ID&gt;, …)</code> follows the change blocks, even with no open changes; <code>--json</code> has no <code>assumed</code> line.</p>
       </div>
       <div class="cmd">
         <h3>sj view</h3>
