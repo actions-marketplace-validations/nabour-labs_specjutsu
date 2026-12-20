@@ -150,6 +150,9 @@ sequenceDiagram
 
     D->>A: "add token expiry"
     A->>S: sj-propose: sj spec new, scenarios with IDs, tasks
+    A->>D: approve these scenarios?
+    D-->>A: yes
+    A->>S: sj spec approve
     A->>S: sj next
     S-->>A: one task: scenarios, files, test commands
     A->>H: edit src/lib.rs
@@ -174,6 +177,7 @@ flowchart LR
     explore["💡 sj-explore<br/>options, one chosen"]
     propose["📝 sj-propose<br/>proposal · specs · tasks"]
     clarify["❓ sj-clarify<br/>no open questions"]
+    approve["✍️ approve<br/>your yes, sj spec approve"]
     subgraph apply["sj-apply · per task"]
         direction LR
         tests["🔴 sj-tests<br/>test(ID): red"]
@@ -185,7 +189,7 @@ flowchart LR
     review["🔎 sj-review<br/>whole diff"]
     finish["🚀 sj-finish<br/>verify · archive · PR"]
 
-    explore --> propose --> clarify --> apply --> review --> finish
+    explore --> propose --> clarify --> approve --> apply --> review --> finish
 
     principles["📜 sj-principles"] -.-> propose
     principles -.-> review
@@ -198,7 +202,7 @@ flowchart LR
     classDef ship fill:#2a0b33,stroke:#d946ef,color:#fae8ff
     class tests red
     class impl green
-    class explore,propose,clarify,principles plan
+    class explore,propose,clarify,approve,principles plan
     class review,rev,finish,verify,debug ship
 ```
 
@@ -506,6 +510,7 @@ sj spec list        # open changes: tasks done, scenarios added or modified
 sj spec show AUTH-003   # one scenario, change or capability; a scenario with its tests and evidence
 sj spec validate    # spec format, delta structure, every task names its scenarios
 sj spec check add-oauth-login    # uncovered scenarios, unknown IDs, open questions
+sj spec approve add-oauth-login  # record the scenarios the user agreed to; verify and the gate report later edits
 sj spec archive add-oauth-login  # merge the deltas into specs/, move to changes/archive/
 sj spec archive --all-done       # archive every change whose tasks are all done, together
 sj spec infer tests/refunds.rs   # existing tests: draft a [keep] scenario per untraced test; --write makes a change
@@ -919,6 +924,10 @@ of the scenario, not untouched, must be red on base. The gate lists each accepte
 auth_005_rejects_expired)`. Everything else still fails as `green-on-base`: an edited
 or newly linked test that passes on base, a modified scenario whose tests all pass on
 base, and any test of an added scenario that passes on base.
+
+A change whose scenarios differ from its `approval` fails as `spec-changed`, with the
+`mode` rules and lines of [Approving a change](#approving-a-change), whether it is open at
+head or archived on the branch.
 
 When a package declares `sources`, only changed files matching them need a scenario,
 and files elsewhere in that package don't. A top-level `non_source = ["infra/**"]`
@@ -1613,6 +1622,9 @@ $ git merge origin/main
   the moved tests' earlier records to the new ID (see
   [Test runs and the evidence ledger](#test-runs-and-the-evidence-ledger)), so no new red
   run is needed.
+- **The approval survives too.** A renumbered scenario's line in the change's
+  [`approval`](#approving-a-change) is renamed to the new ID with its hash, so the renumber
+  needs no new approval.
 - **`--dry-run`** prints `would renumber …`, writes nothing and exits 1 when there is a
   clash.
 - **It refuses** (exit 2, nothing written) an unknown base, a git merge, rebase or
@@ -1704,6 +1716,8 @@ and *clarify* passes. Existing `openspec/` folders work unchanged.
   AUTH-006`), tasks naming IDs nobody defines, and every
   `[NEEDS CLARIFICATION: …]` marker outside code. For a bug change it also
   fails when no scenario reproduces the bug, and warns when none is `[keep]`.
+- **`sj spec approve <change>`** records the scenarios the user agreed to, so a later edit
+  shows up in `sj verify` and the gate. See [Approving a change](#approving-a-change).
 - **`sj spec archive <change>`** refuses with exit 1 while validate's checks other than
   the merge fail or a task is open, unless you pass `--force`. A delta that doesn't merge
   stops it with exit 2, before anything is written. Otherwise it applies RENAMED, REMOVED, MODIFIED and
@@ -1729,6 +1743,83 @@ and *clarify* passes. Existing `openspec/` folders work unchanged.
   other's delta.
 - **`sj spec infer <path>...`** drafts a `[keep]` scenario for every untraced test
   under the given paths. See [Specs from existing tests](#specs-from-existing-tests).
+
+### Approving a change
+
+The user agrees to a change's scenarios at the end of `sj-propose` or `sj-clarify`.
+`sj spec approve <change>` records that yes as a tracked file,
+`changes/<change>/approval`, so a scenario added, edited or removed afterwards (a THEN step
+weakened so a test passes, a hard scenario dropped) is reported by ID instead of slipping
+into the PR:
+
+```
+# specjutsu approval: written by sj spec approve, do not edit
+approved 2026-12-19
+AUTH-005 3f2a9c0d1e7b4a68
+AUTH-006 b81c04e9d2f65a17
+removed auth: SMS login
+```
+
+After the header and the UTC date there is one `<ID> <hash>` line per delta-spec scenario,
+sorted by ID, and one `removed <capability>: <requirement>` line per REMOVED requirement.
+The hash is the FNV-1a 64 hash, in 16 hex digits, of the scenario's text as the gate
+fingerprints it (heading name and steps, whitespace collapsed), so line endings, spacing and
+blank lines don't count as edits and it is the same on every platform. Tasks, `design.md`
+and `proposal.md` aren't covered. The command prints `approved add-oauth-login: 2 scenarios`.
+It refuses, with exit 1 and nothing written, a change with an open question
+(`cannot approve add-oauth-login: 1 open question (resolve it with sj-clarify)`), one that
+`sj spec validate` rejects, and a name with no open change (`cannot approve nope: no open
+change nope (sj spec list shows open changes)`). When no open change has the name but one was
+archived, it approves the newest `changes/archive/<date>-<change>/`, the folder the gate
+checks. Run again, it first prints what changed since the last approval, modified, then
+added, then removed:
+
+```
+$ sj spec approve add-oauth-login
+modified AUTH-006
+added AUTH-007
+approved add-oauth-login: 3 scenarios
+```
+
+`sj verify` and the [gate](#how-the-gate-works) compare each change's delta specs with its
+approval:
+
+```text
+spec-changed add-oauth-login: modified AUTH-006, added AUTH-007
+        fix: ask the user to approve the new text, then run sj spec approve add-oauth-login
+unapproved add-oauth-login (run sj spec approve add-oauth-login once the user agrees)
+```
+
+How much each line counts follows `mode`:
+
+| State | `advisory` | `guided` | `strict` |
+| --- | --- | --- | --- |
+| `spec-changed` | warning | problem | problem |
+| `unapproved` | not reported | not reported | problem |
+
+So open changes that were never approved keep passing in the default mode, and a project
+that wants every change approved sets `strict`. An approval line that isn't one of the four
+forms is `spec-changed <change>: approval line <n> unreadable`. `--json` gives the kinds
+`spec-changed` and `unapproved` with the change and the IDs. Changes whose proposal says
+`Size: small` (`sj spec new --small`) or `Kind: bug` (`sj spec new --bug`) are never checked.
+
+The gate checks the changes open at head and those the branch archived (the archive folder
+keeps `specs/` and the approval). When base already had an approval for a change and the
+branch changed it, the gate passes but shows the reviewer
+`info    re-approved add-oauth-login: modified AUTH-006`.
+
+The rest of the loop shows the same state. `sj status` adds `  approval: unapproved` or
+`  approval: changed (modified AUTH-006)` to the change's block, and `sj status --json` has
+an `approval` field (`approved`, `unapproved`, `changed` or `skipped`). `sj next` starts
+with `⚠ specs changed since approval: modified AUTH-006 (ask the user, then sj spec approve
+add-oauth-login)`. The [edit hook](#the-claude-code-adapter) warns when an approved change's
+delta spec is edited, and holds source edits while the active change differs from its
+approval. [`sj ids rebase`](#parallel-branches-took-the-same-id) moves a renumbered
+scenario's approval line to the new ID with the same hash, so a renumber needs no new
+approval.
+
+Nothing can tell who typed the command. The skills run `sj spec approve` only on the user's
+yes, and every approval is in the PR diff.
 
 ### Bug fixes and kept behaviour
 
@@ -2106,6 +2197,10 @@ takes `--json`, except `sj task done`.
   **green-unproven** passed but was never seen failing. **red** means the latest
   run failed. **untested** means nothing is recorded.
 
+  A change that needs [approval](#approving-a-change) and lacks it, or whose specs changed
+  since, gets one more line, `  approval: unapproved` or `  approval: changed (modified
+  AUTH-006)`; `--json` gives each change an `approval` field.
+
   After the change blocks, one project-wide line `assumed: <N> (<ID>, …)` lists the
   scenarios marked [`[assumed]`](#assumed-contracts), also with no open changes or with
   `sj status <change>`. `sj status --json` is unchanged.
@@ -2143,6 +2238,9 @@ takes `--json`, except `sj task done`.
   of each scenario it names, the files changed since the merge-base,
   `<spec_root>/principles.md` when there is one, and a `sj test <ID>` command
   per scenario. Apart from the scenario texts it stays under 1,600 bytes.
+  When the change's specs differ from its [approval](#approving-a-change), its first line is
+  `⚠ specs changed since approval: modified AUTH-006 (ask the user, then sj spec approve
+  add-oauth-login)`.
   When the task's group has a [`Files:` line](#watching-the-agent), it prints
   `files: <globs>` after the task line (the group's scope, not the changed
   files); `--json` has it as `task_files`. A `review:` line before
@@ -2202,7 +2300,8 @@ takes `--json`, except `sj task done`.
   orphans the base's baseline lists aren't problems, and entries the branch adds
   without a `config` exemption are `baseline-added <entry>` problems. Red-on-base
   stays in the gate: verify never runs the base code, but accepts the proof `sj gate`
-  [recorded](#test-runs-and-the-evidence-ledger). It prints `verify: ok` or one line per problem, and exits 1 when
+  [recorded](#test-runs-and-the-evidence-ledger). It also compares each change with its
+  approval (`spec-changed`, `unapproved`; see [Approving a change](#approving-a-change)). It prints `verify: ok` or one line per problem, and exits 1 when
   there are any (between a change's tasks it can also end
   [`verify: awaiting gate`](#between-tasks)). Before that line it prints a `warn    assumed <ID> (contract not
   confirmed against a real sample)` line for each [`[assumed]`](#assumed-contracts)
@@ -2409,8 +2508,8 @@ spec folders and logs:
 | Skill | Use it to | Replaces |
 | --- | --- | --- |
 | `sj-explore` | brainstorm and think an idea through before specifying it: go wide, then narrow to two or three options | Superpowers brainstorming, OpenSpec explore |
-| `sj-propose` | write the proposal, delta specs, design and tasks, or draft scenarios from existing tests with `sj spec infer` | Superpowers writing-plans; OpenSpec propose, update; Spec Kit specify, plan, tasks, analyze |
-| `sj-clarify` | resolve `[NEEDS CLARIFICATION]` markers with the user, and find decisions hidden in `(no-scenario: …)` tasks | Spec Kit clarify |
+| `sj-propose` | write the proposal, delta specs, design and tasks, or draft scenarios from existing tests with `sj spec infer`, and ask you to approve them | Superpowers writing-plans; OpenSpec propose, update; Spec Kit specify, plan, tasks, analyze |
+| `sj-clarify` | resolve `[NEEDS CLARIFICATION]` markers with the user, find decisions hidden in `(no-scenario: …)` tasks, and ask you to approve the result | Spec Kit clarify |
 | `sj-principles` | create or amend `<spec_root>/principles.md` | Spec Kit constitution |
 | `sj-apply` | implement tasks test-first: a test-writer subagent writes the failing tests, an implementer subagent makes them pass, and a fresh reviewer subagent checks each task, in parallel where `[P]` allows | Superpowers TDD, executing-plans, subagent and parallel-agent skills; OpenSpec apply; Spec Kit implement |
 | `sj-debug` | find a bug's root cause in four phases, capture it as a failing scenario test, then fix it | Superpowers systematic-debugging |
@@ -2522,15 +2621,16 @@ next, and each runs on the model of its stage in [`[models]`](#models-per-stage)
 | 2. Specify | `sj-propose` | `proposal.md`, delta specs whose scenarios (with IDs) are the acceptance criteria, `design.md` | `explore` |
 | 3. Clarify | `sj-clarify` | no `[NEEDS CLARIFICATION]` markers left, no decision hidden in a `(no-scenario: …)` task | `explore` |
 | 4. Plan | `sj-propose` | `tasks.md`, checked by `sj spec validate` and `sj spec check`; with `[review] plan = true`, a plan review before any test | `explore`, plan review on `review` |
-| 5. Red | `sj-apply` → `sj-tests` | the task's failing tests, a red run, a `test(<ID>): red` commit | `tests` |
-| 6. Green | `sj-apply` → `sj-implement` | the code that makes them pass without editing them, a `feat(<ID>): green` commit | `implement` |
-| 7. Review | `sj-apply` → `sj-review`, then `sj-review` over the change | `APPROVED` per task and for the whole diff, as `[review]` sets | `review` |
-| 8. Ship | `sj-verify`, `sj-finish` | `verify: ok`, the PR (after your yes to push, PR and merge), CI fixes, the archived change, worktrees removed | `finish` |
+| 5. Approve | `sj-propose` or `sj-clarify` | your yes, recorded by `sj spec approve` in `changes/<change>/approval`; `sj-apply` stops while `sj status` shows `approval: unapproved` or `approval: changed` | `explore` |
+| 6. Red | `sj-apply` → `sj-tests` | the task's failing tests, a red run, a `test(<ID>): red` commit | `tests` |
+| 7. Green | `sj-apply` → `sj-implement` | the code that makes them pass without editing them, a `feat(<ID>): green` commit | `implement` |
+| 8. Review | `sj-apply` → `sj-review`, then `sj-review` over the change | `APPROVED` per task and for the whole diff, as `[review]` sets | `review` |
+| 9. Ship | `sj-verify`, `sj-finish` | `verify: ok`, the PR (after your yes to push, PR and merge), CI fixes, the archived change, worktrees removed | `finish` |
 
-Steps 5 to 7 repeat for every task. Four skills sit beside the chain rather than in it:
-`sj-principles` writes the rules that steps 4 and 7 check against, `sj-verify` runs before
+Steps 6 to 8 repeat for every task. Four skills sit beside the chain rather than in it:
+`sj-principles` writes the rules that steps 4 and 8 check against, `sj-verify` runs before
 any claim that something is done, `sj-debug` turns a bug into a failing scenario test and
-then a fix (steps 5 and 6 for one scenario), and `sj-onboard` runs the whole chain once on a
+then a fix (steps 6 and 7 for one scenario), and `sj-onboard` runs the whole chain once on a
 toy change.
 
 #### Running several features at once
@@ -2591,9 +2691,11 @@ The `specjutsu` setup skill runs the same commands (see
 - **The instructions block** in `CLAUDE.md` or `AGENTS.md`, which each agent loads at the
   start of every session, says to start with `sj status` and `sj next`, to implement with
   `sj-apply`, and gives the chain in order on a `Lifecycle:` line: the skills in `CLAUDE.md`
-  (`sj-explore → sj-propose → sj-clarify → sj-apply (tests → implement → review) →
-  sj-review → sj-finish`, then the side skills), the stages in `AGENTS.md`, which names no
+  (`sj-explore → sj-propose → sj-clarify → approve → sj-apply (tests → implement → review) →
+  sj-review → sj-finish`, then the side skills), the stages in `AGENTS.md` (`explore → propose
+  → clarify → approve → tests → implement → review → verify → finish`), which names no
   skill because not every agent that reads it can load one. Both blocks also say to run
+  `sj spec approve <change>` once the user agrees to the specs, and
   `sj ids rebase --base <base>` when another branch took a scenario ID.
 - **The skills** in `.claude/skills/` and `.agents/skills/` each say in their description when
   to use them, so "let's brainstorm" reaches `sj-explore` and "open the PR" reaches
@@ -2777,7 +2879,12 @@ valid. The hooks call `sj` from `PATH`:
   scenario, or one the gate classifies as unchanged or implemented against the
   merge-base with the default branch (such as a `## MODIFIED` copy whose text
   didn't change), needs no red run. Without a merge-base, every other scenario
-  needs one. In `advisory` mode it only warns. If the hook itself fails, it warns and allows the edit,
+  needs one. Once every red run is in, it also holds source edits while the active change's
+  specs differ from its [approval](#approving-a-change): `specs changed since approval:
+  modified AUTH-006; ask the user, then sj spec approve add-oauth-login`. An edit to an
+  approved change's delta spec is allowed in every mode, with the warning `add-oauth-login is
+  approved; changing its scenarios needs the user's approval again (sj spec approve
+  add-oauth-login)`. In `advisory` mode it only warns. If the hook itself fails, it warns and allows the edit,
   so it never blocks work. CI's gate is the backstop for edits it can't see,
   such as shell redirects.
 
