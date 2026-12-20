@@ -14,6 +14,8 @@ way.
 - What to build: `<the feature, in the user's words>`
 - Depends on (already merged): `<dependencies, or none>`
 - Branch to reuse: `<a leftover spec/<feature> branch, or none>`
+- Reserved IDs: `<the range sj ids reserve printed>`. Before using an ID outside it, send a
+  `QUESTION`.
 - Expected files: `<the paths it should touch>`. Stay inside them; tell the orchestrator before
   touching anything else.
 

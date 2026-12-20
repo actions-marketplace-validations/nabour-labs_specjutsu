@@ -3374,3 +3374,38 @@ fn skill_069_the_sj_finish_subagent_updates_the_branch_before_it_opens_a_pr() {
          changing behaviour: {flat}"
     );
 }
+
+// spec: SKILL-094
+#[test]
+fn skill_094_reserved_ids_go_in_the_brief_and_are_released_when_done() {
+    let skill = orchestrate_skill();
+    let reserve = skill
+        .find("`sj ids reserve")
+        .unwrap_or_else(|| panic!("sj-orchestrate does not name `sj ids reserve`:\n{skill}"));
+    let start = skill
+        .find("`start_session`")
+        .unwrap_or_else(|| panic!("sj-orchestrate does not name `start_session`:\n{skill}"));
+    assert!(
+        reserve < start,
+        "sj-orchestrate names `sj ids reserve` after `start_session`, not before it:\n{skill}"
+    );
+    let done = section(skill, "feature done")
+        .unwrap_or_else(|| panic!("sj-orchestrate has no `## Feature done` section:\n{skill}"));
+    assert!(
+        done.contains("`sj ids release"),
+        "the Feature done section does not name `sj ids release`:\n{done}"
+    );
+
+    let brief = orchestrate_brief();
+    assert!(
+        brief
+            .lines()
+            .any(|l| flat_lower(l).contains("reserved ids")),
+        "feature-brief.md has no reserved-IDs line:\n{brief}"
+    );
+    assert!(
+        item_with(brief, &["`QUESTION`", "id outside"]).is_some(),
+        "feature-brief.md does not say to send a `QUESTION` before using an ID outside the \
+         reserved IDs:\n{brief}"
+    );
+}
