@@ -1615,8 +1615,8 @@ $ git merge origin/main
   run is needed.
 - **`--dry-run`** prints `would renumber …`, writes nothing and exits 1 when there is a
   clash.
-- **It refuses** (exit 2, nothing written) an unknown base, a git merge, rebase or
-  cherry-pick in progress (commit or abort it first), and a clash whose branch side is already archived into
+- **It refuses** (exit 2, nothing written) an unknown base, a git merge, rebase,
+  cherry-pick, revert or `git am` in progress (commit or abort it first), and a clash whose branch side is already archived into
   `specs/`: renumber that one by hand.
 - **It doesn't commit.** `sj-finish` runs it after fetching and before merging the
   default branch, then commits the renumber.
@@ -2081,8 +2081,11 @@ warning, `proof not recorded: …`, and doesn't change the gate's result. Record
 `sj ids rebase` appends a `renumbered` record naming the old ID, the new ID and the tests
 it moved. `sj ledger` counts those tests' earlier records under the new ID, so a test
 proven red-before-green as `MATH-002` stays proven as `MATH-003`. Records of other tests
-keep the old ID, and no earlier record is rewritten. An older `sj` skips the record as an
-unreadable line.
+keep the old ID, and no earlier record is rewritten. A cargo record names a test by module
+path (`mult::math_002_multiplies`), so it carries over only when that path is the moved test's
+file's module (`tests/it/mult.rs` is `mult`, `src/a/b.rs` is `a::b`) or a module inside it
+(`mult::tests::…`); a same-named test in another module keeps the old ID. A crate root such as
+`src/lib.rs` matches any module path. An older `sj` skips the record as an unreadable line.
 
 ## The agent loop
 
@@ -2454,8 +2457,8 @@ fetches, merges and runs the same two checks before it opens a PR, and stops and
 conflict it can't settle without changing behaviour.
 
 `sj-finish` brings the branch up to date before it verifies: `git fetch origin`,
-`sj ids rebase --base origin/<default branch>`, a commit of any renumber, then
-`git merge origin/<default branch>` and `sj verify`. It archives only after that merge, so
+`sj ids rebase --base origin/<default>`, a commit of any renumber, then
+`git merge origin/<default>` and `sj verify`. It archives only after that merge, so
 the deltas merge into the latest specs. The `sj-finish` subagent runs the same rebase when
 CI or `sj verify` reports `id-taken` or `duplicate-id`.
 
@@ -2980,8 +2983,8 @@ specjutsu: to commit anyway, git commit --no-verify
 This catches mistakes, not a determined bypass: `git commit --no-verify` or a message with
 no scenario ID gets past it, and it asks only that a red run exists, not that it came before
 the code. The CI gate stays the hard line. In `advisory` mode it prints the same lines and
-lets the commit through. Unstaged files are not judged, merges, rebases and cherry-picks are
-skipped, and a broken setup (an invalid `specjutsu.toml`, an `sj` that fails or isn't on
+lets the commit through. Unstaged files are not judged, merges, rebases, cherry-picks and
+reverts are skipped, and a broken setup (an invalid `specjutsu.toml`, an `sj` that fails or isn't on
 `PATH`) lets the commit through with a warning.
 
 `sj doctor` prints `git: hook` when the block is installed, and when an agent's edit hook is

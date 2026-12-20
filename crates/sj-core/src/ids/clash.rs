@@ -7,9 +7,8 @@ use std::path::Path;
 use anyhow::Result;
 
 use crate::authoring::validate::{self, Duplicate};
-use crate::gate::{base_spec_root, under_root};
 use crate::git::Git;
-use crate::spec;
+use crate::spec::{self, base_spec_root, under_root};
 
 /// A scenario with an ID on the base tip.
 #[derive(Debug, Clone)]
