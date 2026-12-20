@@ -65,3 +65,58 @@ fn conf_079_an_empty_issue_label_is_an_error() {
         "specjutsu.toml: orchestrate.issue_label must not be empty"
     );
 }
+
+// spec: CONF-081
+#[test]
+fn conf_081_the_orchestrators_and_the_features_model_and_effort_are_read() {
+    let set = load_text(&format!(
+        "{SCHEMA_ONLY}\n[orchestrate]\nmodel = \"claude-opus-5-5\"\neffort = \"medium\"\n\
+         feature_model = \"claude-fable-5-2\"\nfeature_effort = \"high\"\n"
+    ))
+    .unwrap();
+    assert_eq!(set.orchestrate.model.as_deref(), Some("claude-opus-5-5"));
+    assert_eq!(set.orchestrate.effort.as_deref(), Some("medium"));
+    assert_eq!(
+        set.orchestrate.feature_model.as_deref(),
+        Some("claude-fable-5-2")
+    );
+    assert_eq!(set.orchestrate.feature_effort.as_deref(), Some("high"));
+
+    let absent = load_text(SCHEMA_ONLY).unwrap();
+    assert_eq!(absent.orchestrate.model, None);
+    assert_eq!(absent.orchestrate.effort, None);
+    assert_eq!(absent.orchestrate.feature_model, None);
+    assert_eq!(absent.orchestrate.feature_effort, None);
+}
+
+// spec: CONF-082
+#[test]
+fn conf_082_a_model_that_is_not_a_model_name_is_an_error() {
+    assert_eq!(
+        err_text(&format!(
+            "{SCHEMA_ONLY}\n[orchestrate]\nmodel = \"opus 5\"\n"
+        )),
+        "specjutsu.toml: orchestrate.model must be a model name or alias, got \"opus 5\""
+    );
+    assert_eq!(
+        err_text(&format!("{SCHEMA_ONLY}\n[orchestrate]\nfeature_model = 5\n")),
+        "specjutsu.toml: orchestrate.feature_model must be a model name or alias, got 5"
+    );
+}
+
+// spec: CONF-083
+#[test]
+fn conf_083_an_unknown_effort_is_an_error() {
+    assert_eq!(
+        err_text(&format!(
+            "{SCHEMA_ONLY}\n[orchestrate]\neffort = \"extreme\"\n"
+        )),
+        "specjutsu.toml: orchestrate.effort must be low, medium, high, xhigh or max, got \"extreme\""
+    );
+    assert_eq!(
+        err_text(&format!(
+            "{SCHEMA_ONLY}\n[orchestrate]\nfeature_effort = \"extreme\"\n"
+        )),
+        "specjutsu.toml: orchestrate.feature_effort must be low, medium, high, xhigh or max, got \"extreme\""
+    );
+}
