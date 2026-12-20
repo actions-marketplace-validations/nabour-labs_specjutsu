@@ -42,5 +42,5 @@ Files: README.md, site/manual.html, site/index.html, CHANGELOG.md, CONTRIBUTING.
 
 ## 8. Final-review fixes
 Files: crates/sj-core/src/authoring/**, crates/sj-core/src/agent_loop/**, crates/sj-core/src/hook.rs, crates/sj-core/src/gate.rs, crates/sj-cli/tests/**
-- [ ] 8.1 A withdrawn removal is a difference (LOOP-213)
-- [ ] 8.2 An unreadable approval holds source edits (ADAPT-124)
+- [x] 8.1 A withdrawn removal is a difference (LOOP-213)
+- [x] 8.2 An unreadable approval holds source edits (ADAPT-124)
