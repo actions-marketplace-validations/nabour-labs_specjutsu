@@ -7,6 +7,7 @@ use anyhow::{Context, Result};
 use chrono::NaiveDate;
 
 use super::{blocks, read, spec_files, Change};
+use crate::config::Mode;
 use crate::gate::{self, Change as Diff};
 use crate::spec::{self, Fingerprint};
 
@@ -264,4 +265,55 @@ pub fn state(c: &Change) -> Result<State> {
         .map(|(id, _)| id)
         .collect();
     Ok(State::Changed { differences, ids })
+}
+
+/// One `spec-changed` or `unapproved` line about a change, as `sj verify` and `sj gate` print
+/// it (LOOP-205..LOOP-208, GATE-190, GATE-192).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Finding {
+    /// `spec-changed` or `unapproved`.
+    pub kind: &'static str,
+    pub message: String,
+    /// The scenario IDs that differ from the approval, in ID order.
+    pub ids: Vec<String>,
+    /// The fix line, for `spec-changed`.
+    pub hint: Option<String>,
+    /// Whether `mode` makes it a failure rather than a warning.
+    pub fails: bool,
+}
+
+/// Change `c`'s approval [`state`] as a [`Finding`] under `mode`, or `None` when it is
+/// approved or needs no approval.
+pub fn finding(c: &Change, mode: Mode) -> Result<Option<Finding>> {
+    let spec_changed = |message: String, ids: Vec<String>| Finding {
+        kind: "spec-changed",
+        message,
+        ids,
+        hint: Some(format!(
+            "ask the user to approve the new text, then run sj spec approve {}",
+            c.name
+        )),
+        fails: mode != Mode::Advisory,
+    };
+    Ok(Some(match state(c)? {
+        State::Skipped | State::Approved => return Ok(None),
+        State::Unapproved => Finding {
+            kind: "unapproved",
+            message: format!(
+                "unapproved {0} (run sj spec approve {0} once the user agrees)",
+                c.name
+            ),
+            ids: Vec::new(),
+            hint: None,
+            fails: mode == Mode::Strict,
+        },
+        State::Unreadable { line } => spec_changed(
+            format!("spec-changed {}: approval line {line} unreadable", c.name),
+            Vec::new(),
+        ),
+        State::Changed { differences, ids } => spec_changed(
+            format!("spec-changed {}: {}", c.name, differences.join(", ")),
+            ids,
+        ),
+    }))
 }

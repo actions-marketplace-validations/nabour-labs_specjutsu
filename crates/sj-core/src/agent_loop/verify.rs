@@ -667,51 +667,21 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
 /// Report change `c` as `spec-changed` or `unapproved` against its approval file, as a problem
 /// or a warning by `mode` (LOOP-205..LOOP-208).
 fn approval_check(c: &authoring::Change, mode: Mode, r: &mut VerifyReport) -> Result<()> {
-    let (mut p, fails) = match approval::state(c)? {
-        approval::State::Skipped | approval::State::Approved => return Ok(()),
-        approval::State::Unapproved => (
-            problem(
-                "unapproved",
-                None,
-                format!(
-                    "unapproved {0} (run sj spec approve {0} once the user agrees)",
-                    c.name
-                ),
-            ),
-            mode == Mode::Strict,
-        ),
-        approval::State::Unreadable { line } => {
-            let mut p = problem(
-                "spec-changed",
-                None,
-                format!("spec-changed {}: approval line {line} unreadable", c.name),
-            );
-            p.hint = Some(approve_hint(&c.name));
-            (p, mode != Mode::Advisory)
-        }
-        approval::State::Changed { differences, ids } => {
-            let mut p = problem(
-                "spec-changed",
-                None,
-                format!("spec-changed {}: {}", c.name, differences.join(", ")),
-            );
-            p.ids = ids;
-            p.hint = Some(approve_hint(&c.name));
-            (p, mode != Mode::Advisory)
-        }
+    let Some(f) = approval::finding(c, mode)? else {
+        return Ok(());
     };
-    p.change = Some(c.name.clone());
-    if fails {
+    let p = Problem {
+        change: Some(c.name.clone()),
+        ids: f.ids,
+        hint: f.hint,
+        ..problem(f.kind, None, f.message)
+    };
+    if f.fails {
         r.problems.push(p);
     } else {
         r.approval_warnings.push(p);
     }
     Ok(())
-}
-
-/// The fix line of a `spec-changed` problem for change `name`.
-fn approve_hint(name: &str) -> String {
-    format!("ask the user to approve the new text, then run sj spec approve {name}")
 }
 
 /// Build the tests of each Cargo workspace once and return the files that failed to compile,

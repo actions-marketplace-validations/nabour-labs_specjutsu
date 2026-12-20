@@ -1704,6 +1704,8 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         base: opts.base.clone(),
     })?;
     merge_drift(&mut gate, &drift);
+    // GATE-190, GATE-192: every change open at head, checked against its approval as verify does.
+    merge_approval(&mut gate, &root.join(&opts.spec_root), config.mode)?;
     // LEDGER-019: a proof that can't be written is a warning; the gate's result stands.
     if let Err(e) = record_proof(
         root,
@@ -1840,6 +1842,41 @@ pub fn merge_drift(gate: &mut GateReport, drift: &crate::drift::DriftReport) {
         gate.pass = false;
         gate.summary = format!("gate: fail — {}", plural(gate.failures.len(), "problem"));
     }
+}
+
+/// Add the approval [`Finding`](crate::authoring::approval::Finding) of each change open in
+/// `spec_root` to a gate report: a failure or a warning by `mode` (GATE-190, GATE-192).
+pub fn merge_approval(
+    gate: &mut GateReport,
+    spec_root: &Path,
+    mode: crate::config::Mode,
+) -> Result<()> {
+    use crate::authoring::{approval, open_changes};
+    let before = gate.failures.len();
+    for c in open_changes(spec_root)? {
+        let Some(f) = approval::finding(&c, mode)? else {
+            continue;
+        };
+        if !f.fails {
+            gate.warnings.push(f.message);
+            continue;
+        }
+        if let Some(hint) = f.hint {
+            gate.fixes.insert(
+                f.message.clone(),
+                Fix {
+                    hint,
+                    allow: String::new(),
+                },
+            );
+        }
+        gate.failures.push(f.message);
+    }
+    if gate.failures.len() > before {
+        gate.pass = false;
+        gate.summary = format!("gate: fail — {}", plural(gate.failures.len(), "problem"));
+    }
+    Ok(())
 }
 
 /// Add audit findings to a gate report: failures fail the gate, the rest are listed.
