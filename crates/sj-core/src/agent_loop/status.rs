@@ -6,7 +6,7 @@ use std::path::{Component, Path, PathBuf};
 use anyhow::Result;
 use serde::Serialize;
 
-use super::{default_base, targets, watch, Evidence, Ledger};
+use super::{targets, watch, Evidence, Ledger};
 use crate::authoring::{self, approval, archive, Change};
 use crate::git::Git;
 
@@ -162,7 +162,7 @@ pub struct Overlap {
 
 /// What two changes overlap on.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
-#[serde(untagged)]
+#[serde(tag = "kind", rename_all = "lowercase")]
 pub enum OverlapOn {
     /// Their `Files:` globs: the overlapping glob of each, in the order of the changes
     /// (LOOP-183).
@@ -178,7 +178,7 @@ pub enum OverlapOn {
 }
 
 /// The `[overlap] shared` files on which two changes in different worktrees meet (LOOP-218).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Shared {
     /// The two changes, in name order.
     pub changes: [String; 2],
@@ -268,6 +268,9 @@ pub fn overlaps(
             });
         }
     }
+    let mut requirements: Vec<Overlap> = requirements.into_iter().collect();
+    // By the line's text, where `auth-x:` comes before `auth:` (LOOP-219).
+    requirements.sort_by_cached_key(|o| (o.changes.clone(), render_overlap(o)));
     out.extend(requirements);
     for (changes, paths) in changed_overlaps(worktrees)? {
         let (common, paths): (Vec<String>, Vec<String>) =
@@ -355,10 +358,10 @@ pub fn without_files(worktrees: &[WorktreeStatus]) -> Vec<String> {
     out
 }
 
-/// The worktrees of `root`'s repository whose changed files could not be compared, in worktree
-/// order; one entry without a path when there is no base to compare any of them with.
-pub fn not_compared(root: &Path, worktrees: &[WorktreeStatus]) -> Vec<NotCompared> {
-    if default_base(root, None).is_none() {
+/// The `worktrees` whose changed files could not be compared with `base`, in worktree order; one
+/// entry without a path when there is no base to compare any of them with.
+pub fn not_compared(worktrees: &[WorktreeStatus], base: Option<&str>) -> Vec<NotCompared> {
+    if base.is_none() {
         return vec![NotCompared {
             path: None,
             reason: "no base".to_string(),
@@ -415,12 +418,15 @@ pub fn render_shared(s: &Shared) -> String {
 /// Every worktree of `root`'s repository, the main one first, each with the status of its
 /// open changes (LOOP-180). Each worktree is read at the project's folder in it (`root`'s
 /// prefix in the repository), with its own config and ledger; `spec_root`, when given,
-/// overrides each one's configured spec root.
-pub fn worktrees(root: &Path, spec_root: Option<&Path>) -> Result<Vec<WorktreeStatus>> {
+/// overrides each one's configured spec root. The work of each branch is told from `base`.
+pub fn worktrees(
+    root: &Path,
+    spec_root: Option<&Path>,
+    base: Option<&str>,
+) -> Result<Vec<WorktreeStatus>> {
     let here = root.canonicalize()?;
     let git = Git::new(&here);
     let prefix = git.prefix()?;
-    let base = default_base(&here, None);
     git.worktrees()?
         .into_iter()
         .map(|w| {
@@ -463,7 +469,7 @@ pub fn worktrees(root: &Path, spec_root: Option<&Path>) -> Result<Vec<WorktreeSt
                     Ok((c.name.clone(), globs))
                 })
                 .collect::<Result<_>>()?;
-            let work = match &base {
+            let work = match base {
                 Some(base) => branch_work(&project, &spec_root, base, &files)?,
                 None => BranchWork::default(),
             };
