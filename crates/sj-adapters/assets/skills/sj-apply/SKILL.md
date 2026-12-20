@@ -23,8 +23,8 @@ findings with `sj-propose` before any test.
 
 ### 1. Get the task
 
-If `sj status` shows `approval: unapproved` or `approval: changed`, stop and ask the user;
-on a yes, run `sj spec approve <change>`.
+If `sj status` shows `approval: changed`, or `approval: unapproved` in strict mode, stop
+and ask the user; on a yes, run `sj spec approve <change>`.
 
 Run `sj next <change>`; before a no-scenario task, note `git rev-parse HEAD` for its
 review's `--since`. A brief is `sj next <change> --task <N> --brief <stage>`.
@@ -51,7 +51,7 @@ Send `sj next --brief implement`. It makes the tests pass without editing them a
 - `DONE_WITH_CONCERNS`: read them; settle correctness or scope concerns before review. A
   task reported `DONE_WITH_CONCERNS` is always reviewed.
 - `NEEDS_CONTEXT`: answer fully and send it back to the same subagent. If a test passed
-  before any code, the test or the scenario is wrong: settle it first.
+  before any code, the test or scenario is wrong: settle it first.
 - `BLOCKED`: if the scenario is wrong, fix the spec with `sj-propose`; if the task is too
   big, split it in tasks.md; otherwise tell the user.
 
@@ -103,7 +103,7 @@ the task from step 1.
 ## Gate, once
 
 After the last task, before any final review, commit and run `sj gate --base <default branch>`.
-A `green-on-base` goes to `sj-tests`. Run it again if a fix changes a test or a scenario.
+A `green-on-base` goes to `sj-tests`. Run it again if a fix changes a test or scenario.
 
 ## Final review (when `review:` lists `final`)
 
@@ -112,7 +112,7 @@ crosses tasks), giving it the `review:` line, over `git diff <base>...HEAD`; wit
 `per-task`, tell it each task was reviewed on its own. Send blocking and should-fix findings
 through the fix loop. Tell the user any finding you won't fix and why. Then `sj-verify`.
 
-Without `final`, a fix after the task's review (say for `green-on-base`) goes to a fresh
+Without `final`, a fix after the task's review (e.g. `green-on-base`) goes to a fresh
 `sj-review`.
 
 ## Rationalizations
