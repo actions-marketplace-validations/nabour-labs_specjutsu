@@ -19,15 +19,16 @@ own judgment.
 
 ### Requirement: sj-apply works only on the approved specs
 The shipped sj-apply skill SHALL say to run `sj status <change>` before the first task, and when
-it shows `approval: unapproved` or `approval: changed`, to stop and ask the user before any
-test or code is written; that a scenario must never be edited to make a test pass without
+it shows `approval: changed`, or `approval: unapproved` in mode `strict`, to stop and ask the
+user before any test or code is written; that a scenario must never be edited to make a test pass without
 asking the user; and that after the user agrees to an edit the agent runs `sj spec approve
 <change>`.
 
 #### Scenario: SKILL-103 sj-apply stops on an unapproved or changed spec
 - **WHEN** the shipped sj-apply SKILL.md is read
-- **THEN** it says to stop and ask the user when `sj status` shows `approval: unapproved` or
-  `approval: changed`, and names `sj spec approve <change>` as the step after the user's yes
+- **THEN** it says to stop and ask the user when `sj status` shows `approval: changed`, or
+  `approval: unapproved` in strict mode, and names `sj spec approve <change>` as the step after
+  the user's yes
 
 ### Requirement: The agent blocks name the approval step
 The CLAUDE.md block that `sj init` writes SHALL have `approve` between `sj-clarify` and `sj-apply`

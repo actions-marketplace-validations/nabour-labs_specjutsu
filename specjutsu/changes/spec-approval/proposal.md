@@ -34,8 +34,8 @@ scenario that changed after the user's yes, by ID, with the way to approve it ag
 - `sj ids rebase` renames a renumbered scenario's line in the approval, so a renumber alone
   needs no re-approval.
 - sj-propose and sj-clarify ask the user to approve once `sj spec check` is clean and run
-  `sj spec approve` only on their yes; sj-apply stops before the first task when the change is
-  unapproved or changed and asks the user. The CLAUDE.md and AGENTS.md blocks name
+  `sj spec approve` only on their yes; sj-apply stops before the first task when the change's specs
+  changed since approval (or, in strict mode, it is unapproved) and asks the user. The CLAUDE.md and AGENTS.md blocks name
   `sj spec approve` in the lifecycle.
 - README, `site/manual.html` and CHANGELOG describe the command, the check and the lifecycle step.
 
@@ -73,6 +73,8 @@ None.
   a warning in advisory; unapproved is a problem only in strict.
 - Should guided mode stay silent about unapproved changes, and only report specs edited after
   approval? → Stay silent (unapproved is reported only in strict; advisory is silent too).
+- Should `sj-apply` stop on an unapproved change only in strict mode? → Only in strict
+  (it stops on `approval: changed` in every mode, and on `approval: unapproved` in strict).
 - What does approval cover? → Delta-spec scenarios and REMOVED requirements only; not tasks,
   design or proposal.
 - Which paths skip it, and may the agent run `sj spec approve`? → `Size: small` and `Kind: bug`
