@@ -1007,6 +1007,15 @@ fn ids_061_a_source_comment_that_still_names_the_old_id_is_listed() {
     repo.commit("spec: propose mult");
     repo.git(&["merge", "-q", "--no-edit", "main"]);
     assert_eq!(read(&repo, sub_rel), sub_before, "main was not merged");
+    let ledger_rel = ".specjutsu/ledger/old.jsonl";
+    let ledger_before = "{\"scenario\":\"MATH-002\"}\n";
+    repo.write(ledger_rel, ledger_before);
+    assert_eq!(
+        repo.git(&["ls-files", "--others", "--exclude-standard", ledger_rel])
+            .trim(),
+        ledger_rel,
+        "git ignores the ledger file"
+    );
 
     let (code, out) = rebase(&repo);
     assert_eq!(code, 0, "{out}");
@@ -1035,4 +1044,5 @@ fn ids_061_a_source_comment_that_still_names_the_old_id_is_listed() {
 
     assert_eq!(read(&repo, mult_rel), mult_before, "{out}");
     assert_eq!(read(&repo, sub_rel), sub_before, "{out}");
+    assert_eq!(read(&repo, ledger_rel), ledger_before, "{out}");
 }
