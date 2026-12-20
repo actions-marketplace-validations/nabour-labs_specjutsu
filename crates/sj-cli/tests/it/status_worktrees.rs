@@ -503,3 +503,107 @@ fn loop_184_a_change_without_a_files_line_is_named() {
         "{text}"
     );
 }
+
+/// A requirement block with one scenario, as both `specs/` and a delta write it.
+fn requirement(name: &str, id: &str) -> String {
+    format!(
+        "### Requirement: {name}\nThe system SHALL do it.\n\n\
+         #### Scenario: {id} It is done\n- **WHEN** asked\n- **THEN** it is done\n\n"
+    )
+}
+
+/// A worktree `../app-<name>` on `spec/<name>`, cut from `main`'s HEAD, with the open change
+/// `name`: its only delta spec is `delta`, for `capability`, and its one task group has
+/// `Files: <globs>`.
+fn worktree_with_delta(main: &Path, name: &str, globs: &str, capability: &str, delta: &str) {
+    let rel = format!("../app-{name}");
+    let branch = format!("spec/{name}");
+    git(main, &["worktree", "add", "-q", &rel, "-b", &branch]);
+    let root = main.parent().unwrap().join(format!("app-{name}"));
+    let dir = format!("openspec/changes/{name}");
+    put(&root, &format!("{dir}/proposal.md"), "## Why\n\nWork.\n");
+    put(&root, &format!("{dir}/specs/{capability}/spec.md"), delta);
+    put(
+        &root,
+        &format!("{dir}/tasks.md"),
+        &format!("# Tasks\n\n## 1. Work\n\nFiles: {globs}\n\n- [ ] 1.1 Work (AUTH-001)\n"),
+    );
+}
+
+/// Whether `line` is an `overlap <x> <y>: ...` line with `change` as `<x>` or `<y>`.
+fn overlap_names(line: &str, change: &str) -> bool {
+    line.strip_prefix("overlap ")
+        .and_then(|l| l.split(':').next())
+        .is_some_and(|pair| pair.split_whitespace().any(|c| c == change))
+}
+
+// spec: LOOP-214
+#[test]
+fn loop_214_two_changes_editing_the_same_requirement_are_named() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = checkouts_with_files(&tmp, &[]);
+    let expire = requirement("Login tokens expire", "AUTH-001");
+    let logout = requirement("Logout", "AUTH-002");
+    put(
+        &main,
+        "openspec/specs/auth/spec.md",
+        &format!("# auth\n\n## Purpose\n\nSigning in.\n\n## Requirements\n\n{expire}{logout}"),
+    );
+    git(&main, &["add", "-A"]);
+    git(&main, &["commit", "-q", "-m", "auth spec"]);
+
+    worktree_with_delta(
+        &main,
+        "a",
+        "src/a.rs",
+        "auth",
+        &format!("## MODIFIED Requirements\n\n{expire}{logout}"),
+    );
+    worktree_with_delta(
+        &main,
+        "b",
+        "src/b.rs",
+        "auth",
+        "## REMOVED Requirements\n\n### Requirement: Login tokens expire\n\
+         **Reason**: Sessions replace tokens.\n**Migration**: none needed.\n\n\
+         ## RENAMED Requirements\n\n- FROM: `### Requirement: Logout`\n\
+         - TO: `### Requirement: Sign out`\n",
+    );
+    worktree_with_delta(
+        &main,
+        "c",
+        "src/c.rs",
+        "auth",
+        &format!(
+            "## ADDED Requirements\n\n{}",
+            requirement("Passkeys", "AUTH-003")
+        ),
+    );
+
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .args(["status", "--worktrees"])
+        .current_dir(&main)
+        .output()
+        .unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{text}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let lines: Vec<&str> = text.lines().map(str::trim).collect();
+    for want in [
+        "overlap a b: requirement auth: Login tokens expire",
+        "overlap a b: requirement auth: Logout",
+    ] {
+        assert!(lines.contains(&want), "no line `{want}`:\n{text}");
+    }
+    assert!(
+        !lines.iter().any(|l| overlap_names(l, "c")),
+        "an overlap line names c:\n{text}"
+    );
+}
