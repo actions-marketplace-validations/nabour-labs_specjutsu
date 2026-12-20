@@ -20,7 +20,7 @@ way.
   touching anything else.
 - Start: `<now, unless model.md says on go>`. If it says `on go`, send
   `STATUS <feature> started`, end your turn, and start the chain only when the orchestrator
-  sends go.
+  sends go. That go only starts the chain: the go after `clarified` is a separate one.
 
 ## The user's start words
 
