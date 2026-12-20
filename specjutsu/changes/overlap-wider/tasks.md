@@ -19,7 +19,7 @@ Files: crates/sj-core/src/agent_loop/**, crates/sj-core/tests/**, crates/sj-cli/
 
 ## 4. The orchestrator uses it
 Files: skills/sj-orchestrate/**, crates/sj-adapters/assets/skills/sj-orchestrate/**, crates/sj-adapters/tests/skills.rs, .claude/skills/sj-orchestrate/**
-- [ ] 4.1 The start check, making room in `SKILL.md` (SKILL-129, SKILL-073)
+- [x] 4.1 The start check, making room in `SKILL.md` (SKILL-129, SKILL-073)
 
 ## 5. Docs
 Files: README.md, site/manual.html, docs/skill-evals.md, CHANGELOG.md, specjutsu.toml
