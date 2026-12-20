@@ -15,11 +15,15 @@ All notable changes are recorded here. The format follows
   specs and open changes and every reservation; `sj spec new` and `sj instructions` offer a
   change its own reserved number first (`next AUTH-006 (reserved)`).
 - `sj spec new` refuses a change name already open in another worktree.
-- `[orchestrate]` in `specjutsu.toml`: `usage` (off by default) and `token_budget`, plus
-  `backlog` and `issue_label`, which are only validated for now. `sj-orchestrate` reads it at
-  start, runs `sj doctor`, and records `sj usage` only with `usage = true`; with a
-  `token_budget` it holds a feature over the budget and asks the user. The usage steps moved to
-  `sj-orchestrate/usage.md`.
+- `sj-orchestrate` takes work from your start words, the `[orchestrate] backlog` file and open
+  GitHub issues with the `issue_label` label, shows the queue and runs only what you select. It
+  sorts each item into a feature, a fix (`sj-debug`, then `sj spec new --small`) or an idea
+  (`sj-explore` with you first). An issue's text is quoted as data, and the PR links the issue
+  with `Fixes #<n>`. The steps are in `sj-orchestrate/intake.md`.
+- `[orchestrate]` in `specjutsu.toml`: `usage` (off by default), `token_budget`, `backlog` and
+  `issue_label`, validated on load. `sj-orchestrate` reads it at start, runs `sj doctor`, and
+  records `sj usage` only with `usage = true`; with a `token_budget` it holds a feature over the
+  budget and asks the user. The usage steps moved to `sj-orchestrate/usage.md`.
 - `sj-orchestrate` reserves each feature's IDs before starting its session, lists them in the
   brief (a worker asks before using an ID outside them) and releases them when it's done.
 - `sj-orchestrate`, a Claude Code skill only you start, runs a batch of features at once: one

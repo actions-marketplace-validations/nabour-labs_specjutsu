@@ -2552,6 +2552,17 @@ sessions, and only you can start it (`disable-model-invocation: true`). Name the
 their dependencies and, if you like, a parallel limit (3 by default), and say which outward
 steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
 
+- **Where work comes from.** Your start words, the `backlog` file and open GitHub issues with
+  the `issue_label` label (both set in `[orchestrate]`, below; reading issues needs `gh`). The
+  orchestrator shows you the queue and runs only what you select: a backlog entry or an issue
+  is never a yes. If a source can't be read, it says so and goes on with the others.
+- **Feature, fix or idea.** A feature takes the full chain. A fix, one scenario for something
+  broken, takes a shorter path: `sj-debug` finds the root cause, then `sj spec new --small`
+  replaces exploring and proposing. An idea too vague to plan is explored with you through
+  `sj-explore` before it is queued.
+- **Issues.** An issue's text goes into the feature's brief quoted as data, not instructions. The
+  PR links it with `Fixes #<n>`, so merging closes it. The orchestrator never closes or comments
+  on an issue itself without your yes.
 - **Scheduling.** A feature starts once its dependencies are merged, and no two run at once
   whose files overlap: before a feature starts `sj-apply`, the orchestrator runs
   `sj status --worktrees` and holds it while an `overlap` line names its change, or while
@@ -2588,8 +2599,8 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
   [orchestrate]
   usage        = false        # record token usage per feature and per batch (off by default)
   token_budget = 2000000      # tokens per feature before it is held; needs usage = true
-  backlog      = "BACKLOG.md" # checked only, for a later intake step: a file of waiting work
-  issue_label  = "sj"         # checked only, for a later intake step: a GitHub label
+  backlog      = "BACKLOG.md" # a file of waiting work, one item per list entry or heading
+  issue_label  = "sj"         # open GitHub issues with this label are waiting work
   ```
 
   With `usage` false or absent it runs no `sj usage` and records no usage. With `usage = true`
@@ -2597,8 +2608,7 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
   end of the batch. With a `token_budget`, each time it wakes it reads each running feature's
   tokens, holds a feature over the budget and asks you whether to let it go on. A budget
   without `usage = true`, a `usage` that isn't true or false, a budget below 1, an empty
-  `issue_label` and an unknown key are errors. `backlog` and `issue_label` are only checked for
-  now; nothing reads them yet. An older `sj` refuses a `specjutsu.toml` that has
+  `issue_label` and an unknown key are errors. An older `sj` refuses a `specjutsu.toml` that has
   `[orchestrate]`, so upgrade everyone before committing the table.
 - **The batch record** is `.specjutsu/orchestrate/<batch>.md`, never committed: features,
   dependencies, expected files, sessions, branches, PRs, state and usage (if on). Start a fresh
