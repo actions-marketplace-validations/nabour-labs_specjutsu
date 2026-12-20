@@ -39,9 +39,12 @@ table in this repository's own `specjutsu.toml`.
 - **A refused switch is reported, not fatal.** The app refuses when a schedule or a remote
   coordinator started the session, or when the id is not one its picker offers. The batch still
   runs; the user is told which model it runs on.
-- **`feature_model` and `feature_effort`, set after `start_session`.** `start_session` cannot
-  start a session above the orchestrator's model, so the orchestrator raises it afterwards with
-  `set_session_model`. Rejected: accepting the cap, which would run `sj-explore`, `sj-propose` and
+- **`feature_model` and `feature_effort`, set when the feature reports `started`.**
+  `start_session` cannot start a session above the orchestrator's model, so the orchestrator
+  raises it afterwards with `set_session_model`. It does so when the feature's `STATUS <feature>
+  started` arrives and sends go only then: go that lands in the feature's first turn would start
+  the chain on the old model, and a session the user started from a card is first known from that
+  message. Rejected: accepting the cap, which would run `sj-explore`, `sj-propose` and
   `sj-clarify` in every feature on the orchestrator's cheaper model.
 - **A feature started "on go" ends its first turn at once.** A model change applies from the next
   turn, and a feature's first turn would otherwise run the whole chain. The brief gets one start
@@ -76,6 +79,13 @@ table in this repository's own `specjutsu.toml`.
   price of not capping features; a project that minds leaves `feature_model` unset.
 - [A feature session ignores "on go" and starts the chain] -> the change still lands from its
   next turn; only the first turn runs on the inherited model.
+- [The app refuses or cannot ask about a switch made on a turn a feature's message started] ->
+  not verified: the tool descriptions say the app asks the user before a more expensive model and
+  name no such limit, but `start_session` is refused on such turns. If it is refused, each feature
+  runs on the orchestrator's model after a one-line report; the batch still runs.
+- [A second go after a resume] -> the batch record shows `started` until `proposed`, so a resume
+  in that window sets the model again and sends a feature already working a second go. Harmless;
+  recording "go sent" would remove it.
 - [Other open branches also edit `sj-orchestrate`] -> `orchestrate-intake` and
   `orchestrate-followups` touch the same skill files; whichever merges second resolves the
   conflict and re-checks the size limit.
