@@ -4603,3 +4603,32 @@ fn skill_125_only_the_user_approves_after_seeing_the_scenarios() {
         "sj-orchestrate does not say the start words are never the yes to an approval:\n{text}"
     );
 }
+
+// spec: SKILL-113
+#[test]
+fn skill_113_sj_finish_offers_sj_retro_before_removing_the_worktree() {
+    let text = shipped_skill("sj-finish");
+    let merged = section(text, "after the pr merges")
+        .unwrap_or_else(|| panic!("sj-finish has no `## After the PR merges` section:\n{text}"));
+    assert!(
+        merged.contains("`sj-retro`"),
+        "the After the PR merges step does not name `sj-retro`:\n{merged}"
+    );
+    assert_item_with(
+        "the After the PR merges step",
+        merged,
+        &["offer", "`sj-retro`"],
+    );
+    // The offer comes before the worktree is removed.
+    assert_in_order(
+        "the After the PR merges step",
+        merged,
+        &["`sj-retro`", "git worktree remove"],
+    );
+    // Skipped in a session started for a batch that runs the retro.
+    assert_item_with(
+        "the After the PR merges step",
+        merged,
+        &["skip", "session", "batch", "runs the retro"],
+    );
+}
