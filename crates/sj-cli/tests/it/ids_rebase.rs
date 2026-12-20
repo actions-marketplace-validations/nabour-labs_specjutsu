@@ -775,7 +775,7 @@ fn ids_046_a_rebase_in_progress_is_refused() {
 }
 
 #[test]
-fn ids_047_a_cherry_pick_in_progress_is_refused() {
+fn ids_058_a_cherry_pick_in_progress_is_refused() {
     let repo = forked();
     on_main(&repo, |r| {
         r.write(
@@ -871,7 +871,7 @@ fn git_path(repo: &Repo, name: &str) -> String {
 }
 
 #[test]
-fn ids_048_a_revert_in_progress_is_refused() {
+fn ids_059_a_revert_in_progress_is_refused() {
     let repo = forked();
     on_main(&repo, |r| {
         r.write(
@@ -914,7 +914,7 @@ fn ids_048_a_revert_in_progress_is_refused() {
 }
 
 #[test]
-fn ids_049_a_git_am_in_progress_is_named_as_such() {
+fn ids_060_a_git_am_in_progress_is_named_as_such() {
     let repo = forked();
     on_main(&repo, |r| {
         r.write(

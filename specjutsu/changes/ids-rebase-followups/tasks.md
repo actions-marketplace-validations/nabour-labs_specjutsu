@@ -2,8 +2,8 @@
 
 ## 1. Rebase refusals
 Files: crates/sj-core/src/ids/rebase.rs, crates/sj-cli/tests/it/ids_rebase.rs
-- [x] 1.1 Cherry-pick refusal test (IDS-047)
-- [x] 1.2 Refuse a revert, name a git am (IDS-048, IDS-049, IDS-036, IDS-037, IDS-044, IDS-046)
+- [x] 1.1 Cherry-pick refusal test (IDS-058)
+- [x] 1.2 Refuse a revert, name a git am (IDS-059, IDS-060, IDS-036, IDS-037, IDS-044, IDS-046)
 
 ## 2. Pre-commit hook
 Files: crates/sj-cli/src/main.rs, crates/sj-cli/tests/it/git_hook.rs
