@@ -3882,8 +3882,11 @@ fn skill_124_the_brief_asks_for_approval_once_with_the_full_scenarios() {
     );
     let flat = flat_lower(propose);
     assert!(
-        flat.contains("approv") && (flat.contains("step 3") || flat.contains("`sj-clarify`")),
-        "the sj-propose step does not leave its approval for step 3:\n{propose}"
+        sentences_of(&flat).iter().any(|s| {
+            (s.contains("don't ask for approval") || s.contains("never ask for approval"))
+                && (s.contains("step 3") || s.contains("`sj-clarify`"))
+        }),
+        "no sentence of the sj-propose step says not to ask for approval before step 3:\n{propose}"
     );
 
     // What the question gives.
