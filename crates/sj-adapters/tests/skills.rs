@@ -3444,20 +3444,72 @@ fn skill_115_no_usage_is_recorded_unless_usage_is_on() {
     assert_item_with("sj-orchestrate", text, &OFF);
 }
 
+/// The embedded `sj-orchestrate/usage.md`.
+fn orchestrate_usage() -> &'static str {
+    sj_adapters::claude::CLAUDE_REFERENCES
+        .iter()
+        .find(|(s, f, _)| *s == "sj-orchestrate" && *f == "usage.md")
+        .map(|(_, _, t)| *t)
+        .expect("claude::CLAUDE_REFERENCES has no sj-orchestrate/usage.md")
+}
+
+/// Asserts that `what` names `usage.md` and that every item naming it is under
+/// `usage = true`.
+fn assert_usage_md_only_when_on(what: &str, text: &str) {
+    assert_item_with(what, text, &["`usage.md`", "`usage = true`"]);
+    for (_, item) in items(text) {
+        let flat = flat_lower(&item);
+        if flat.contains("`usage.md`") {
+            assert!(
+                flat.contains("`usage = true`"),
+                "{what} names `usage.md` outside `usage = true`:\n{item}"
+            );
+        }
+    }
+}
+
 // spec: SKILL-116
 #[test]
 fn skill_116_with_usage_on_usage_is_recorded_as_before() {
-    const ON: [&str; 2] = ["`sj usage", "`usage = true`"];
     let text = orchestrate_skill();
     let done = section(text, "feature done")
         .unwrap_or_else(|| panic!("sj-orchestrate has no `## Feature done` section:\n{text}"));
-    assert_item_with("the Feature done section", done, &ON);
+    assert_usage_md_only_when_on("the Feature done section", done);
     assert_in_order(
         "the Feature done section",
         done,
-        &["`sj usage", "`archive_session`"],
+        &["`usage.md`", "`archive_session`"],
     );
     let end = section(text, "end of the batch")
         .unwrap_or_else(|| panic!("sj-orchestrate has no `## End of the batch` section:\n{text}"));
-    assert_item_with("the End of the batch section", end, &ON);
+    assert_usage_md_only_when_on("the End of the batch section", end);
+
+    let usage = orchestrate_usage();
+    assert_item_with(
+        "usage.md",
+        usage,
+        &["`sj usage --json --session", "each feature"],
+    );
+    assert_item_with("usage.md", usage, &["`sj usage --session", "orchestrator"]);
+}
+
+// spec: SKILL-117
+#[test]
+fn skill_117_a_feature_over_budget_is_held() {
+    let usage = orchestrate_usage();
+    assert_item_with(
+        "usage.md",
+        usage,
+        &[
+            "`token_budget`",
+            "`sj usage --json --session",
+            "hold",
+            "ask the user",
+        ],
+    );
+    assert_item_with(
+        "usage.md",
+        usage,
+        &["`token_budget`", "only", "`usage = true`"],
+    );
 }
