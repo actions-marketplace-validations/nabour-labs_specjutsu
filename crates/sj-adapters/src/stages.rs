@@ -66,6 +66,15 @@ impl Stage {
     }
 }
 
+/// The recommended `[orchestrate]` model settings as `(key, value)`, which `sj init` and
+/// `sj adopt` suggest commented out after `usage = true`.
+pub const ORCHESTRATE_RECOMMENDED: [(&str, &str); 4] = [
+    ("model", "claude-opus-5-5"),
+    ("effort", "medium"),
+    ("feature_model", "claude-fable-5-2"),
+    ("feature_effort", "high"),
+];
+
 /// The efforts a stage may set.
 pub const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 

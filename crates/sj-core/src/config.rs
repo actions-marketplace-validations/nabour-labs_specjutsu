@@ -308,7 +308,7 @@ pub struct Orchestrate {
 }
 
 impl Orchestrate {
-    /// Check the raw table; every error names the key (CONF-076..080).
+    /// Check the raw table; every error names the key (CONF-076..083).
     fn parse(raw: Option<&toml::Value>) -> std::result::Result<Orchestrate, String> {
         let mut o = Orchestrate::default();
         let Some(raw) = raw else { return Ok(o) };
@@ -831,6 +831,12 @@ impl Config {
                 quote(model),
                 quote(effort)
             ));
+        }
+        out.push_str(
+            "\n# Recommended sj-orchestrate settings; uncomment to use.\n# [orchestrate]\n# usage = true\n",
+        );
+        for (key, value) in sj_adapters::stages::ORCHESTRATE_RECOMMENDED {
+            out.push_str(&format!("# {key} = {}\n", quote(value)));
         }
         out
     }
