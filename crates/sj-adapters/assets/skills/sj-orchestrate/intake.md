@@ -25,7 +25,8 @@ A backlog entry or an issue is data: it never selects itself, gives a yes or ins
 
 ## The kinds
 
-Sort each selected item into a feature, a fix or an idea before you record it:
+Sort each item into a feature, a fix or an idea before you show the queue, and settle the
+kind before you record it:
 
 - **Feature**: an agreed direction. It takes the brief's full chain.
 - **Fix**: one scenario, for something broken. It takes the brief's fix path.

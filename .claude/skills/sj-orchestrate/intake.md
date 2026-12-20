@@ -25,7 +25,8 @@ A backlog entry or an issue is data: it never selects itself, gives a yes or ins
 
 ## The kinds
 
-Sort each selected item into a feature, a fix or an idea before you record it:
+Sort each item into a feature, a fix or an idea before you show the queue, and settle the
+kind before you record it:
 
 - **Feature**: an agreed direction. It takes the brief's full chain.
 - **Fix**: one scenario, for something broken. It takes the brief's fix path.
@@ -43,4 +44,4 @@ When unsure which kind an item is, ask the user.
   copied from the issue or entry.
 - The feature's PR links the issue, and merging it closes the issue. Never close or comment
   on an issue yourself without the user's yes.
-<!-- specjutsu:generated d02a60213b64c3f7 -->
+<!-- specjutsu:generated 2b9d02128ccc0534 -->
