@@ -68,9 +68,10 @@ table in this repository's own `specjutsu.toml`.
 
 - [The app's tool names or rules change] -> `model.md` names the tools and tells the orchestrator
   to carry on when a switch is refused, so a batch never depends on the switch working.
-- [A model id in `specjutsu.toml` is not one the app's picker offers] -> the app's answer lists
-  the ids it offers; `model.md` has the orchestrator use the listed id for the same model, or
-  report it and carry on. sj checks only that the value is shaped like a model name.
+- [A model id in `specjutsu.toml` is not one the app's picker offers] -> the app refuses it, and a
+  refusal is reported in one line while the batch carries on; the user corrects the id. The
+  orchestrator does not pick another id by itself. sj checks only that the value is shaped like a
+  model name.
 - [One confirmation per feature when `feature_model` is higher than the orchestrator's] -> the
   price of not capping features; a project that minds leaves `feature_model` unset.
 - [A feature session ignores "on go" and starts the chain] -> the change still lands from its
