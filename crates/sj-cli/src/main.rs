@@ -1567,7 +1567,7 @@ fn git_commit_msg(root: &Path, file: Option<PathBuf>) -> ExitCode {
 
 /// The top level of the repository holding `root`, and its staged paths relative to it,
 /// renames split into a deletion and an addition so the old path is judged too. No paths
-/// while a merge, rebase or cherry-pick is in progress.
+/// while a merge, rebase, cherry-pick or revert is in progress.
 fn staged_paths(root: &Path) -> Result<(PathBuf, Vec<String>)> {
     let git = |args: &[&str]| -> Result<String> {
         let out = std::process::Command::new("git")
@@ -1583,12 +1583,13 @@ fn staged_paths(root: &Path) -> Result<(PathBuf, Vec<String>)> {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     };
     let top = PathBuf::from(git(&["rev-parse", "--show-toplevel"])?.trim_end());
-    // A merge, rebase or cherry-pick is not judged. Its markers live in the per-worktree
-    // git dir, which git reports relative to where it runs.
+    // A merge, rebase, cherry-pick or revert is not judged. Its markers live in the
+    // per-worktree git dir, which git reports relative to where it runs.
     let git_dir = root.join(git(&["rev-parse", "--git-dir"])?.trim_end());
     let replaying = [
         "MERGE_HEAD",
         "CHERRY_PICK_HEAD",
+        "REVERT_HEAD",
         "rebase-merge",
         "rebase-apply",
     ]

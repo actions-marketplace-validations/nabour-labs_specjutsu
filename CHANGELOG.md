@@ -61,11 +61,14 @@ All notable changes are recorded here. The format follows
   tests' spec comments, names, JS/TS `describe` titles and Python markers, in tests the base
   doesn't link to that ID; a link it leaves is listed as `not renumbered: <file>:<line> <test>`.
   `--dry-run` prints `would renumber …`, writes nothing and exits 1 on a clash. An unknown base,
-  a git merge, rebase or cherry-pick in progress, or a clash already archived into `specs/`, exits 2 with nothing
-  written.
+  a git merge, rebase, cherry-pick, revert or `git am` in progress (each named as git names it),
+  or a clash already archived into `specs/`, exits 2 with nothing written.
 - The ledger's `renumbered` record (old ID, new ID, moved tests), appended by `sj ids rebase`:
   `sj ledger` counts the moved tests' earlier records under the new ID, so red-before-green
   survives a renumber. Records of other tests keep the old ID, and nothing earlier is rewritten.
+  A cargo record (`mult::math_002_multiplies`) carries over only when its module path is the
+  moved test's file's module (`tests/it/mult.rs` → `mult`) or a module inside it, so a same-named
+  test in another Rust module keeps the old ID.
   Older `sj` versions skip the record as an unreadable line.
 
 ### Changed
@@ -78,12 +81,14 @@ All notable changes are recorded here. The format follows
   …`. Run `sj update` to get the new text.
 - In `guided` and `strict` mode the edit hook holds source edits while the active change's specs
   differ from its approval (a warning in `advisory`), and `sj verify` and the gate fail on them.
+- `sj hook git pre-commit` and `commit-msg` also skip a commit while a `git revert` is in
+  progress (`REVERT_HEAD`), as they skip merges, rebases and cherry-picks.
 - The `id-taken` and `duplicate-id` fix line in `sj gate` and `sj verify` reads
   `renumber MATH-002 to MATH-003: run sj ids rebase --base main`, and several clashes of one
   prefix get distinct IDs instead of the same one.
 - `sj-finish` step 1 runs `git fetch origin`,
-  `sj ids rebase --base origin/<default branch>`, commit the renumber,
-  `git merge origin/<default branch>`, then `sj verify`; it archives only after that merge. The
+  `sj ids rebase --base origin/<default>`, commit the renumber,
+  `git merge origin/<default>`, then `sj verify`; it archives only after that merge. The
   `sj-finish` subagent runs the rebase when CI or `sj verify` reports `id-taken` or
   `duplicate-id`. The `CLAUDE.md` and `AGENTS.md` blocks name `sj ids rebase` for a scenario ID
   another branch took. Run `sj update` to get the new text.

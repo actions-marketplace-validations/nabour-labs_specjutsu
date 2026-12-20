@@ -9,9 +9,8 @@ use anyhow::{Context, Result};
 use regex::Regex;
 
 use crate::config::Config;
-use crate::gate::base_spec_root;
 use crate::git::Git;
-use crate::spec::{self, Scenario};
+use crate::spec::{self, base_spec_root, Scenario};
 use crate::{testscan, trace};
 
 /// One ID `sj ids rebase` renumbered.
@@ -282,9 +281,11 @@ pub fn rebase(
     })
 }
 
-/// The merge, rebase or cherry-pick in progress, if any (IDS-044), from its markers in the
-/// per-worktree git dir. Their paths are asked of git, not built on `.git/`: in a worktree
-/// `.git` is a file. A failing git command is an error, not "none in progress".
+/// The merge, rebase, git am, cherry-pick or revert in progress, if any (IDS-044, IDS-046,
+/// IDS-058, IDS-059, IDS-060), from its markers in the per-worktree git dir. Their paths are
+/// asked of git, not built on `.git/`: in a worktree `.git` is a file. `rebase-apply` serves
+/// both a rebase and a `git am`; git writes `rebase-apply/applying` only for `git am`. A
+/// failing git command is an error, not "none in progress".
 fn in_progress(root: &Path, git: &Git) -> Result<Option<&'static str>> {
     let markers = [
         ("MERGE_HEAD", "a merge"),
@@ -292,10 +293,15 @@ fn in_progress(root: &Path, git: &Git) -> Result<Option<&'static str>> {
         ("rebase-merge", "a rebase"),
         ("rebase-apply", "a rebase"),
         ("CHERRY_PICK_HEAD", "a cherry-pick"),
+        ("REVERT_HEAD", "a revert"),
     ];
     for (marker, what) in markers {
         let rel = git.run(&["rev-parse", "--git-path", marker])?;
-        if root.join(rel.trim_end()).exists() {
+        let path = root.join(rel.trim_end());
+        if path.exists() {
+            if marker == "rebase-apply" && path.join("applying").exists() {
+                return Ok(Some("a git am"));
+            }
             return Ok(Some(what));
         }
     }

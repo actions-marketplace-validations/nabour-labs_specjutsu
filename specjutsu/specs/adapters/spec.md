@@ -453,8 +453,8 @@ nothing and exit 0. A failure to run `git` at all SHALL still be an error.
 file is blocked, it SHALL print `specjutsu: <path>: <reason>` on stderr for each blocked file, then
 `specjutsu: to commit anyway, git commit --no-verify`, and exit 1. In `advisory` mode it SHALL
 print the same lines for warned files and exit 0. Unstaged and untracked files SHALL NOT be
-judged. During a merge, rebase or cherry-pick (`MERGE_HEAD`, `CHERRY_PICK_HEAD`, `rebase-merge/`
-or `rebase-apply/` in the git directory) it SHALL exit 0 without judging. Any internal error SHALL
+judged. During a merge, rebase, cherry-pick or revert (`MERGE_HEAD`, `CHERRY_PICK_HEAD`, `REVERT_HEAD`,
+`rebase-merge/` or `rebase-apply/` in the git directory) it SHALL exit 0 without judging. Any internal error SHALL
 exit 0 with a warning; the installed block SHALL let the commit through with a warning when `sj`
 is not on `PATH`.
 
@@ -481,6 +481,10 @@ is not on `PATH`.
 #### Scenario: ADAPT-073 A broken setup never blocks a commit
 - **WHEN** `specjutsu.toml` is not valid TOML and `src/auth.rs` is staged, and separately `git commit` runs the installed hook with no `sj` on `PATH`
 - **THEN** both let the commit through, each printing a warning
+
+#### Scenario: ADAPT-120 A revert in progress is not judged
+- **WHEN** `REVERT_HEAD` exists in the git directory and `src/auth.rs` is staged with AUTH-005 unproven
+- **THEN** `sj hook git pre-commit` exits 0 and prints nothing
 
 ### Requirement: sj doctor reports the git hook
 `sj doctor` SHALL print `git: hook` when the block is installed, among the agent lines. When at
@@ -593,7 +597,7 @@ project's specs or open changes, every staged source file SHALL be judged by tho
 the active task's: each ID needs a red run, with the exemptions of the pre-edit decision, and an
 ID that no scenario has SHALL be refused as `no scenario <ID>`. Any other subject SHALL get the
 decision `sj hook git pre-commit` makes. Modes, project lookup, output lines, exit codes, the
-merge, rebase and cherry-pick skip and the handling of internal errors SHALL be those of
+merge, rebase, cherry-pick and revert skip and the handling of internal errors SHALL be those of
 `sj hook git pre-commit`.
 
 #### Scenario: ADAPT-089 A named scenario with no red run is refused
