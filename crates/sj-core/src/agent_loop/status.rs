@@ -1,12 +1,13 @@
 //! `sj status`: where each open change stands.
 
+use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 
 use anyhow::Result;
 use serde::Serialize;
 
 use super::{targets, Evidence, Ledger};
-use crate::authoring::{self, approval, Change};
+use crate::authoring::{self, approval, archive, Change};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Scenarios {
@@ -124,15 +125,33 @@ pub struct WorktreeStatus {
     /// order; what [`overlaps`] compares. Not part of the JSON.
     #[serde(skip)]
     pub files: Vec<(String, Vec<String>)>,
+    /// Each open change's name and the requirements its delta edits in place, as (capability,
+    /// name); compared like `files`. Not part of the JSON.
+    #[serde(skip)]
+    pub edits: Vec<(String, Vec<(String, String)>)>,
 }
 
-/// Two changes in different worktrees whose `Files:` globs overlap (LOOP-183).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+/// Two changes in different worktrees that may collide, and where.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub struct Overlap {
     /// The two changes, in name order.
     pub changes: [String; 2],
-    /// The overlapping glob of each, in the same order.
-    pub globs: [String; 2],
+    #[serde(flatten)]
+    pub on: OverlapOn,
+}
+
+/// What two changes overlap on.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(untagged)]
+pub enum OverlapOn {
+    /// Their `Files:` globs: the overlapping glob of each, in the order of the changes
+    /// (LOOP-183).
+    Files { globs: [String; 2] },
+    /// A requirement both edit in place (LOOP-214).
+    Requirement {
+        capability: String,
+        requirement: String,
+    },
 }
 
 /// Whether two `Files:` globs may match the same path: the part of one before its first
@@ -143,31 +162,58 @@ pub fn globs_overlap(a: &str, b: &str) -> bool {
     a.starts_with(&b) || b.starts_with(&a)
 }
 
-/// Every overlapping glob pair between different open changes of different worktrees, in
-/// worktree order. Changes in the same worktree are never compared, nor a change with
-/// itself in another checkout (a stacked branch). Each pair names its changes in name order.
+/// Every overlap between different open changes of different worktrees: the `Files:` glob
+/// pairs in worktree order, then the requirements both edit, sorted and each once per pair of
+/// changes. Changes in the same worktree are never compared, nor a change with itself in
+/// another checkout (a stacked branch). Each overlap names its changes in name order.
 pub fn overlaps(worktrees: &[WorktreeStatus]) -> Vec<Overlap> {
+    let mut out = Vec::new();
+    for ((cx, gx), (cy, gy)) in pairs(worktrees, |w| &w.files) {
+        for a in gx {
+            for b in gy.iter().filter(|b| globs_overlap(a, b)) {
+                let mut sides = [(cx, a), (cy, b)];
+                sides.sort_by_key(|(change, _)| *change);
+                out.push(Overlap {
+                    changes: sides.map(|(change, _)| change.clone()),
+                    on: OverlapOn::Files {
+                        globs: sides.map(|(_, glob)| glob.clone()),
+                    },
+                });
+            }
+        }
+    }
+    let mut requirements = BTreeSet::new();
+    for ((cx, ex), (cy, ey)) in pairs(worktrees, |w| &w.edits) {
+        let mut changes = [cx, cy];
+        changes.sort();
+        for (capability, requirement) in ex.iter().filter(|e| ey.contains(e)) {
+            requirements.insert(Overlap {
+                changes: changes.map(String::clone),
+                on: OverlapOn::Requirement {
+                    capability: capability.clone(),
+                    requirement: requirement.clone(),
+                },
+            });
+        }
+    }
+    out.extend(requirements);
+    out
+}
+
+/// A change's name and what one worktree lists for it.
+type Listed<T> = (String, Vec<T>);
+
+/// Each two different changes of different worktrees, in worktree order, with what `items`
+/// lists for them.
+fn pairs<T>(
+    worktrees: &[WorktreeStatus],
+    items: impl Fn(&WorktreeStatus) -> &Vec<Listed<T>>,
+) -> Vec<(&Listed<T>, &Listed<T>)> {
     let mut out = Vec::new();
     for (i, x) in worktrees.iter().enumerate() {
         for y in &worktrees[i + 1..] {
-            for (cx, gx) in &x.files {
-                for (cy, gy) in y.files.iter().filter(|(cy, _)| cy != cx) {
-                    for a in gx {
-                        for b in gy.iter().filter(|b| globs_overlap(a, b)) {
-                            out.push(if cx <= cy {
-                                Overlap {
-                                    changes: [cx.clone(), cy.clone()],
-                                    globs: [a.clone(), b.clone()],
-                                }
-                            } else {
-                                Overlap {
-                                    changes: [cy.clone(), cx.clone()],
-                                    globs: [b.clone(), a.clone()],
-                                }
-                            });
-                        }
-                    }
-                }
+            for a in items(x) {
+                out.extend(items(y).iter().filter(|b| b.0 != a.0).map(|b| (a, b)));
             }
         }
     }
@@ -187,12 +233,16 @@ pub fn without_files(worktrees: &[WorktreeStatus]) -> Vec<String> {
     out
 }
 
-/// `overlap <change> <change>: <glob> ~ <glob>`.
+/// `overlap <change> <change>: ` and `<glob> ~ <glob>` or `requirement <capability>: <name>`.
 pub fn render_overlap(o: &Overlap) -> String {
-    format!(
-        "overlap {} {}: {} ~ {}",
-        o.changes[0], o.changes[1], o.globs[0], o.globs[1]
-    )
+    let on = match &o.on {
+        OverlapOn::Files { globs: [a, b] } => format!("{a} ~ {b}"),
+        OverlapOn::Requirement {
+            capability,
+            requirement,
+        } => format!("requirement {capability}: {requirement}"),
+    };
+    format!("overlap {} {}: {on}", o.changes[0], o.changes[1])
 }
 
 /// Every worktree of `root`'s repository, the main one first, each with the status of its
@@ -216,6 +266,7 @@ pub fn worktrees(root: &Path, spec_root: Option<&Path>) -> Result<Vec<WorktreeSt
                     missing: true,
                     changes: Vec::new(),
                     files: Vec::new(),
+                    edits: Vec::new(),
                 });
             }
             let spec_root = match spec_root {
@@ -237,6 +288,10 @@ pub fn worktrees(root: &Path, spec_root: Option<&Path>) -> Result<Vec<WorktreeSt
                     Ok((c.name.clone(), globs))
                 })
                 .collect::<Result<_>>()?;
+            let edits = open
+                .iter()
+                .map(|c| Ok((c.name.clone(), archive::edited_by(c)?)))
+                .collect::<Result<_>>()?;
             Ok(WorktreeStatus {
                 path: relative(&project, &here),
                 branch: w.branch,
@@ -244,6 +299,7 @@ pub fn worktrees(root: &Path, spec_root: Option<&Path>) -> Result<Vec<WorktreeSt
                 missing: false,
                 changes: status_of_changes(&project, &open)?,
                 files,
+                edits,
             })
         })
         .collect()
