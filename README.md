@@ -2621,7 +2621,7 @@ next, and each runs on the model of its stage in [`[models]`](#models-per-stage)
 | 2. Specify | `sj-propose` | `proposal.md`, delta specs whose scenarios (with IDs) are the acceptance criteria, `design.md` | `explore` |
 | 3. Clarify | `sj-clarify` | no `[NEEDS CLARIFICATION]` markers left, no decision hidden in a `(no-scenario: …)` task | `explore` |
 | 4. Plan | `sj-propose` | `tasks.md`, checked by `sj spec validate` and `sj spec check`; with `[review] plan = true`, a plan review before any test | `explore`, plan review on `review` |
-| 5. Approve | `sj-propose` or `sj-clarify` | your yes, recorded by `sj spec approve` in `changes/<change>/approval`; `sj-apply` stops while `sj status` shows `approval: unapproved` or `approval: changed` | `explore` |
+| 5. Approve | `sj-propose` or `sj-clarify` | your yes, recorded by `sj spec approve` in `changes/<change>/approval`; `sj-apply` stops and asks you when `sj status` shows `approval: changed`, and on `approval: unapproved` only in `strict` mode | `explore` |
 | 6. Red | `sj-apply` → `sj-tests` | the task's failing tests, a red run, a `test(<ID>): red` commit | `tests` |
 | 7. Green | `sj-apply` → `sj-implement` | the code that makes them pass without editing them, a `feat(<ID>): green` commit | `implement` |
 | 8. Review | `sj-apply` → `sj-review`, then `sj-review` over the change | `APPROVED` per task and for the whole diff, as `[review]` sets | `review` |

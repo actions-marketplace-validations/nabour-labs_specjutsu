@@ -69,8 +69,9 @@ All notable changes are recorded here. The format follows
 
 ### Changed
 - The lifecycle has an approve step: `sj-propose` and `sj-clarify` ask the user to approve once
-  `sj spec check` is clean and run `sj spec approve` only on their yes, and `sj-apply` stops while
-  `sj status` shows `approval: unapproved` or `approval: changed`. The `CLAUDE.md` block reads
+  `sj spec check` is clean and run `sj spec approve` only on their yes, and `sj-apply` stops and asks
+  the user when `sj status` shows `approval: changed`, and on `approval: unapproved` only in
+  `strict` mode. The `CLAUDE.md` block reads
   `sj-explore → sj-propose → sj-clarify → approve → sj-apply (tests → implement → review) →
   sj-review → sj-finish`, the `AGENTS.md` block `explore → propose → clarify → approve → tests →
   …`. Run `sj update` to get the new text.
