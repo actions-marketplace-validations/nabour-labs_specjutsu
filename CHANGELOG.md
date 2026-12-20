@@ -74,7 +74,8 @@ All notable changes are recorded here. The format follows
   one object with a `worktrees` array and the arrays below.
 - `sj status --worktrees` also names a requirement two changes both modify, remove or rename
   (`overlap a b: requirement <capability>: <name>`) and files a branch changed without listing
-  them (`overlap a b: changed <paths>`), also for a change archived on an unmerged branch. A
+  them (`overlap a b: changed <paths>`), also for a change archived on an unmerged branch, where
+  every changed file counts. A
   worktree it can't compare gets a `changed files not compared` line with the reason. `--json`
   gives `overlaps` (each with a `kind`), `shared`, `no_files` and `not_compared`.
 - `[overlap] shared` in `specjutsu.toml` lists files that parallel changes may both edit, such as

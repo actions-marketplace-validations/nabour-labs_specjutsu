@@ -43,7 +43,7 @@ checkout on the default branch, in the desktop app (session tools).
 - A feature starts only once its dependencies are merged. At most the user's parallel limit
   run at once, 3 if the user gave none.
 - Before a start, run `sj status --worktrees --planned <glob>`, one `--planned` per expected
-  file (quoted, from the project root). Hold while an `overlap planned` line names a running
+  file (quoted, from the root, no `./`). Hold while an `overlap planned` line names a running
   feature, until that one merges. If a running feature has no change yet, or `no Files:` or
   `not compared` leaves it unknown, compare expected files yourself and hold on an overlap
   outside `[overlap] shared`. A `shared` line holds nothing.
@@ -112,4 +112,4 @@ session for each batch (every event re-reads the conversation), then stop.
 - Never merge a PR that is not green. Never release or deploy.
 - Send out-of-scope findings to the feature that owns the area, or to the user.
 - One line per event; summaries only when asked or at the end.
-<!-- specjutsu:generated 11774210089fa967 -->
+<!-- specjutsu:generated b3ba7512ab52bf5a -->

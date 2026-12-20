@@ -1267,7 +1267,8 @@ packages and test suites the project has. Without one, every command uses
 It may also set the model per stage of the skill chain and when changes are
 reviewed, in `[models]` and `[review]`; see [Models per stage](#models-per-stage). `[orchestrate]`
 holds `sj-orchestrate`'s settings: usage recording, off by default, and the model its own
-session and its feature sessions run on.
+session and its feature sessions run on. `[overlap]` lists the files that parallel changes may
+both edit; see `sj status --worktrees` under [The agent loop](#the-agent-loop).
 
 Nobody should write it by hand. `sj init` writes it for a new project. `sj adopt`
 reads an existing one's manifests (Cargo, pnpm, npm and yarn workspaces,
@@ -2265,7 +2266,8 @@ takes `--json`, except `sj task done`.
     Each holds a full copy of it, so the one archived second would undo the first one's edit.
     Two changes that only add requirements to one capability don't overlap.
   - `changed <paths>`: files a branch changed, committed or not, that its change's `Files:` lines
-    don't list, and that the other change lists or changed too. Files under the spec root don't
+    don't list, and that the other change lists or changed too. For an archived change every
+    file its branch changed counts, listed or not. Files under the spec root don't
     count. "Changed" is measured from the merge-base with the base `sj next` uses by default.
 
   A worktree whose changed files can't be compared is named with the reason: `it works on a, s`
@@ -2286,8 +2288,8 @@ takes `--json`, except `sj task done`.
   before committing the table.
 
   **Before a change exists,** `--planned <glob>` (repeatable) checks the files you expect a
-  feature to touch against every worktree's changes, and prints only that. Write the globs as in
-  a `Files:` line, from the project root with no leading `./`, and quote them:
+  feature to touch against every worktree's changes, without the worktree blocks. Write the
+  globs as in a `Files:` line, from the project root with no leading `./`, and quote them:
 
   ```
   $ sj status --worktrees --planned 'src/ids*' --planned CHANGELOG.md
@@ -2295,8 +2297,9 @@ takes `--json`, except `sj task done`.
   shared planned a: CHANGELOG.md
   ```
 
-  It prints `no overlap with planned` when no `overlap` line names it. It needs `--worktrees` and
-  can't be combined with `--json`.
+  It prints `no overlap with planned` when there is no `overlap` line. The `no Files:` and
+  `changed files not compared` lines still follow, and that all-clear doesn't cover the changes
+  they name. `--planned` needs `--worktrees` and can't be combined with `--json`.
 
   `--worktrees --json` prints one object:
 
