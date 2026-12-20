@@ -2256,7 +2256,7 @@ takes `--json`, except `sj task done`.
   `files: <globs>` after the task line (the group's scope, not the changed
   files); `--json` has it as `task_files`. A `review:` line before
   `principles` gives the project's review settings, such as
-  `review: per-task, final, 3 rounds` (`review` in `--json`). `final` is left out
+  `review: plan, per-task, final, 3 rounds` (`review` in `--json`). `final` is left out
   when `per_task` is on and the change has exactly one task that names a scenario; see
   [Models per stage](#models-per-stage).
   `--parallel` lists the open tasks marked `[P]` in batches whose tests share no
@@ -2631,7 +2631,7 @@ next, and each runs on the model of its stage in [`[models]`](#models-per-stage)
 | 1. Explore | `sj-explore` | an agreed direction: the problem, two or three options, the one chosen | `explore` |
 | 2. Specify | `sj-propose` | `proposal.md`, delta specs whose scenarios (with IDs) are the acceptance criteria, `design.md` | `explore` |
 | 3. Clarify | `sj-clarify` | no `[NEEDS CLARIFICATION]` markers left, no decision hidden in a `(no-scenario: …)` task | `explore` |
-| 4. Plan | `sj-propose` | `tasks.md`, checked by `sj spec validate` and `sj spec check`; with `[review] plan = true`, a plan review before any test | `explore`, plan review on `review` |
+| 4. Plan | `sj-propose` | `tasks.md`, checked by `sj spec validate` and `sj spec check`; then a plan review before any test, unless `[review] plan = false` | `explore`, plan review on `review` |
 | 5. Approve | `sj-propose` or `sj-clarify` | your yes, recorded by `sj spec approve` in `changes/<change>/approval`; `sj-apply` stops and asks you when `sj status` shows `approval: changed`, and on `approval: unapproved` only in `strict` mode | `explore` |
 | 6. Red | `sj-apply` → `sj-tests` | the task's failing tests, a red run, a `test(<ID>): red` commit | `tests` |
 | 7. Green | `sj-apply` → `sj-implement` | the code that makes them pass without editing them, a `feat(<ID>): green` commit | `implement` |
@@ -2771,7 +2771,7 @@ implement = { model = "sonnet", effort = "medium" } # sj-implement: makes red te
 finish    = { model = "sonnet", effort = "low" }    # sj-verify, sj-finish, the sj-finish agent
 
 [review]
-plan       = false  # review scenarios, coverage and task order before any test
+plan       = true   # review scenarios, coverage and task order before any test
 per_task   = true   # a fresh reviewer after each task
 final      = true   # one sj-review over the whole diff at the end
 max_rounds = 3      # fix rounds before the user decides, 1 to 10
@@ -2832,7 +2832,8 @@ tests. An older `sj` refuses a `specjutsu.toml` that has `[apply]`, so upgrade e
 before committing the setting.
 
 `[review]` reaches the `sj-apply` controller through `sj next`, which prints
-`review: per-task, final, 3 rounds` (or `plan`, and fewer parts, as configured). With
+`review: plan, per-task, final, 3 rounds` (fewer parts, as configured). The plan review
+runs by default; `plan = false` turns it off. With
 `per_task = false` a task closes on `sj verify` evidence alone and the final review covers
 the whole diff; a `(no-scenario: …)` task that edits source files, a task with
 `pairing: single` and a task reported `DONE_WITH_CONCERNS` are always reviewed. `per_task = false` with `final = false` is
