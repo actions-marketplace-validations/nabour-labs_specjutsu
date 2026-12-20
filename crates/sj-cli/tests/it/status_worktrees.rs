@@ -1007,3 +1007,154 @@ fn loop_225_a_shared_file_leaves_the_changed_line() {
     );
     assert_eq!(shared_lines(&text), ["shared a b: CHANGELOG.md"], "{text}");
 }
+
+/// The lines after the worktree blocks of `text`, in order.
+fn lines_after_blocks(text: &str) -> Vec<&str> {
+    let (_, last) = text
+        .trim_end()
+        .rsplit_once("\n\n")
+        .unwrap_or_else(|| panic!("no lines after the blocks:\n{text}"));
+    last.lines().collect()
+}
+
+// spec: LOOP-219
+#[test]
+fn loop_219_the_lines_have_one_order_and_the_json_names_each_kind() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = checkouts_with_shared(&tmp, r#"["CHANGELOG.md"]"#, &[]);
+    let delta = format!(
+        "## MODIFIED Requirements\n\n{}",
+        requirement("Login tokens expire", "AUTH-001")
+    );
+    worktree_with_delta(&main, "a", "CHANGELOG.md, src/ids.rs", "auth", &delta);
+    worktree_with_delta(
+        &main,
+        "b",
+        "CHANGELOG.md, docs/**, src/ids*",
+        "auth",
+        &delta,
+    );
+    git(
+        &main,
+        &["worktree", "add", "-q", "../app-d", "-b", "spec/d"],
+    );
+    change(
+        &tmp.join("app-d"),
+        "d",
+        &["WORK-301"],
+        "# Tasks\n\n## 1. Work\n\n- [ ] 1.1 Work (WORK-301)\n",
+    );
+
+    // `a` lists src/ids.rs but none of the four docs.
+    let a = tmp.join("app-a");
+    put(&a, "src/ids.rs", "pub fn ids() {}\n");
+    for name in ["a", "b", "c", "d"] {
+        put(&a, &format!("docs/{name}.md"), "# Doc\n");
+    }
+    git(&a, &["add", "-A"]);
+    git(&a, &["commit", "-q", "-m", "work of a"]);
+
+    // Stacked on `spec/a`, so it holds `a` too; src/s.rs meets no glob of `b`.
+    git(
+        &main,
+        &[
+            "worktree", "add", "-q", "../app-s", "-b", "spec/s", "spec/a",
+        ],
+    );
+    let s = tmp.join("app-s");
+    change(
+        &s,
+        "s",
+        &["WORK-201"],
+        "# Tasks\n\n## 1. Work\n\nFiles: src/s.rs\n\n- [ ] 1.1 Work (WORK-201)\n",
+    );
+    put(&s, "src/s.rs", "pub fn s() {}\n");
+    git(&s, &["add", "-A"]);
+    git(&s, &["commit", "-q", "-m", "work of s"]);
+
+    // The glob pair once for each worktree holding `a`, everything else once.
+    let text = worktrees_text(&main);
+    assert_eq!(
+        lines_after_blocks(&text),
+        [
+            "overlap a b: src/ids.rs ~ src/ids*",
+            "overlap a b: src/ids.rs ~ src/ids*",
+            "overlap a b: requirement auth: Login tokens expire",
+            "overlap a b: changed docs/a.md, docs/b.md, docs/c.md +1 more",
+            "shared a b: CHANGELOG.md",
+            "no Files: line in d",
+            "changed files not compared in ../app-s: it works on a, s",
+        ],
+        "{text}"
+    );
+
+    let v = json_out(&main, &["status", "--worktrees", "--json"]);
+    let files = serde_json::json!({
+        "changes": ["a", "b"], "kind": "files", "globs": ["src/ids.rs", "src/ids*"]
+    });
+    assert_eq!(
+        v["overlaps"],
+        serde_json::json!([
+            files,
+            files,
+            {
+                "changes": ["a", "b"],
+                "kind": "requirement",
+                "capability": "auth",
+                "requirement": "Login tokens expire"
+            },
+            {
+                "changes": ["a", "b"],
+                "kind": "changed",
+                "paths": ["docs/a.md", "docs/b.md", "docs/c.md", "docs/d.md"]
+            },
+        ]),
+        "{v}"
+    );
+    assert_eq!(
+        v["shared"],
+        serde_json::json!([{ "changes": ["a", "b"], "paths": ["CHANGELOG.md"] }]),
+        "{v}"
+    );
+    assert_eq!(v["no_files"], serde_json::json!(["d"]), "{v}");
+    assert_eq!(
+        v["not_compared"],
+        serde_json::json!([{ "path": "../app-s", "reason": "it works on a, s" }]),
+        "{v}"
+    );
+}
+
+// spec: LOOP-219
+#[test]
+fn loop_219_requirement_lines_sort_as_text() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = checkouts_with_files(&tmp, &[]);
+    let delta = |id| {
+        format!(
+            "## MODIFIED Requirements\n\n{}",
+            requirement("Login tokens expire", id)
+        )
+    };
+    for name in ["a", "b"] {
+        let globs = format!("src/{name}.rs");
+        worktree_with_delta(&main, name, &globs, "auth", &delta("AUTH-001"));
+        put(
+            &tmp.join(format!("app-{name}")),
+            &format!("openspec/changes/{name}/specs/auth-x/spec.md"),
+            &delta("AUTH-002"),
+        );
+    }
+
+    // `-` sorts before `:`, though `auth` sorts before `auth-x`.
+    let text = worktrees_text(&main);
+    assert_eq!(
+        lines_after_blocks(&text),
+        [
+            "overlap a b: requirement auth-x: Login tokens expire",
+            "overlap a b: requirement auth: Login tokens expire",
+        ],
+        "{text}"
+    );
+}
