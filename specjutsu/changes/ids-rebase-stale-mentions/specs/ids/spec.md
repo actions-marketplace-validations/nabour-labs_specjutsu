@@ -2,8 +2,8 @@
 
 ### Requirement: sj ids rebase names the mentions it leaves
 For each renumber, `sj ids rebase` SHALL print an indented line `still names <OLD>: <file>:<line>`
-for every line that names the old ID as a whole word once its edits are made, in the project's text
-files that git tracks or would track (untracked and not ignored), ordered by file, then line. It
+for every line that names the old ID as a whole word once its edits are made, in the project's UTF-8
+text files that git tracks or would track (untracked and not ignored), ordered by file, then line. It
 SHALL NOT list a line that the same file holds at the tip of `<ref>`, which is the base's own
 mention, nor any line of specjutsu's own files, `.specjutsu/ledger/` and the coverage map, which
 name old IDs by design. It SHALL leave the listed lines unchanged, and they SHALL NOT change the

@@ -1611,10 +1611,10 @@ $ git merge origin/main
   test shares, is named as `  not renumbered: tests/math.test.ts:3 MATH-002 > multiplies`;
   move that test by hand.
 - **It lists the other mentions and doesn't edit them.** `  still names MATH-002: src/mult.rs:1`
-  is a line, such as a source comment, that still holds the old ID in a text file git tracks
-  or would track. The old ID may correctly mean the base's scenario there, so fix by hand the
-  lines that meant the branch's. Lines the same file has on the base tip aren't listed, and
-  the list doesn't change the exit code.
+  is a line, such as a source comment, that still holds the old ID in a UTF-8 text file git
+  tracks or would track. The old ID may correctly mean the base's scenario there, so fix by hand the
+  lines that meant the branch's. Lines the same file has on the base tip aren't listed, nor
+  are specjutsu's own ledger and coverage map, and the list doesn't change the exit code.
 - **The red-before-green proof survives.** A `renumbered` record in the ledger carries
   the moved tests' earlier records to the new ID (see
   [Test runs and the evidence ledger](#test-runs-and-the-evidence-ledger)), so no new red
