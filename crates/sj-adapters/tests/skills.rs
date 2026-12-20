@@ -3821,3 +3821,28 @@ fn skill_104_both_blocks_put_approval_in_the_lifecycle() {
         );
     }
 }
+
+// spec: SKILL-123
+#[test]
+fn skill_123_remote_control_comes_on_first() {
+    const CALL: [&str; 3] = ["`set_remote_control`", "`self`", "`enabled` true"];
+    const FALLBACK: [&str; 3] = ["missing or refused", "tell the user in one line", "go on"];
+    let text = orchestrate_skill();
+    let start = section(text, "start and resume")
+        .unwrap_or_else(|| panic!("sj-orchestrate has no `## Start and resume` section:\n{text}"));
+    let step_1 = items(start)
+        .into_iter()
+        .map(|(_, item)| item)
+        .find(|item| item.trim_start().starts_with("1. "))
+        .unwrap_or_else(|| panic!("the start section has no step 1:\n{start}"));
+    assert_item_with("step 1 of the start section", &step_1, &CALL);
+    for name in CALL {
+        assert_in_order("the start section", start, &[name, "`git pull"]);
+    }
+    assert_item_with("step 1 of the start section", &step_1, &FALLBACK);
+    let flat = flat_lower(&step_1);
+    assert!(
+        flat.contains("don't retry") || flat.contains("not retry"),
+        "step 1 of the start section does not say not to retry:\n{step_1}"
+    );
+}
