@@ -22,7 +22,7 @@ Files: crates/sj-core/src/gate.rs, crates/sj-core/src/gate/**, crates/sj-core/sr
 
 ## 4. Edit hook
 Files: crates/sj-core/src/hook.rs, crates/sj-cli/tests/**
-- [ ] 4.1 Warn on editing an approved delta spec (ADAPT-122)
+- [x] 4.1 Warn on editing an approved delta spec (ADAPT-122)
 - [ ] 4.2 Hold source edits while the specs differ from the approval (ADAPT-123)
 
 ## 5. sj ids rebase
