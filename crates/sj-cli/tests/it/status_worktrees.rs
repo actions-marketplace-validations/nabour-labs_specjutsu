@@ -1158,3 +1158,113 @@ fn loop_219_requirement_lines_sort_as_text() {
         "{text}"
     );
 }
+
+/// `sj <args>` run in `dir`: its exit code, stdout and stderr.
+fn sj(dir: &Path, args: &[&str]) -> (Option<i32>, String, String) {
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    (
+        out.status.code(),
+        String::from_utf8(out.stdout).unwrap(),
+        String::from_utf8(out.stderr).unwrap(),
+    )
+}
+
+// spec: LOOP-220
+#[test]
+fn loop_220_a_planned_feature_that_overlaps_is_named() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = checkouts_with_files(&tmp, &[("a", "src/ids.rs")]);
+    let a = tmp.join("app-a");
+    git(&a, &["add", "-A"]);
+    git(&a, &["commit", "-q", "-m", "change a"]);
+    // `../app-b` holds `a` too, but not the site file that `../app-a` goes on to change.
+    git(
+        &main,
+        &[
+            "worktree", "add", "-q", "../app-b", "-b", "spec/b", "spec/a",
+        ],
+    );
+    let b = tmp.join("app-b");
+    assert!(b.join("openspec/changes/a/tasks.md").is_file());
+    put(&a, "site/index.html", "<h1>App</h1>\n");
+    git(&a, &["add", "-A"]);
+    git(&a, &["commit", "-q", "-m", "site"]);
+    assert!(!b.join("site/index.html").exists());
+
+    let planned = ["--planned", "src/ids*", "--planned", "site/index.html"];
+    let with = |flags: &[&'static str]| [&["status"], flags, &planned].concat();
+
+    // The worktree sj runs in is compared as well, so `../app-a` gives the same lines.
+    for dir in [&main, &a] {
+        let (code, text, err) = sj(dir, &with(&["--worktrees"]));
+        assert_eq!(code, Some(0), "in {}: {text}\n{err}", dir.display());
+        assert_eq!(
+            text,
+            "overlap planned a: src/ids* ~ src/ids.rs\n\
+             overlap planned a: changed site/index.html\n",
+            "in {}",
+            dir.display()
+        );
+    }
+
+    // clap's usage errors exit 2 and name the argument that is missing or in conflict.
+    for (flags, named) in [
+        (&[][..], "--worktrees"),
+        (&["--worktrees", "--json"][..], "--json"),
+    ] {
+        let (code, text, err) = sj(&main, &with(flags));
+        assert_eq!(code, Some(2), "{flags:?}: {text}\n{err}");
+        assert!(text.is_empty(), "{flags:?}: {text}");
+        assert!(
+            err.contains("--planned") && err.contains(named),
+            "{flags:?} doesn't name --planned and {named}: {err}"
+        );
+    }
+}
+
+// spec: LOOP-221
+#[test]
+fn loop_221_a_planned_feature_that_is_clear_is_said_to_be() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = checkouts_with_shared(
+        &tmp,
+        r#"["CHANGELOG.md"]"#,
+        &[("a", "src/ids.rs, CHANGELOG.md")],
+    );
+    git(
+        &main,
+        &["worktree", "add", "-q", "../app-d", "-b", "spec/d"],
+    );
+    change(
+        &tmp.join("app-d"),
+        "d",
+        &["WORK-301"],
+        "# Tasks\n\n## 1. Work\n\n- [ ] 1.1 Work (WORK-301)\n",
+    );
+
+    let (code, text, err) = sj(
+        &main,
+        &[
+            "status",
+            "--worktrees",
+            "--planned",
+            "site/index.html",
+            "--planned",
+            "CHANGELOG.md",
+        ],
+    );
+    assert_eq!(code, Some(0), "{text}\n{err}");
+    assert_eq!(
+        text,
+        "shared planned a: CHANGELOG.md\n\
+         no overlap with planned\n\
+         no Files: line in d\n"
+    );
+}
