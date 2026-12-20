@@ -58,11 +58,12 @@ the change folder and invites hand edits).
 | state       | advisory | guided  | strict  |
 |-------------|----------|---------|---------|
 | spec-changed| warning  | problem | problem |
-| unapproved  | warning  | warning | problem |
+| unapproved  | —        | —       | problem |
 
 A changed spec is the failure this change exists for, so it fails in the default mode. A missing
-approval only warns in `guided`, so the open changes on `main` and on other branches today keep
-passing; projects that want approval required set `strict`.
+approval is not reported in `guided` or `advisory` (clarified: stay silent), so the open changes
+on `main` and on other branches today keep passing without noise; `sj status` still shows
+`approval: unapproved`, and projects that want approval required set `strict`.
 
 Rejected: always a problem (every open change in every repo fails on upgrade); warnings only
 (CI could never stop an edited spec).

@@ -23,8 +23,8 @@ scenario that changed after the user's yes, by ID, with the way to approve it ag
   the changes open at head and those the branch archived, and notes a re-approval on the
   branch of a change the base had already approved.
 - Severity follows `mode`: a changed spec is a problem in `guided` and `strict` and a warning in
-  `advisory`; a change with no approval is a warning in `guided`, a problem in `strict`, and a
-  warning in `advisory`. Existing open changes keep passing in the default mode.
+  `advisory`; a change with no approval is a problem in `strict` and not reported in `guided` or
+  `advisory`. Existing open changes keep passing, silently, in the default mode.
 - Changes marked `Size: small` (`sj spec new --small`) or `Kind: bug` (`sj spec new --bug`,
   used by sj-debug) skip the check.
 - `sj status` shows a change's approval state; `sj next` warns at the top when the active
@@ -71,6 +71,8 @@ None.
   `<ID> <hash>` line per scenario; not an approval commit.
 - How strict is the check? → It follows `mode`: spec-changed is a problem in guided and strict,
   a warning in advisory; unapproved is a problem only in strict.
+- Should guided mode stay silent about unapproved changes, and only report specs edited after
+  approval? → Stay silent (unapproved is reported only in strict; advisory is silent too).
 - What does approval cover? → Delta-spec scenarios and REMOVED requirements only; not tasks,
   design or proposal.
 - Which paths skip it, and may the agent run `sj spec approve`? → `Size: small` and `Kind: bug`

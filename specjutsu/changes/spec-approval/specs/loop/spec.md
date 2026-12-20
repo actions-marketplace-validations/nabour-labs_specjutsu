@@ -11,7 +11,8 @@ A change with no `approval` file SHALL be reported as
 that is neither the header, the `approved` line, `<ID> <16 hex digits>` nor
 `removed <capability>: <name>` SHALL be reported as `spec-changed <change>: approval line <n>
 unreadable`. In mode `guided` and `strict` `spec-changed` SHALL be a problem; in `advisory` a
-warning. `unapproved` SHALL be a problem in `strict` and a warning otherwise. Changes whose
+warning. `unapproved` SHALL be a problem in `strict`, and nothing SHALL be printed for it in `guided` or
+`advisory`. Changes whose
 proposal has `Size: small` or `Kind: bug` SHALL be skipped. `sj verify --json` SHALL give each
 problem or warning kind `spec-changed` or `unapproved`, the change name and the IDs.
 
@@ -33,10 +34,11 @@ problem or warning kind `spec-changed` or `unapproved`, the change name and the 
 #### Scenario: LOOP-207 A change with no approval follows the mode
 - **WHEN** change `add-oauth-login` has no `approval` file, every other check passes, and
   `sj verify` runs once in mode `guided` and once in mode `strict`
-- **THEN** in `guided` it prints the warning
+- **THEN** in `guided` it prints no line containing `unapproved` and prints `verify: ok`, and
+  exits 0
+- **AND** in `strict` it prints the problem
   `unapproved add-oauth-login (run sj spec approve add-oauth-login once the user agrees)` and
-  `verify: ok`, and exits 0
-- **AND** in `strict` it prints the same line as a problem and exits 1
+  exits 1
 
 #### Scenario: LOOP-208 Advisory mode only warns about a changed spec
 - **WHEN** mode is `advisory` and the change of LOOP-205 runs `sj verify` with every other

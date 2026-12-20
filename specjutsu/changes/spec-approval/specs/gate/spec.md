@@ -22,9 +22,9 @@ head approval changed against the base approval; it SHALL NOT fail on it.
 #### Scenario: GATE-192 An unapproved change fails the gate only in strict mode
 - **WHEN** branch `feature` adds open change `add-oauth-login` with no approval, every other rule
   passes, and `sj gate --base main` runs once in mode `guided` and once in mode `strict`
-- **THEN** in `guided` it prints the warning `unapproved add-oauth-login (run sj spec approve
-  add-oauth-login once the user agrees)` and passes
-- **AND** in `strict` it fails with that line
+- **THEN** in `guided` it prints no line containing `unapproved` and passes
+- **AND** in `strict` it fails with `unapproved add-oauth-login (run sj spec approve
+  add-oauth-login once the user agrees)`
 
 #### Scenario: GATE-193 A re-approval on the branch is shown to reviewers
 - **WHEN** `main` has open change `add-oauth-login` approved with AUTH-005 and AUTH-006, branch
