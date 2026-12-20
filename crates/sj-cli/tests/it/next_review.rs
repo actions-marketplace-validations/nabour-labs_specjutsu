@@ -48,6 +48,14 @@ fn loop_106_default_review_settings() {
     let out = stdout(dir.path(), &["next", "demo"]);
     assert!(
         out.lines()
+            .any(|l| l == "review: plan, per-task, final, 3 rounds"),
+        "{out}"
+    );
+
+    let dir = project("\n[review]\nplan = false\n");
+    let out = stdout(dir.path(), &["next", "demo"]);
+    assert!(
+        out.lines()
             .any(|l| l == "review: per-task, final, 3 rounds"),
         "{out}"
     );
@@ -84,7 +92,7 @@ fn loop_144_a_one_task_change_needs_no_final_review() {
     std::fs::write(&tasks, one).unwrap();
     let out = stdout(root, &["next", "fix-typo"]);
     assert!(
-        out.lines().any(|l| l == "review: per-task, 3 rounds"),
+        out.lines().any(|l| l == "review: plan, per-task, 3 rounds"),
         "{out}"
     );
     let json: serde_json::Value =
@@ -99,7 +107,7 @@ fn loop_144_a_one_task_change_needs_no_final_review() {
     let out = stdout(root, &["next", "fix-typo"]);
     assert!(
         out.lines()
-            .any(|l| l == "review: per-task, final, 3 rounds"),
+            .any(|l| l == "review: plan, per-task, final, 3 rounds"),
         "{out}"
     );
 
@@ -110,7 +118,10 @@ fn loop_144_a_one_task_change_needs_no_final_review() {
     )
     .unwrap();
     let out = stdout(root, &["next", "fix-typo"]);
-    assert!(out.lines().any(|l| l == "review: final, 3 rounds"), "{out}");
+    assert!(
+        out.lines().any(|l| l == "review: plan, final, 3 rounds"),
+        "{out}"
+    );
 
     std::fs::write(&config, "schema = 1\nmode = \"guided\"\n").unwrap();
     std::fs::write(
@@ -121,7 +132,7 @@ fn loop_144_a_one_task_change_needs_no_final_review() {
     let out = stdout(root, &["next", "fix-typo"]);
     assert!(
         out.lines()
-            .any(|l| l == "review: per-task, final, 3 rounds"),
+            .any(|l| l == "review: plan, per-task, final, 3 rounds"),
         "{out}"
     );
 }
