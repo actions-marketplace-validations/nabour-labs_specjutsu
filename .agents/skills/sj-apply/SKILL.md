@@ -23,12 +23,14 @@ findings with `sj-propose` before any test.
 
 ### 1. Get the task
 
+If `sj status` shows `approval: unapproved` or `approval: changed`, stop and ask the user;
+on a yes, run `sj spec approve <change>`.
+
 Run `sj next <change>`; before a no-scenario task, note `git rev-parse HEAD` for its
 review's `--since`. A brief is `sj next <change> --task <N> --brief <stage>`.
 It fills the stage's prompt (`test-writer-prompt.md`, `implementer-prompt.md`,
-`single-prompt.md`, `task-reviewer-prompt.md`, `re-review-prompt.md`). Send it unchanged:
-append only earlier tasks' interfaces or decisions it can't see in the code, or a
-re-review's findings.
+`single-prompt.md`, `task-reviewer-prompt.md`, `re-review-prompt.md`). Send it unchanged, adding only earlier tasks' interfaces or decisions the code
+doesn't show, or a re-review's findings.
 
 Follow its `pairing:` line. `split`: steps 2 and 3. `single`: send `sj next --brief single`
 to `sj-single` (statuses as in step 3; a wrong committed test goes to `sj-tests`), then step 4.
@@ -56,8 +58,7 @@ Send `sj next --brief implement`. It makes the tests pass without editing them a
 ### 4. Review: a fresh reviewer subagent (when `review:` lists `per-task`)
 
 Start `sj-review` with `sj next --brief review` (`--since` step 1's HEAD for a
-no-scenario task); it must not have seen the work. Add nothing: not the subagents'
-reports, nor what to ignore.
+no-scenario task); it must not have seen the work. Add no subagent reports, nor what to ignore.
 
 Without `per-task`, skip this step unless the task is `single`, is a `(no-scenario: …)` task
 that edits source, or was reported `DONE_WITH_CONCERNS`: those are always reviewed.
@@ -65,15 +66,15 @@ that edits source, or was reported `DONE_WITH_CONCERNS`: those are always review
 ### 5. The fix loop: at most the `review:` rounds (default 3 rounds)
 
 On `CHANGES_REQUESTED`, note `git rev-parse HEAD` and send the findings, as written, to
-`sj-implement` (to `sj-tests` for a finding about a test), never `sj-single`. Then start a fresh
+`sj-implement` (`sj-tests` for a test finding), never `sj-single`. Then start a fresh
 `sj-review` with `sj next --brief re-review --since <that HEAD>`, the findings appended. The
-first review is round 1. If the last round still says `CHANGES_REQUESTED`, stop and tell the user
+first review is round 1. If the last round says `CHANGES_REQUESTED`, stop and tell the user
 the open findings and each side's view. If a finding is wrong, say why next round;
 don't drop it quietly.
 
 ### 6. Close the task
 
-After `APPROVED` (if reviewed), check the evidence yourself:
+After `APPROVED` (if reviewed), check yourself:
 
 ```bash
 sj verify <change>   # no problem line for its scenarios (or, with none, its diff)
@@ -111,8 +112,8 @@ crosses tasks), giving it the `review:` line, over `git diff <base>...HEAD`; wit
 `per-task`, tell it each task was reviewed on its own. Send blocking and should-fix findings
 through the fix loop. Tell the user any finding you won't fix and why. Then `sj-verify`.
 
-Without `final`, a fix made after the task's review (say for `green-on-base`) goes to a
-fresh `sj-review`.
+Without `final`, a fix after the task's review (say for `green-on-base`) goes to a fresh
+`sj-review`.
 
 ## Rationalizations
 
@@ -128,10 +129,9 @@ fresh `sj-review`.
 Go back to the loop if:
 
 - You're writing implementation code, or a green commit changed a test file.
-- You're about to run `sj task done` without `APPROVED` on a task that gets reviewed.
+- You're about to run `sj task done` without `APPROVED` on a reviewed task.
 - Your reviewer prompt contains a subagent's summary or "don't flag".
 - A test you didn't touch fails. Use `sj-debug`.
-- A scenario is wrong or missing. Fix the spec with `sj-propose`.
 - Code with no scenario (a refactor, a build script) needs an exemption line in the
   proposal; ask the user.
-<!-- specjutsu:generated 206ff60cb915665a -->
+<!-- specjutsu:generated ef2ff5f701582b68 -->
