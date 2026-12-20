@@ -70,7 +70,7 @@ Outside a batch, write unanswered proposals and issue-ready reports to
 Commit that file and the approved changes on their own branch, for a follow-up PR. Ask
 before the push and again before opening the PR, as `sj-finish` does.
 
-When there is nothing to record or apply, make no branch and no file.
+When there is nothing to record or apply, make no branch, no PR and no file.
 
 ## In a batch
 

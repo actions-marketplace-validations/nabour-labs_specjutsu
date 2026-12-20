@@ -70,7 +70,7 @@ Outside a batch, write unanswered proposals and issue-ready reports to
 Commit that file and the approved changes on their own branch, for a follow-up PR. Ask
 before the push and again before opening the PR, as `sj-finish` does.
 
-When there is nothing to record or apply, make no branch and no file.
+When there is nothing to record or apply, make no branch, no PR and no file.
 
 ## In a batch
 
@@ -83,4 +83,4 @@ For a feature in a batch with a batch record:
 - Write unanswered proposals and issue-ready reports to the batch record, not to an archive
   file.
 - In a batch, run `sj usage` only when `[orchestrate]` has `usage = true`.
-<!-- specjutsu:generated 7bbde6a0d50f81e7 -->
+<!-- specjutsu:generated e2b489dfc228fc62 -->
