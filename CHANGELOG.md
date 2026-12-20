@@ -56,6 +56,9 @@ All notable changes are recorded here. The format follows
   Older `sj` versions skip the record as an unreadable line.
 
 ### Changed
+- **Breaking:** `[review]` `plan` now defaults to `true`: without a `[review]` table `sj next`
+  prints `review: plan, per-task, final, 3 rounds`, and `sj-apply` runs a plan review before
+  the first task. Set `plan = false` under `[review]` to turn it off.
 - `sj hook git pre-commit` and `commit-msg` also skip a commit while a `git revert` is in
   progress (`REVERT_HEAD`), as they skip merges, rebases and cherry-picks.
 - The `id-taken` and `duplicate-id` fix line in `sj gate` and `sj verify` reads

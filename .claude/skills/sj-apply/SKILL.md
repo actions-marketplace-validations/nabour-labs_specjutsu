@@ -11,7 +11,7 @@ You are the controller: don't write code; hand out tasks, judge reviews, close t
 `specjutsu.toml`'s `[models]`. Without them, use a general subagent, same prompt.
 
 **Review settings.** Follow the `review:` line of `sj next`
-(`review: per-task, final, 3 rounds`): `plan` adds the plan review, `per-task`
+(`review: plan, per-task, final, 3 rounds`): `plan` adds the plan review, `per-task`
 reviews each task, `final` runs the final review, and `<N> rounds` caps each fix loop.
 
 ## Plan review (when `review:` lists `plan`)
@@ -134,4 +134,4 @@ Go back to the loop if:
 - A scenario is wrong or missing. Fix the spec with `sj-propose`.
 - Code with no scenario (a refactor, a build script) needs an exemption line in the
   proposal; ask the user.
-<!-- specjutsu:generated 206ff60cb915665a -->
+<!-- specjutsu:generated 410ddc6b9eb2a087 -->

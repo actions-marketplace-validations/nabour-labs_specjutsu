@@ -11,7 +11,7 @@ You are the controller: don't write code; hand out tasks, judge reviews, close t
 `specjutsu.toml`'s `[models]`. Without them, use a general subagent, same prompt.
 
 **Review settings.** Follow the `review:` line of `sj next`
-(`review: per-task, final, 3 rounds`): `plan` adds the plan review, `per-task`
+(`review: plan, per-task, final, 3 rounds`): `plan` adds the plan review, `per-task`
 reviews each task, `final` runs the final review, and `<N> rounds` caps each fix loop.
 
 ## Plan review (when `review:` lists `plan`)
