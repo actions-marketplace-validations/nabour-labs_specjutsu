@@ -52,6 +52,18 @@ for it, and SHALL print `cannot approve <change>: <reason>` with the fix.
 - **THEN** it prints `cannot approve nope: no open change nope (sj spec list shows open changes)`
   and exits 1
 
+### Requirement: sj spec approve finds a change archived on the branch
+When no open change is named `<change>`, `sj spec approve <change>` SHALL approve the newest
+folder `changes/archive/<YYYY-MM-DD>-<change>/`, the one the gate checks, writing its
+`approval` file the same way, so the gate's fix line for an archived change can be followed.
+
+#### Scenario: SPEC-117 An archived change can be approved again
+- **WHEN** change `add-oauth-login` is archived as `changes/archive/2026-12-19-add-oauth-login/`
+  with an approval whose AUTH-006 hash no longer matches its delta spec, and
+  `sj spec approve add-oauth-login` runs
+- **THEN** it prints `modified AUTH-006` and `approved add-oauth-login: 2 scenarios`, exits 0,
+  and `changes/archive/2026-12-19-add-oauth-login/approval` holds AUTH-006's new hash
+
 ### Requirement: Approving again lists what changed
 When the change already has an approval, `sj spec approve <change>` SHALL print, before the
 `approved` line, one line per difference from the old approval as the gate classifies it:
