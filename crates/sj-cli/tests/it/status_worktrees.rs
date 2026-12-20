@@ -917,3 +917,93 @@ fn loop_224_a_worktree_that_cannot_be_compared_is_named() {
     );
     assert!(overlap_lines(&text).is_empty(), "an overlap line:\n{text}");
 }
+
+/// `<tmp>/app` on `main`, whose committed specjutsu.toml has `[overlap] shared = <shared>`,
+/// and a worktree `../app-<name>` for each change in `files` with its `Files:` globs. Each
+/// change has a capability of its own, so no requirement overlaps.
+fn checkouts_with_shared(tmp: &Path, shared: &str, files: &[(&str, &str)]) -> PathBuf {
+    let main = checkouts_with_files(tmp, &[]);
+    put(
+        &main,
+        "specjutsu.toml",
+        &format!("schema = 1\nmode = \"guided\"\n\n[overlap]\nshared = {shared}\n"),
+    );
+    put(&main, "CHANGELOG.md", "# Changelog\n");
+    git(&main, &["add", "-A"]);
+    git(&main, &["commit", "-q", "-m", "shared files"]);
+
+    for (i, (name, globs)) in files.iter().enumerate() {
+        worktree_with_delta(
+            &main,
+            name,
+            globs,
+            &format!("cap-{name}"),
+            &format!(
+                "## ADDED Requirements\n\n{}",
+                requirement(&format!("Work of {name}"), &format!("AUTH-{:03}", i + 1))
+            ),
+        );
+    }
+    main
+}
+
+/// The `shared` lines of `text`, in order.
+fn shared_lines(text: &str) -> Vec<&str> {
+    text.lines()
+        .map(str::trim)
+        .filter(|l| l.starts_with("shared "))
+        .collect()
+}
+
+// spec: LOOP-218
+#[test]
+fn loop_218_a_shared_file_is_named_apart() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = checkouts_with_shared(
+        &tmp,
+        r#"["CHANGELOG.md", "docs/*.md"]"#,
+        &[
+            ("a", "CHANGELOG.md, docs/a.md, src/**"),
+            ("b", "CHANGELOG.md, docs/**, src/b.rs"),
+        ],
+    );
+
+    let text = worktrees_text(&main);
+    assert_eq!(
+        overlap_lines(&text),
+        ["overlap a b: src/** ~ src/b.rs"],
+        "{text}"
+    );
+    assert_eq!(
+        shared_lines(&text),
+        ["shared a b: CHANGELOG.md, docs/a.md"],
+        "{text}"
+    );
+}
+
+// spec: LOOP-225
+#[test]
+fn loop_225_a_shared_file_leaves_the_changed_line() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = checkouts_with_shared(
+        &tmp,
+        r#"["CHANGELOG.md"]"#,
+        &[("a", "site/**"), ("b", "CHANGELOG.md, src/**")],
+    );
+    // Neither file is in the `Files:` of `a`.
+    let a = tmp.join("app-a");
+    put(&a, "CHANGELOG.md", "# Changelog\n\n- From a.\n");
+    put(&a, "src/a.rs", "pub fn a() {}\n");
+    git(&a, &["add", "CHANGELOG.md", "src/a.rs"]);
+    git(&a, &["commit", "-q", "-m", "work of a"]);
+
+    let text = worktrees_text(&main);
+    assert_eq!(
+        overlap_lines(&text),
+        ["overlap a b: changed src/a.rs"],
+        "{text}"
+    );
+    assert_eq!(shared_lines(&text), ["shared a b: CHANGELOG.md"], "{text}");
+}
