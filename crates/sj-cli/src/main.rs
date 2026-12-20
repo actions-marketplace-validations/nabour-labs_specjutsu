@@ -2882,7 +2882,7 @@ fn status_cmd(change: Option<String>, args: &SpecArgs, json: bool) -> Result<Exi
 fn status_worktrees_cmd(args: &SpecArgs, json: bool) -> Result<ExitCode> {
     use sj_core::agent_loop::status;
     let worktrees = status::worktrees(&args.root, args.spec_root.as_deref())?;
-    let overlaps = status::overlaps(&worktrees);
+    let overlaps = status::overlaps(&worktrees)?;
     if json {
         // One object, so more top-level keys can join `worktrees`.
         let report = serde_json::json!({

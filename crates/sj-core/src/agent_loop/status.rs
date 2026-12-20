@@ -1,13 +1,14 @@
 //! `sj status`: where each open change stands.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 
 use anyhow::Result;
 use serde::Serialize;
 
-use super::{targets, Evidence, Ledger};
+use super::{default_base, targets, watch, Evidence, Ledger};
 use crate::authoring::{self, approval, archive, Change};
+use crate::git::Git;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Scenarios {
@@ -129,6 +130,10 @@ pub struct WorktreeStatus {
     /// name); compared like `files`. Not part of the JSON.
     #[serde(skip)]
     pub edits: Vec<(String, Vec<(String, String)>)>,
+    /// The change the worktree works on and the files its branch changed that its own `Files:`
+    /// globs don't match, sorted; empty when they can't be told. Not part of the JSON.
+    #[serde(skip)]
+    pub changed: Vec<(String, Vec<String>)>,
 }
 
 /// Two changes in different worktrees that may collide, and where.
@@ -152,6 +157,9 @@ pub enum OverlapOn {
         capability: String,
         requirement: String,
     },
+    /// Files one changed without listing them, which the other lists or changed too, sorted
+    /// (LOOP-215).
+    Changed { paths: Vec<String> },
 }
 
 /// Whether two `Files:` globs may match the same path: the part of one before its first
@@ -164,9 +172,9 @@ pub fn globs_overlap(a: &str, b: &str) -> bool {
 
 /// Every overlap between different open changes of different worktrees: the `Files:` glob
 /// pairs in worktree order, then the requirements both edit, sorted and each once per pair of
-/// changes. Changes in the same worktree are never compared, nor a change with itself in
+/// changes, then the unlisted changed files, one per pair of changes. Changes in the same worktree are never compared, nor a change with itself in
 /// another checkout (a stacked branch). Each overlap names its changes in name order.
-pub fn overlaps(worktrees: &[WorktreeStatus]) -> Vec<Overlap> {
+pub fn overlaps(worktrees: &[WorktreeStatus]) -> Result<Vec<Overlap>> {
     let mut out = Vec::new();
     for ((cx, gx), (cy, gy)) in pairs(worktrees, |w| &w.files) {
         for a in gx {
@@ -197,7 +205,49 @@ pub fn overlaps(worktrees: &[WorktreeStatus]) -> Vec<Overlap> {
         }
     }
     out.extend(requirements);
-    out
+    out.extend(
+        changed_overlaps(worktrees)?
+            .into_iter()
+            .map(|(changes, paths)| Overlap {
+                changes,
+                on: OverlapOn::Changed {
+                    paths: paths.into_iter().collect(),
+                },
+            }),
+    );
+    Ok(out)
+}
+
+/// For each pair of changes in different worktrees, the files one changed without listing them
+/// that a `Files:` glob of the other matches, or that the other changed without listing too.
+fn changed_overlaps(
+    worktrees: &[WorktreeStatus],
+) -> Result<BTreeMap<[String; 2], BTreeSet<String>>> {
+    let mut out: BTreeMap<[String; 2], BTreeSet<String>> = BTreeMap::new();
+    let mut add = |a: &String, b: &String, path: &String| {
+        let mut changes = [a.clone(), b.clone()];
+        changes.sort();
+        out.entry(changes).or_default().insert(path.clone());
+    };
+    for (i, x) in worktrees.iter().enumerate() {
+        for (a, paths) in &x.changed {
+            // Both orders of each two worktrees: either side's files may meet the other's globs.
+            for (_, y) in worktrees.iter().enumerate().filter(|(j, _)| *j != i) {
+                for (b, globs) in y.files.iter().filter(|(b, _)| b != a) {
+                    let listed = watch::files_matcher(globs)?;
+                    for p in paths.iter().filter(|p| listed.is_match(p)) {
+                        add(a, b, p);
+                    }
+                }
+                for (b, theirs) in y.changed.iter().filter(|(b, _)| b != a) {
+                    for p in paths.iter().filter(|p| theirs.contains(p)) {
+                        add(a, b, p);
+                    }
+                }
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// A change's name and what one worktree lists for it.
@@ -233,7 +283,11 @@ pub fn without_files(worktrees: &[WorktreeStatus]) -> Vec<String> {
     out
 }
 
-/// `overlap <change> <change>: ` and `<glob> ~ <glob>` or `requirement <capability>: <name>`.
+/// Most paths named on one `changed` line before ` +<n> more`.
+const MAX_PATHS: usize = 3;
+
+/// `overlap <change> <change>: ` and `<glob> ~ <glob>`, `requirement <capability>: <name>` or
+/// `changed <path>, <path>`.
 pub fn render_overlap(o: &Overlap) -> String {
     let on = match &o.on {
         OverlapOn::Files { globs: [a, b] } => format!("{a} ~ {b}"),
@@ -241,6 +295,13 @@ pub fn render_overlap(o: &Overlap) -> String {
             capability,
             requirement,
         } => format!("requirement {capability}: {requirement}"),
+        OverlapOn::Changed { paths } => {
+            let shown = paths[..paths.len().min(MAX_PATHS)].join(", ");
+            match paths.len().saturating_sub(MAX_PATHS) {
+                0 => format!("changed {shown}"),
+                more => format!("changed {shown} +{more} more"),
+            }
+        }
     };
     format!("overlap {} {}: {on}", o.changes[0], o.changes[1])
 }
@@ -251,8 +312,9 @@ pub fn render_overlap(o: &Overlap) -> String {
 /// overrides each one's configured spec root.
 pub fn worktrees(root: &Path, spec_root: Option<&Path>) -> Result<Vec<WorktreeStatus>> {
     let here = root.canonicalize()?;
-    let git = crate::git::Git::new(&here);
+    let git = Git::new(&here);
     let prefix = git.prefix()?;
+    let base = default_base(&here, None);
     git.worktrees()?
         .into_iter()
         .map(|w| {
@@ -267,14 +329,20 @@ pub fn worktrees(root: &Path, spec_root: Option<&Path>) -> Result<Vec<WorktreeSt
                     changes: Vec::new(),
                     files: Vec::new(),
                     edits: Vec::new(),
+                    changed: Vec::new(),
                 });
             }
             let spec_root = match spec_root {
-                Some(s) => project.join(s),
-                None => project.join(crate::config::load(&project)?.spec_root),
+                Some(s) => s.to_path_buf(),
+                None => crate::config::load(&project)?.spec_root.into(),
+            };
+            // An absolute spec root in this project stands for the same folder in each worktree.
+            let spec_root = match canonical(&spec_root).strip_prefix(&here) {
+                Ok(inside) if spec_root.is_absolute() => project.join(inside),
+                _ => project.join(spec_root),
             };
             let open = changes(&spec_root, None)?;
-            let files = open
+            let files: Vec<Listed<String>> = open
                 .iter()
                 .map(|c| {
                     let groups = authoring::task_groups(&c.dir.join("tasks.md"))?;
@@ -292,6 +360,10 @@ pub fn worktrees(root: &Path, spec_root: Option<&Path>) -> Result<Vec<WorktreeSt
                 .iter()
                 .map(|c| Ok((c.name.clone(), archive::edited_by(c)?)))
                 .collect::<Result<_>>()?;
+            let changed = match &base {
+                Some(base) => unlisted_changes(&project, &spec_root, base, &files)?,
+                None => None,
+            };
             Ok(WorktreeStatus {
                 path: relative(&project, &here),
                 branch: w.branch,
@@ -300,9 +372,56 @@ pub fn worktrees(root: &Path, spec_root: Option<&Path>) -> Result<Vec<WorktreeSt
                 changes: status_of_changes(&project, &open)?,
                 files,
                 edits,
+                changed: changed.into_iter().collect(),
             })
         })
         .collect()
+}
+
+/// The open change the worktree at `project` works on, with the files outside the spec root
+/// that differ from the merge-base with `base` and that the change's globs in `files` don't
+/// match. The change is the one whose folder differs too; `None` when there is no merge-base,
+/// or not exactly one such change, or it isn't open.
+fn unlisted_changes(
+    project: &Path,
+    spec_root: &Path,
+    base: &str,
+    files: &[Listed<String>],
+) -> Result<Option<Listed<String>>> {
+    let git = Git::new(project);
+    let Ok(merge_base) = git.merge_base(base, "HEAD") else {
+        return Ok(None);
+    };
+    let differing = match git.changed_files(&merge_base) {
+        Ok(paths) => paths,
+        // A bare repository is listed as a worktree but has no files.
+        Err(_) if !git.is_repo() => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let spec_root = canonical(spec_root);
+    let Ok(specs) = spec_root.strip_prefix(project) else {
+        return Ok(None);
+    };
+    let (in_specs, mut paths): (Vec<String>, Vec<String>) = differing
+        .into_iter()
+        .partition(|p| Path::new(p).starts_with(specs));
+    let open_folder = specs.join("changes");
+    let works_on: BTreeSet<String> = in_specs
+        .iter()
+        .filter_map(|p| {
+            let mut parts = Path::new(p).strip_prefix(&open_folder).ok()?.components();
+            let name = parts.next()?.as_os_str().to_string_lossy().into_owned();
+            // A file right under `changes/` is no change's folder.
+            parts.next().filter(|_| name != "archive").map(|_| name)
+        })
+        .collect();
+    let mut worked = files.iter().filter(|(name, _)| works_on.contains(name));
+    let (1, Some((name, globs))) = (works_on.len(), worked.next()) else {
+        return Ok(None);
+    };
+    let listed = watch::files_matcher(globs)?;
+    paths.retain(|p| !listed.is_match(p));
+    Ok(Some((name.clone(), paths)))
 }
 
 /// `path` canonicalized; for a folder that is gone, its nearest existing ancestor
