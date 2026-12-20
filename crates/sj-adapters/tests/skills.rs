@@ -3182,7 +3182,11 @@ fn skill_110_the_retro_reads_usage_and_pr_comments() {
     assert!(missing.is_empty(), "sj-retro lacks {missing:?}:\n{text}");
     assert_item_with("sj-retro", text, &["gh pr view", "--comments"]);
     // No session found by `sj usage`: the retro goes on without usage.
-    assert_item_with("sj-retro", text, &["sj usage", "no session", "without usage"]);
+    assert_item_with(
+        "sj-retro",
+        text,
+        &["sj usage", "no session", "without usage"],
+    );
     // A `[models]` proposal cites the stage's tokens, or without usage that
     // stage's review rounds or repeated reds.
     assert_item_with(
@@ -3229,6 +3233,34 @@ fn skill_112_open_proposals_and_reports_are_written_down() {
     );
     // Neither the branch nor the PR when there is nothing to record or apply.
     assert_item_with("sj-retro", text, &["nothing to record", "apply", "branch"]);
+}
+
+// spec: SKILL-114
+#[test]
+fn skill_114_in_a_batch_the_record_is_both_input_and_output() {
+    let text = retro_skill();
+    // Input: the `QUESTION`, `BLOCKED` and `note:` messages of the batch record.
+    assert_item_with(
+        "sj-retro",
+        text,
+        &["batch record", "`QUESTION`", "`BLOCKED`", "`note:`"],
+    );
+    // Output: unanswered proposals and reports are written to the batch record.
+    assert_item_with("sj-retro", text, &["batch record", "unanswered", "report"]);
+    assert!(
+        text.contains("sj ledger --root <feature worktree>"),
+        "sj-retro does not name `sj ledger --root <feature worktree>`:\n{text}"
+    );
+    // In a batch, `sj usage` runs only under `usage = true`.
+    assert_item_with(
+        "sj-retro",
+        text,
+        &["batch", "sj usage", "only", "usage = true"],
+    );
+    assert!(
+        !text.contains("sj-orchestrate"),
+        "sj-retro must not name `sj-orchestrate`:\n{text}"
+    );
 }
 
 /// Whitespace-flattened, lower-cased text with backticks and curly quotes as `"`.
