@@ -21,10 +21,11 @@ into config is a separate decision.
   stays the only judge of valid values. Rejected: a new `sj config` command, larger than this needs.
 - **`token_budget` needs `usage = true`.** A budget cannot be kept without counting; refusing the
   combination beats a budget that silently does nothing.
-- **ADDED, not MODIFIED.** `add-sj-orchestrate` is not archived, so its requirements are not in
-  `specs/` yet and cannot be copied as MODIFIED. The new requirements narrow SKILL-077's behaviour.
-  Archive `add-sj-orchestrate` first; if SKILL-077's test then conflicts with the new text, this
-  change rewrites it as MODIFIED before apply.
+- **ADDED for the new rules, MODIFIED for SKILL-077 and SKILL-078.** The usage-off and budget
+  rules are new requirements. `add-sj-orchestrate` was archived while this change was open, so
+  its usage requirements (SKILL-077, SKILL-078) are in `specs/` and said usage is always recorded;
+  this change rewrites them as MODIFIED, conditional on `usage = true` and pointing to `usage.md`.
+  Their tests gain the `usage = true` condition and fail on the base branch, where it is missing.
 - **The usage steps and the budget live in `usage.md`.** The `sj-orchestrate` body reached its
   6,000-byte limit with the usage-off rule, and the budget rule needs about 150 bytes more. Usage
   is off by default, so the reference file `usage.md` carries text most batches never read, and
@@ -34,5 +35,9 @@ into config is a separate decision.
 
 ## Risks / Trade-offs
 
-- [Two requirements describe usage recording until SKILL-077 is modified] → the order above, and the
-  apply step checks the SKILL-077 test still passes.
+- [Two requirements described usage recording] → SKILL-077 and SKILL-078 are MODIFIED here, so
+  `specs/` says one thing after the archive.
+- [The skill body is at its 6,000-byte limit] → wording cut in task 2.1 to make room (the `BLOCKED`
+  example "a purchase", the closing list of the Messages section, "step 1 confirmed the merge")
+  repeats rules stated elsewhere in the skill; a later addition needs another move to a reference
+  file.

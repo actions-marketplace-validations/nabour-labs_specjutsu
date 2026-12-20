@@ -2579,8 +2579,8 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
   [orchestrate]
   usage        = false        # record token usage per feature and per batch (off by default)
   token_budget = 2000000      # tokens per feature before it is held; needs usage = true
-  backlog      = "BACKLOG.md" # a file of waiting work, relative to the repository root
-  issue_label  = "sj"         # GitHub issues with this label are waiting work
+  backlog      = "BACKLOG.md" # checked only, for a later intake step: a file of waiting work
+  issue_label  = "sj"         # checked only, for a later intake step: a GitHub label
   ```
 
   With `usage` false or absent it runs no `sj usage` and records no usage. With `usage = true`
@@ -2588,7 +2588,9 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
   end of the batch. With a `token_budget`, each time it wakes it reads each running feature's
   tokens, holds a feature over the budget and asks you whether to let it go on. A budget
   without `usage = true`, a `usage` that isn't true or false, a budget below 1, an empty
-  `issue_label` and an unknown key are errors.
+  `issue_label` and an unknown key are errors. `backlog` and `issue_label` are only checked for
+  now; nothing reads them yet. An older `sj` refuses a `specjutsu.toml` that has
+  `[orchestrate]`, so upgrade everyone before committing the table.
 - **The batch record** is `.specjutsu/orchestrate/<batch>.md`, never committed: features,
   dependencies, expected files, sessions, branches, PRs, state and usage (if on). Start a fresh
   orchestrator session for each batch; a long one costs more on every event.
