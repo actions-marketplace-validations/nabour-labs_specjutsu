@@ -112,6 +112,18 @@ fn auth_delta(scenarios: &[&str]) -> String {
 /// A cargo project in `mode` whose active task of `add-oauth-login` names AUTH-005 and
 /// AUTH-006, both with a red run, approved, then AUTH-006 edited after approval.
 fn edited_after_approval(mode: &str) -> tempfile::TempDir {
+    let dir = approved_with_red_runs(mode);
+    put(
+        dir.path(),
+        &format!("{CHANGE}/specs/auth/spec.md"),
+        &auth_delta(&[AUTH_005, &AUTH_006.replace("is 200", "is 2xx")]),
+    );
+    dir
+}
+
+/// A cargo project in `mode` whose active task of `add-oauth-login` names AUTH-005 and
+/// AUTH-006, both with a red run, then approved.
+fn approved_with_red_runs(mode: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     put(
@@ -150,11 +162,6 @@ fn edited_after_approval(mode: &str) -> tempfile::TempDir {
     }
     put(root, ".specjutsu/ledger/runs.jsonl", &runs);
     approved::approve(root, "add-oauth-login");
-    put(
-        root,
-        &format!("{CHANGE}/specs/auth/spec.md"),
-        &auth_delta(&[AUTH_005, &AUTH_006.replace("is 200", "is 2xx")]),
-    );
     dir
 }
 
@@ -194,5 +201,30 @@ fn adapt_123_source_edits_are_held_while_the_specs_differ_from_the_approval() {
     assert!(
         ctx.lines().any(|l| l == format!("specjutsu: {HELD}")),
         "{ctx}"
+    );
+}
+
+#[test]
+fn adapt_124_an_unreadable_approval_holds_source_edits_too() {
+    let dir = approved_with_red_runs("guided");
+    let approval = dir.path().join(CHANGE).join("approval");
+    let text = std::fs::read_to_string(&approval).unwrap();
+    let mut lines: Vec<&str> = text.lines().collect();
+    assert!(lines.len() >= 3, "fixture: approval has a line 3:\n{text}");
+    lines[2] = "not a valid line";
+    std::fs::write(&approval, format!("{}\n", lines.join("\n"))).unwrap();
+
+    let out = hook(dir.path())
+        .write_stdin(edit(dir.path(), "src/auth.rs"))
+        .assert()
+        .code(2)
+        .get_output()
+        .clone();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let held = "specs changed since approval: approval line 3 unreadable; \
+                ask the user, then sj spec approve add-oauth-login";
+    assert!(
+        stderr.lines().any(|l| l == held),
+        "no `{held}` line in stderr:\n{stderr}"
     );
 }
