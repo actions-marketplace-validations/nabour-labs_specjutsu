@@ -2882,7 +2882,8 @@ fn status_cmd(change: Option<String>, args: &SpecArgs, json: bool) -> Result<Exi
 fn status_worktrees_cmd(args: &SpecArgs, json: bool) -> Result<ExitCode> {
     use sj_core::agent_loop::status;
     let worktrees = status::worktrees(&args.root, args.spec_root.as_deref())?;
-    let overlaps = status::overlaps(&worktrees)?;
+    let config = sj_core::config::load(&args.root)?;
+    let (overlaps, shared) = status::overlaps(&worktrees, &config.overlap.shared)?;
     let not_compared = status::not_compared(&args.root, &worktrees);
     if json {
         // One object, so more top-level keys can join `worktrees`.
@@ -2903,6 +2904,7 @@ fn status_worktrees_cmd(args: &SpecArgs, json: bool) -> Result<ExitCode> {
         }
     }
     let mut lines: Vec<String> = overlaps.iter().map(status::render_overlap).collect();
+    lines.extend(shared.iter().map(status::render_shared));
     lines.extend(
         status::without_files(&worktrees)
             .iter()
