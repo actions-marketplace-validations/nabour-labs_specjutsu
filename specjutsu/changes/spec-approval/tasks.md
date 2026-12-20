@@ -37,5 +37,5 @@ Files: crates/sj-adapters/assets/**, crates/sj-adapters/tests/**, skills/**, .cl
 
 ## 7. Docs
 Files: README.md, site/manual.html, site/index.html, CHANGELOG.md, CONTRIBUTING.md
-- [ ] 7.1 README and site/manual.html: `sj spec approve`, the approval file, the verify/gate kinds and mode table, the lifecycle step (no-scenario: docs)
-- [ ] 7.2 site/index.html lifecycle and CHANGELOG entry; CONTRIBUTING if it lists the lifecycle (no-scenario: docs)
+- [x] 7.1 README and site/manual.html: `sj spec approve`, the approval file, the verify/gate kinds and mode table, the lifecycle step (no-scenario: docs)
+- [x] 7.2 site/index.html lifecycle and CHANGELOG entry; CONTRIBUTING if it lists the lifecycle (no-scenario: docs)
