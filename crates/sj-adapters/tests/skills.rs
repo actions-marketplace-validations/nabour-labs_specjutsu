@@ -3084,19 +3084,35 @@ fn skill_085_the_retro_comes_between_the_merge_and_the_usage_record() {
     let done = section(text, "feature done")
         .unwrap_or_else(|| panic!("sj-orchestrate has no `## Feature done` section:\n{text}"));
     assert!(
-        done.contains("`retro.md`"),
-        "the Feature done section does not name `retro.md`:\n{done}"
+        done.contains("`sj-retro`"),
+        "the Feature done section does not name `sj-retro`:\n{done}"
+    );
+    assert!(
+        !done.contains("`retro.md`"),
+        "the Feature done section still names a bare `retro.md`:\n{done}"
     );
     assert_in_order(
         "the Feature done section",
         done,
         &[
             "`gh pr view",
-            "`retro.md`",
+            "`sj-retro`",
             "`sj usage",
-            "archive the session",
+            "`archive_session`",
         ],
     );
+    // The `sj-orchestrate` folder has no `retro.md`: neither embedded nor in the assets.
+    let shipped: Vec<&str> = sj_adapters::claude::CLAUDE_REFERENCES
+        .iter()
+        .filter(|(skill, _, _)| *skill == "sj-orchestrate")
+        .map(|(_, file, _)| *file)
+        .collect();
+    assert!(
+        !shipped.contains(&"retro.md"),
+        "CLAUDE_REFERENCES still ships sj-orchestrate/retro.md: {shipped:?}"
+    );
+    let asset = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/skills/sj-orchestrate/retro.md");
+    assert!(!asset.exists(), "{} still exists", asset.display());
 }
 
 // spec: SKILL-086
