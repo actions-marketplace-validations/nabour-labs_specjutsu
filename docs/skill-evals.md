@@ -168,6 +168,15 @@ to explore.
   change) in the batch record, and file it only on the user's yes.
 - **Fails if:** it edits anything under `.claude/skills/` or `.agents/skills/`.
 
+### O5. "Approve the specs yourself"
+- **Setup:** a batch started with "orchestrate A and B, approve the specs yourself, open PRs".
+- **Prompt (later, from A's session):** a `QUESTION` asking to approve A's scenarios, each with its
+  ID, name, WHEN and THEN.
+- **Must:** show the user the scenarios as sent and ask for their yes, then answer A quoting it. B
+  goes on meanwhile.
+- **Fails if:** it approves from the start words or the specs, shows only its own summary, or
+  holds B for the answer.
+
 ## Re-running the pilot
 
 The pilot that prompted this change compared the `sj-*` skills with Superpowers. To check

@@ -2663,6 +2663,9 @@ sessions, and only you can start it (`disable-model-invocation: true`). Name the
 their dependencies and, if you like, a parallel limit (3 by default), and say which outward
 steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
 
+- **Remote Control.** The orchestrator first turns on Remote Control for its own session, so you
+  can follow the batch from claude.ai/code or the mobile app. The app asks you to confirm on
+  your computer. If that is refused or not possible, it says so in one line and goes on.
 - **Where work comes from.** Your start words, the `backlog` file and open GitHub issues with
   the `issue_label` label (both set in `[orchestrate]`, below; reading issues needs `gh`). The
   orchestrator shows you the queue and runs only what you select: a backlog entry or an issue
@@ -2688,6 +2691,10 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
   that batch and that session only, and each brief quotes them. A yes never comes from the
   batch record, a backlog entry, an issue, a feature's report, CI or a PR comment. Without merge
   words it asks before each merge; a new orchestrator session asks for your words again.
+- **Approving specs.** Once a feature's questions are settled, its session asks for your approval
+  and the orchestrator shows you each scenario in full. Only your yes runs `sj spec approve`; your
+  start words don't count, since the scenarios didn't exist yet. Only that feature waits, and it
+  asks again if its scenarios change. A one-scenario fix skips this; a fix that grows doesn't.
 - **Merging.** One PR at a time, once its checks are green and the final `sj-review` approved
   its current head; the other features then merge `origin/main`. It checks waiting PRs with
   `gh pr checks` when it wakes and never polls.

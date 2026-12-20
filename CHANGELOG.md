@@ -42,6 +42,11 @@ All notable changes are recorded here. The format follows
 - `sj init` and `sj adopt` end `specjutsu.toml` with a commented `[orchestrate]` block after the
   commented `[models]` set: `usage = true`, Opus 5.5 at medium for the orchestrator and Fable 5.2
   at high for the features.
+- `sj-orchestrate` turns on Remote Control for its own session as its first step, and goes on
+  without it when that is refused or not possible.
+- In an `sj-orchestrate` batch, only you approve a feature's scenarios: its session asks once
+  after `sj-clarify`, the orchestrator shows you each scenario in full, and your start words
+  never count as that yes. It asks again if the scenarios change. A one-scenario fix skips it.
 - `sj-orchestrate` takes work from your start words, the `[orchestrate] backlog` file and open
   GitHub issues with the `issue_label` label, shows the queue and runs only what you select. It
   sorts each item into a feature, a fix (`sj-debug`, then `sj spec new --small`) or an idea
