@@ -15,7 +15,7 @@ Files: crates/sj-core/src/config.rs, crates/sj-core/src/adopt.rs, crates/sj-core
 
 ## 3. Planned features
 Files: crates/sj-core/src/agent_loop/**, crates/sj-core/tests/**, crates/sj-cli/src/main.rs, crates/sj-cli/tests/it/**
-- [ ] 3.1 `--planned` (LOOP-220, LOOP-221)
+- [x] 3.1 `--planned` (LOOP-220, LOOP-221)
 
 ## 4. The orchestrator uses it
 Files: skills/sj-orchestrate/**, crates/sj-adapters/assets/skills/sj-orchestrate/**, crates/sj-adapters/tests/skills.rs, .claude/skills/sj-orchestrate/**
