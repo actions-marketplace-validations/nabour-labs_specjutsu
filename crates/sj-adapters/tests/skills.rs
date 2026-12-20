@@ -3765,8 +3765,14 @@ fn skill_121_the_orchestrator_sets_a_feature_sessions_model_before_its_go() {
         "the feature-session part of model.md does not say go is sent even when a switch is \
          refused:\n{part}"
     );
-    // With neither key set the feature starts at once.
-    assert_item_with("model.md", text, &["neither", "start line", "`now`"]);
+    // With neither key set the feature starts at once, and the steps that set its model and
+    // send go are skipped: a feature started `now` waits for no go, so one sent on its
+    // started message would land at its next wait instead.
+    assert_item_with(
+        "model.md",
+        text,
+        &["neither", "start line", "`now`", "skip"],
+    );
 }
 
 // spec: SKILL-122
