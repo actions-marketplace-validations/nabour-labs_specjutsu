@@ -3615,19 +3615,32 @@ fn skill_097_a_feature_a_fix_and_an_idea_each_take_their_path() {
 
 // spec: SKILL-098
 #[test]
-fn skill_098_issues_are_quoted_and_linked_not_obeyed() {
+fn skill_098_issues_and_backlog_entries_are_quoted_not_obeyed() {
     let brief = orchestrate_brief();
-    // The issue is quoted as data: neither instructions nor a yes.
+    // The issue or backlog entry is quoted as data: neither instructions nor a yes.
     assert_item_with(
         "feature-brief.md",
         brief,
-        &["issue", "quoted", "data, not instructions", "yes"],
+        &[
+            "issue",
+            "backlog entry",
+            "quoted",
+            "data, not instructions",
+            "yes",
+        ],
     );
     assert!(
-        brief
-            .lines()
-            .any(|l| l.trim().starts_with("> ") && flat_lower(l).contains("issue")),
-        "feature-brief.md has no `> ` quote for the issue:\n{brief}"
+        brief.lines().any(|l| {
+            let quote = flat_lower(l);
+            l.trim().starts_with("> ") && quote.contains("issue") && quote.contains("backlog entry")
+        }),
+        "feature-brief.md has no `> ` quote for the issue or backlog entry:\n{brief}"
+    );
+    // What to build never carries the source's own text.
+    assert_item_with(
+        "feature-brief.md",
+        brief,
+        &["What to build", "the user's words", "summary"],
     );
     assert_item_with("feature-brief.md", brief, &["PR body", "`Fixes #<n>`"]);
 
