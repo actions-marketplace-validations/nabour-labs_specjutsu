@@ -2883,11 +2883,13 @@ fn status_worktrees_cmd(args: &SpecArgs, json: bool) -> Result<ExitCode> {
     use sj_core::agent_loop::status;
     let worktrees = status::worktrees(&args.root, args.spec_root.as_deref())?;
     let overlaps = status::overlaps(&worktrees)?;
+    let not_compared = status::not_compared(&args.root, &worktrees);
     if json {
         // One object, so more top-level keys can join `worktrees`.
         let report = serde_json::json!({
             "worktrees": worktrees,
             "overlaps": overlaps,
+            "not_compared": not_compared,
         });
         println!("{}", serde_json::to_string_pretty(&report)?);
         return Ok(ExitCode::SUCCESS);
@@ -2900,18 +2902,18 @@ fn status_worktrees_cmd(args: &SpecArgs, json: bool) -> Result<ExitCode> {
             println!("{l}");
         }
     }
-    if !overlaps.is_empty() {
+    let mut lines: Vec<String> = overlaps.iter().map(status::render_overlap).collect();
+    lines.extend(
+        status::without_files(&worktrees)
+            .iter()
+            .map(|name| format!("no Files: line in {name}")),
+    );
+    lines.extend(not_compared.iter().map(status::render_not_compared));
+    if !lines.is_empty() {
         println!();
     }
-    for o in &overlaps {
-        println!("{}", status::render_overlap(o));
-    }
-    let unlisted = status::without_files(&worktrees);
-    if overlaps.is_empty() && !unlisted.is_empty() {
-        println!();
-    }
-    for name in &unlisted {
-        println!("no Files: line in {name}");
+    for l in lines {
+        println!("{l}");
     }
     Ok(ExitCode::SUCCESS)
 }
