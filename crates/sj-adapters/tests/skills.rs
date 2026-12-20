@@ -3224,15 +3224,26 @@ fn skill_112_open_proposals_and_reports_are_written_down() {
         "sj-retro does not name `{RETRO}`:\n{text}"
     );
     assert_item_with("sj-retro", text, &[RETRO, "unanswered", "report"]);
-    // That file and the approved changes go on their own branch and PR, each
-    // pushed and opened only when asked.
+    // That file and the approved changes go on their own branch and PR, with
+    // the push and the PR each asked for.
     assert_item_with(
         "sj-retro",
         text,
-        &["own branch", "approved", "push", "pr", "ask"],
+        &[
+            "own branch",
+            "approved",
+            "follow-up pr",
+            "ask",
+            "before the push",
+            "before opening the pr",
+        ],
     );
     // Neither the branch nor the PR when there is nothing to record or apply.
-    assert_item_with("sj-retro", text, &["nothing to record", "apply", "branch"]);
+    assert_item_with(
+        "sj-retro",
+        text,
+        &["nothing to record", "apply", "make no branch", "no pr"],
+    );
 }
 
 // spec: SKILL-114
