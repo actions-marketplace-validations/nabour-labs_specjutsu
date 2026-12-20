@@ -31,6 +31,11 @@ All notable changes are recorded here. The format follows
   specs and open changes and every reservation; `sj spec new` and `sj instructions` offer a
   change its own reserved number first (`next AUTH-006 (reserved)`).
 - `sj spec new` refuses a change name already open in another worktree.
+- `sj-orchestrate` turns on Remote Control for its own session as its first step, and goes on
+  without it when that is refused or not possible.
+- In an `sj-orchestrate` batch, only you approve a feature's scenarios: its session asks once
+  after `sj-clarify`, the orchestrator shows you each scenario in full, and your start words
+  never count as that yes. A one-scenario fix skips it.
 - `sj-orchestrate` takes work from your start words, the `[orchestrate] backlog` file and open
   GitHub issues with the `issue_label` label, shows the queue and runs only what you select. It
   sorts each item into a feature, a fix (`sj-debug`, then `sj spec new --small`) or an idea
