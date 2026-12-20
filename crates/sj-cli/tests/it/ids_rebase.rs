@@ -987,3 +987,52 @@ fn ids_045_a_duplicate_with_a_base_open_change_renumbers_the_branchs_copy() {
         "{out}\n{v}"
     );
 }
+
+#[test]
+fn ids_061_a_source_comment_that_still_names_the_old_id_is_listed() {
+    let repo = forked();
+    let sub_rel = "src/sub.rs";
+    let sub_before = "// Subtracts (MATH-002).\n";
+    on_main(&repo, |r| {
+        r.write(
+            MAIN_SPEC,
+            &math_spec(&[("MATH-001", "Adds"), ("MATH-002", "Subtracts")]),
+        );
+        r.write(sub_rel, sub_before);
+    });
+    let mult_rel = "src/mult.rs";
+    let mult_before = "// Multiplies (MATH-002).\n// Not MATH-0021.\n";
+    repo.add_change("mult", &[("MATH-002", "Multiplies")]);
+    repo.write(mult_rel, mult_before);
+    repo.commit("spec: propose mult");
+    repo.git(&["merge", "-q", "--no-edit", "main"]);
+    assert_eq!(read(&repo, sub_rel), sub_before, "main was not merged");
+
+    let (code, out) = rebase(&repo);
+    assert_eq!(code, 0, "{out}");
+
+    let lines = stdout_lines(&out);
+    let head = lines
+        .iter()
+        .position(|l| *l == "renumbered MATH-002 to MATH-003 (Multiplies)")
+        .unwrap_or_else(|| panic!("no renumbered line:\n{out}"));
+    let under: Vec<&str> = lines[head + 1..]
+        .iter()
+        .take_while(|l| l.starts_with("  "))
+        .map(|l| l.trim())
+        .filter(|l| l.contains("still names"))
+        .collect();
+    assert_eq!(
+        under,
+        ["still names MATH-002: src/mult.rs:1"],
+        "the `still names` lines under the renumbered line:\n{out}"
+    );
+    assert_eq!(
+        out.matches("still names").count(),
+        1,
+        "a `still names` line elsewhere:\n{out}"
+    );
+
+    assert_eq!(read(&repo, mult_rel), mult_before, "{out}");
+    assert_eq!(read(&repo, sub_rel), sub_before, "{out}");
+}
