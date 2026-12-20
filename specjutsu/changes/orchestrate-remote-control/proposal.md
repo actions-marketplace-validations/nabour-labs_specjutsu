@@ -13,10 +13,11 @@ answer itself from the specs or docs. Only the user can approve a spec.
 - `sj-orchestrate`'s first start step turns on Remote Control for its own session, before
   anything else, since the app asks the user to confirm. When that isn't possible it says so in
   one line and goes on.
-- After `sj-clarify`, a feature session asks for approval with a `QUESTION` listing its
-  scenarios, and runs `sj spec approve <change>` only on the user's quoted yes. The orchestrator
-  always takes that question to the user. The fix path skips it, as `Size: small` changes do.
-- README, `site/manual.html` and CHANGELOG describe both.
+- After `sj-clarify`, a feature session asks once for approval with a `QUESTION` giving its
+  scenarios in full, and runs `sj spec approve <change>` only on the user's quoted yes. The
+  orchestrator always takes that question to the user and shows the scenarios as sent. A
+  one-scenario fix skips it, as `Size: small` changes do; a fix that grows doesn't.
+- README, `site/manual.html` and CHANGELOG describe both, and `docs/skill-evals.md` gets an eval.
 
 ## Capabilities
 

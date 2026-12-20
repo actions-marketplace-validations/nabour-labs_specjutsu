@@ -21,7 +21,12 @@ to its start step and to `feature-brief.md`.
   The skill adds that this one is never answered by the orchestrator.
 - **Start words don't approve specs.** They are said before the scenarios exist. Rejected: letting
   "approve the specs yourself" count, which would approve text the user never saw.
-- **The approval comes before `clarified`.** The wait for the orchestrator's go stays last, so a
+- **The user sees the scenarios, not a list of names.** They may be on a phone with no view of the
+  worktree, so the question carries each WHEN and THEN and the orchestrator passes it on as sent.
+- **A fix that grows loses the skip.** `Size: small` would otherwise exempt a larger change from
+  the approval checks too.
+- **The approval comes once, after `sj-clarify` and before `clarified`.** `sj-propose` also ends
+  by asking, which would ask twice, the first time while questions are still open. The wait for the orchestrator's go stays last, so a
   feature that gets its go can start `sj-apply`. Only that feature waits for the answer; the
   others go on.
 - **Room in `SKILL.md`** comes from shortening sentences that repeat another rule or a reference
