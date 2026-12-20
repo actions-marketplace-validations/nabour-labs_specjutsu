@@ -290,7 +290,7 @@ SHALL be a config error. `effort` SHALL be one of `low`, `medium`, `high`, `xhig
 - **THEN** loading it fails with an error that starts `specjutsu.toml: models.review: model `opus 5``
 
 ### Requirement: [review] sets when changes are reviewed
-`specjutsu.toml` MAY have a `[review]` table with `plan` (default false), `per_task` (default
+`specjutsu.toml` MAY have a `[review]` table with `plan` (default true), `per_task` (default
 true), `final` (default true) and `max_rounds` (a whole number from 1 to 10, default 3).
 `per_task = false` together with `final = false` SHALL be a config error, so some review always
 runs.

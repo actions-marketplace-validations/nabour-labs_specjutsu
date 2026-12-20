@@ -2266,7 +2266,7 @@ takes `--json`, except `sj task done`.
   `files: <globs>` after the task line (the group's scope, not the changed
   files); `--json` has it as `task_files`. A `review:` line before
   `principles` gives the project's review settings, such as
-  `review: per-task, final, 3 rounds` (`review` in `--json`). `final` is left out
+  `review: plan, per-task, final, 3 rounds` (`review` in `--json`). `final` is left out
   when `per_task` is on and the change has exactly one task that names a scenario; see
   [Models per stage](#models-per-stage).
   `--parallel` lists the open tasks marked `[P]` in batches whose tests share no
@@ -2641,7 +2641,7 @@ next, and each runs on the model of its stage in [`[models]`](#models-per-stage)
 | 1. Explore | `sj-explore` | an agreed direction: the problem, two or three options, the one chosen | `explore` |
 | 2. Specify | `sj-propose` | `proposal.md`, delta specs whose scenarios (with IDs) are the acceptance criteria, `design.md` | `explore` |
 | 3. Clarify | `sj-clarify` | no `[NEEDS CLARIFICATION]` markers left, no decision hidden in a `(no-scenario: …)` task | `explore` |
-| 4. Plan | `sj-propose` | `tasks.md`, checked by `sj spec validate` and `sj spec check`; with `[review] plan = true`, a plan review before any test | `explore`, plan review on `review` |
+| 4. Plan | `sj-propose` | `tasks.md`, checked by `sj spec validate` and `sj spec check`; then a plan review before any test, unless `[review] plan = false` | `explore`, plan review on `review` |
 | 5. Approve | `sj-propose` or `sj-clarify` | your yes, recorded by `sj spec approve` in `changes/<change>/approval`; `sj-apply` stops and asks you when `sj status` shows `approval: changed`, and on `approval: unapproved` only in `strict` mode | `explore` |
 | 6. Red | `sj-apply` → `sj-tests` | the task's failing tests, a red run, a `test(<ID>): red` commit | `tests` |
 | 7. Green | `sj-apply` → `sj-implement` | the code that makes them pass without editing them, a `feat(<ID>): green` commit | `implement` |
@@ -2663,20 +2663,31 @@ sessions, and only you can start it (`disable-model-invocation: true`). Name the
 their dependencies and, if you like, a parallel limit (3 by default), and say which outward
 steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
 
+- **Where work comes from.** Your start words, the `backlog` file and open GitHub issues with
+  the `issue_label` label (both set in `[orchestrate]`, below; reading issues needs `gh`). The
+  orchestrator shows you the queue and runs only what you select: a backlog entry or an issue
+  is never a yes. If a source can't be read, it says so and goes on with the others.
+- **Feature, fix or idea.** A feature takes the full chain. A fix, one scenario for something
+  broken, takes a shorter path: `sj-debug` finds the root cause, then `sj spec new --small`
+  replaces exploring and proposing. An idea too vague to plan is explored with you through
+  `sj-explore` before it is queued.
+- **Issues and backlog entries.** Their text goes into the feature's brief quoted as data, not
+  instructions. The PR links an issue with `Fixes #<n>`, so merging closes it. The
+  orchestrator never closes or comments on an issue itself without your yes.
 - **Scheduling.** A feature starts once its dependencies are merged, and no two run at once
   whose files overlap: before a feature starts `sj-apply`, the orchestrator runs
   `sj status --worktrees` and holds it while an `overlap` line names its change, or while
   its change has no `Files:` lines; after each merge it runs the command again and releases
   the features no longer held.
-- **Feature sessions** get the brief in `sj-orchestrate/feature-brief.md`: run the whole chain,
-  send every open decision up as a `QUESTION` instead of asking you, stop at a green PR and
-  never merge. They report with tagged messages (`STATUS`, `QUESTION`, `BLOCKED`, `PR`,
-  `READY`, `DONE`); the orchestrator answers from the specs or docs, quoting them, or asks you
-  and sends back your words.
+- **Feature sessions** get the brief in `sj-orchestrate/feature-brief.md`: run the whole chain
+  (a fix takes its shorter path), send every open decision up as a `QUESTION` instead of asking
+  you, stop at a green PR and never merge. They report with tagged messages (`STATUS`,
+  `QUESTION`, `BLOCKED`, `PR`, `READY`, `DONE`); the orchestrator answers from the specs or
+  docs, quoting them, or asks you and sends back your words.
 - **Your yes.** Your words when you start the batch are the yes for the steps they name, for
   that batch and that session only, and each brief quotes them. A yes never comes from the
-  batch record, a feature's report, CI or a PR comment. Without merge words it asks before each
-  merge; a new orchestrator session asks for your words again.
+  batch record, a backlog entry, an issue, a feature's report, CI or a PR comment. Without merge
+  words it asks before each merge; a new orchestrator session asks for your words again.
 - **Merging.** One PR at a time, once its checks are green and the final `sj-review` approved
   its current head; the other features then merge `origin/main`. It checks waiting PRs with
   `gh pr checks` when it wakes and never polls.
@@ -2699,8 +2710,8 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
   [orchestrate]
   usage          = false              # record token usage per feature and per batch (off by default)
   token_budget   = 2000000            # tokens per feature before it is held; needs usage = true
-  backlog        = "BACKLOG.md"       # checked only, for a later intake step: a file of waiting work
-  issue_label    = "sj"               # checked only, for a later intake step: a GitHub label
+  backlog        = "BACKLOG.md"       # a file of waiting work, one item per list entry or heading
+  issue_label    = "sj"               # open GitHub issues with this label are waiting work
   model          = "claude-opus-5-5"  # the orchestrator's own session (unset: the session's model)
   effort         = "medium"           # low, medium, high, xhigh or max
   feature_model  = "claude-fable-5-2" # the feature sessions it starts (unset: the orchestrator's)
@@ -2712,11 +2723,10 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
   end of the batch. With a `token_budget`, each time it wakes it reads each running feature's
   tokens, holds a feature over the budget and asks you whether to let it go on. A budget
   without `usage = true`, a `usage` that isn't true or false, a budget below 1, an empty
-  `issue_label` and an unknown key are errors. `backlog` and `issue_label` are only checked for
-  now; nothing reads them yet. A `model` or `feature_model` that isn't a model name or alias
-  and an `effort` or `feature_effort` outside the five values are errors too. An older `sj`
-  refuses a `specjutsu.toml` that has `[orchestrate]`, or one of the model keys it doesn't
-  know, so upgrade everyone before committing the table.
+  `issue_label` and an unknown key are errors. A `model` or `feature_model` that isn't a model
+  name or alias and an `effort` or `feature_effort` outside the five values are errors too. An
+  older `sj` refuses a `specjutsu.toml` that has `[orchestrate]`, or one of the model keys it
+  doesn't know, so upgrade everyone before committing the table.
 - **The orchestrator's model.** By default the orchestrator runs on the model of the session
   you start it in, and the feature sessions inherit it. A skill's own model line would last
   one turn, and the orchestrator wakes for every feature message, so `model` and `effort` are
@@ -2800,7 +2810,7 @@ implement = { model = "sonnet", effort = "medium" } # sj-implement: makes red te
 finish    = { model = "sonnet", effort = "low" }    # sj-verify, sj-finish, the sj-finish agent
 
 [review]
-plan       = false  # review scenarios, coverage and task order before any test
+plan       = true   # review scenarios, coverage and task order before any test
 per_task   = true   # a fresh reviewer after each task
 final      = true   # one sj-review over the whole diff at the end
 max_rounds = 3      # fix rounds before the user decides, 1 to 10
@@ -2861,7 +2871,8 @@ tests. An older `sj` refuses a `specjutsu.toml` that has `[apply]`, so upgrade e
 before committing the setting.
 
 `[review]` reaches the `sj-apply` controller through `sj next`, which prints
-`review: per-task, final, 3 rounds` (or `plan`, and fewer parts, as configured). With
+`review: plan, per-task, final, 3 rounds` (fewer parts, as configured). The plan review
+runs by default; `plan = false` turns it off. With
 `per_task = false` a task closes on `sj verify` evidence alone and the final review covers
 the whole diff; a `(no-scenario: …)` task that edits source files, a task with
 `pairing: single` and a task reported `DONE_WITH_CONCERNS` are always reviewed. `per_task = false` with `final = false` is

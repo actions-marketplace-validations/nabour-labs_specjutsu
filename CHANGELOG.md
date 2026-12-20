@@ -42,11 +42,15 @@ All notable changes are recorded here. The format follows
 - `sj init` and `sj adopt` end `specjutsu.toml` with a commented `[orchestrate]` block after the
   commented `[models]` set: `usage = true`, Opus 5.5 at medium for the orchestrator and Fable 5.2
   at high for the features.
-- `[orchestrate]` in `specjutsu.toml`: `usage` (off by default) and `token_budget`, plus
-  `backlog` and `issue_label`, which are only validated for now. `sj-orchestrate` reads it at
-  start, runs `sj doctor`, and records `sj usage` only with `usage = true`; with a
-  `token_budget` it holds a feature over the budget and asks the user. The usage steps moved to
-  `sj-orchestrate/usage.md`.
+- `sj-orchestrate` takes work from your start words, the `[orchestrate] backlog` file and open
+  GitHub issues with the `issue_label` label, shows the queue and runs only what you select. It
+  sorts each item into a feature, a fix (`sj-debug`, then `sj spec new --small`) or an idea
+  (`sj-explore` with you first). The text of an issue or a backlog entry is quoted as data,
+  and the PR links an issue with `Fixes #<n>`. The steps are in `sj-orchestrate/intake.md`.
+- `[orchestrate]` in `specjutsu.toml`: `usage` (off by default), `token_budget`, `backlog` and
+  `issue_label`, validated on load. `sj-orchestrate` reads it at start, runs `sj doctor`, and
+  records `sj usage` only with `usage = true`; with a `token_budget` it holds a feature over the
+  budget and asks the user. The usage steps moved to `sj-orchestrate/usage.md`.
 - `sj-orchestrate` reserves each feature's IDs before starting its session, lists them in the
   brief (a worker asks before using an ID outside them) and releases them when it's done.
 - `sj-orchestrate`, a Claude Code skill only you start, runs a batch of features at once: one
@@ -92,6 +96,9 @@ All notable changes are recorded here. The format follows
   Older `sj` versions skip the record as an unreadable line.
 
 ### Changed
+- **Breaking:** `[review]` `plan` now defaults to `true`: without a `[review]` table `sj next`
+  prints `review: plan, per-task, final, 3 rounds`, and `sj-apply` runs a plan review before
+  the first task. Set `plan = false` under `[review]` to turn it off.
 - The lifecycle has an approve step: `sj-propose` and `sj-clarify` ask the user to approve once
   `sj spec check` is clean and run `sj spec approve` only on their yes, and `sj-apply` stops and asks
   the user when `sj status` shows `approval: changed`, and on `approval: unapproved` only in

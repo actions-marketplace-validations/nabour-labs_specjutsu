@@ -118,7 +118,7 @@ pub const MAX_ROUNDS: u32 = 3;
 impl Default for Review {
     fn default() -> Review {
         Review {
-            plan: false,
+            plan: true,
             per_task: true,
             final_review: true,
             max_rounds: MAX_ROUNDS,
