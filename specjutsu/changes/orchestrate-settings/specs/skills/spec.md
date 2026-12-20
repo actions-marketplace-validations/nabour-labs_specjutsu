@@ -18,8 +18,9 @@ in the reference file `sj-orchestrate/usage.md`, which `SKILL.md` names only und
 ### Requirement: sj-orchestrate holds a feature over its token budget
 With `usage = true` and a `token_budget`, each time it wakes the orchestrator SHALL read each running
 feature's tokens with `sj usage --json --session <feature session>`, hold a feature whose total
-passes the budget, and ask the user whether to let it go on. This rule SHALL live in `usage.md`.
+passes the budget, and ask the user whether to let it go on. This rule SHALL live in `usage.md`, and
+`SKILL.md`'s start step SHALL tell it to read `usage.md` under `usage = true`.
 
 #### Scenario: SKILL-117 A feature over budget is held
-- **WHEN** the installed `sj-orchestrate/usage.md` is read
-- **THEN** it names `token_budget`, `sj usage --json --session`, says to hold a feature over the budget and ask the user, and says this applies only with `usage = true`
+- **WHEN** the installed `sj-orchestrate/SKILL.md` and `sj-orchestrate/usage.md` are read
+- **THEN** `SKILL.md`'s start step says, under `usage = true`, to read `usage.md` and follow it each time it wakes, and `usage.md` names `token_budget`, `sj usage --json --session`, says to hold a feature over the budget and ask the user, and says this applies only with `usage = true`
