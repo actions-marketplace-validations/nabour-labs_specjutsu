@@ -1,73 +1,106 @@
 ## ADDED Requirements
 
 ### Requirement: sj status --worktrees names a requirement two changes edit
-`sj status --worktrees` SHALL print `overlap <a> <b>: requirement <capability>: <name>` when open
+`sj status --worktrees` SHALL print `overlap <a> <b>: requirement <capability>: <name>` when two
 changes in different worktrees both have that requirement of that capability under MODIFIED or
-REMOVED, or as the FROM name under RENAMED. Two changes that only add requirements to the same
-capability SHALL NOT overlap for that.
+REMOVED, or as the FROM name under RENAMED. It SHALL compare open changes and the changes archived
+on an unmerged branch. Two changes that only add requirements to the same capability SHALL NOT
+overlap for that.
 
 #### Scenario: LOOP-214 Two changes edit the same requirement
-- **WHEN** change `a` in `../app-a` has `Login tokens expire` of capability `auth` under MODIFIED, change `b` in `../app-b` has it under REMOVED, change `c` in `../app-c` only adds a requirement to `auth`, and no `Files:` globs meet
-- **THEN** `sj status --worktrees` prints `overlap a b: requirement auth: Login tokens expire` and no `overlap` line naming `c`
+- **WHEN** capability `auth` has the requirements `Login tokens expire` and `Logout`; change `a` in `../app-a` has both under MODIFIED; `b` in `../app-b` has the first under REMOVED and renames the second FROM `Logout`; `c` in `../app-c` only adds a requirement to `auth`; and no `Files:` globs meet
+- **THEN** `sj status --worktrees` prints `overlap a b: requirement auth: Login tokens expire` and `overlap a b: requirement auth: Logout`, and no `overlap` line naming `c`
+
+#### Scenario: LOOP-222 A requirement edited by a change archived on an unmerged branch
+- **WHEN** the branch of `a` in `../app-a` archived `a`, whose delta has `Login tokens expire` under MODIFIED, and the open change `b` in `../app-b` has it under MODIFIED too
+- **THEN** `sj status --worktrees` prints `overlap a b: requirement auth: Login tokens expire`, and no longer prints it once the base contains that branch
 
 ### Requirement: sj status --worktrees names files a branch changed without listing them
 For each worktree, `sj status --worktrees` SHALL take the files that differ from its merge-base
-with the base (`--base`, default as `sj next`), uncommitted and untracked ones included, and leave
-out the spec root. They SHALL count for each change whose own folder the worktree also changed,
-under `changes/` or `changes/archive/`, except those the open change's own `Files:` globs match.
-Where they meet a `Files:` glob, or such a file, of another change in another worktree, it SHALL
-print one line per pair of changes and glob, `overlap <a> <b>: <path> (changed in <a>) ~ <glob>`,
-with ` +<n> more` after the first path when there are others, and `(changed in <b>)` after a path
-on the second side. When no base resolves, it SHALL print `changed files not compared: no base
-(pass --base <rev>)` and everything else as usual.
+with the base, committed, uncommitted and untracked, and leave out everything under the spec root.
+They belong to the one change the worktree works on: the one whose folder under `changes/` differs
+too, or whose folder under `changes/archive/` is new since the merge-base. For an open change, the
+files its own `Files:` globs match, as `sj watch` matches them, SHALL be left out, since the globs
+are compared already. Where such a file is matched by a `Files:` glob of another change in another
+worktree, or is such a file of that change too, sj SHALL print one line per pair of changes,
+`overlap <a> <b>: changed <path>, <path>`, the paths sorted and at most three, then ` +<n> more`.
 
-#### Scenario: LOOP-215 An unlisted changed file counts
-- **WHEN** the branch of `a` in `../app-a` changed `README.md`, `docs/a.md` and `docs/b.md` with only `Files: src/a.rs`, and `b` in `../app-b` has `Files: README.md, docs/**`
-- **THEN** `sj status --worktrees` prints `overlap a b: README.md (changed in a) ~ README.md` and `overlap a b: docs/a.md +1 more (changed in a) ~ docs/**`
+#### Scenario: LOOP-215 Unlisted changed files count
+- **WHEN** `a` in `../app-a` has `Files: src/a.rs` and its worktree committed `README.md`, edited the tracked `docs/a.md`, added the untracked `docs/b.md` and `docs/c.md`, and committed `src/a.rs`; `b` in `../app-b` has `Files: README.md, docs/**`; and `c` in `../app-c` has `Files: site/**` and also committed `README.md`
+- **THEN** `sj status --worktrees` prints `overlap a b: changed README.md, docs/a.md, docs/b.md +1 more`, `overlap a c: changed README.md` and `overlap b c: changed README.md`
 
 #### Scenario: LOOP-216 A change archived on an unmerged branch still counts
-- **WHEN** the branch of `a` in `../app-a` changed `src/a.rs` and archived `a`, and `b` in `../app-b` has `Files: src/**`
-- **THEN** `sj status --worktrees` prints `overlap a b: src/a.rs (changed in a) ~ src/**`, and once the base contains that branch it prints no `overlap` line
+- **WHEN** the branch of `a` in `../app-a` changed `src/a.rs` and archived `a`, the branch of `x` in `../app-x` changed `src/x.rs` and only edited the folder of `old`, a change archived before its merge-base, and `b` in `../app-b` has `Files: src/**`
+- **THEN** `sj status --worktrees` prints `overlap a b: changed src/a.rs` and no line naming `old`, and once the base contains the branch of `a` it prints no `overlap` line
 
-#### Scenario: LOOP-217 No base is said, not an error
+### Requirement: sj status --worktrees says which changed files it could not compare
+The base SHALL be `--base`, resolved in the worktree sj runs in, or the default `sj next` uses. A
+`--base` that doesn't resolve SHALL be an error, and `--base` without `--worktrees` a usage error.
+When there is no default base sj SHALL print `changed files not compared: no base (pass --base
+<rev>)`. A worktree whose changed files can't be compared SHALL be named in a line `changed files
+not compared in <path>: <reason>`: `no merge-base with <base>`, or `it works on <a>, <s>` when it
+changed more than one change's folder, as a branch stacked on another does. The rest of the output
+SHALL stay as usual, and the exit code 0.
+
+#### Scenario: LOOP-217 No default base
 - **WHEN** `sj status --worktrees` runs in a repository where none of the default bases resolves, with the changes of LOOP-183
 - **THEN** it prints `changed files not compared: no base (pass --base <rev>)`, still prints the `overlap a b` line of LOOP-183, and exits 0
 
+#### Scenario: LOOP-223 --base picks the base
+- **WHEN** the branches of `a` and `b` both start from branch `next`, which is ahead of `main` by `README.md`, and no `Files:` globs meet
+- **THEN** `sj status --worktrees --base next` prints no `overlap` line, `--base nope` fails with an error naming `nope`, and `sj status --base next` fails as a usage error
+
+#### Scenario: LOOP-224 A worktree that can't be compared is named
+- **WHEN** `s` in `../app-s` is stacked on `spec/a`, whose worktree is `../app-a`, each changed its own file under `src/` and lists it in `Files:`, and the branch in `../app-o` shares no history with `main`
+- **THEN** `sj status --worktrees` prints `changed files not compared in ../app-s: it works on a, s` and `changed files not compared in ../app-o: no merge-base with main`, no `overlap` line, and exits 0
+
 ### Requirement: Shared files do not make an overlap
-A pair SHALL meet only on shared files when one side is a path, or a glob equal to a listed one,
-that `[overlap] shared` of the worktree sj runs in matches. Such a pair SHALL NOT print an
-`overlap` line; sj SHALL print one `shared <a> <b>: <path>, <path>` line per pair of changes
-instead, after the overlaps.
+`[overlap] shared` SHALL be read from the worktree sj runs in. A pair of `Files:` globs SHALL be
+shared, not an `overlap` line, when one side is a path that a listed glob matches, or is written
+exactly as a listed glob. A changed file that a listed glob matches SHALL be taken out before the
+`changed` line is made. sj SHALL print one `shared <a> <b>: <path>, <path>` line per pair of
+changes with that side of each pair and those files, sorted, each once.
 
 #### Scenario: LOOP-218 A shared file is named apart
 - **WHEN** `specjutsu.toml` has `[overlap] shared = ["CHANGELOG.md", "docs/*.md"]`, `a` in `../app-a` has `Files: CHANGELOG.md, docs/a.md, src/**`, and `b` in `../app-b` has `Files: CHANGELOG.md, docs/**, src/b.rs`
 - **THEN** `sj status --worktrees` prints `overlap a b: src/** ~ src/b.rs` as the only `overlap` line, and `shared a b: CHANGELOG.md, docs/a.md`
 
-### Requirement: The worktrees JSON gives each overlap its kind
-In `sj status --worktrees --json` each `overlaps` entry SHALL have `changes` and a `kind`: `files`
-with `globs`; `requirement` with `capability` and `requirement`; or `changed` with `paths` (all of
-them), `changed_in` and `with`. Shared pairs SHALL be in a separate `shared` array with `changes`
-and `paths`.
+#### Scenario: LOOP-225 A shared file leaves the changed line
+- **WHEN** `specjutsu.toml` has `[overlap] shared = ["CHANGELOG.md"]`, `a` in `../app-a` changed `CHANGELOG.md` and `src/a.rs` without listing them, and `b` in `../app-b` has `Files: CHANGELOG.md, src/**`
+- **THEN** `sj status --worktrees` prints `overlap a b: changed src/a.rs` and `shared a b: CHANGELOG.md`
 
-#### Scenario: LOOP-219 JSON kinds
-- **WHEN** the user runs `sj status --worktrees --json` in the setups of LOOP-183, LOOP-214, LOOP-215 and LOOP-218
-- **THEN** the `overlaps` entries have `kind` `files`, `requirement` and `changed` with those fields, the `docs/**` entry's `paths` is `["docs/a.md", "docs/b.md"]`, and the pair on `CHANGELOG.md` is in `shared` and not in `overlaps`
+### Requirement: The worktrees output has one order and the JSON gives each overlap its kind
+After the worktree blocks, `sj status --worktrees` SHALL print the `Files:` glob overlaps, then the
+requirement, changed and shared lines, each kind sorted by change names and each line once however
+many worktrees hold the change, then the `no Files:` lines and the `changed files not compared`
+lines. With `--json`, each `overlaps` entry SHALL have `changes` and `kind`: `files` with `globs`,
+`requirement` with `capability` and `requirement`, or `changed` with `paths`, all of them. The
+object SHALL also have `shared` (`changes` and `paths`), `no_files` (change names) and
+`not_compared` (`path`, null when there is no base, and `reason`).
+
+#### Scenario: LOOP-219 The order of the lines and the JSON
+- **WHEN** worktrees of `a`, `b` and `d` have one overlap of each kind between `a` and `b`, the last with four paths, a shared `CHANGELOG.md`, no `Files:` line in `d`, and a stacked `../app-s` as in LOOP-224
+- **THEN** the lines come in the order `Files:` globs, requirement, changed, shared, `no Files:`, not compared; and with `--json` the `overlaps` have `kind` `files`, `requirement` (`capability` `auth`, `requirement` `Login tokens expire`) and `changed` (four `paths`), `shared` has `CHANGELOG.md`, `no_files` is `["d"]`, and `not_compared` has `../app-s` with its reason
 
 ### Requirement: A planned feature's files can be checked before it has a change
-`sj status --worktrees --planned <glob>` (repeatable) SHALL compare the globs with the `Files:`
-globs of every open change and the changed files above, in every worktree, the current one
-included. It SHALL print only `overlap planned <change>: …` and `shared planned <change>: …` lines
-in the same forms, the `no Files: line in <change>` lines and the no-base line, or
-`no overlap with planned` when there is no `overlap` line. With `--json` the object SHALL have only
-`overlaps` and `shared`. `--planned` without `--worktrees` SHALL be a usage error.
+`sj status --worktrees --planned <glob>` (repeatable) SHALL compare the globs, as if they were the
+`Files:` of a change in a worktree of its own, with the changes of every worktree, the current one
+included. It SHALL print only the lines that name `planned`, always first in its pair, each once,
+the `no Files:` lines and the `changed files not compared` lines, and `no overlap with planned`
+when there is no `overlap` line. With `--json` the object SHALL be as without `--planned` but
+hold no `worktrees` and only those pairs. `--planned` without `--worktrees` SHALL be a usage error.
 
 #### Scenario: LOOP-220 A planned feature that overlaps
-- **WHEN** `a` in `../app-a` has `Files: src/ids.rs`, and `sj status --worktrees --planned 'src/ids*' --planned site/index.html` runs
-- **THEN** it prints `overlap planned a: src/ids* ~ src/ids.rs`, no worktree block and no `no overlap with planned`
+- **WHEN** `a` in `../app-a` and in `../app-b` has `Files: src/ids.rs` and `../app-a` also changed the unlisted `site/index.html`, and `sj status --worktrees --planned 'src/ids*' --planned site/index.html` runs
+- **THEN** it prints `overlap planned a: src/ids* ~ src/ids.rs` once and `overlap planned a: changed site/index.html`, no worktree block and no `no overlap with planned`
 
 #### Scenario: LOOP-221 A planned feature that is clear
-- **WHEN** `a` in `../app-a` has `Files: src/ids.rs`, `d` in `../app-d` has no `Files:` line, and `sj status --worktrees --planned site/index.html` runs
-- **THEN** it prints `no overlap with planned` and `no Files: line in d`
+- **WHEN** `[overlap] shared` lists `CHANGELOG.md`, `a` in `../app-a` has `Files: src/ids.rs, CHANGELOG.md`, `d` in `../app-d` has no `Files:` line, and `sj status --worktrees --planned site/index.html --planned CHANGELOG.md` runs
+- **THEN** it prints `shared planned a: CHANGELOG.md`, `no overlap with planned` and `no Files: line in d`
+
+#### Scenario: LOOP-226 The planned check as JSON, and its usage error
+- **WHEN** the check of LOOP-221 runs with `--json`, and `sj status --planned site/index.html` runs without `--worktrees`
+- **THEN** the first prints an object with empty `overlaps`, `shared` with `changes` `["planned", "a"]`, `no_files` `["d"]`, `not_compared` and no `worktrees`; the second fails as a usage error
 
 ## MODIFIED Requirements
 

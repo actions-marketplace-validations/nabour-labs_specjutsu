@@ -7,4 +7,4 @@ an unknown key SHALL be an error naming it.
 
 #### Scenario: CONF-087 The shared files list is read and checked
 - **WHEN** `specjutsu.toml` is loaded with `[overlap] shared = ["CHANGELOG.md", "docs/*.md"]`, without the table, with `shared = ["docs/[x"]`, with `shared = "CHANGELOG.md"` and with `append_only = []`
-- **THEN** the first gives those two globs and the second none; the others fail with an error naming `overlap.shared` and `docs/[x`, `overlap.shared`, and `append_only`
+- **THEN** the first gives those two globs and the second none; the others fail with an error naming `overlap.shared` and `docs/[x`, `overlap.shared`, and `overlap.append_only`

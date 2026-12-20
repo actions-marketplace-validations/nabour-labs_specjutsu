@@ -17,12 +17,12 @@ changes that already exist.
 ## What Changes
 
 - `sj status --worktrees` names two more overlaps: `overlap a b: requirement <capability>: <name>`
-  and `overlap a b: <path> (changed in a) ~ <glob>`. The second also covers a change archived on an
-  unmerged branch. `--base` picks what "changed" is measured against.
+  and `overlap a b: changed <paths>`. Both also cover a change archived on an unmerged branch.
+  `--base` picks what "changed" is measured against, and a worktree that can't be compared is named.
 - New `[overlap] shared` in `specjutsu.toml` lists files that parallel changes may both edit. A
   pair that meets only on them prints `shared a b: …` instead of `overlap`.
 - New `--planned <glob>` checks files for a feature that has no change yet, and prints only that.
-- The JSON gives each overlap a `kind` and lists the shared pairs on their own.
+- The JSON gives each overlap a `kind`, and lists shared pairs and what wasn't compared.
 - `sj-orchestrate` runs the planned check before it starts a feature.
 - README, `site/manual.html`, `docs/skill-evals.md` and CHANGELOG describe it.
 
