@@ -31,6 +31,17 @@ All notable changes are recorded here. The format follows
   specs and open changes and every reservation; `sj spec new` and `sj instructions` offer a
   change its own reserved number first (`next AUTH-006 (reserved)`).
 - `sj spec new` refuses a change name already open in another worktree.
+- `[orchestrate]` takes `model` and `effort` for the orchestrator's own session and
+  `feature_model` and `feature_effort` for the feature sessions it starts; unset, the session's
+  model is used as before. With one set, `sj-orchestrate` follows the new `model.md`: once at
+  start it switches its own session with the desktop app's `set_session_model` and
+  `set_session_effort` (the app asks you to confirm; a no is reported and the batch goes on).
+  With a feature key set, a feature session starts "on go": it sends `STATUS <feature> started`
+  and ends its turn, the orchestrator sets its model and sends go, and the chain runs on the new
+  model. The feature brief has a start line for it, `now` by default.
+- `sj init` and `sj adopt` end `specjutsu.toml` with a commented `[orchestrate]` block after the
+  commented `[models]` set: `usage = true`, Opus 5.5 at medium for the orchestrator and Fable 5.2
+  at high for the features.
 - `[orchestrate]` in `specjutsu.toml`: `usage` (off by default) and `token_budget`, plus
   `backlog` and `issue_label`, which are only validated for now. `sj-orchestrate` reads it at
   start, runs `sj doctor`, and records `sj usage` only with `usage = true`; with a

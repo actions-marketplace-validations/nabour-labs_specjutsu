@@ -13,3 +13,12 @@ tests = ["**/*.rs"]
 [ids.prefixes]
 adapters = "ADAPT"
 distribution = "DIST"
+
+# Recommended sj-orchestrate settings. Uncomment once the installed `sj` knows these keys:
+# a release without them refuses the file.
+# [orchestrate]
+# usage = true
+# model = "claude-opus-5-5"
+# effort = "medium"
+# feature_model = "claude-fable-5-2"
+# feature_effort = "high"

@@ -1266,7 +1266,8 @@ packages and test suites the project has. Without one, every command uses
 `Cargo.toml`, one Cargo suite at the root.
 It may also set the model per stage of the skill chain and when changes are
 reviewed, in `[models]` and `[review]`; see [Models per stage](#models-per-stage). `[orchestrate]`
-holds `sj-orchestrate`'s settings, with usage recording off by default.
+holds `sj-orchestrate`'s settings: usage recording, off by default, and the model its own
+session and its feature sessions run on.
 
 Nobody should write it by hand. `sj init` writes it for a new project. `sj adopt`
 reads an existing one's manifests (Cargo, pnpm, npm and yarn workspaces,
@@ -1310,10 +1311,19 @@ tests = ["python/worker/**/test_*.py", "python/worker/**/*_test.py"]
 # review = { model = "claude-opus-5-5", effort = "high" }
 # implement = { model = "claude-sonnet-5-5", effort = "medium" }
 # finish = { model = "claude-sonnet-5-5", effort = "low" }
+
+# Recommended sj-orchestrate settings; uncomment to use.
+# [orchestrate]
+# usage = true
+# model = "claude-opus-5-5"
+# effort = "medium"
+# feature_model = "claude-fable-5-2"
+# feature_effort = "high"
 ```
 
-Both commands end the file with the [recommended models](#recommended-models) as
-comments, so every stage inherits the session's model until you uncomment them.
+Both commands end the file with the [recommended models](#recommended-models) and the
+recommended [`[orchestrate]` settings](#running-several-features-at-once) as comments, so
+every stage and the orchestrator inherit the session's model until you uncomment them.
 
 Paths and globs are relative to the project root, the folder that holds
 `specjutsu.toml`, and use forward slashes on every OS. The project root may be a
@@ -2687,10 +2697,14 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
 
   ```toml
   [orchestrate]
-  usage        = false        # record token usage per feature and per batch (off by default)
-  token_budget = 2000000      # tokens per feature before it is held; needs usage = true
-  backlog      = "BACKLOG.md" # checked only, for a later intake step: a file of waiting work
-  issue_label  = "sj"         # checked only, for a later intake step: a GitHub label
+  usage          = false              # record token usage per feature and per batch (off by default)
+  token_budget   = 2000000            # tokens per feature before it is held; needs usage = true
+  backlog        = "BACKLOG.md"       # checked only, for a later intake step: a file of waiting work
+  issue_label    = "sj"               # checked only, for a later intake step: a GitHub label
+  model          = "claude-opus-5-5"  # the orchestrator's own session (unset: the session's model)
+  effort         = "medium"           # low, medium, high, xhigh or max
+  feature_model  = "claude-fable-5-2" # the feature sessions it starts (unset: the orchestrator's)
+  feature_effort = "high"
   ```
 
   With `usage` false or absent it runs no `sj usage` and records no usage. With `usage = true`
@@ -2699,8 +2713,31 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
   tokens, holds a feature over the budget and asks you whether to let it go on. A budget
   without `usage = true`, a `usage` that isn't true or false, a budget below 1, an empty
   `issue_label` and an unknown key are errors. `backlog` and `issue_label` are only checked for
-  now; nothing reads them yet. An older `sj` refuses a `specjutsu.toml` that has
-  `[orchestrate]`, so upgrade everyone before committing the table.
+  now; nothing reads them yet. A `model` or `feature_model` that isn't a model name or alias
+  and an `effort` or `feature_effort` outside the five values are errors too. An older `sj`
+  refuses a `specjutsu.toml` that has `[orchestrate]`, or one of the model keys it doesn't
+  know, so upgrade everyone before committing the table.
+- **The orchestrator's model.** By default the orchestrator runs on the model of the session
+  you start it in, and the feature sessions inherit it. A skill's own model line would last
+  one turn, and the orchestrator wakes for every feature message, so `model` and `effort` are
+  applied to the session instead. With any of the four keys set it follows
+  `sj-orchestrate/model.md`: once at start, a resume in a new session included, it compares
+  its session's model and effort with the settings and switches itself with the desktop app's
+  `set_session_model` and `set_session_effort`. The app asks you to confirm. If you say no,
+  or the app refuses (a model id its picker doesn't offer, a session a schedule started), it
+  tells you in one line which model the batch runs on and carries on. It doesn't check again
+  on later wakes, so a model you pick during a batch stays.
+- **The features' model.** The app starts a session on the orchestrator's model and effort
+  or a cheaper one, never a higher one, so a cheaper orchestrator would lower the model every
+  feature plans on. With `feature_model` or `feature_effort` set, the orchestrator fills the
+  brief's start line with `on go`: the feature session sends `STATUS <feature> started` and
+  ends its turn. When that message arrives the orchestrator sets the session's model and
+  effort (the app asks you to confirm one higher than its own) and sends go, and the chain
+  starts on the new model, since a change applies from a session's next turn. A session you
+  started from a card is handled the same way, and so is a feature still at `started` when
+  the orchestrator resumes. A refused switch is reported in one line and go is still sent.
+  With neither key set the start line is `now` and no feature's model is touched. The `sj-*`
+  subagents keep their `[models]` stages either way.
 - **The batch record** is `.specjutsu/orchestrate/<batch>.md`, never committed: features,
   dependencies, expected files, sessions, branches, PRs, state and usage (if on). Start a fresh
   orchestrator session for each batch; a long one costs more on every event.
@@ -2743,7 +2780,9 @@ The `specjutsu` setup skill runs the same commands (see
 
 `sj init` and `sj adopt` also end `specjutsu.toml` with the recommended `[models]` set as
 comments, so the stages and their models are in front of you from the start; uncomment
-them to use them (see [Recommended models](#recommended-models)).
+them to use them (see [Recommended models](#recommended-models)). A commented
+`[orchestrate]` block follows it, with the recommended models for
+[`sj-orchestrate`](#running-several-features-at-once).
 
 ### Models per stage
 
@@ -2866,6 +2905,11 @@ finish    = { model = "claude-sonnet-5-5", effort = "low" }    # mostly mechanic
   change (Haiku → Sonnet → Opus) rather than raising it for every change.
 - Full model IDs pin a version; an alias such as `opus` follows the newest model of that
   family.
+- `sj-orchestrate` has no stage. Its recommended settings are in the commented `[orchestrate]`
+  block: Opus 5.5 at medium for the orchestrator, whose work is mostly procedure but whose
+  mistakes are outward (a merge, a deleted branch), and Fable 5.2 at high for the feature
+  sessions, which run the `explore` stage in their main thread. See
+  [Running several features at once](#running-several-features-at-once).
 
 These are starting points chosen from what each stage demands, not benchmark results.
 Measure them on your own changes with the skill evals in
