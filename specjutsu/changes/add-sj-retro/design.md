@@ -73,6 +73,15 @@ CLAUDE.md block 1,198 / 1,200.
    decision 4 removes.
    - Rejected: a git-ignored `.specjutsu/retro/<change>.md`. It goes when the worktree is removed.
    - Rejected: the chat only. Unanswered items are lost with the session.
+   - The skill always writes the full path `<spec_root>/changes/archive/<date>-<change>/retro.md`:
+     the skill check reads a bare `retro.md` as a missing reference (`named_references`).
+
+9. **In a batch the retro reads the feature's ledger with `sj ledger --root <feature worktree>`**,
+   read only, since the orchestrator works from the main checkout and never edits a feature's
+   worktree (SKILL-081). The worktree is removed only after the retro.
+
+10. **Unchanged scenarios in modified requirements** (SKILL-001, ADAPT-115, ADAPT-117, ADAPT-118)
+    are copied word for word, so they need only a passing test, not a new red.
 
 8. **`sj-retro` takes the `review` stage's model**, as it judges finished work.
    - Rejected: `explore`, `finish` (cheap model, weaker judgment) and no stage.

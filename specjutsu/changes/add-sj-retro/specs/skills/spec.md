@@ -5,11 +5,12 @@ The installed `sj-retro/SKILL.md` SHALL tell the agent to read, besides the evid
 SKILL-086, the change's token use from `sj usage <change> --json` per stage and model, and the
 review comments on the change's PR (`gh pr view <pr> --comments`). It SHALL say that `sj usage`
 counts only Claude Code sessions, and that when it reports no session the retro goes on without
-it. A proposal to change `[models]` SHALL cite the stage's tokens from `sj usage`.
+it. A proposal to change `[models]` SHALL cite the stage's tokens from `sj usage` when it has
+them, and otherwise that stage's review rounds or repeated reds.
 
 #### Scenario: SKILL-110 The retro reads usage and PR comments
 - **WHEN** the installed `sj-retro/SKILL.md` is read
-- **THEN** it names `sj usage <change> --json` and `gh pr view` with `--comments`, says the retro goes on without usage when `sj usage` finds no session, and says a `[models]` proposal cites the stage's tokens
+- **THEN** it names `sj usage <change> --json` and `gh pr view` with `--comments`, says the retro goes on without usage when `sj usage` finds no session, and says a `[models]` proposal cites the stage's tokens, or without usage that stage's review rounds or repeated reds
 
 ### Requirement: sj-retro runs after the merge, before the worktree is removed
 The installed `sj-retro/SKILL.md` SHALL say it runs once the change's PR has merged, from the
@@ -23,36 +24,39 @@ worktree the change was built in, before that worktree is removed, because the l
 
 ### Requirement: sj-retro records what is left open
 Outside a batch, the installed `sj-retro/SKILL.md` SHALL write the proposals that got no answer,
-and each issue-ready report, to `retro.md` in the archived change folder,
-`<spec_root>/changes/archive/<date>-<change>/`. It SHALL commit that file and the approved
+and each issue-ready report, to `<spec_root>/changes/archive/<date>-<change>/retro.md`, always written as that full path
+(a bare file name would read as a missing reference to the skill check). It SHALL commit that file and the approved
 changes on a branch of their own, started from the latest default branch, with a follow-up PR,
 following `sj-finish`'s asks for the push and the PR. With nothing to record and nothing
 approved, it SHALL make no branch and no file.
 
 #### Scenario: SKILL-112 Open proposals and reports are written down
 - **WHEN** the installed `sj-retro/SKILL.md` is read
-- **THEN** it names `retro.md` in `changes/archive/<date>-<change>/` as the file for unanswered proposals and issue-ready reports outside a batch, says that file and the approved changes go on their own branch and PR with the push and the PR each asked for, and says to make neither when there is nothing to record or apply
+- **THEN** it names `<spec_root>/changes/archive/<date>-<change>/retro.md` as the file for unanswered proposals and issue-ready reports outside a batch, says that file and the approved changes go on their own branch and PR with the push and the PR each asked for, and says to make neither when there is nothing to record or apply
 
 ### Requirement: sj-finish offers the retro
 The installed `sj-finish/SKILL.md` SHALL, in its after-the-merge step, offer `sj-retro` before it
-removes the change's worktree.
+removes the change's worktree, and SHALL skip the offer when the session was started for a batch
+that runs the retro itself.
 
 #### Scenario: SKILL-113 sj-finish offers sj-retro before removing the worktree
 - **WHEN** the installed `sj-finish/SKILL.md` is read
-- **THEN** its "After the PR merges" step names `sj-retro`, and the offer comes before `git worktree remove`
+- **THEN** its "After the PR merges" step names `sj-retro`, the offer comes before `git worktree remove`, and it says to skip the offer in a session started for a batch that runs the retro
 
 ### Requirement: The orchestrator feeds its batch record into sj-retro
 The installed `sj-retro/SKILL.md` SHALL say that when it runs for a feature of a batch that has a
 batch record, the agent also reads the feature's `QUESTION`, `BLOCKED` and
 `STATUS <feature> note:` messages in the batch record, and writes the unanswered proposals and
-the issue-ready reports to the batch record instead of the file in SKILL-112. In a batch it
+the issue-ready reports to the batch record instead of the file in SKILL-112. It SHALL read
+the feature's ledger with `sj ledger --root <feature worktree>`, without editing that worktree,
+before the worktree is removed. In a batch it
 SHALL run `sj usage` only when `[orchestrate]` has `usage = true`. Because the
 shared `.agents/skills/` copy may not name the Claude-only orchestrator (ADAPT-116),
 `sj-retro` SHALL NOT name `sj-orchestrate`.
 
 #### Scenario: SKILL-114 In a batch the record is both input and output
 - **WHEN** the installed `sj-retro/SKILL.md` is read
-- **THEN** it says that for a feature with a batch record it reads the `QUESTION`, `BLOCKED` and `note:` messages there and writes unanswered proposals and reports there, that in a batch it runs `sj usage` only under `usage = true`, and it does not contain `sj-orchestrate`
+- **THEN** it says that for a feature with a batch record it reads the `QUESTION`, `BLOCKED` and `note:` messages there and writes unanswered proposals and reports there, that it reads the ledger with `sj ledger --root <feature worktree>`, that in a batch it runs `sj usage` only under `usage = true`, and it does not contain `sj-orchestrate`
 
 ## MODIFIED Requirements
 
