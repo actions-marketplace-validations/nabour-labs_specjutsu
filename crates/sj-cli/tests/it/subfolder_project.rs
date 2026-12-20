@@ -2,6 +2,7 @@
 //! (specjutsu/changes/fix-subfolder-path-base): a project whose `specjutsu.toml` folder is a
 //! subfolder of its git repository is judged like one at the top of the repository.
 
+use crate::approved;
 use crate::support;
 
 use std::path::{Path, PathBuf};
@@ -76,10 +77,12 @@ fn stdout(c: &mut Command) -> (Option<i32>, String) {
     (out.status.code(), text)
 }
 
-/// `sj gate --base main` on a project in `dir` whose branch adds MATH-002.
+/// `sj gate --base main` on a project in `dir` whose branch adds MATH-002, approved.
 fn gate_with_two_added(dir: &str) -> (Option<i32>, String) {
     let (repo, root) = project(dir);
     add_two(&repo, dir);
+    approved::approve(&root, "add-two");
+    repo.commit("spec(add-two): approve");
     stdout(&mut sj(&root, &["gate", "--base", "main"]))
 }
 

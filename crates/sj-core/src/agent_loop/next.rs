@@ -10,7 +10,7 @@ use serde::Serialize;
 use sj_adapters::stages::Pairing;
 
 use super::default_base;
-use crate::authoring::{self, blocks, Change};
+use crate::authoring::{self, approval, blocks, Change};
 use crate::git::Git;
 use crate::{spec, testscan, trace};
 
@@ -30,6 +30,10 @@ pub struct ScenarioText {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Next {
     pub change: String,
+    /// The `⚠ specs changed since approval: …` line when the deltas differ from the
+    /// approval (LOOP-212). Printed by [`render`] only, never in a subagent's brief.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub approval_warning: Option<String>,
     pub task: String,
     /// The `Files:` globs of the task's group; empty when it has none.
     pub task_files: Vec<String>,
@@ -251,6 +255,7 @@ pub fn next_task_in(
     }
     let mut n = Next {
         change: c.name.clone(),
+        approval_warning: approval_warning(&c)?,
         task: task.text.clone(),
         task_files,
         pairing: (!task.text.contains("(no-scenario:"))
@@ -296,14 +301,31 @@ pub fn render(n: &Next) -> String {
     render_with(n, true)
 }
 
-/// [`render`] for a subagent's brief: without the changed-files list and the `review:` and
-/// `pairing:` lines, which are for the controller.
+/// [`render`] for a subagent's brief: without the approval warning, the changed-files list
+/// and the `review:` and `pairing:` lines, which are for the controller.
 pub fn render_brief(n: &Next) -> String {
     render_with(n, false)
 }
 
+/// The warning line for change `c` when its deltas differ from its approval; an unreadable
+/// approval counts as changed, as in `sj status`.
+fn approval_warning(c: &Change) -> Result<Option<String>> {
+    Ok(approval::state(c)?.differences().map(|differences| {
+        format!(
+            "⚠ specs changed since approval: {differences} (ask the user, then sj spec approve {})",
+            c.name
+        )
+    }))
+}
+
 fn render_with(n: &Next, controller: bool) -> String {
-    let mut out = format!("change {}\ntask {}\n", n.change, n.task);
+    let mut out = String::new();
+    // Controller only: a subagent cannot ask the user, so its brief never carries the line.
+    if let Some(w) = n.approval_warning.as_ref().filter(|_| controller) {
+        out.push_str(w);
+        out.push('\n');
+    }
+    out.push_str(&format!("change {}\ntask {}\n", n.change, n.task));
     if !n.task_files.is_empty() {
         out.push_str(&format!("files: {}\n", n.task_files.join(", ")));
     }

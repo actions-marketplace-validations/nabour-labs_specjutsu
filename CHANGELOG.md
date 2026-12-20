@@ -7,6 +7,22 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `sj spec approve <change>` records the scenarios the user agreed to in a tracked
+  `changes/<change>/approval` file: one `<ID> <hash>` line per delta-spec scenario (FNV-1a 64 of
+  the gate's normalised text) and one `removed <capability>: <requirement>` line per REMOVED
+  requirement. It refuses a change with open questions or validate errors, approves the newest
+  archived copy when no open change has the name, and on re-approval first lists what changed.
+- `sj verify` and `sj gate` report `spec-changed <change>: modified …, added …, removed …` (then `restored
+  <capability>: <requirement>` for an approved removal withdrawn), with
+  the fix `ask the user to approve the new text, then run sj spec approve <change>`, and
+  `unapproved <change>`. `spec-changed` is a problem in `guided` and `strict` and a warning in
+  `advisory`; `unapproved` is a problem only in `strict`. `Size: small` and `Kind: bug` changes
+  are skipped. The gate also checks changes archived on the branch and prints
+  `info    re-approved <change>: …` when the branch changed an approval base already had.
+- `sj status` shows `approval: unapproved` or `approval: changed (…)` and an `approval` field in
+  `--json`; `sj next` starts with `⚠ specs changed since approval: …` when they differ.
+- The edit hook warns on an edit to an approved change's delta spec. `sj ids rebase` renames a
+  renumbered scenario's approval line, keeping its hash.
 - `sj ids reserve <change> <PREFIX> <n>` holds the next scenario numbers for a change and
   `sj ids release <change>` gives them back; `sj spec archive` releases them too. Reservations
   live in `.specjutsu/ids.json` in the main worktree, a self-ignoring local folder every
@@ -65,6 +81,15 @@ All notable changes are recorded here. The format follows
   Older `sj` versions skip the record as an unreadable line.
 
 ### Changed
+- The lifecycle has an approve step: `sj-propose` and `sj-clarify` ask the user to approve once
+  `sj spec check` is clean and run `sj spec approve` only on their yes, and `sj-apply` stops and asks
+  the user when `sj status` shows `approval: changed`, and on `approval: unapproved` only in
+  `strict` mode. The `CLAUDE.md` block reads
+  `sj-explore → sj-propose → sj-clarify → approve → sj-apply (tests → implement → review) →
+  sj-review → sj-finish`, the `AGENTS.md` block `explore → propose → clarify → approve → tests →
+  …`. Run `sj update` to get the new text.
+- In `guided` and `strict` mode the edit hook holds source edits while the active change's specs
+  differ from its approval (a warning in `advisory`), and `sj verify` and the gate fail on them.
 - `sj hook git pre-commit` and `commit-msg` also skip a commit while a `git revert` is in
   progress (`REVERT_HEAD`), as they skip merges, rebases and cherry-picks.
 - The `id-taken` and `duplicate-id` fix line in `sj gate` and `sj verify` reads

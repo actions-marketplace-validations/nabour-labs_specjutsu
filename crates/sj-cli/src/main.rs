@@ -450,6 +450,12 @@ enum SpecCommand {
         #[arg(long)]
         json: bool,
     },
+    /// Record the change's scenarios as approved: writes changes/<change>/approval.
+    Approve {
+        change: String,
+        #[command(flatten)]
+        args: SpecArgs,
+    },
     /// Draft `[keep]` scenarios from the untraced tests under the given paths (dry run).
     Infer {
         /// Test files or folders, relative to --root or absolute.
@@ -2434,6 +2440,39 @@ fn spec_cmd(command: SpecCommand) -> Result<ExitCode> {
                 ExitCode::from(1)
             })
         }
+        SpecCommand::Approve { change, args } => {
+            let (_, spec_root) = spec_paths(&args)?;
+            let c = match authoring::find_change(&spec_root, &change) {
+                Ok(c) => {
+                    // Open questions and validate errors are checked for open changes only:
+                    // an archived change was checked when it was archived (SPEC-117).
+                    if let Some(why) = authoring::approval::refusal(&spec_root, &c)? {
+                        println!("cannot approve {change}: {why}");
+                        return Ok(ExitCode::from(1));
+                    }
+                    c
+                }
+                Err(_) => match authoring::find_archived_change(&spec_root, &change)? {
+                    Some(c) => c,
+                    None => {
+                        println!(
+                            "cannot approve {change}: no open change {change} \
+                             (sj spec list shows open changes)"
+                        );
+                        return Ok(ExitCode::from(1));
+                    }
+                },
+            };
+            let a = authoring::approval::approve(&c, authoring::approval::today())?;
+            for line in &a.differences {
+                println!("{line}");
+            }
+            println!(
+                "approved {change}: {}",
+                plural(a.approval.scenarios.len(), "scenario")
+            );
+            Ok(ExitCode::SUCCESS)
+        }
         SpecCommand::Show { item, args, json } => show_cmd(&item, &args, json),
         SpecCommand::Infer {
             paths,
@@ -3007,6 +3046,9 @@ fn verify_cmd(
         // before the `verify:` line (LOOP-055).
         for w in &r.gate_warnings {
             writeln!(out, "warn    {w}")?;
+        }
+        for w in &r.approval_warnings {
+            writeln!(out, "warn    {}", w.message)?;
         }
         for id in &r.assumed {
             writeln!(
