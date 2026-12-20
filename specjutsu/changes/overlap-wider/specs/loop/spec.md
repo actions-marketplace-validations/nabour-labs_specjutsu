@@ -21,9 +21,8 @@ with the base, committed, uncommitted and untracked, and leave out everything un
 The base is the one `sj next` uses by default. The files belong to the one change the worktree
 works on: the change whose folder under `changes/` differs too, or whose folder under
 `changes/archive/` is new since the merge-base; a change the branch moved from one to the other is
-one change. For an open change, the
-files its own `Files:` globs match, as `sj watch` matches them, SHALL be left out, since the globs
-are compared already. Where such a file is matched by a `Files:` glob of another change in another
+one change. For an open change, the files its own `Files:` globs match, as `sj watch` matches them,
+SHALL be left out, since the globs are compared already. Where such a file is matched by a `Files:` glob of another change in another
 worktree, or is such a file of that change too, sj SHALL print one line per pair of changes,
 `overlap <a> <b>: changed <path>, <path>`, the paths sorted and at most three, then ` +<n> more`.
 
@@ -71,8 +70,8 @@ each entry once: the side that is a path, or the listed glob when neither is.
 After the worktree blocks, `sj status --worktrees` SHALL print the `Files:` glob overlaps as today,
 then the requirement, changed and shared lines, each kind sorted by change names, then by the rest
 of the line, and each of these once however many worktrees hold the change; then the `no Files:`
-lines and the `changed files not compared` lines. With `--json`, each `overlaps` entry SHALL have `changes` and `kind`: `files` with `globs`,
-`requirement` with `capability` and `requirement`, or `changed` with `paths`, all of them. The
+lines and the `changed files not compared` lines. With `--json`, each `overlaps` entry SHALL have
+`changes` and `kind`: `files` with `globs`, `requirement` with `capability` and `requirement`, or `changed` with `paths`, all of them. The
 object SHALL also have `shared` (`changes` and `paths`), `no_files` (change names) and
 `not_compared` (`path`, null when there is no base, and `reason`).
 
