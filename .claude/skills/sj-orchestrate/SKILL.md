@@ -87,10 +87,8 @@ Feature sessions send you one tag per message, which wakes you.
 
 1. Check the PR merged (`gh pr view --json state`) and pull the default branch.
 2. Run the retro in `retro.md`.
-3. If `usage = true`, record usage before archiving:
-   `sj usage --json --session <feature session> --branch <b>`, with a `--branch` for each
-   branch the `DONE` message names. Their union covers helper branches. Put it in the batch
-   record.
+3. If `usage = true`, record usage as `usage.md` says: `sj usage --json --session`, with
+   a `--branch` for each branch the `DONE` message names.
 4. Archive the session (`archive_session`).
 5. If `git worktree list` still shows its worktree, run `git worktree remove <path>` and
    `git worktree prune`.
@@ -102,10 +100,9 @@ Feature sessions send you one tag per message, which wakes you.
 
 ## End of the batch
 
-When every feature is finished, if `usage = true`, record your own usage with
-`sj usage --session` and your session id (from `get_session`). Show the totals and the
-user's to-dos, then stop. Tell the user to start a fresh orchestrator session for each
-batch: every event re-reads the whole conversation.
+When every feature is finished, if `usage = true`, record your own usage as `usage.md`
+says (`sj usage --session`). Show the user's to-dos, then stop. Tell the user to start a
+fresh orchestrator session for each batch: every event re-reads the whole conversation.
 
 ## Rules
 
@@ -113,4 +110,4 @@ batch: every event re-reads the whole conversation.
 - Never merge a PR that is not green. Never release or deploy.
 - Send out-of-scope findings to the feature that owns the area, or to the user.
 - One line per event; summaries only when asked or at the end of the batch.
-<!-- specjutsu:generated 37125cb3c23f84fd -->
+<!-- specjutsu:generated e80cd36a6e8aafde -->
