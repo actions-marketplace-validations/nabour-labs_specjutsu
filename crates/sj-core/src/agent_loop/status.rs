@@ -111,7 +111,7 @@ pub fn status_of_changes(root: &Path, changes: &[Change]) -> Result<Vec<Status>>
 }
 
 /// One git worktree's open changes, read from its own spec root and ledger.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct WorktreeStatus {
     /// The worktree's folder relative to the one the command runs in (`.` for that one).
     pub path: String,
@@ -292,6 +292,38 @@ pub fn overlaps(
             paths: paths.into_iter().collect(),
         })
         .collect();
+    Ok((out, apart))
+}
+
+/// What [`overlaps`] finds for a planned feature, whose `globs` act as the `Files:` of a change in
+/// a worktree of its own: each overlap once, with `planned` first in its pair (LOOP-220).
+pub fn planned_overlaps(
+    worktrees: &[WorktreeStatus],
+    globs: &[String],
+    shared: &[String],
+) -> Result<(Vec<Overlap>, Vec<Shared>)> {
+    // Compared under an empty name: it sorts first, and no change can have it, while one can be
+    // called `planned`.
+    let mut all = vec![WorktreeStatus {
+        files: vec![(String::new(), globs.to_vec())],
+        ..WorktreeStatus::default()
+    }];
+    all.extend_from_slice(worktrees);
+    let (found, mut apart) = overlaps(&all, shared)?;
+    let name_planned = |changes: &mut [String; 2]| {
+        let is_planned = changes[0].is_empty();
+        if is_planned {
+            changes[0] = "planned".to_string();
+        }
+        is_planned
+    };
+    let mut out: Vec<Overlap> = Vec::new();
+    for mut o in found {
+        if name_planned(&mut o.changes) && !out.contains(&o) {
+            out.push(o);
+        }
+    }
+    apart.retain_mut(|s| name_planned(&mut s.changes));
     Ok((out, apart))
 }
 
