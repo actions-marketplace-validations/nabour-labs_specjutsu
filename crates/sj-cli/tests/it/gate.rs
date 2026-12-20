@@ -1,5 +1,6 @@
 //! GATE CLI scenarios (specjutsu/changes/gate-red-on-base).
 
+use crate::approved;
 use crate::support;
 
 use assert_cmd::Command;
@@ -26,6 +27,7 @@ fn gate_018_passing_gate_prints_one_line_and_exits_zero() {
     repo.write("src/lib.rs", &format!("{ADD_OK}{MUL}"));
     repo.write("tests/add.rs", ADD_TEST);
     repo.write("tests/mul.rs", MUL_TEST);
+    approved::approve(repo.path(), "math");
     repo.commit("feat(MATH-001, MATH-002): green");
     sj(&repo)
         .args(["--base", "main"])

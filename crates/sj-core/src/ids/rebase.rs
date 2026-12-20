@@ -9,9 +9,8 @@ use anyhow::{Context, Result};
 use regex::Regex;
 
 use crate::config::Config;
-use crate::gate::base_spec_root;
 use crate::git::Git;
-use crate::spec::{self, Scenario};
+use crate::spec::{self, base_spec_root, Scenario};
 use crate::{testscan, trace};
 
 /// One ID `sj ids rebase` renumbered.
@@ -32,6 +31,9 @@ pub struct Renumbered {
     /// The tests whose links moved to the new ID, as (file relative to the root, test name)
     /// (LEDGER-025, LEDGER-027).
     pub tests: Vec<(PathBuf, String)>,
+    /// Each line that still names the old ID after the edits and isn't the base tip's, as (file
+    /// relative to the root, line): left as it is, since it may mean the base's scenario (IDS-061).
+    pub still_names: Vec<(String, usize)>,
 }
 
 /// What `sj ids rebase` would do: the IDs it renumbers and the files' new contents, written
@@ -241,6 +243,7 @@ pub fn rebase(
             changed: Vec::new(),
             not_renumbered: Vec::new(),
             tests: Vec::new(),
+            still_names: Vec::new(),
         });
     }
     let test_links = if out.is_empty() {
@@ -262,12 +265,21 @@ pub fn rebase(
             if rewrite_tasks(&mut edits, &tasks, &r.from, &r.to)? {
                 r.changed.push(tasks);
             }
+            let approval = changes_dir
+                .join(change)
+                .join(crate::authoring::approval::FILE);
+            if rewrite_approval(&mut edits, &approval, &r.from, &r.to)? {
+                r.changed.push(approval);
+            }
         }
         let tests = test_links.rewrite(&mut edits, root, &r.from, &r.to)?;
         r.changed
             .extend(tests.changed.into_iter().map(|rel| root.join(rel)));
         r.not_renumbered = tests.not_renumbered;
         r.tests = tests.moved;
+    }
+    if !out.is_empty() {
+        find_still_named(&mut out, &edits, root, &git, &base_sha)?;
     }
     Ok(RebasePlan {
         renumbered: out,
@@ -276,9 +288,55 @@ pub fn rebase(
     })
 }
 
-/// The merge, rebase or cherry-pick in progress, if any (IDS-044), from its markers in the
-/// per-worktree git dir. Their paths are asked of git, not built on `.git/`: in a worktree
-/// `.git` is a file. A failing git command is an error, not "none in progress".
+/// Fill each renumber's `still_names` from the files git tracks or would track, read as `edits`
+/// leaves them. Links, binary files and files that can't be read are skipped, and so are
+/// specjutsu's own: the ledger names old IDs by design.
+fn find_still_named(
+    renumbered: &mut [Renumbered],
+    edits: &Edits,
+    root: &Path,
+    git: &Git,
+    base_sha: &str,
+) -> Result<()> {
+    let words = renumbered
+        .iter()
+        .map(|r| Regex::new(&format!(r"\b{}\b", regex::escape(&r.from))))
+        .collect::<Result<Vec<_>, _>>()?;
+    for rel in git.files()? {
+        let path = root.join(&rel);
+        let is_file = std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file());
+        if !is_file || crate::config::is_own_file(&rel) {
+            continue;
+        }
+        let Ok(content) = edits.read(&path) else {
+            continue;
+        };
+        if content.contains('\0') || !words.iter().any(|w| w.is_match(&content)) {
+            continue;
+        }
+        // `lines` drops a `\r\n` too, so a checkout's line endings don't hide the base's line.
+        let base = git.show_blob(base_sha, &rel)?.map(|(_, bytes)| bytes);
+        let base = String::from_utf8_lossy(base.as_deref().unwrap_or_default());
+        let base_lines: BTreeSet<&str> = base.lines().collect();
+        for (i, line) in content.lines().enumerate() {
+            if base_lines.contains(line) {
+                continue;
+            }
+            for (r, word) in renumbered.iter_mut().zip(&words) {
+                if word.is_match(line) {
+                    r.still_names.push((rel.clone(), i + 1));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The merge, rebase, git am, cherry-pick or revert in progress, if any (IDS-044, IDS-046,
+/// IDS-058, IDS-059, IDS-060), from its markers in the per-worktree git dir. Their paths are
+/// asked of git, not built on `.git/`: in a worktree `.git` is a file. `rebase-apply` serves
+/// both a rebase and a `git am`; git writes `rebase-apply/applying` only for `git am`. A
+/// failing git command is an error, not "none in progress".
 fn in_progress(root: &Path, git: &Git) -> Result<Option<&'static str>> {
     let markers = [
         ("MERGE_HEAD", "a merge"),
@@ -286,10 +344,15 @@ fn in_progress(root: &Path, git: &Git) -> Result<Option<&'static str>> {
         ("rebase-merge", "a rebase"),
         ("rebase-apply", "a rebase"),
         ("CHERRY_PICK_HEAD", "a cherry-pick"),
+        ("REVERT_HEAD", "a revert"),
     ];
     for (marker, what) in markers {
         let rel = git.run(&["rev-parse", "--git-path", marker])?;
-        if root.join(rel.trim_end()).exists() {
+        let path = root.join(rel.trim_end());
+        if path.exists() {
+            if marker == "rebase-apply" && path.join("applying").exists() {
+                return Ok(Some("a git am"));
+            }
             return Ok(Some(what));
         }
     }
@@ -536,6 +599,33 @@ fn rewrite_heading(edits: &mut Edits, r: &Renumbered) -> Result<()> {
     }
     edits.set(&r.file, out);
     Ok(())
+}
+
+/// Rename `from` to `to` in the change's approval file, keeping its hash and date, since the
+/// hash doesn't cover the ID (IDS-062). Returns whether it was rewritten: a missing or
+/// unreadable approval, or one without a line for `from`, is left as it is.
+fn rewrite_approval(edits: &mut Edits, approval: &Path, from: &str, to: &str) -> Result<bool> {
+    use crate::authoring::approval;
+    if !approval.is_file() {
+        return Ok(false);
+    }
+    let content = edits.read(approval)?;
+    let Ok(mut a) = approval::parse(&content) else {
+        return Ok(false);
+    };
+    let date = content.lines().find_map(|l| {
+        let d = l
+            .strip_suffix('\r')
+            .unwrap_or(l)
+            .strip_prefix("approved ")?;
+        chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()
+    });
+    let (Some(date), Some(hash)) = (date, a.scenarios.remove(from)) else {
+        return Ok(false);
+    };
+    a.scenarios.insert(to.to_string(), hash);
+    edits.set(approval, approval::render(&a, date));
+    Ok(true)
 }
 
 /// Replace `from` with `to` inside the parentheses of `tasks`' task lines, outside fenced code.

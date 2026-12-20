@@ -214,7 +214,8 @@ pub type Renumbering<'a> = (&'a str, &'a str, &'a [(std::path::PathBuf, String)]
 /// as (file relative to the root, name), by the `<file>::<name>` path the ledger records it
 /// under, or by its bare name when only records under that name exist (LEDGER-027: a
 /// same-named test in another file is not matched), plus each `<module path>::<name>` it was
-/// recorded under, as cargo records it (LEDGER-028). Nothing is written when there is no
+/// recorded under, as cargo records it (LEDGER-028), when that module path is the moved file's
+/// or one inside it (LEDGER-029, LEDGER-030). Nothing is written when there is no
 /// ledger yet: no earlier record needs mapping.
 pub fn record_renumbers(root: &Path, renumbers: &[Renumbering<'_>]) -> Result<()> {
     if renumbers.is_empty() || !path(root).is_file() {
@@ -232,12 +233,19 @@ pub fn record_renumbers(root: &Path, renumbers: &[Renumbering<'_>]) -> Result<()
                     .iter()
                     .any(|r| r.test == *name && r.ids.iter().any(|id| id == from));
             let id = if bare_only { name.clone() } else { full };
+            let module = module_path(file);
+            let in_file = |prefix: &str| match module.as_deref() {
+                None => true,
+                Some(m) => {
+                    prefix == m || prefix.strip_prefix(m).is_some_and(|r| r.starts_with("::"))
+                }
+            };
             let by_module = records.iter().filter(|r| {
                 r.ids.iter().any(|id| id == from)
                     && r.test
                         .strip_suffix(name.as_str())
                         .and_then(|p| p.strip_suffix("::"))
-                        .is_some_and(is_module_path)
+                        .is_some_and(|p| is_module_path(p) && in_file(p))
             });
             for id in std::iter::once(id).chain(by_module.map(|r| r.test.clone())) {
                 if !tests.contains(&id) {
@@ -262,6 +270,32 @@ pub fn record_renumbers(root: &Path, renumbers: &[Renumbering<'_>]) -> Result<()
 /// A cargo module path such as `mult` or `a::b`, not a test file: no `/` and no extension.
 fn is_module_path(prefix: &str) -> bool {
     !prefix.is_empty() && !prefix.contains(['/', '\\', '.'])
+}
+
+/// The cargo module path of a test file: the path after the first `src` component, or after
+/// `tests/<binary>/`, with `/` read as `::` and `.rs` dropped; `lib.rs`, `main.rs` and `mod.rs`
+/// stand for their folder. A crate root, or a path under neither `src` nor `tests`, has none.
+/// Pass a path relative to the repository root: the first `src` or `tests` component is read,
+/// so an absolute path whose parent folders include one would be misread.
+pub fn module_path(file: &Path) -> Option<String> {
+    let text = file.to_str()?.replace('\\', "/");
+    let parts: Vec<&str> = text
+        .split('/')
+        .filter(|p| !p.is_empty() && *p != ".")
+        .collect();
+    let at = parts.iter().position(|p| *p == "src" || *p == "tests")?;
+    let rest = match parts[at] {
+        "src" if parts.get(at + 1) == Some(&"bin") => return None,
+        "src" => &parts[at + 1..],
+        _ => parts.get(at + 2..).filter(|r| !r.is_empty())?,
+    };
+    let (last, dirs) = rest.split_last()?;
+    let stem = last.strip_suffix(".rs")?;
+    let mut segs = dirs.to_vec();
+    if !matches!(stem, "lib" | "main" | "mod") {
+        segs.push(stem);
+    }
+    (!segs.is_empty()).then(|| segs.join("::"))
 }
 
 /// Read a JSON Lines file: the records that parse and pass `keep`, in file order, and the

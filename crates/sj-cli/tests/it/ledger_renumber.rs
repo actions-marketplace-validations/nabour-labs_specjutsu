@@ -1,4 +1,4 @@
-//! LEDGER-025 to LEDGER-028 (specjutsu/changes/ids-rebase): after `sj ids rebase` renumbers a
+//! LEDGER-025 to LEDGER-030 (specjutsu/changes/ids-rebase, ids-rebase-followups): after `sj ids rebase` renumbers a
 //! scenario, the ledger reader maps the moved test's earlier records to the new ID, and leaves
 //! other tests' records on the old ID. The ledger itself stays append-only.
 
@@ -205,13 +205,19 @@ fn ledger_027_a_same_named_test_in_another_file_keeps_the_old_id() {
 /// The IDS-031 fixture with the moved test in `tests/it/mult.rs`, which cargo records under the
 /// module path `mult::math_002_multiplies`. Leaves `feature` checked out.
 fn cargo_module_fixture() -> Repo {
+    cargo_fixture_with(
+        "tests/it/mult.rs",
+        "#[test]\nfn math_002_multiplies() {\n    assert_eq!(2 * 3, 6);\n}\n",
+    )
+}
+
+/// The IDS-031 fixture with `mult_rs` as the moved test file `tests/it/mult.rs`. Leaves
+/// `feature` checked out.
+fn cargo_fixture_with(path: &str, mult_rs: &str) -> Repo {
     let repo = forked();
     repo.add_change("mult", &[("MATH-002", "Multiplies")]);
     repo.write("tests/it/main.rs", "mod mult;\n");
-    repo.write(
-        "tests/it/mult.rs",
-        "#[test]\nfn math_002_multiplies() {\n    assert_eq!(2 * 3, 6);\n}\n",
-    );
+    repo.write(path, mult_rs);
     repo.commit("spec: propose mult");
     on_main(&repo, |r| {
         r.write(
@@ -262,5 +268,113 @@ fn ledger_028_a_cargo_test_recorded_by_module_path_carries_over() {
     assert!(
         !old.contains("MATH-002  latest failed"),
         "MATH-002 still lists the moved test's failed record:\n{old}\nledger:\n{after}"
+    );
+}
+
+/// The `renumbered` records in the ledger text `runs`.
+fn renumbers(runs: &str) -> Vec<serde_json::Value> {
+    runs.lines()
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .filter(|v| v["kind"] == "renumbered")
+        .collect()
+}
+
+#[test]
+fn ledger_029_a_same_named_test_in_another_rust_module_keeps_the_old_id() {
+    let repo = cargo_module_fixture();
+    let before = record(
+        "r1",
+        1,
+        "A",
+        "mult::math_002_multiplies",
+        "MATH-002",
+        "failed",
+    ) + &record(
+        "r2",
+        2,
+        "B",
+        "sub::math_002_multiplies",
+        "MATH-002",
+        "failed",
+    );
+    repo.write(RUNS, &before);
+
+    rebase(&repo);
+
+    let after = read_runs(&repo);
+    assert!(
+        after.starts_with(&before),
+        "the ledger's earlier records changed:\nbefore:\n{before}\nafter:\n{after}"
+    );
+    assert!(
+        std::fs::read_to_string(repo.path().join("tests/it/mult.rs"))
+            .unwrap()
+            .contains("fn math_003_multiplies()"),
+        "the moved test was not renamed"
+    );
+    // MATH-003 has the first record: open, latest failed.
+    assert_eq!(
+        ledger(&repo, "MATH-003"),
+        "ledger: 1 scenario, 0 proven red-before-green\nopen    MATH-003  latest failed\n",
+        "ledger:\n{after}"
+    );
+    // `sub::math_002_multiplies`'s record stays on MATH-002.
+    assert_eq!(
+        ledger(&repo, "MATH-002"),
+        "ledger: 1 scenario, 0 proven red-before-green\nopen    MATH-002  latest failed\n",
+        "ledger:\n{after}"
+    );
+    let renumbers = renumbers(&after);
+    assert_eq!(renumbers.len(), 1, "ledger:\n{after}");
+    assert_eq!(renumbers[0]["from"], "MATH-002", "ledger:\n{after}");
+    assert_eq!(renumbers[0]["to"], "MATH-003", "ledger:\n{after}");
+    assert!(
+        !renumbers[0]["tests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|t| t == "sub::math_002_multiplies"),
+        "the renumbered record names sub::math_002_multiplies:\n{after}"
+    );
+}
+
+#[test]
+fn ledger_030_a_test_in_a_module_inside_the_moved_file_carries_over() {
+    let repo = cargo_fixture_with(
+        "tests/it/mult.rs",
+        "#[cfg(test)]\nmod tests {\n    #[test]\n    fn math_002_multiplies() {\n        \
+         assert_eq!(2 * 3, 6);\n    }\n}\n",
+    );
+    let nested = "mult::tests::math_002_multiplies";
+    let before = record("r1", 1, "A", nested, "MATH-002", "failed");
+    repo.write(RUNS, &before);
+
+    rebase(&repo);
+
+    let after = read_runs(&repo);
+    assert!(
+        after.starts_with(&before),
+        "the ledger's earlier records changed:\nbefore:\n{before}\nafter:\n{after}"
+    );
+    assert!(
+        std::fs::read_to_string(repo.path().join("tests/it/mult.rs"))
+            .unwrap()
+            .contains("fn math_003_multiplies()"),
+        "the moved test was not renamed"
+    );
+    assert_eq!(
+        ledger(&repo, "MATH-003"),
+        "ledger: 1 scenario, 0 proven red-before-green\nopen    MATH-003  latest failed\n",
+        "ledger:\n{after}"
+    );
+    let renumbers = renumbers(&after);
+    assert_eq!(renumbers.len(), 1, "ledger:\n{after}");
+    assert!(
+        renumbers[0]["tests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|t| t == nested),
+        "the renumbered record does not name {nested}:\n{after}"
     );
 }

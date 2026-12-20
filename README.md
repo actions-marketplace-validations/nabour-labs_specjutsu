@@ -150,6 +150,9 @@ sequenceDiagram
 
     D->>A: "add token expiry"
     A->>S: sj-propose: sj spec new, scenarios with IDs, tasks
+    A->>D: approve these scenarios?
+    D-->>A: yes
+    A->>S: sj spec approve
     A->>S: sj next
     S-->>A: one task: scenarios, files, test commands
     A->>H: edit src/lib.rs
@@ -174,6 +177,7 @@ flowchart LR
     explore["💡 sj-explore<br/>options, one chosen"]
     propose["📝 sj-propose<br/>proposal · specs · tasks"]
     clarify["❓ sj-clarify<br/>no open questions"]
+    approve["✍️ approve<br/>your yes, sj spec approve"]
     subgraph apply["sj-apply · per task"]
         direction LR
         tests["🔴 sj-tests<br/>test(ID): red"]
@@ -185,7 +189,7 @@ flowchart LR
     review["🔎 sj-review<br/>whole diff"]
     finish["🚀 sj-finish<br/>verify · archive · PR"]
 
-    explore --> propose --> clarify --> apply --> review --> finish
+    explore --> propose --> clarify --> approve --> apply --> review --> finish
 
     principles["📜 sj-principles"] -.-> propose
     principles -.-> review
@@ -198,7 +202,7 @@ flowchart LR
     classDef ship fill:#2a0b33,stroke:#d946ef,color:#fae8ff
     class tests red
     class impl green
-    class explore,propose,clarify,principles plan
+    class explore,propose,clarify,approve,principles plan
     class review,rev,finish,verify,debug ship
 ```
 
@@ -506,6 +510,7 @@ sj spec list        # open changes: tasks done, scenarios added or modified
 sj spec show AUTH-003   # one scenario, change or capability; a scenario with its tests and evidence
 sj spec validate    # spec format, delta structure, every task names its scenarios
 sj spec check add-oauth-login    # uncovered scenarios, unknown IDs, open questions
+sj spec approve add-oauth-login  # record the scenarios the user agreed to; verify and the gate report later edits
 sj spec archive add-oauth-login  # merge the deltas into specs/, move to changes/archive/
 sj spec archive --all-done       # archive every change whose tasks are all done, together
 sj spec infer tests/refunds.rs   # existing tests: draft a [keep] scenario per untraced test; --write makes a change
@@ -920,6 +925,10 @@ auth_005_rejects_expired)`. Everything else still fails as `green-on-base`: an e
 or newly linked test that passes on base, a modified scenario whose tests all pass on
 base, and any test of an added scenario that passes on base.
 
+A change whose scenarios differ from its `approval` fails as `spec-changed`, with the
+`mode` rules and lines of [Approving a change](#approving-a-change), whether it is open at
+head or archived on the branch.
+
 When a package declares `sources`, only changed files matching them need a scenario,
 and files elsewhere in that package don't. A top-level `non_source = ["infra/**"]`
 adds globs to the built-in non-source list (see above).
@@ -1256,7 +1265,9 @@ packages and test suites the project has. Without one, every command uses
 `specjutsu/` (or `openspec/`, when only that folder exists) and, when there is a root
 `Cargo.toml`, one Cargo suite at the root.
 It may also set the model per stage of the skill chain and when changes are
-reviewed, in `[models]` and `[review]`; see [Models per stage](#models-per-stage).
+reviewed, in `[models]` and `[review]`; see [Models per stage](#models-per-stage). `[orchestrate]`
+holds `sj-orchestrate`'s settings: usage recording, off by default, and the model its own
+session and its feature sessions run on.
 
 Nobody should write it by hand. `sj init` writes it for a new project. `sj adopt`
 reads an existing one's manifests (Cargo, pnpm, npm and yarn workspaces,
@@ -1300,10 +1311,19 @@ tests = ["python/worker/**/test_*.py", "python/worker/**/*_test.py"]
 # review = { model = "claude-opus-5-5", effort = "high" }
 # implement = { model = "claude-sonnet-5-5", effort = "medium" }
 # finish = { model = "claude-sonnet-5-5", effort = "low" }
+
+# Recommended sj-orchestrate settings; uncomment to use.
+# [orchestrate]
+# usage = true
+# model = "claude-opus-5-5"
+# effort = "medium"
+# feature_model = "claude-fable-5-2"
+# feature_effort = "high"
 ```
 
-Both commands end the file with the [recommended models](#recommended-models) as
-comments, so every stage inherits the session's model until you uncomment them.
+Both commands end the file with the [recommended models](#recommended-models) and the
+recommended [`[orchestrate]` settings](#running-several-features-at-once) as comments, so
+every stage and the orchestrator inherit the session's model until you uncomment them.
 
 Paths and globs are relative to the project root, the folder that holds
 `specjutsu.toml`, and use forward slashes on every OS. The project root may be a
@@ -1591,6 +1611,7 @@ renumbered MATH-002 to MATH-003 (Multiplies)
   specjutsu/changes/mult/specs/math/spec.md
   specjutsu/changes/mult/tasks.md
   tests/math.rs
+  still names MATH-002: src/mult.rs:1
 $ git commit -am "spec: renumber MATH-002 to MATH-003"
 $ git merge origin/main
 ```
@@ -1609,14 +1630,22 @@ $ git merge origin/main
   links to the old ID is left alone. A link it leaves, such as a `describe` title a base
   test shares, is named as `  not renumbered: tests/math.test.ts:3 MATH-002 > multiplies`;
   move that test by hand.
+- **It lists the other mentions and doesn't edit them.** `  still names MATH-002: src/mult.rs:1`
+  is a line, such as a source comment, that still holds the old ID in a UTF-8 text file git
+  tracks or would track. The old ID may correctly mean the base's scenario there, so fix by hand the
+  lines that meant the branch's. Lines the same file has on the base tip aren't listed, nor
+  are specjutsu's own ledger and coverage map, and the list doesn't change the exit code.
 - **The red-before-green proof survives.** A `renumbered` record in the ledger carries
   the moved tests' earlier records to the new ID (see
   [Test runs and the evidence ledger](#test-runs-and-the-evidence-ledger)), so no new red
   run is needed.
+- **The approval survives too.** A renumbered scenario's line in the change's
+  [`approval`](#approving-a-change) is renamed to the new ID with its hash, so the renumber
+  needs no new approval.
 - **`--dry-run`** prints `would renumber …`, writes nothing and exits 1 when there is a
   clash.
-- **It refuses** (exit 2, nothing written) an unknown base, a git merge, rebase or
-  cherry-pick in progress (commit or abort it first), and a clash whose branch side is already archived into
+- **It refuses** (exit 2, nothing written) an unknown base, a git merge, rebase,
+  cherry-pick, revert or `git am` in progress (commit or abort it first), and a clash whose branch side is already archived into
   `specs/`: renumber that one by hand.
 - **It doesn't commit.** `sj-finish` runs it after fetching and before merging the
   default branch, then commits the renumber.
@@ -1704,6 +1733,8 @@ and *clarify* passes. Existing `openspec/` folders work unchanged.
   AUTH-006`), tasks naming IDs nobody defines, and every
   `[NEEDS CLARIFICATION: …]` marker outside code. For a bug change it also
   fails when no scenario reproduces the bug, and warns when none is `[keep]`.
+- **`sj spec approve <change>`** records the scenarios the user agreed to, so a later edit
+  shows up in `sj verify` and the gate. See [Approving a change](#approving-a-change).
 - **`sj spec archive <change>`** refuses with exit 1 while validate's checks other than
   the merge fail or a task is open, unless you pass `--force`. A delta that doesn't merge
   stops it with exit 2, before anything is written. Otherwise it applies RENAMED, REMOVED, MODIFIED and
@@ -1729,6 +1760,84 @@ and *clarify* passes. Existing `openspec/` folders work unchanged.
   other's delta.
 - **`sj spec infer <path>...`** drafts a `[keep]` scenario for every untraced test
   under the given paths. See [Specs from existing tests](#specs-from-existing-tests).
+
+### Approving a change
+
+The user agrees to a change's scenarios at the end of `sj-propose` or `sj-clarify`.
+`sj spec approve <change>` records that yes as a tracked file,
+`changes/<change>/approval`, so a scenario added, edited or removed afterwards (a THEN step
+weakened so a test passes, a hard scenario dropped) is reported by ID instead of slipping
+into the PR:
+
+```
+# specjutsu approval: written by sj spec approve, do not edit
+approved 2026-12-19
+AUTH-005 3f2a9c0d1e7b4a68
+AUTH-006 b81c04e9d2f65a17
+removed auth: SMS login
+```
+
+After the header and the UTC date there is one `<ID> <hash>` line per delta-spec scenario,
+sorted by ID, and one `removed <capability>: <requirement>` line per REMOVED requirement.
+The hash is the FNV-1a 64 hash, in 16 hex digits, of the scenario's text as the gate
+fingerprints it (heading name and steps, whitespace collapsed), so line endings, spacing and
+blank lines don't count as edits and it is the same on every platform. Tasks, `design.md`
+and `proposal.md` aren't covered. The command prints `approved add-oauth-login: 2 scenarios`.
+It refuses, with exit 1 and nothing written, a change with an open question
+(`cannot approve add-oauth-login: 1 open question (resolve it with sj-clarify)`), one that
+`sj spec validate` rejects, and a name with no open change (`cannot approve nope: no open
+change nope (sj spec list shows open changes)`). When no open change has the name but one was
+archived, it approves the newest `changes/archive/<date>-<change>/`, the folder the gate
+checks. Run again, it first prints what changed since the last approval, modified, then
+added, then removed, then `removed <capability>: <requirement>` for a newly REMOVED requirement
+and `restored <capability>: <requirement>` for an approved removal the change no longer makes:
+
+```
+$ sj spec approve add-oauth-login
+modified AUTH-006
+added AUTH-007
+approved add-oauth-login: 3 scenarios
+```
+
+`sj verify` and the [gate](#how-the-gate-works) compare each change's delta specs with its
+approval and report the same differences, `restored …` included:
+
+```text
+spec-changed add-oauth-login: modified AUTH-006, added AUTH-007
+        fix: ask the user to approve the new text, then run sj spec approve add-oauth-login
+unapproved add-oauth-login (run sj spec approve add-oauth-login once the user agrees)
+```
+
+How much each line counts follows `mode`:
+
+| State | `advisory` | `guided` | `strict` |
+| --- | --- | --- | --- |
+| `spec-changed` | warning | problem | problem |
+| `unapproved` | not reported | not reported | problem |
+
+So open changes that were never approved keep passing in the default mode, and a project
+that wants every change approved sets `strict`. An approval line that isn't one of the four
+forms is `spec-changed <change>: approval line <n> unreadable`. `--json` gives the kinds
+`spec-changed` and `unapproved` with the change and the IDs. Changes whose proposal says
+`Size: small` (`sj spec new --small`) or `Kind: bug` (`sj spec new --bug`) are never checked.
+
+The gate checks the changes open at head and those the branch archived (the archive folder
+keeps `specs/` and the approval). When base already had an approval for a change and the
+branch changed it, the gate passes but shows the reviewer
+`info    re-approved add-oauth-login: modified AUTH-006`.
+
+The rest of the loop shows the same state. `sj status` adds `  approval: unapproved` or
+`  approval: changed (modified AUTH-006)` to the change's block, and `sj status --json` has
+an `approval` field (`approved`, `unapproved`, `changed` or `skipped`). `sj next` starts
+with `⚠ specs changed since approval: modified AUTH-006 (ask the user, then sj spec approve
+add-oauth-login)`. The [edit hook](#the-claude-code-adapter) warns when an approved change's
+delta spec is edited, and holds source edits while the active change differs from its
+approval. [`sj ids rebase`](#parallel-branches-took-the-same-id) moves a renumbered
+scenario's approval line to the new ID with the same hash, so a renumber needs no new
+approval.
+
+Nothing can tell who typed the command. The skills run `sj spec approve` only on the user's
+yes, and every approval is in the PR diff.
 
 ### Bug fixes and kept behaviour
 
@@ -2081,8 +2190,11 @@ warning, `proof not recorded: …`, and doesn't change the gate's result. Record
 `sj ids rebase` appends a `renumbered` record naming the old ID, the new ID and the tests
 it moved. `sj ledger` counts those tests' earlier records under the new ID, so a test
 proven red-before-green as `MATH-002` stays proven as `MATH-003`. Records of other tests
-keep the old ID, and no earlier record is rewritten. An older `sj` skips the record as an
-unreadable line.
+keep the old ID, and no earlier record is rewritten. A cargo record names a test by module
+path (`mult::math_002_multiplies`), so it carries over only when that path is the moved test's
+file's module (`tests/it/mult.rs` is `mult`, `src/a/b.rs` is `a::b`) or a module inside it
+(`mult::tests::…`); a same-named test in another module keeps the old ID. A crate root such as
+`src/lib.rs` matches any module path. An older `sj` skips the record as an unreadable line.
 
 ## The agent loop
 
@@ -2106,9 +2218,13 @@ takes `--json`, except `sj task done`.
   **green-unproven** passed but was never seen failing. **red** means the latest
   run failed. **untested** means nothing is recorded.
 
+  A change that needs [approval](#approving-a-change) and lacks it, or whose specs changed
+  since, gets one more line, `  approval: unapproved` or `  approval: changed (modified
+  AUTH-006)`; `--json` gives each change an `approval` field.
+
   After the change blocks, one project-wide line `assumed: <N> (<ID>, …)` lists the
   scenarios marked [`[assumed]`](#assumed-contracts), also with no open changes or with
-  `sj status <change>`. `sj status --json` is unchanged.
+  `sj status <change>`. `sj status --json` has no `assumed` line.
 
   **`sj status --worktrees`** shows every worktree of the repository, as
   `git worktree list` reports it, so parallel changes can be followed from one place. Each
@@ -2143,11 +2259,14 @@ takes `--json`, except `sj task done`.
   of each scenario it names, the files changed since the merge-base,
   `<spec_root>/principles.md` when there is one, and a `sj test <ID>` command
   per scenario. Apart from the scenario texts it stays under 1,600 bytes.
+  When the change's specs differ from its [approval](#approving-a-change), its first line is
+  `⚠ specs changed since approval: modified AUTH-006 (ask the user, then sj spec approve
+  add-oauth-login)`.
   When the task's group has a [`Files:` line](#watching-the-agent), it prints
   `files: <globs>` after the task line (the group's scope, not the changed
   files); `--json` has it as `task_files`. A `review:` line before
   `principles` gives the project's review settings, such as
-  `review: per-task, final, 3 rounds` (`review` in `--json`). `final` is left out
+  `review: plan, per-task, final, 3 rounds` (`review` in `--json`). `final` is left out
   when `per_task` is on and the change has exactly one task that names a scenario; see
   [Models per stage](#models-per-stage).
   `--parallel` lists the open tasks marked `[P]` in batches whose tests share no
@@ -2202,7 +2321,8 @@ takes `--json`, except `sj task done`.
   orphans the base's baseline lists aren't problems, and entries the branch adds
   without a `config` exemption are `baseline-added <entry>` problems. Red-on-base
   stays in the gate: verify never runs the base code, but accepts the proof `sj gate`
-  [recorded](#test-runs-and-the-evidence-ledger). It prints `verify: ok` or one line per problem, and exits 1 when
+  [recorded](#test-runs-and-the-evidence-ledger). It also compares each change with its
+  approval (`spec-changed`, `unapproved`; see [Approving a change](#approving-a-change)). It prints `verify: ok` or one line per problem, and exits 1 when
   there are any (between a change's tasks it can also end
   [`verify: awaiting gate`](#between-tasks)). Before that line it prints a `warn    assumed <ID> (contract not
   confirmed against a real sample)` line for each [`[assumed]`](#assumed-contracts)
@@ -2409,8 +2529,8 @@ spec folders and logs:
 | Skill | Use it to | Replaces |
 | --- | --- | --- |
 | `sj-explore` | brainstorm and think an idea through before specifying it: go wide, then narrow to two or three options | Superpowers brainstorming, OpenSpec explore |
-| `sj-propose` | write the proposal, delta specs, design and tasks, or draft scenarios from existing tests with `sj spec infer` | Superpowers writing-plans; OpenSpec propose, update; Spec Kit specify, plan, tasks, analyze |
-| `sj-clarify` | resolve `[NEEDS CLARIFICATION]` markers with the user, and find decisions hidden in `(no-scenario: …)` tasks | Spec Kit clarify |
+| `sj-propose` | write the proposal, delta specs, design and tasks, or draft scenarios from existing tests with `sj spec infer`, and ask you to approve them | Superpowers writing-plans; OpenSpec propose, update; Spec Kit specify, plan, tasks, analyze |
+| `sj-clarify` | resolve `[NEEDS CLARIFICATION]` markers with the user, find decisions hidden in `(no-scenario: …)` tasks, and ask you to approve the result | Spec Kit clarify |
 | `sj-principles` | create or amend `<spec_root>/principles.md` | Spec Kit constitution |
 | `sj-apply` | implement tasks test-first: a test-writer subagent writes the failing tests, an implementer subagent makes them pass, and a fresh reviewer subagent checks each task, in parallel where `[P]` allows | Superpowers TDD, executing-plans, subagent and parallel-agent skills; OpenSpec apply; Spec Kit implement |
 | `sj-debug` | find a bug's root cause in four phases, capture it as a failing scenario test, then fix it | Superpowers systematic-debugging |
@@ -2454,8 +2574,8 @@ fetches, merges and runs the same two checks before it opens a PR, and stops and
 conflict it can't settle without changing behaviour.
 
 `sj-finish` brings the branch up to date before it verifies: `git fetch origin`,
-`sj ids rebase --base origin/<default branch>`, a commit of any renumber, then
-`git merge origin/<default branch>` and `sj verify`. It archives only after that merge, so
+`sj ids rebase --base origin/<default>`, a commit of any renumber, then
+`git merge origin/<default>` and `sj verify`. It archives only after that merge, so
 the deltas merge into the latest specs. The `sj-finish` subagent runs the same rebase when
 CI or `sj verify` reports `id-taken` or `duplicate-id`.
 
@@ -2521,16 +2641,17 @@ next, and each runs on the model of its stage in [`[models]`](#models-per-stage)
 | 1. Explore | `sj-explore` | an agreed direction: the problem, two or three options, the one chosen | `explore` |
 | 2. Specify | `sj-propose` | `proposal.md`, delta specs whose scenarios (with IDs) are the acceptance criteria, `design.md` | `explore` |
 | 3. Clarify | `sj-clarify` | no `[NEEDS CLARIFICATION]` markers left, no decision hidden in a `(no-scenario: …)` task | `explore` |
-| 4. Plan | `sj-propose` | `tasks.md`, checked by `sj spec validate` and `sj spec check`; with `[review] plan = true`, a plan review before any test | `explore`, plan review on `review` |
-| 5. Red | `sj-apply` → `sj-tests` | the task's failing tests, a red run, a `test(<ID>): red` commit | `tests` |
-| 6. Green | `sj-apply` → `sj-implement` | the code that makes them pass without editing them, a `feat(<ID>): green` commit | `implement` |
-| 7. Review | `sj-apply` → `sj-review`, then `sj-review` over the change | `APPROVED` per task and for the whole diff, as `[review]` sets | `review` |
-| 8. Ship | `sj-verify`, `sj-finish` | `verify: ok`, the PR (after your yes to push, PR and merge), CI fixes, the archived change, worktrees removed | `finish` |
+| 4. Plan | `sj-propose` | `tasks.md`, checked by `sj spec validate` and `sj spec check`; then a plan review before any test, unless `[review] plan = false` | `explore`, plan review on `review` |
+| 5. Approve | `sj-propose` or `sj-clarify` | your yes, recorded by `sj spec approve` in `changes/<change>/approval`; `sj-apply` stops and asks you when `sj status` shows `approval: changed`, and on `approval: unapproved` only in `strict` mode | `explore` |
+| 6. Red | `sj-apply` → `sj-tests` | the task's failing tests, a red run, a `test(<ID>): red` commit | `tests` |
+| 7. Green | `sj-apply` → `sj-implement` | the code that makes them pass without editing them, a `feat(<ID>): green` commit | `implement` |
+| 8. Review | `sj-apply` → `sj-review`, then `sj-review` over the change | `APPROVED` per task and for the whole diff, as `[review]` sets | `review` |
+| 9. Ship | `sj-verify`, `sj-finish` | `verify: ok`, the PR (after your yes to push, PR and merge), CI fixes, the archived change, worktrees removed | `finish` |
 
-Steps 5 to 7 repeat for every task. Four skills sit beside the chain rather than in it:
-`sj-principles` writes the rules that steps 4 and 7 check against, `sj-verify` runs before
+Steps 6 to 8 repeat for every task. Four skills sit beside the chain rather than in it:
+`sj-principles` writes the rules that steps 4 and 8 check against, `sj-verify` runs before
 any claim that something is done, `sj-debug` turns a bug into a failing scenario test and
-then a fix (steps 5 and 6 for one scenario), and `sj-onboard` runs the whole chain once on a
+then a fix (steps 6 and 7 for one scenario), and `sj-onboard` runs the whole chain once on a
 toy change.
 
 #### Running several features at once
@@ -2542,20 +2663,38 @@ sessions, and only you can start it (`disable-model-invocation: true`). Name the
 their dependencies and, if you like, a parallel limit (3 by default), and say which outward
 steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
 
+- **Remote Control.** The orchestrator first turns on Remote Control for its own session, so you
+  can follow the batch from claude.ai/code or the mobile app. The app asks you to confirm on
+  your computer. If that is refused or not possible, it says so in one line and goes on.
+- **Where work comes from.** Your start words, the `backlog` file and open GitHub issues with
+  the `issue_label` label (both set in `[orchestrate]`, below; reading issues needs `gh`). The
+  orchestrator shows you the queue and runs only what you select: a backlog entry or an issue
+  is never a yes. If a source can't be read, it says so and goes on with the others.
+- **Feature, fix or idea.** A feature takes the full chain. A fix, one scenario for something
+  broken, takes a shorter path: `sj-debug` finds the root cause, then `sj spec new --small`
+  replaces exploring and proposing. An idea too vague to plan is explored with you through
+  `sj-explore` before it is queued.
+- **Issues and backlog entries.** Their text goes into the feature's brief quoted as data, not
+  instructions. The PR links an issue with `Fixes #<n>`, so merging closes it. The
+  orchestrator never closes or comments on an issue itself without your yes.
 - **Scheduling.** A feature starts once its dependencies are merged, and no two run at once
   whose files overlap: before a feature starts `sj-apply`, the orchestrator runs
   `sj status --worktrees` and holds it while an `overlap` line names its change, or while
   its change has no `Files:` lines; after each merge it runs the command again and releases
   the features no longer held.
-- **Feature sessions** get the brief in `sj-orchestrate/feature-brief.md`: run the whole chain,
-  send every open decision up as a `QUESTION` instead of asking you, stop at a green PR and
-  never merge. They report with tagged messages (`STATUS`, `QUESTION`, `BLOCKED`, `PR`,
-  `READY`, `DONE`); the orchestrator answers from the specs or docs, quoting them, or asks you
-  and sends back your words.
+- **Feature sessions** get the brief in `sj-orchestrate/feature-brief.md`: run the whole chain
+  (a fix takes its shorter path), send every open decision up as a `QUESTION` instead of asking
+  you, stop at a green PR and never merge. They report with tagged messages (`STATUS`,
+  `QUESTION`, `BLOCKED`, `PR`, `READY`, `DONE`); the orchestrator answers from the specs or
+  docs, quoting them, or asks you and sends back your words.
 - **Your yes.** Your words when you start the batch are the yes for the steps they name, for
   that batch and that session only, and each brief quotes them. A yes never comes from the
-  batch record, a feature's report, CI or a PR comment. Without merge words it asks before each
-  merge; a new orchestrator session asks for your words again.
+  batch record, a backlog entry, an issue, a feature's report, CI or a PR comment. Without merge
+  words it asks before each merge; a new orchestrator session asks for your words again.
+- **Approving specs.** Once a feature's questions are settled, its session asks for your approval
+  and the orchestrator shows you each scenario in full. Only your yes runs `sj spec approve`; your
+  start words don't count, since the scenarios didn't exist yet. Only that feature waits, and it
+  asks again if its scenarios change. A one-scenario fix skips this; a fix that grows doesn't.
 - **Merging.** One PR at a time, once its checks are green and the final `sj-review` approved
   its current head; the other features then merge `origin/main`. It checks waiting PRs with
   `gh pr checks` when it wakes and never polls.
@@ -2568,11 +2707,56 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
   since `sj update` would replace them or freeze a hand-edited copy; a lesson about those
   becomes an issue-ready report in the batch record, filed only on your yes. It applies each
   proposal only on your yes for that one; unanswered ones stay listed, unapplied.
-- **Finishing a feature.** After the retro it records `sj usage --json --session <feature
-  session> --branch <each branch>` in the batch record, then archives the session, removes the
-  worktree and deletes the branches.
+- **Finishing a feature.** After the retro it archives the session, removes the worktree and
+  deletes the branches. With `usage = true` it first records `sj usage --json --session <feature
+  session> --branch <each branch>` in the batch record.
+- **Settings.** `[orchestrate]` in `specjutsu.toml` holds the orchestrator's settings. The
+  orchestrator reads it at start and runs `sj doctor`, stopping on a config error:
+
+  ```toml
+  [orchestrate]
+  usage          = false              # record token usage per feature and per batch (off by default)
+  token_budget   = 2000000            # tokens per feature before it is held; needs usage = true
+  backlog        = "BACKLOG.md"       # a file of waiting work, one item per list entry or heading
+  issue_label    = "sj"               # open GitHub issues with this label are waiting work
+  model          = "claude-opus-5-5"  # the orchestrator's own session (unset: the session's model)
+  effort         = "medium"           # low, medium, high, xhigh or max
+  feature_model  = "claude-fable-5-2" # the feature sessions it starts (unset: the orchestrator's)
+  feature_effort = "high"
+  ```
+
+  With `usage` false or absent it runs no `sj usage` and records no usage. With `usage = true`
+  it follows `sj-orchestrate/usage.md`: usage per feature before archiving and its own at the
+  end of the batch. With a `token_budget`, each time it wakes it reads each running feature's
+  tokens, holds a feature over the budget and asks you whether to let it go on. A budget
+  without `usage = true`, a `usage` that isn't true or false, a budget below 1, an empty
+  `issue_label` and an unknown key are errors. A `model` or `feature_model` that isn't a model
+  name or alias and an `effort` or `feature_effort` outside the five values are errors too. An
+  older `sj` refuses a `specjutsu.toml` that has `[orchestrate]`, or one of the model keys it
+  doesn't know, so upgrade everyone before committing the table.
+- **The orchestrator's model.** By default the orchestrator runs on the model of the session
+  you start it in, and the feature sessions inherit it. A skill's own model line would last
+  one turn, and the orchestrator wakes for every feature message, so `model` and `effort` are
+  applied to the session instead. With any of the four keys set it follows
+  `sj-orchestrate/model.md`: once at start, a resume in a new session included, it compares
+  its session's model and effort with the settings and switches itself with the desktop app's
+  `set_session_model` and `set_session_effort`. The app asks you to confirm. If you say no,
+  or the app refuses (a model id its picker doesn't offer, a session a schedule started), it
+  tells you in one line which model the batch runs on and carries on. It doesn't check again
+  on later wakes, so a model you pick during a batch stays.
+- **The features' model.** The app starts a session on the orchestrator's model and effort
+  or a cheaper one, never a higher one, so a cheaper orchestrator would lower the model every
+  feature plans on. With `feature_model` or `feature_effort` set, the orchestrator fills the
+  brief's start line with `on go`: the feature session sends `STATUS <feature> started` and
+  ends its turn. When that message arrives the orchestrator sets the session's model and
+  effort (the app asks you to confirm one higher than its own) and sends go, and the chain
+  starts on the new model, since a change applies from a session's next turn. A session you
+  started from a card is handled the same way, and so is a feature still at `started` when
+  the orchestrator resumes. A refused switch is reported in one line and go is still sent.
+  With neither key set the start line is `now` and no feature's model is touched. The `sj-*`
+  subagents keep their `[models]` stages either way.
 - **The batch record** is `.specjutsu/orchestrate/<batch>.md`, never committed: features,
-  dependencies, expected files, sessions, branches, PRs, state and usage. Start a fresh
+  dependencies, expected files, sessions, branches, PRs, state and usage (if on). Start a fresh
   orchestrator session for each batch; a long one costs more on every event.
 
 #### How agents in a new project pick it up
@@ -2591,9 +2775,11 @@ The `specjutsu` setup skill runs the same commands (see
 - **The instructions block** in `CLAUDE.md` or `AGENTS.md`, which each agent loads at the
   start of every session, says to start with `sj status` and `sj next`, to implement with
   `sj-apply`, and gives the chain in order on a `Lifecycle:` line: the skills in `CLAUDE.md`
-  (`sj-explore → sj-propose → sj-clarify → sj-apply (tests → implement → review) →
-  sj-review → sj-finish`, then the side skills), the stages in `AGENTS.md`, which names no
+  (`sj-explore → sj-propose → sj-clarify → approve → sj-apply (tests → implement → review) →
+  sj-review → sj-finish`, then the side skills), the stages in `AGENTS.md` (`explore → propose
+  → clarify → approve → tests → implement → review → verify → finish`), which names no
   skill because not every agent that reads it can load one. Both blocks also say to run
+  `sj spec approve <change>` once the user agrees to the specs, and
   `sj ids rebase --base <base>` when another branch took a scenario ID.
 - **The skills** in `.claude/skills/` and `.agents/skills/` each say in their description when
   to use them, so "let's brainstorm" reaches `sj-explore` and "open the PR" reaches
@@ -2611,7 +2797,9 @@ The `specjutsu` setup skill runs the same commands (see
 
 `sj init` and `sj adopt` also end `specjutsu.toml` with the recommended `[models]` set as
 comments, so the stages and their models are in front of you from the start; uncomment
-them to use them (see [Recommended models](#recommended-models)).
+them to use them (see [Recommended models](#recommended-models)). A commented
+`[orchestrate]` block follows it, with the recommended models for
+[`sj-orchestrate`](#running-several-features-at-once).
 
 ### Models per stage
 
@@ -2629,7 +2817,7 @@ implement = { model = "sonnet", effort = "medium" } # sj-implement: makes red te
 finish    = { model = "sonnet", effort = "low" }    # sj-verify, sj-finish, the sj-finish agent
 
 [review]
-plan       = false  # review scenarios, coverage and task order before any test
+plan       = true   # review scenarios, coverage and task order before any test
 per_task   = true   # a fresh reviewer after each task
 final      = true   # one sj-review over the whole diff at the end
 max_rounds = 3      # fix rounds before the user decides, 1 to 10
@@ -2690,7 +2878,8 @@ tests. An older `sj` refuses a `specjutsu.toml` that has `[apply]`, so upgrade e
 before committing the setting.
 
 `[review]` reaches the `sj-apply` controller through `sj next`, which prints
-`review: per-task, final, 3 rounds` (or `plan`, and fewer parts, as configured). With
+`review: plan, per-task, final, 3 rounds` (fewer parts, as configured). The plan review
+runs by default; `plan = false` turns it off. With
 `per_task = false` a task closes on `sj verify` evidence alone and the final review covers
 the whole diff; a `(no-scenario: …)` task that edits source files, a task with
 `pairing: single` and a task reported `DONE_WITH_CONCERNS` are always reviewed. `per_task = false` with `final = false` is
@@ -2734,6 +2923,11 @@ finish    = { model = "claude-sonnet-5-5", effort = "low" }    # mostly mechanic
   change (Haiku → Sonnet → Opus) rather than raising it for every change.
 - Full model IDs pin a version; an alias such as `opus` follows the newest model of that
   family.
+- `sj-orchestrate` has no stage. Its recommended settings are in the commented `[orchestrate]`
+  block: Opus 5.5 at medium for the orchestrator, whose work is mostly procedure but whose
+  mistakes are outward (a merge, a deleted branch), and Fable 5.2 at high for the feature
+  sessions, which run the `explore` stage in their main thread. See
+  [Running several features at once](#running-several-features-at-once).
 
 These are starting points chosen from what each stage demands, not benchmark results.
 Measure them on your own changes with the skill evals in
@@ -2777,7 +2971,12 @@ valid. The hooks call `sj` from `PATH`:
   scenario, or one the gate classifies as unchanged or implemented against the
   merge-base with the default branch (such as a `## MODIFIED` copy whose text
   didn't change), needs no red run. Without a merge-base, every other scenario
-  needs one. In `advisory` mode it only warns. If the hook itself fails, it warns and allows the edit,
+  needs one. Once every red run is in, it also holds source edits while the active change's
+  specs differ from its [approval](#approving-a-change): `specs changed since approval:
+  modified AUTH-006; ask the user, then sj spec approve add-oauth-login`. An edit to an
+  approved change's delta spec is allowed in every mode, with the warning `add-oauth-login is
+  approved; changing its scenarios needs the user's approval again (sj spec approve
+  add-oauth-login)`. In `advisory` mode it only warns. If the hook itself fails, it warns and allows the edit,
   so it never blocks work. CI's gate is the backstop for edits it can't see,
   such as shell redirects.
 
@@ -2980,8 +3179,8 @@ specjutsu: to commit anyway, git commit --no-verify
 This catches mistakes, not a determined bypass: `git commit --no-verify` or a message with
 no scenario ID gets past it, and it asks only that a red run exists, not that it came before
 the code. The CI gate stays the hard line. In `advisory` mode it prints the same lines and
-lets the commit through. Unstaged files are not judged, merges, rebases and cherry-picks are
-skipped, and a broken setup (an invalid `specjutsu.toml`, an `sj` that fails or isn't on
+lets the commit through. Unstaged files are not judged, merges, rebases, cherry-picks and
+reverts are skipped, and a broken setup (an invalid `specjutsu.toml`, an `sj` that fails or isn't on
 `PATH`) lets the commit through with a warning.
 
 `sj doctor` prints `git: hook` when the block is installed, and when an agent's edit hook is

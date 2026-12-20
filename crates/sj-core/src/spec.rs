@@ -8,6 +8,8 @@ use anyhow::Result;
 use regex::Regex;
 use serde::Serialize;
 
+use crate::git::Git;
+
 /// One `#### Scenario:` heading.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Scenario {
@@ -331,4 +333,38 @@ pub fn is_spec_path(rel: &str, spec_root: &str) -> bool {
     parts.next() == Some("changes")
         && parts.next().is_some_and(|c| c != "archive")
         && parts.next() == Some("specs")
+}
+
+/// `name` under the repo-relative spec root `root` (`""` or `"."` is the repo root).
+pub(crate) fn under_root(root: &str, name: &str) -> String {
+    match root.trim_end_matches('/') {
+        "" | "." => name.to_string(),
+        r => format!("{r}/{name}"),
+    }
+}
+
+/// The spec root base scenarios are read from (GATE-044): the head's when it holds specs at
+/// base, otherwise the base commit's own setting or default, so moving the folder changes nothing.
+pub(crate) fn base_spec_root(git: &Git, rev: &str, head: &str, paths: &[String]) -> String {
+    if paths.iter().any(|p| is_spec_path(p, head)) {
+        return head.to_string();
+    }
+    let set = git
+        .show(rev, crate::config::FILE)
+        .ok()
+        .and_then(|text| toml::from_str::<toml::Table>(&text).ok())
+        .and_then(|t| t.get("spec_root")?.as_str().map(str::to_string));
+    if let Some(root) = set {
+        return root;
+    }
+    let has = |dir: &str| paths.iter().any(|p| p.starts_with(&format!("{dir}/")));
+    let (default, legacy) = (
+        crate::config::DEFAULT_SPEC_ROOT,
+        crate::config::LEGACY_SPEC_ROOT,
+    );
+    if !has(default) && has(legacy) {
+        legacy.to_string()
+    } else {
+        default.to_string()
+    }
 }

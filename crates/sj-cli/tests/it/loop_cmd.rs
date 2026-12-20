@@ -2,6 +2,8 @@
 
 use std::path::Path;
 
+use crate::approved;
+
 use assert_cmd::Command;
 use predicates::prelude::*;
 
@@ -406,6 +408,7 @@ fn verify_repo(tests: &str) -> support::Repo {
         "openspec/changes/add-oauth-login/tasks.md",
         "- [ ] 1.1 Tokens (AUTH-005, AUTH-006)\n",
     );
+    approved::approve(repo.path(), "add-oauth-login");
     repo.write("tests/auth.rs", tests);
     repo.commit("tokens");
     repo
@@ -623,6 +626,7 @@ fn linked_repo() -> support::Repo {
         "openspec/changes/link-staff/tasks.md",
         "## 4. Staff\n\n- [ ] 4.1 Test the staff list (STAFF-063)\n",
     );
+    approved::approve(repo.path(), "link-staff");
     repo.write("tests/staff.rs", "#[test]\nfn staff_063_lists_staff() {}\n");
     repo.commit("test: STAFF-063");
     repo

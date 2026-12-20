@@ -2821,6 +2821,8 @@ fn skill_077_usage_is_recorded_before_the_session_is_archived() {
     // The usage step: one paragraph or list item naming all three.
     const USAGE: [&str; 3] = ["`sj usage", "--session", "--branch"];
     const EACH_BRANCH: &str = "each branch the `DONE` message names";
+    // The usage step runs only when the setting is on.
+    const USAGE_ON: &str = "`usage = true`";
     const ARCHIVE: &str = "archive the session";
     // The cleanup, each after the archive.
     const CLEANUP: [&str; 4] = [
@@ -2837,6 +2839,10 @@ fn skill_077_usage_is_recorded_before_the_session_is_archived() {
     assert!(
         flat_lower(&usage).contains(&flat_lower(EACH_BRANCH)),
         "the usage step does not say {EACH_BRANCH:?}: {usage}"
+    );
+    assert!(
+        usage.contains(USAGE_ON),
+        "the usage step does not run only under {USAGE_ON}: {usage}"
     );
     let archive_at = text
         .to_lowercase()
@@ -2872,7 +2878,11 @@ fn skill_078_the_batch_record_and_a_fresh_session_per_batch() {
         "state",
         "usage",
     ];
+    // Usage is kept per feature only when the setting is on.
+    const USAGE_IF_ON: &str = "usage (if on)";
     const NAMES: [&str; 1] = ["`sj usage --session`"];
+    // The orchestrator records its own usage only when the setting is on.
+    const USAGE_ON: &str = "`usage = true`";
     const PHRASES: [&str; 3] = [
         "end of the batch",
         "fresh orchestrator session",
@@ -2888,10 +2898,29 @@ fn skill_078_the_batch_record_and_a_fresh_session_per_batch() {
         missing.is_empty(),
         "the batch record's step lacks {missing:?}: {record}"
     );
+    assert!(
+        flat_lower(&record).contains(USAGE_IF_ON),
+        "the batch record's step does not keep usage only if on ({USAGE_IF_ON:?}): {record}"
+    );
     let missing = lacks_exact(text, &NAMES);
     assert!(
         missing.is_empty(),
         "sj-orchestrate lacks {missing:?}:\n{text}"
+    );
+    let end = section(text, "end of the batch")
+        .unwrap_or_else(|| panic!("sj-orchestrate has no `## End of the batch` section:\n{text}"));
+    let (_, own) = items(end)
+        .into_iter()
+        .find(|(_, item)| item.contains(NAMES[0]))
+        .unwrap_or_else(|| {
+            panic!(
+                "sj-orchestrate's End of the batch section has no step naming {}:\n{end}",
+                NAMES[0]
+            )
+        });
+    assert!(
+        own.contains(USAGE_ON),
+        "the end-of-batch usage step does not run only under {USAGE_ON}: {own}"
     );
     let missing = lacks(text, &PHRASES);
     assert!(
@@ -3054,16 +3083,13 @@ fn position_after(text: &str, needle: &str, from: usize) -> Option<usize> {
     text[from..].find(needle).map(|i| i + from)
 }
 
-/// Position of the merge of `origin/<default branch>` in the sj-finish body.
+/// Position of the merge of `origin/<default>` in the sj-finish body.
 fn sj_finish_merge_position(flat: &str) -> usize {
-    [
-        "git merge origin/<default branch>",
-        "merge \"origin/<default branch>\"",
-    ]
-    .iter()
-    .filter_map(|needle| flat.find(needle))
-    .min()
-    .unwrap_or_else(|| panic!("sj-finish must say to merge \"origin/<default branch>\": {flat}"))
+    ["git merge origin/<default>", "merge \"origin/<default>\""]
+        .iter()
+        .filter_map(|needle| flat.find(needle))
+        .min()
+        .unwrap_or_else(|| panic!("sj-finish must say to merge \"origin/<default>\": {flat}"))
 }
 
 #[test]
@@ -3072,10 +3098,10 @@ fn skill_092_sj_finish_runs_sj_ids_rebase_before_merging_the_default_branch() {
     let fetch = flat
         .find("git fetch")
         .unwrap_or_else(|| panic!("sj-finish must say to fetch (\"git fetch\"): {flat}"));
-    let rebase = position_after(&flat, "sj ids rebase --base origin/<default branch>", fetch)
+    let rebase = position_after(&flat, "sj ids rebase --base origin/<default>", fetch)
         .unwrap_or_else(|| {
             panic!(
-                "sj-finish must say to run \"sj ids rebase --base origin/<default branch>\" \
+                "sj-finish must say to run \"sj ids rebase --base origin/<default>\" \
                  after the fetch: {flat}"
             )
         });
@@ -3096,7 +3122,7 @@ fn skill_092_sj_finish_runs_sj_ids_rebase_before_merging_the_default_branch() {
     assert!(
         fetch < rebase && rebase < commit && commit < merge && merge < verify,
         "sj-finish must say, before sj verify, to fetch, run sj ids rebase, commit the renumber \
-         and merge origin/<default branch>, in that order: fetch {fetch}, rebase {rebase}, \
+         and merge origin/<default>, in that order: fetch {fetch}, rebase {rebase}, \
          commit {commit}, merge {merge}, verify {verify}"
     );
 }
@@ -3110,7 +3136,7 @@ fn skill_090_sj_finish_archives_after_the_branch_is_up_to_date() {
         .unwrap_or_else(|| panic!("sj-finish must run \"sj spec archive <change>\": {flat}"));
     assert!(
         merge < archive,
-        "the archive step must come after the merge of origin/<default branch>: merge {merge}, \
+        "the archive step must come after the merge of origin/<default>: merge {merge}, \
          archive {archive}"
     );
     let heading = flat[..archive]
@@ -3119,8 +3145,8 @@ fn skill_090_sj_finish_archives_after_the_branch_is_up_to_date() {
     let end = position_after(&flat, "## ", archive).unwrap_or(flat.len());
     let step = &flat[heading..end];
     assert!(
-        step.contains("after") && step.contains("merg") && step.contains("origin/<default branch>"),
-        "the archive step must say it runs after the merge of origin/<default branch>: {step:?}"
+        step.contains("after") && step.contains("merg") && step.contains("origin/<default>"),
+        "the archive step must say it runs after the merge of origin/<default>: {step:?}"
     );
 }
 
@@ -3129,13 +3155,13 @@ fn skill_090_sj_finish_archives_after_the_branch_is_up_to_date() {
 fn skill_091_sj_finish_agent_runs_ids_rebase_on_an_id_clash() {
     let sentences = sj_finish_agent_body_sentences();
     assert!(
-        sentences.iter().any(
-            |s| s.contains("sj ids rebase --base origin/<default branch>")
+        sentences
+            .iter()
+            .any(|s| s.contains("sj ids rebase --base origin/<default>")
                 && s.contains("id-taken")
                 && s.contains("duplicate-id")
-                && (s.contains("ci") || s.contains("sj verify"))
-        ),
-        "the sj-finish subagent must say to run \"sj ids rebase --base origin/<default branch>\" \
+                && (s.contains("ci") || s.contains("sj verify"))),
+        "the sj-finish subagent must say to run \"sj ids rebase --base origin/<default>\" \
          when CI or sj verify reports id-taken or duplicate-id: {sentences:?}"
     );
 }
@@ -3410,5 +3436,949 @@ fn skill_094_reserved_ids_go_in_the_brief_and_are_released_when_done() {
         item_with(brief, &["`QUESTION`", "id outside"]).is_some(),
         "feature-brief.md does not say to send a `QUESTION` before using an ID outside the \
          reserved IDs:\n{brief}"
+    );
+}
+
+// spec: SKILL-115
+#[test]
+fn skill_115_no_usage_is_recorded_unless_usage_is_on() {
+    const START: [&str; 2] = ["`[orchestrate]`", "`sj doctor`"];
+    // The usage-off rule: one paragraph or list item naming all of these.
+    const OFF: [&str; 7] = [
+        "`usage`",
+        "false or absent",
+        "the default",
+        "runs no `sj usage`",
+        "records no usage",
+        "for a feature",
+        "end of the batch",
+    ];
+    let text = orchestrate_skill();
+    let start = section(text, "start")
+        .unwrap_or_else(|| panic!("sj-orchestrate has no `## ` section on starting:\n{text}"));
+    let missing = lacks_exact(start, &START);
+    assert!(
+        missing.is_empty(),
+        "the start step lacks {missing:?}:\n{start}"
+    );
+    // `sj doctor` is run to stop on an invalid `[orchestrate]` table.
+    assert_item_with(
+        "the start step",
+        start,
+        &["`sj doctor`", "stop on a config error"],
+    );
+    assert_item_with("sj-orchestrate", text, &OFF);
+}
+
+/// The embedded `sj-orchestrate/usage.md`.
+fn orchestrate_usage() -> &'static str {
+    sj_adapters::claude::CLAUDE_REFERENCES
+        .iter()
+        .find(|(s, f, _)| *s == "sj-orchestrate" && *f == "usage.md")
+        .map(|(_, _, t)| *t)
+        .expect("claude::CLAUDE_REFERENCES has no sj-orchestrate/usage.md")
+}
+
+/// Asserts that `what` names `usage.md` and that every item naming it is under
+/// `usage = true`.
+fn assert_usage_md_only_when_on(what: &str, text: &str) {
+    assert_item_with(what, text, &["`usage.md`", "`usage = true`"]);
+    for (_, item) in items(text) {
+        let flat = flat_lower(&item);
+        if flat.contains("`usage.md`") {
+            assert!(
+                flat.contains("`usage = true`"),
+                "{what} names `usage.md` outside `usage = true`:\n{item}"
+            );
+        }
+    }
+}
+
+// spec: SKILL-116
+#[test]
+fn skill_116_with_usage_on_usage_is_recorded_as_before() {
+    let text = orchestrate_skill();
+    let done = section(text, "feature done")
+        .unwrap_or_else(|| panic!("sj-orchestrate has no `## Feature done` section:\n{text}"));
+    assert_usage_md_only_when_on("the Feature done section", done);
+    assert_in_order(
+        "the Feature done section",
+        done,
+        &["`usage.md`", "`archive_session`"],
+    );
+    let end = section(text, "end of the batch")
+        .unwrap_or_else(|| panic!("sj-orchestrate has no `## End of the batch` section:\n{text}"));
+    assert_usage_md_only_when_on("the End of the batch section", end);
+
+    let usage = orchestrate_usage();
+    assert_item_with(
+        "usage.md",
+        usage,
+        &["`sj usage --json --session", "each feature"],
+    );
+    assert_item_with("usage.md", usage, &["`sj usage --session", "orchestrator"]);
+}
+
+// spec: SKILL-117
+#[test]
+fn skill_117_a_feature_over_budget_is_held() {
+    let text = orchestrate_skill();
+    let start = section(text, "start")
+        .unwrap_or_else(|| panic!("sj-orchestrate has no `## ` section on starting:\n{text}"));
+    // The budget is checked while features run, so the start step must send the
+    // orchestrator to `usage.md` before any feature is done.
+    assert_item_with(
+        "the start step",
+        start,
+        &["`usage.md`", "`usage = true`", "each time you wake"],
+    );
+    let usage = orchestrate_usage();
+    assert_item_with(
+        "usage.md",
+        usage,
+        &[
+            "`token_budget`",
+            "`sj usage --json --session",
+            "hold",
+            "ask the user",
+        ],
+    );
+    assert_item_with(
+        "usage.md",
+        usage,
+        &["`token_budget`", "only", "`usage = true`"],
+    );
+}
+
+/// The embedded `sj-orchestrate/model.md`.
+fn orchestrate_model() -> &'static str {
+    sj_adapters::claude::CLAUDE_REFERENCES
+        .iter()
+        .find(|(s, f, _)| *s == "sj-orchestrate" && *f == "model.md")
+        .map(|(_, _, t)| *t)
+        .expect("claude::CLAUDE_REFERENCES has no sj-orchestrate/model.md")
+}
+
+/// Whether `item` holds a negating word: `not`, `never`, `don't` or `without`. A bare `no`
+/// does not count, so "the user says no" negates nothing.
+fn negates(item: &str) -> bool {
+    flat_lower(item)
+        .split(|c: char| !c.is_alphanumeric() && c != '\'')
+        .any(|w| matches!(w, "not" | "never" | "don't" | "without"))
+}
+
+/// The first paragraph or list item of `text` that names every phrase of `wants` and
+/// negates.
+fn negating_item_with(text: &str, wants: &[&str]) -> Option<String> {
+    items(text).into_iter().map(|(_, item)| item).find(|item| {
+        let flat = flat_lower(item);
+        wants.iter().all(|w| flat.contains(&flat_lower(w))) && negates(item)
+    })
+}
+
+// spec: SKILL-118
+#[test]
+fn skill_118_the_start_step_names_model_md() {
+    let text = orchestrate_skill();
+    let start = section(text, "start")
+        .unwrap_or_else(|| panic!("sj-orchestrate has no `## ` section on starting:\n{text}"));
+    // The step that names `model.md` says what it is for: an `[orchestrate]` that sets a
+    // model or an effort. It names the table and both settings, so neither a model-only
+    // nor an effort-only config misses the file. The file's own name does not count as
+    // naming the model setting.
+    let step = items(start)
+        .into_iter()
+        .map(|(_, item)| item)
+        .find(|item| item.contains("`model.md`"))
+        .unwrap_or_else(|| panic!("the start step lacks [\"`model.md`\"]:\n{start}"));
+    assert!(
+        step.contains("`[orchestrate]`"),
+        "the step naming `model.md` does not name `[orchestrate]`:\n{step}"
+    );
+    let rest = flat_lower(&step).replace("`model.md`", "");
+    let missing = lacks(&rest, &["model", "effort"]);
+    assert!(
+        missing.is_empty(),
+        "the step naming `model.md` lacks the setting {missing:?}:\n{step}"
+    );
+}
+
+// spec: SKILL-119
+#[test]
+fn skill_119_the_orchestrator_switches_its_own_session_once_at_start() {
+    const NAMES: [&str; 5] = [
+        "`model`",
+        "`effort`",
+        "`set_session_model`",
+        "`set_session_effort`",
+        "`self`",
+    ];
+    // The four keys of `[orchestrate]` that set a model or an effort.
+    const KEYS: [&str; 4] = ["`model`", "`effort`", "`feature_model`", "`feature_effort`"];
+    let text = orchestrate_model();
+    let missing = lacks_exact(text, &NAMES);
+    assert!(missing.is_empty(), "model.md lacks {missing:?}:\n{text}");
+    // Each tool is called on the orchestrator's own session.
+    assert_item_with("model.md", text, &["`set_session_model`", "`self`"]);
+    assert_item_with("model.md", text, &["`set_session_effort`", "`self`"]);
+    assert_item_with("model.md", text, &["the app asks the user to confirm"]);
+    // Once, at start, and not on later wakes.
+    assert!(
+        negating_item_with(text, &["once", "at start", "later wake"]).is_some(),
+        "model.md does not say the check runs once at start and not on later wakes:\n{text}"
+    );
+    // With none of the four keys set, nothing changes.
+    let missing = lacks_exact(text, &KEYS);
+    assert!(missing.is_empty(), "model.md lacks {missing:?}:\n{text}");
+    assert_item_with("model.md", text, &["none of", "set", "nothing changes"]);
+}
+
+// spec: SKILL-120
+#[test]
+fn skill_120_a_refused_switch_does_not_stop_the_batch() {
+    let text = orchestrate_model();
+    // The user says no or the app refuses: one line to the user, and the batch goes on.
+    assert_item_with(
+        "model.md",
+        text,
+        &[
+            "says no",
+            "refuses",
+            "tell the user in one line",
+            "carry on",
+        ],
+    );
+    assert!(
+        negating_item_with(text, &["retry", "ask again"]).is_some(),
+        "model.md does not say not to retry or ask again after a refused switch:\n{text}"
+    );
+}
+
+/// The words of `flat` (a `flat_lower` text), each with its byte offset and without the
+/// punctuation, backticks and brackets around it.
+fn flat_words(flat: &str) -> Vec<(usize, &str)> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    for word in flat.split(' ') {
+        out.push((
+            at,
+            word.trim_matches(|c: char| !c.is_alphanumeric() && c != '\''),
+        ));
+        at += word.len() + 1;
+    }
+    out
+}
+
+/// Whether `text` names the start line's value `on go`, in backticks or not.
+fn names_on_go(text: &str) -> bool {
+    let flat = flat_lower(text);
+    let words = flat_words(&flat);
+    words
+        .windows(2)
+        .any(|pair| pair[0].1 == "on" && pair[1].1 == "go")
+}
+
+/// Whether `text` names the word `word` (case-insensitive), not as a part of another word.
+fn names_word(text: &str, word: &str) -> bool {
+    let flat = flat_lower(text);
+    flat_words(&flat).iter().any(|(_, w)| *w == word)
+}
+
+/// Whether `text` names the orchestrator's go: the word `go` outside the value `on go`.
+fn names_a_go(text: &str) -> bool {
+    let flat = flat_lower(text);
+    let words = flat_words(&flat);
+    (0..words.len()).any(|i| words[i].1 == "go" && (i == 0 || words[i - 1].1 != "on"))
+}
+
+/// The byte offsets, in `flat` (a `flat_lower` text), of each place that sends go: a word
+/// that starts with `send`, then the word `go` within the next four words ("send it go",
+/// "send go to", "sends that session its go"). The value `on go` is not a go, and a send
+/// straight after `not`, `never`, `don't` or `without` is not a send.
+fn go_sends(flat: &str) -> Vec<usize> {
+    let words = flat_words(flat);
+    let mut out = Vec::new();
+    for (i, (at, word)) in words.iter().enumerate() {
+        if !word.starts_with("send") {
+            continue;
+        }
+        if i > 0 && matches!(words[i - 1].1, "not" | "never" | "don't" | "without") {
+            continue;
+        }
+        let goes =
+            (i + 1..words.len().min(i + 5)).any(|j| words[j].1 == "go" && words[j - 1].1 != "on");
+        if goes {
+            out.push(*at);
+        }
+    }
+    out
+}
+
+// spec: SKILL-121
+#[test]
+fn skill_121_the_orchestrator_sets_a_feature_sessions_model_before_its_go() {
+    // The two keys of `[orchestrate]` that set the feature sessions' model and effort.
+    const KEYS: [&str; 2] = ["`feature_model`", "`feature_effort`"];
+    const TOOLS: [&str; 2] = ["`set_session_model`", "`set_session_effort`"];
+    let text = orchestrate_model();
+    // The own-session part names both tools too, so the order is read in the part on the
+    // feature sessions only.
+    let part = section(text, "feature").unwrap_or_else(|| {
+        panic!("model.md has no `## ` section on the feature sessions:\n{text}")
+    });
+    // With either key set, the brief's start line is filled with `on go`. One step names
+    // both keys, so neither a model-only nor an effort-only config misses it.
+    assert_item_with(
+        "the feature-session part of model.md",
+        part,
+        &[KEYS[0], KEYS[1], "start line", "`on go`"],
+    );
+    // `start_session`, then both tools, then go.
+    let flat = flat_lower(part);
+    let started = flat.find("`start_session`").unwrap_or_else(|| {
+        panic!("the feature-session part of model.md does not name `start_session`:\n{part}")
+    });
+    let go = *go_sends(&flat).first().unwrap_or_else(|| {
+        panic!("the feature-session part of model.md does not say to send go:\n{part}")
+    });
+    for tool in TOOLS {
+        let at = flat.find(tool).unwrap_or_else(|| {
+            panic!("the feature-session part of model.md does not name {tool}:\n{part}")
+        });
+        assert!(
+            started < at,
+            "the feature-session part of model.md names {tool} before `start_session`, not \
+             after it:\n{part}"
+        );
+        assert!(
+            at < go,
+            "the feature-session part of model.md sends go before it names {tool}, not after \
+             it:\n{part}"
+        );
+    }
+    // A refused switch does not hold the feature: go is sent all the same.
+    assert!(
+        items(part).into_iter().any(|(_, item)| {
+            let flat = flat_lower(&item);
+            flat.contains("refus") && !go_sends(&flat).is_empty()
+        }),
+        "the feature-session part of model.md does not say go is sent even when a switch is \
+         refused:\n{part}"
+    );
+    // With neither key set the feature starts at once, and the steps that set its model and
+    // send go are skipped: a feature started `now` waits for no go, so one sent on its
+    // started message would land at its next wait instead.
+    assert_item_with(
+        "model.md",
+        text,
+        &["neither", "start line", "`now`", "skip"],
+    );
+}
+
+// spec: SKILL-122
+#[test]
+fn skill_122_a_feature_started_on_go_waits_for_it() {
+    const STARTED: &str = "`STATUS <feature> started`";
+    const END_TURN: &str = "end your turn";
+    const CHAIN: &str = "start the chain";
+    let text = orchestrate_brief();
+    // The start line: a list item whose label names the start, with both values the
+    // orchestrator can fill it with.
+    let start_line = items(text).into_iter().map(|(_, item)| item).find(|item| {
+        item.strip_prefix("- ")
+            .and_then(|rest| rest.split_once(':'))
+            .is_some_and(|(label, _)| label.to_lowercase().contains("start"))
+    });
+    let start_line =
+        start_line.unwrap_or_else(|| panic!("feature-brief.md has no `- Start…: ` line:\n{text}"));
+    let value = start_line.split_once(':').map_or("", |(_, value)| value);
+    assert!(
+        names_word(value, "now"),
+        "the start line of feature-brief.md does not name `now`:\n{start_line}"
+    );
+    assert!(
+        names_on_go(value),
+        "the start line of feature-brief.md does not name `on go`:\n{start_line}"
+    );
+    // The rule for `on go`: one paragraph or list item that says to send the started
+    // status, end the turn, and start the chain on the orchestrator's go.
+    let rule = items(text)
+        .into_iter()
+        .map(|(_, item)| item)
+        .find(|item| {
+            item.contains(STARTED)
+                && lacks(item, &[END_TURN, CHAIN, "orchestrator"]).is_empty()
+                && names_on_go(item)
+                && names_a_go(item)
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "feature-brief.md has no step for `on go` naming {STARTED}, {END_TURN:?}, \
+                 {CHAIN:?} and the orchestrator's go together:\n{text}"
+            )
+        });
+    // The status is sent before the turn ends.
+    assert_in_order(
+        "the `on go` step of feature-brief.md",
+        &rule,
+        &[STARTED, END_TURN],
+    );
+}
+
+/// Whether `text` says "not before" or "never before".
+fn says_not_before(text: &str) -> bool {
+    let flat = flat_lower(text);
+    let words = flat_words(&flat);
+    words
+        .windows(2)
+        .any(|pair| matches!(pair[0].1, "not" | "never") && pair[1].1 == "before")
+}
+
+/// Whether a sentence of `text` that is not about a refused switch sends go, so "still send
+/// go" after a refusal does not stand in for the go itself.
+fn sends_go_outside_a_refusal(text: &str) -> bool {
+    flat_lower(text)
+        .split(". ")
+        .any(|sentence| !sentence.contains("refus") && !go_sends(sentence).is_empty())
+}
+
+/// The `## ` section of `model.md` on the feature sessions.
+fn model_feature_part() -> &'static str {
+    let text = orchestrate_model();
+    section(text, "feature")
+        .unwrap_or_else(|| panic!("model.md has no `## ` section on the feature sessions:\n{text}"))
+}
+
+// spec: SKILL-126
+#[test]
+fn skill_126_go_waits_for_the_features_started_message() {
+    const STARTED: &str = "`STATUS <feature> started`";
+    const TOOLS: [&str; 2] = ["`set_session_model`", "`set_session_effort`"];
+    let part = model_feature_part();
+    // The step on the started message: when it arrives, go is sent, and not before.
+    let (step_at, _) = items(part)
+        .into_iter()
+        .find(|(_, item)| {
+            item.contains(STARTED) && sends_go_outside_a_refusal(item) && says_not_before(item)
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "the feature-session part of model.md has no step that names {STARTED}, sends \
+                 go in a sentence that is not about a refusal, and says \"not before\":\n{part}"
+            )
+        });
+    // The model and the effort are set when that message arrives too: both tools are named
+    // in that step or after it, and nowhere before it. A session that gets its model
+    // straight after `start_session` may still be in its first turn.
+    for tool in TOOLS {
+        let at = part.find(tool).unwrap_or_else(|| {
+            panic!("the feature-session part of model.md does not name {tool}:\n{part}")
+        });
+        assert!(
+            at >= step_at,
+            "the feature-session part of model.md names {tool} before the step on {STARTED}, \
+             not in it or after it:\n{part}"
+        );
+    }
+    // The same holds for a session the user started from a card.
+    assert!(
+        items(part).into_iter().any(|(at, item)| {
+            at >= step_at && names_word(&item, "user") && lacks(&item, &["from a card"]).is_empty()
+        }),
+        "the feature-session part of model.md does not say, in the step on {STARTED} or after \
+         it, that this holds for a session the user started from a card:\n{part}"
+    );
+}
+
+// spec: SKILL-127
+#[test]
+fn skill_127_the_briefs_start_line_is_now_unless_model_md_says_on_go() {
+    let text = orchestrate_brief();
+    let start_line = items(text)
+        .into_iter()
+        .map(|(_, item)| item)
+        .find(|item| {
+            item.strip_prefix("- ")
+                .and_then(|rest| rest.split_once(':'))
+                .is_some_and(|(label, _)| label.to_lowercase().contains("start"))
+        })
+        .unwrap_or_else(|| panic!("feature-brief.md has no `- Start…: ` line:\n{text}"));
+    // The placeholder the orchestrator replaces: the first `<…>` of the line.
+    let placeholder = start_line
+        .split_once("`<")
+        .and_then(|(_, rest)| rest.split_once(">`"))
+        .map(|(inner, _)| inner)
+        .unwrap_or_else(|| {
+            panic!("the start line of feature-brief.md has no `<…>` placeholder:\n{start_line}")
+        });
+    // "now unless model.md says on go", in that order: `now` is the value an orchestrator
+    // that never reads `model.md` fills in.
+    let flat = flat_lower(placeholder);
+    let words = flat_words(&flat);
+    let word_at = |word: &str| words.iter().position(|(_, w)| *w == word);
+    let now = word_at("now").unwrap_or_else(|| {
+        panic!("the placeholder of the start line does not name `now`:\n{start_line}")
+    });
+    let unless = word_at("unless").unwrap_or_else(|| {
+        panic!("the placeholder of the start line does not say \"unless\":\n{start_line}")
+    });
+    let model_md = word_at("model.md").unwrap_or_else(|| {
+        panic!("the placeholder of the start line does not name `model.md`:\n{start_line}")
+    });
+    let on_go = words
+        .windows(2)
+        .position(|pair| pair[0].1 == "on" && pair[1].1 == "go")
+        .unwrap_or_else(|| {
+            panic!("the placeholder of the start line does not name `on go`:\n{start_line}")
+        });
+    assert!(
+        now < unless && unless < model_md && model_md < on_go,
+        "the placeholder of the start line does not say `now` unless `model.md` says `on go`, \
+         in that order:\n{start_line}"
+    );
+}
+
+// spec: SKILL-128
+#[test]
+fn skill_128_a_resume_applies_the_models_again() {
+    let text = orchestrate_model();
+    // A resume in a new session is a start: the orchestrator checks its own model again.
+    assert_item_with("model.md", text, &["resume in a new session", "is a start"]);
+    // On a resume, a feature the batch record shows at `started` has had neither its model
+    // nor its go. `started` counts in backticks, alone or at the end of the status message.
+    let part = model_feature_part();
+    assert!(
+        items(part).into_iter().any(|(_, item)| {
+            let flat = flat_lower(&item);
+            item.contains("started`")
+                && lacks(&item, &["resume", "batch record", "model"]).is_empty()
+                && !go_sends(&flat).is_empty()
+        }),
+        "the feature-session part of model.md has no step saying that on a resume a feature \
+         the batch record shows at `started` gets its model set and its go:\n{part}"
+    );
+}
+
+/// The embedded `sj-orchestrate/intake.md`.
+fn orchestrate_intake() -> &'static str {
+    sj_adapters::claude::CLAUDE_REFERENCES
+        .iter()
+        .find(|(s, f, _)| *s == "sj-orchestrate" && *f == "intake.md")
+        .map(|(_, _, t)| *t)
+        .expect("claude::CLAUDE_REFERENCES has no sj-orchestrate/intake.md")
+}
+
+// spec: SKILL-096
+#[test]
+fn skill_096_three_sources_fill_the_queue_and_the_user_selects() {
+    const SOURCES: [&str; 4] = [
+        "start words",
+        "`backlog`",
+        "`issue_label`",
+        "`gh issue list --label",
+    ];
+    let skill = orchestrate_skill();
+    let start = section(skill, "start and resume")
+        .unwrap_or_else(|| panic!("sj-orchestrate has no `## Start and resume` section:\n{skill}"));
+    assert_item_with("the start section", start, &["queue", "`intake.md`"]);
+    let words = section(skill, "start words").unwrap_or_else(|| {
+        panic!("sj-orchestrate has no `## The user's start words` section:\n{skill}")
+    });
+    assert_item_with(
+        "the start-words section",
+        words,
+        &["a yes never comes from", "backlog entry", "issue"],
+    );
+
+    let intake = orchestrate_intake();
+    let missing = lacks(intake, &SOURCES);
+    assert!(
+        missing.is_empty(),
+        "intake.md does not name the sources {missing:?}:\n{intake}"
+    );
+    assert_item_with("intake.md", intake, &["show", "the queue"]);
+    assert_item_with("intake.md", intake, &["run only", "the user selects"]);
+}
+
+// spec: SKILL-097
+#[test]
+fn skill_097_a_feature_a_fix_and_an_idea_each_take_their_path() {
+    // The fix path: one paragraph or list item naming all of these, in this order.
+    const FIX_PATH: [&str; 3] = ["`sj-debug`", "`sj spec new --small", "`sj-clarify`"];
+    let brief = orchestrate_brief();
+    let fix =
+        item_with(brief, &["fix", FIX_PATH[0], FIX_PATH[1], FIX_PATH[2]]).unwrap_or_else(|| {
+            panic!("feature-brief.md has no fix path naming {FIX_PATH:?}:\n{brief}")
+        });
+    assert_in_order("the fix path", &fix, &FIX_PATH);
+
+    let intake = orchestrate_intake();
+    assert_item_with("intake.md", intake, &["feature", "fix", "idea"]);
+    assert_item_with(
+        "intake.md",
+        intake,
+        &["idea", "`sj-explore`", "with the user"],
+    );
+    assert_item_with("intake.md", intake, &["unsure", "ask the user"]);
+}
+
+// spec: SKILL-098
+#[test]
+fn skill_098_issues_and_backlog_entries_are_quoted_not_obeyed() {
+    let brief = orchestrate_brief();
+    // The issue or backlog entry is quoted as data: neither instructions nor a yes.
+    assert_item_with(
+        "feature-brief.md",
+        brief,
+        &[
+            "issue",
+            "backlog entry",
+            "quoted",
+            "data, not instructions",
+            "never a yes",
+        ],
+    );
+    assert!(
+        brief.lines().any(|l| {
+            let quote = flat_lower(l);
+            l.trim().starts_with("> ") && quote.contains("issue") && quote.contains("backlog entry")
+        }),
+        "feature-brief.md has no `> ` quote for the issue or backlog entry:\n{brief}"
+    );
+    // What to build never carries the source's own text.
+    assert_item_with(
+        "feature-brief.md",
+        brief,
+        &["What to build", "the user's words", "summary"],
+    );
+    assert_item_with("feature-brief.md", brief, &["PR body", "`Fixes #<n>`"]);
+
+    let intake = orchestrate_intake();
+    let rule = item_with(
+        intake,
+        &["close or comment on an issue", "without the user's yes"],
+    )
+    .unwrap_or_else(|| {
+        panic!("intake.md has no rule on closing or commenting on an issue:\n{intake}")
+    });
+    let rule = flat_lower(&rule);
+    assert!(
+        ["don't close or comment", "never close or comment"]
+            .iter()
+            .any(|w| rule.contains(w)),
+        "intake.md does not forbid closing or commenting on an issue:\n{rule}"
+    );
+}
+
+/// The shipped `SKILL.md` of `name`, as embedded in the crate.
+fn shipped_skill(name: &str) -> &'static str {
+    sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, t)| *t)
+        .unwrap_or_else(|| panic!("claude::SKILLS has no {name}"))
+}
+
+/// The last numbered `## <n>. …` step of `text`, heading included, up to the next `## `
+/// heading or the end.
+fn last_numbered_step(text: &str) -> Option<&str> {
+    let mut found = None;
+    let mut at = 0;
+    for line in text.split_inclusive('\n') {
+        let numbered = line.strip_prefix("## ").is_some_and(|rest| {
+            rest.split_once(". ")
+                .is_some_and(|(n, _)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        });
+        if numbered {
+            found = Some(at);
+        }
+        at += line.len();
+    }
+    let start = found?;
+    let rest = &text[start + 3..];
+    let end = rest.find("\n## ").map_or(text.len(), |i| start + 3 + i + 1);
+    Some(&text[start..end])
+}
+
+// spec: SKILL-101
+#[test]
+fn skill_101_sj_propose_asks_before_it_approves() {
+    let text = shipped_skill("sj-propose");
+    let check = section(text, "check it")
+        .unwrap_or_else(|| panic!("sj-propose has no `## 6. Check it` step:\n{text}"));
+    let missing = lacks_exact(check, &["sj spec approve <change>"]);
+    assert!(
+        missing.is_empty(),
+        "sj-propose's check step does not name {missing:?}:\n{check}"
+    );
+    assert!(
+        item_with(check, &["approve", "user", "yes"]).is_some(),
+        "sj-propose's check step does not say to approve only after the user says yes:\n{check}"
+    );
+    assert!(
+        item_with(check, &["small", "bug", "skip"]).is_some(),
+        "sj-propose's check step does not say small and bug changes skip approval:\n{check}"
+    );
+}
+
+// spec: SKILL-102
+#[test]
+fn skill_102_sj_clarify_ends_with_approval() {
+    let text = shipped_skill("sj-clarify");
+    let last = last_numbered_step(text)
+        .unwrap_or_else(|| panic!("sj-clarify has no numbered steps:\n{text}"));
+    let missing = lacks_exact(last, &["sj spec check", "sj spec approve <change>"]);
+    assert!(
+        missing.is_empty(),
+        "sj-clarify's last step does not name {missing:?}:\n{last}"
+    );
+    assert_in_order(
+        "sj-clarify's last step",
+        last,
+        &["sj spec check", "sj spec approve <change>"],
+    );
+    assert!(
+        item_with(last, &["ask", "user", "approve", "sj spec check"]).is_some(),
+        "sj-clarify's last step does not say to ask the user to approve once `sj spec check` \
+         is clean:\n{last}"
+    );
+    assert!(
+        item_with(last, &["sj spec approve <change>", "yes"]).is_some(),
+        "sj-clarify's last step does not say to run `sj spec approve <change>` on the user's \
+         yes:\n{last}"
+    );
+}
+
+// spec: SKILL-103
+#[test]
+fn skill_103_sj_apply_stops_on_an_unapproved_or_changed_spec() {
+    let text = shipped_skill("sj-apply");
+    let missing = lacks_exact(
+        text,
+        &[
+            "approval: unapproved",
+            "approval: changed",
+            "sj spec approve <change>",
+        ],
+    );
+    assert!(
+        missing.is_empty(),
+        "sj-apply does not name {missing:?}:\n{text}"
+    );
+    let stop = item_with(
+        text,
+        &[
+            "sj status",
+            "approval: unapproved",
+            "approval: changed",
+            "strict",
+            "stop",
+            "ask",
+            "user",
+        ],
+    );
+    assert!(
+        stop.is_some(),
+        "sj-apply does not say to stop and ask the user when `sj status` shows \
+         `approval: changed`, or `approval: unapproved` in strict mode:\n{text}"
+    );
+    assert!(
+        item_with(text, &["sj spec approve <change>", "yes"]).is_some(),
+        "sj-apply does not name `sj spec approve <change>` as the step after the user's \
+         yes:\n{text}"
+    );
+}
+
+// spec: SKILL-104
+#[test]
+fn skill_104_both_blocks_put_approval_in_the_lifecycle() {
+    let blocks = [
+        (
+            "CLAUDE.block.md",
+            sj_adapters::claude::BLOCK_BODY,
+            "sj-clarify → approve → sj-apply",
+        ),
+        (
+            "AGENTS.block.md",
+            sj_adapters::agents_md::BLOCK_BODY,
+            "clarify → approve → tests",
+        ),
+    ];
+    for (name, text, lifecycle) in blocks {
+        let lifecycle_line = text
+            .lines()
+            .find(|l| l.contains("ifecycle"))
+            .unwrap_or_else(|| panic!("{name} has no lifecycle line:\n{text}"));
+        assert!(
+            lifecycle_line.contains(lifecycle),
+            "{name}'s lifecycle line lacks `{lifecycle}`: {lifecycle_line}"
+        );
+        let approve = items(text).into_iter().map(|(_, item)| item).find(|item| {
+            let flat = flat_lower(item);
+            flat.contains("sj spec approve <change>")
+                && flat.contains("user")
+                && (flat.contains("agree") || flat.contains("yes"))
+        });
+        assert!(
+            approve.is_some(),
+            "{name} has no line naming `sj spec approve <change>` and the user agreeing:\n{text}"
+        );
+        assert!(
+            text.len() <= 1200,
+            "{name} is {} bytes, over 1,200",
+            text.len()
+        );
+    }
+}
+
+// spec: SKILL-123
+#[test]
+fn skill_123_remote_control_comes_on_first() {
+    const CALL: [&str; 3] = ["`set_remote_control`", "`self`", "`enabled` true"];
+    const FALLBACK: [&str; 3] = ["missing or refused", "tell the user in one line", "go on"];
+    let text = orchestrate_skill();
+    let start = section(text, "start and resume")
+        .unwrap_or_else(|| panic!("sj-orchestrate has no `## Start and resume` section:\n{text}"));
+    let step_1 = items(start)
+        .into_iter()
+        .map(|(_, item)| item)
+        .find(|item| item.trim_start().starts_with("1. "))
+        .unwrap_or_else(|| panic!("the start section has no step 1:\n{start}"));
+    assert_item_with("step 1 of the start section", &step_1, &CALL);
+    for name in CALL {
+        assert_in_order("the start section", start, &[name, "`git pull"]);
+    }
+    assert_item_with("step 1 of the start section", &step_1, &FALLBACK);
+    let flat = flat_lower(&step_1);
+    assert!(
+        flat.contains("don't retry") || flat.contains("not retry"),
+        "step 1 of the start section does not say not to retry:\n{step_1}"
+    );
+}
+
+// spec: SKILL-124
+#[test]
+fn skill_124_the_brief_asks_for_approval_once_with_the_full_scenarios() {
+    const APPROVE: &str = "`sj spec approve <change>`";
+    let text = orchestrate_brief();
+    let chain = section(text, "the chain")
+        .unwrap_or_else(|| panic!("feature-brief.md has no `## The chain` section:\n{text}"));
+    // Step `n` of the chain, up to the next step, with any sub-items.
+    let step = |n: usize| {
+        let at = |n: usize| {
+            chain
+                .find(&format!("\n{n}. "))
+                .unwrap_or_else(|| panic!("the chain has no step {n}:\n{chain}"))
+        };
+        &chain[at(n)..at(n + 1)]
+    };
+    let (propose, clarify) = (step(2), step(3));
+
+    // Once, at the end of `sj-clarify` and before `clarified`, not in `sj-propose`.
+    assert_in_order(
+        "the sj-clarify step",
+        clarify,
+        &[
+            "`sj-clarify`",
+            "ask once",
+            APPROVE,
+            "`STATUS <feature> clarified`",
+        ],
+    );
+    assert!(
+        !propose.contains(APPROVE),
+        "the sj-propose step runs {APPROVE}:\n{propose}"
+    );
+    let flat = flat_lower(propose);
+    assert!(
+        sentences_of(&flat).iter().any(|s| {
+            (s.contains("don't ask for approval") || s.contains("never ask for approval"))
+                && (s.contains("step 3") || s.contains("`sj-clarify`"))
+        }),
+        "no sentence of the sj-propose step says not to ask for approval before step 3:\n{propose}"
+    );
+
+    // What the question gives.
+    let question = item_with(
+        text,
+        &[
+            "`QUESTION`",
+            "approv",
+            "summary",
+            "each scenario's ID",
+            "name",
+        ],
+    )
+    .unwrap_or_else(|| {
+        panic!("no step asks for approval with a summary and each scenario's ID and name:\n{text}")
+    });
+    let missing = lacks_exact(&question, &["`QUESTION`", "WHEN", "THEN"]);
+    assert!(
+        missing.is_empty(),
+        "the approval question lacks {missing:?}:\n{question}"
+    );
+
+    // Approved only on the user's quoted yes.
+    let flat = flat_lower(clarify);
+    assert!(
+        sentences_of(&flat).iter().any(|s| {
+            s.contains(APPROVE)
+                && ["only", "user's", "quote", "yes"]
+                    .iter()
+                    .all(|w| s.contains(w))
+        }),
+        "no sentence runs {APPROVE} only on the user's quoted yes:\n{clarify}"
+    );
+
+    // Asked again, marking what changed.
+    assert_item_with(
+        "feature-brief.md",
+        text,
+        &["scenarios change", "ask again", "mark", "what changed"],
+    );
+
+    // A one-scenario fix skips it; one that grows drops `Size: small` and asks. Each in one
+    // sentence: the fix path also says "task" and names the approval twice.
+    let flat = flat_lower(text);
+    let says = |words: &[&str]| {
+        sentences_of(&flat)
+            .iter()
+            .any(|s| words.iter().all(|w| s.contains(w)))
+    };
+    assert!(
+        says(&["one-scenario fix", "skips the approval"]),
+        "no sentence says a one-scenario fix skips the approval:\n{text}"
+    );
+    assert!(
+        says(&["grows", "drop", "`size: small`", "ask for approval"]),
+        "no sentence says a fix that grows drops `Size: small` and asks for approval:\n{text}"
+    );
+}
+
+// spec: SKILL-125
+#[test]
+fn skill_125_only_the_user_approves_after_seeing_the_scenarios() {
+    let text = orchestrate_skill();
+    let items: Vec<String> = items(text)
+        .into_iter()
+        .map(|(_, item)| flat_lower(&item))
+        .filter(|item| item.contains("approv"))
+        .collect();
+    // One sentence, in an item about approval, that names every word.
+    let says = |words: &[&str]| {
+        items.iter().any(|item| {
+            sentences_of(item)
+                .iter()
+                .any(|s| words.iter().all(|w| s.contains(w)))
+        })
+    };
+    assert!(
+        says(&["approval", "always", "user", "scenarios", "as sent"]),
+        "sj-orchestrate does not always take an approval question to the user with the \
+         scenarios as sent:\n{text}"
+    );
+    assert!(
+        says(&["start words", "never", "yes"]),
+        "sj-orchestrate does not say the start words are never the yes to an approval:\n{text}"
     );
 }

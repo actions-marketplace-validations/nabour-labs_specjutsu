@@ -1,6 +1,7 @@
 //! LOOP-060..063 (specjutsu/changes/reworded-scenario-proof): `sj verify` and `sj task done`
 //! accept the red-on-base proof `sj gate --base` records, and say how to get it.
 
+use crate::approved;
 use crate::support;
 
 use assert_cmd::Command;
@@ -32,6 +33,7 @@ fn strict_main() -> Repo {
 fn add_auth_006(repo: &Repo) {
     repo.add_change("auth", &[("AUTH-006", "Rejects expired tokens")]);
     repo.write("openspec/changes/auth/tasks.md", TASKS);
+    approved::approve(repo.path(), "auth");
     repo.write(
         "src/lib.rs",
         "pub fn refresh(ttl: i32) -> bool { ttl > 0 }\n",

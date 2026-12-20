@@ -32,10 +32,10 @@ change's scenario IDs, so renumber them before the merge:
 
 ```bash
 git fetch origin
-sj ids rebase --base origin/<default branch>
+sj ids rebase --base origin/<default>
 ```
 
-Commit the renumber if it changed files, then merge `origin/<default branch>` and verify:
+Commit the renumber if it changed files, then merge `origin/<default>` and verify:
 
 ```bash
 git merge origin/<default>
@@ -51,7 +51,7 @@ Only `verify: ok` continues. Any problem line goes back to `sj-apply`, `sj-debug
 
 ## 2. Archive
 
-Archive only after the merge of `origin/<default branch>` in step 1, so the deltas merge into
+Archive only after the merge of `origin/<default>` in step 1, so the deltas merge into
 the latest specs.
 
 ```bash
@@ -112,4 +112,4 @@ the project. Remove only the ones for this change; leave others' worktrees alone
 If the user doesn't want a PR, offer the choices: merge locally, keep the branch for later,
 or discard it. Confirm before discarding anything, and never delete a branch with unmerged
 commits without a clear yes. Ask before pushing a local merge to the default branch.
-<!-- specjutsu:generated b64837e20928103a -->
+<!-- specjutsu:generated 9a0a3e2a14998564 -->

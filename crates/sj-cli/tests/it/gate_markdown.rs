@@ -1,5 +1,6 @@
 //! CI scenarios: the gate rendered as a PR comment (specjutsu/changes/gate-action).
 
+use crate::approved;
 use crate::support;
 
 use assert_cmd::Command;
@@ -88,6 +89,7 @@ fn ci_003_a_very_large_result_is_truncated() {
         .collect();
     let refs: Vec<(&str, &str)> = ids.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
     repo.add_change("big", &refs);
+    approved::approve(repo.path(), "big");
     repo.commit("docs: propose big");
 
     let (code, body) = markdown(&repo);

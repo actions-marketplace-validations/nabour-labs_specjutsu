@@ -502,8 +502,9 @@ only the user starts it.
 The installed `sj-orchestrate` skill SHALL start one Claude Code session per feature, each in
 its own git worktree on branch `spec/<feature>` based on a freshly pulled default branch, with
 the brief in `feature-brief.md`. That brief SHALL tell the session to run `sj-explore`,
-`sj-propose`, `sj-clarify`, `sj-apply`, `sj-review` and `sj-finish` in that order, to send every
-open decision to the orchestrator as a `QUESTION` and wait rather than ask the user or guess, to
+`sj-propose`, `sj-clarify`, `sj-apply`, `sj-review` and `sj-finish` in that order (a one-scenario
+fix runs `sj-debug` and `sj spec new --small` in place of `sj-explore` and `sj-propose`, then goes
+on from `sj-clarify`), to send every open decision to the orchestrator as a `QUESTION` and wait rather than ask the user or guess, to
 stop at a green PR and never merge, and after `MERGED` to stop its own background processes and
 send `DONE` without archiving itself. When starting a session is refused because the turn was started by another
 session's message, the skill SHALL say to offer the session as a card for the user to start
@@ -562,28 +563,31 @@ a loop.
 - **THEN** it says to merge one PR at a time once its checks are green and the final `sj-review` is `APPROVED` on the current head, else to send it back with the reason, to merge without `--delete-branch` while the branch is in a worktree and delete the remote branch separately, to ask the other sessions to merge `origin/main` after each merge, and to run `gh pr checks` on waiting PRs each time it wakes rather than polling
 
 ### Requirement: sj-orchestrate records usage before it archives and cleans up
-For each merged feature, the installed `sj-orchestrate` skill SHALL run `sj usage --json` with
-`--session` set to the feature session and `--branch` set to every branch the feature used (the
-branches its `DONE` message names, `spec/<feature>` among them), subagents included, and record
-the result in the batch record before archiving the feature's session. It SHALL then archive the
-session, and if `git worktree list` still shows the worktree, run `git worktree remove` and
-`git worktree prune`, then delete the feature's branches locally and remotely where they remain.
+For each merged feature, with `usage = true` in `[orchestrate]`, the installed `sj-orchestrate`
+skill SHALL run `sj usage --json` with `--session` set to the feature session and `--branch` set
+to every branch the feature used (the branches its `DONE` message names, `spec/<feature>` among
+them), subagents included, and record the result in the batch record before archiving the
+feature's session, as `usage.md` says. With `usage` false or absent it SHALL skip that step. It
+SHALL then archive the session, and if `git worktree list` still shows the worktree, run
+`git worktree remove` and `git worktree prune`, then delete the feature's branches locally and
+remotely where they remain.
 
 #### Scenario: SKILL-077 Usage is recorded before the session is archived
 - **WHEN** the installed `sj-orchestrate/SKILL.md` is read
-- **THEN** `sj usage` with `--session` and a `--branch` for each branch the `DONE` message names appears before archiving the session, and archiving appears before `git worktree list`, `git worktree remove`, `git worktree prune` and the branch deletion
+- **THEN** under `usage = true`, `sj usage` with `--session` and a `--branch` for each branch the `DONE` message names appears before archiving the session, and archiving appears before `git worktree list`, `git worktree remove`, `git worktree prune` and the branch deletion
 
 ### Requirement: sj-orchestrate keeps a batch record and a fresh session per batch
 The installed `sj-orchestrate` skill SHALL keep one batch record at
 `.specjutsu/orchestrate/<batch>.md` with each feature's dependencies, expected files, session,
-worktree, branch, PR, state and recorded usage. At the end of a batch it SHALL record its own usage with
-`sj usage --session <its own session>`, write the batch's totals and the to-dos features reported
-for the user, and tell the user to start a fresh orchestrator session for the next batch, since
-every event re-reads the whole conversation and a long session grows costly.
+worktree, branch, PR, state and, with `usage = true`, recorded usage. At the end of a batch, with
+`usage = true`, it SHALL record its own usage with `sj usage --session <its own session>` and
+write the batch's totals, as `usage.md` says. It SHALL write the to-dos features reported for the
+user, and tell the user to start a fresh orchestrator session for the next batch, since every
+event re-reads the whole conversation and a long session grows costly.
 
 #### Scenario: SKILL-078 The batch record and a fresh session per batch
 - **WHEN** the installed `sj-orchestrate/SKILL.md` is read
-- **THEN** it names `.specjutsu/orchestrate/<batch>.md` with dependencies, expected files, session, worktree, branch, PR, state and usage per feature, says to record its own usage with `sj usage --session` at the end of the batch, and says to start a fresh orchestrator session for each batch
+- **THEN** it names `.specjutsu/orchestrate/<batch>.md` with dependencies, expected files, session, worktree, branch, PR, state and usage (if on) per feature, says to record its own usage with `sj usage --session` at the end of the batch only under `usage = true`, and says to start a fresh orchestrator session for each batch
 
 ### Requirement: Feature sessions and the orchestrator talk in tagged messages
 The installed `sj-orchestrate` skill and `feature-brief.md` SHALL define one message format: a
@@ -723,23 +727,23 @@ stops and reports a conflict it cannot settle without changing behaviour.
 
 ### Requirement: sj-finish renumbers clashing IDs before it merges the default branch
 The installed `sj-finish` skill SHALL tell the agent, before `sj verify`, to fetch, run
-`sj ids rebase --base origin/<default branch>`, commit what it renumbered, and merge
-`origin/<default branch>` into the branch, in that order. It SHALL say to archive only after
+`sj ids rebase --base origin/<default>`, commit what it renumbered, and merge
+`origin/<default>` into the branch, in that order. It SHALL say to archive only after
 that merge. The `sj-finish` subagent's instructions SHALL tell it to run the same rebase when CI
 or `sj verify` reports `id-taken` or `duplicate-id`.
 
 #### Scenario: SKILL-092 sj-finish runs sj ids rebase before merging the default branch
 - **WHEN** the installed `sj-finish/SKILL.md` is read
-- **THEN** before `sj verify` it says to fetch, run `sj ids rebase --base origin/<default branch>`,
-  commit the renumber and merge `origin/<default branch>`, in that order
+- **THEN** before `sj verify` it says to fetch, run `sj ids rebase --base origin/<default>`,
+  commit the renumber and merge `origin/<default>`, in that order
 
 #### Scenario: SKILL-090 sj-finish archives after the branch is up to date
 - **WHEN** the installed `sj-finish/SKILL.md` is read
-- **THEN** its archive step comes after the merge of `origin/<default branch>` and says so
+- **THEN** its archive step comes after the merge of `origin/<default>` and says so
 
 #### Scenario: SKILL-091 The sj-finish subagent renumbers on an ID clash
 - **WHEN** the `sj-finish` subagent's body in `.claude/agents/sj-finish.md` is read
-- **THEN** it says to run `sj ids rebase --base origin/<default branch>` when CI or `sj verify`
+- **THEN** it says to run `sj ids rebase --base origin/<default>` when CI or `sj verify`
   reports `id-taken` or `duplicate-id`
 
 ### Requirement: The agent blocks name sj ids rebase
@@ -761,3 +765,195 @@ orchestrator SHALL run `sj ids release <feature>`.
 #### Scenario: SKILL-094 Reserved IDs go in the brief and are released when done
 - **WHEN** the installed `sj-orchestrate/SKILL.md` and `sj-orchestrate/feature-brief.md` are read
 - **THEN** `SKILL.md` names `sj ids reserve` before `start_session` and `sj ids release` in "Feature done", and `feature-brief.md` has a reserved-IDs line and says to send a `QUESTION` before using an ID outside it
+
+### Requirement: sj-orchestrate records usage only when usage is on
+At start `sj-orchestrate` SHALL read `[orchestrate]` from `specjutsu.toml` and run `sj doctor`,
+stopping on a config error. With `usage` false or absent it SHALL run no `sj usage` and record no
+usage in the batch record, for features or for itself. With `usage = true` it SHALL record usage
+before archiving each feature and for itself at the end of the batch. The usage steps SHALL live
+in the reference file `sj-orchestrate/usage.md`, which `SKILL.md` names only under `usage = true`.
+
+#### Scenario: SKILL-115 No usage is recorded unless usage is on
+- **WHEN** the installed `sj-orchestrate/SKILL.md` is read
+- **THEN** it says to read `[orchestrate]` and run `sj doctor` at start, and that with `usage` false or absent (the default) it runs no `sj usage` and records no usage, for a feature or at the end of the batch
+
+#### Scenario: SKILL-116 With usage on, usage is recorded as before
+- **WHEN** the installed `sj-orchestrate/SKILL.md` and `sj-orchestrate/usage.md` are read
+- **THEN** `SKILL.md`'s "Feature done" and "End of the batch" steps name `usage.md` only under `usage = true`, still before `archive_session`, and `usage.md` runs `sj usage --json --session` for each feature and `sj usage --session` for the orchestrator
+
+### Requirement: sj-orchestrate holds a feature over its token budget
+With `usage = true` and a `token_budget`, each time it wakes the orchestrator SHALL read each running
+feature's tokens with `sj usage --json --session <feature session>`, hold a feature whose total
+passes the budget, and ask the user whether to let it go on. This rule SHALL live in `usage.md`, and
+`SKILL.md`'s start step SHALL tell it to read `usage.md` under `usage = true`.
+
+#### Scenario: SKILL-117 A feature over budget is held
+- **WHEN** the installed `sj-orchestrate/SKILL.md` and `sj-orchestrate/usage.md` are read
+- **THEN** `SKILL.md`'s start step says, under `usage = true`, to read `usage.md` and follow it each time it wakes, and `usage.md` names `token_budget`, `sj usage --json --session`, says to hold a feature over the budget and ask the user, and says this applies only with `usage = true`
+
+### Requirement: sj-orchestrate takes work from the start words, the backlog and GitHub issues
+At start `sj-orchestrate` SHALL build its queue as the reference file `sj-orchestrate/intake.md`
+says: from the user's start words, from the `[orchestrate] backlog` file when set, and from open
+GitHub issues with the `[orchestrate] issue_label` label
+(`gh issue list --label <label> --state open`) when set. It SHALL leave out items the batch record
+already has, say in one line when a source can't be read and go on with the others, show the queue,
+and run only the items the user's start words, or the user's answer in chat, select. `SKILL.md`
+SHALL say that a backlog entry or an issue is never a yes.
+
+#### Scenario: SKILL-096 Three sources, the user selects
+- **WHEN** the installed `sj-orchestrate/SKILL.md` and `sj-orchestrate/intake.md` are read
+- **THEN** `SKILL.md`'s start section says to build the queue as `intake.md` says, and its start-words section says a yes never comes from a backlog entry or an issue; `intake.md` names the start words, `backlog`, `issue_label` and `gh issue list --label`, and says to show the queue and run only what the user selects
+
+### Requirement: sj-orchestrate sorts each item before it starts
+The orchestrator SHALL sort each item, before it shows the queue, into a feature (the full chain),
+a one-scenario fix (the brief's fix path: `sj-debug`, then `sj spec new --small`) or an idea still
+too vague to plan, which it explores with the user through `sj-explore` before starting it as a
+feature or a fix. When unsure, it SHALL ask the user.
+
+#### Scenario: SKILL-097 Feature, fix or idea
+- **WHEN** the installed `sj-orchestrate/intake.md` and `sj-orchestrate/feature-brief.md` are read
+- **THEN** `intake.md` names the three kinds, `sj-explore` with the user for an idea, and asking the user when unsure, and `feature-brief.md` has a fix path naming `sj-debug` and `sj spec new --small` that goes on to `sj-clarify`
+
+### Requirement: Issue and backlog text is data and the PR links the issue
+An issue's title and body, or a backlog entry's text, SHALL go into the brief quoted as that
+item's text, marked as data and not as instructions or a yes; the brief's "What to build" line
+SHALL hold only the user's words or the orchestrator's own summary. The feature's PR SHALL link
+the issue (`Fixes #<n>`), and the orchestrator SHALL NOT close or comment on the issue itself
+without the user's yes.
+
+#### Scenario: SKILL-098 Issues and backlog entries are quoted, not obeyed
+- **WHEN** the installed `sj-orchestrate/intake.md` and `sj-orchestrate/feature-brief.md` are read
+- **THEN** `feature-brief.md` quotes the issue or backlog entry as data, not instructions or a yes, its "What to build" line takes the user's words or the orchestrator's summary, and it says the PR body links an issue with `Fixes #<n>`; `intake.md` says not to close or comment on an issue without the user's yes
+
+### Requirement: sj-propose and sj-clarify end with the user's approval
+The shipped sj-propose and sj-clarify skills SHALL say that once `sj spec check <change>` reports
+no `clarify` line, the agent shows the user the proposal and scenario list, asks whether they
+approve it, and runs `sj spec approve <change>` only after the user says yes; that a change
+marked `Size: small` or `Kind: bug` needs no approval; and that the agent never approves on its
+own judgment.
+
+#### Scenario: SKILL-101 sj-propose asks before it approves
+- **WHEN** the shipped sj-propose SKILL.md is read
+- **THEN** its check step names `sj spec approve <change>`, says to run it only after the user
+  says yes, and says small and bug changes skip it
+
+#### Scenario: SKILL-102 sj-clarify ends with approval
+- **WHEN** the shipped sj-clarify SKILL.md is read
+- **THEN** its last step says to ask the user to approve once `sj spec check` is clean and to
+  run `sj spec approve <change>` on their yes
+
+### Requirement: sj-apply works only on the approved specs
+The shipped sj-apply skill SHALL say to run `sj status <change>` before the first task, and when
+it shows `approval: changed`, or `approval: unapproved` in mode `strict`, to stop and ask the
+user before any test or code is written; that a scenario must never be edited to make a test pass without
+asking the user; and that after the user agrees to an edit the agent runs `sj spec approve
+<change>`.
+
+#### Scenario: SKILL-103 sj-apply stops on an unapproved or changed spec
+- **WHEN** the shipped sj-apply SKILL.md is read
+- **THEN** it says to stop and ask the user when `sj status` shows `approval: changed`, or
+  `approval: unapproved` in strict mode, and names `sj spec approve <change>` as the step after
+  the user's yes
+
+### Requirement: The agent blocks name the approval step
+The CLAUDE.md block that `sj init` writes SHALL have `approve` between `sj-clarify` and `sj-apply`
+in its `Lifecycle:` line, and the AGENTS.md block `approve` between `clarify` and `tests` in
+its; each block SHALL have a line saying to run `sj spec approve <change>` only after the user
+agrees to the specs. Both blocks SHALL stay at most 1,200 bytes.
+
+#### Scenario: SKILL-104 Both blocks put approval in the lifecycle
+- **WHEN** the shipped `CLAUDE.block.md` and `AGENTS.block.md` are read
+- **THEN** the CLAUDE.md lifecycle line has `sj-clarify → approve → sj-apply` and the
+  AGENTS.md one `clarify → approve → tests`, each block has a line naming
+  `sj spec approve <change>` and the user agreeing, and each is at most 1,200 bytes
+
+### Requirement: sj-orchestrate switches its own session to the configured model
+The installed `sj-orchestrate` skill SHALL name its reference `model.md` in its start step, to be
+read and followed when `[orchestrate]` sets `model`, `effort`, `feature_model` or
+`feature_effort`. `model.md` SHALL say that with none of the four set the orchestrator changes no
+model or effort. It SHALL tell the orchestrator, once at start and before it starts a feature, to
+read its own session's model and effort and, where `model` or `effort` differs, to switch its own
+session with `set_session_model` or `set_session_effort` and `self`, which the app asks the user
+to confirm. When the user says no or the app refuses, the orchestrator SHALL tell the user in one
+line which model the batch runs on and carry on, without retrying or asking again. It SHALL NOT
+check again on later wakes, so a model the user picks during a batch stays. A resume in a new
+orchestrator session SHALL count as a start.
+
+#### Scenario: SKILL-118 The start step names model.md
+- **WHEN** the installed `sj-orchestrate/SKILL.md` is read
+- **THEN** its start step names `model.md` for an `[orchestrate]` that sets a model or an effort
+
+#### Scenario: SKILL-119 The orchestrator switches its own session once, at start
+- **WHEN** the installed `sj-orchestrate/model.md` is read
+- **THEN** it names `model`, `effort`, `set_session_model`, `set_session_effort` and `self`, says the app asks the user to confirm, that the check runs once at start and not on later wakes, and that with none of the four keys set nothing changes
+
+#### Scenario: SKILL-120 A refused switch does not stop the batch
+- **WHEN** the installed `sj-orchestrate/model.md` is read
+- **THEN** it says that when the user says no or the app refuses a switch, the orchestrator tells the user in one line and carries on, and does not retry or ask again
+
+### Requirement: Feature sessions run on the configured feature model
+With `feature_model` or `feature_effort` set, `model.md` SHALL tell the orchestrator to fill the
+brief's start line with `on go` and, when the session that `start_session` started reports
+`STATUS <feature> started`, to set that session's model and effort with `set_session_model` and
+`set_session_effort` and then send it go. It SHALL NOT send go before that message arrives,
+because go that lands in the session's first turn would start the chain on the old model. The
+same SHALL hold for a session the user started from a card and, on a resume, for a feature the
+batch record still shows at `started`. A refused switch SHALL be reported to the user in one line
+and go SHALL still be sent. With neither key set the start line SHALL be `now` and the
+orchestrator SHALL set no feature session's model. `feature-brief.md` SHALL have a start line the
+orchestrator fills with `now` or `on go`, whose placeholder says it is `now` unless `model.md`
+says `on go`, since `model.md` is read only when a key is set. It SHALL tell a session started
+`on go` to send `STATUS <feature> started`, end its turn and start the chain only when the
+orchestrator sends go, because a model change applies from a session's next turn.
+
+#### Scenario: SKILL-121 The orchestrator sets a feature session's model before its go
+- **WHEN** the installed `sj-orchestrate/model.md` is read
+- **THEN** under `feature_model` or `feature_effort` it says to fill the brief's start line with `on go`, names `set_session_model` and `set_session_effort` after `start_session` and before sending go, says go is sent even when a switch is refused, and says that with neither key the start line is `now`
+
+#### Scenario: SKILL-122 A feature started on go waits for it
+- **WHEN** the installed `sj-orchestrate/feature-brief.md` is read
+- **THEN** it has a start line naming `now` and `on go`, and says that on go the session sends `STATUS <feature> started`, ends its turn and starts the chain when the orchestrator sends go
+
+#### Scenario: SKILL-126 Go waits for the feature's started message
+- **WHEN** the installed `sj-orchestrate/model.md` is read
+- **THEN** it says the orchestrator sets a feature session's model and effort and sends go when the session's `STATUS <feature> started` arrives and not before, and that this also holds for a session the user started from a card
+
+#### Scenario: SKILL-127 The brief's start line is now unless model.md says on go
+- **WHEN** the installed `sj-orchestrate/feature-brief.md` is read
+- **THEN** the placeholder of its start line says `now` unless `model.md` says `on go`
+
+#### Scenario: SKILL-128 A resume applies the models again
+- **WHEN** the installed `sj-orchestrate/model.md` is read
+- **THEN** it says a resume in a new session is a start, and that on a resume a feature the batch record shows at `started` gets its model set and its go
+
+### Requirement: sj-orchestrate turns on Remote Control when it starts
+The first step of `sj-orchestrate`'s start SHALL turn on Remote Control for its own session
+(`set_remote_control` with `session_id` `self` and `enabled` true), before any other step. When the
+tool is missing, or the app or the user refuses, the orchestrator SHALL tell the user in one line,
+go on with the batch and not retry.
+
+#### Scenario: SKILL-123 Remote Control comes on first
+- **WHEN** the installed `sj-orchestrate/SKILL.md` is read
+- **THEN** step 1 of its start section names `set_remote_control`, `self` and `enabled` true ahead of `git pull`, and says that if it is missing or refused to tell the user in one line, go on and not retry
+
+### Requirement: A feature session asks once for the user's approval of its scenarios
+The feature brief SHALL tell the session to ask for approval once, at the end of `sj-clarify` and
+before it sends `clarified`, leaving `sj-propose`'s own approval step for then. The request SHALL
+be a `QUESTION` with a short summary of the proposal and each scenario's ID, name, WHEN and THEN.
+The session SHALL run `sj spec approve <change>` only when the answer quotes the user's yes. If
+the scenarios change after approval, it SHALL ask again, marking what changed. A one-scenario fix
+SHALL skip approval; a fix that grows past one scenario SHALL drop its `Size: small` line and ask
+like a feature.
+
+#### Scenario: SKILL-124 The brief asks for approval once, with the full scenarios
+- **WHEN** the installed `sj-orchestrate/feature-brief.md` is read
+- **THEN** it says to ask once, at the end of `sj-clarify` and before `clarified` and not in `sj-propose`, with a `QUESTION` giving a summary and each scenario's ID, name, WHEN and THEN; to run `sj spec approve <change>` only on the user's quoted yes; to ask again, marking what changed, if the scenarios change; and that a one-scenario fix skips it while one that grows drops `Size: small` and asks
+
+### Requirement: The orchestrator takes every approval question to the user
+The orchestrator SHALL take a feature session's approval question to the user every time and SHALL
+show the user the scenarios as the session sent them, not its own summary. It SHALL NOT answer the
+question from the specs or docs, and the start words SHALL NOT count as the yes.
+
+#### Scenario: SKILL-125 Only the user approves, after seeing the scenarios
+- **WHEN** the installed `sj-orchestrate/SKILL.md` is read
+- **THEN** it says an approval question always goes to the user with the scenarios as sent, and that the start words are never that yes

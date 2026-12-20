@@ -66,6 +66,15 @@ impl Stage {
     }
 }
 
+/// The recommended `[orchestrate]` model settings as `(key, value)`, which `sj init` and
+/// `sj adopt` suggest commented out after `usage = true`.
+pub const ORCHESTRATE_RECOMMENDED: [(&str, &str); 4] = [
+    ("model", "claude-opus-5-5"),
+    ("effort", "medium"),
+    ("feature_model", "claude-fable-5-2"),
+    ("feature_effort", "high"),
+];
+
 /// The efforts a stage may set.
 pub const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 
@@ -109,7 +118,7 @@ pub const MAX_ROUNDS: u32 = 3;
 impl Default for Review {
     fn default() -> Review {
         Review {
-            plan: false,
+            plan: true,
             per_task: true,
             final_review: true,
             max_rounds: MAX_ROUNDS,
@@ -164,7 +173,8 @@ pub struct Stages {
     pub pairing: Pairing,
 }
 
-fn is_model_name(m: &str) -> bool {
+/// Whether `m` can be a model name or alias: letters, digits, `.`, `_`, `:`, `-`, `[` and `]`.
+pub fn is_model_name(m: &str) -> bool {
     let mut chars = m.chars();
     chars.next().is_some_and(|c| c.is_ascii_alphanumeric())
         && chars.all(|c| c.is_ascii_alphanumeric() || "._:-[]".contains(c))

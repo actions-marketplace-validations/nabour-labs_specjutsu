@@ -263,6 +263,12 @@ impl Git {
         Ok(files)
     }
 
+    /// The files git tracks or would track (untracked and not ignored), relative to the root,
+    /// sorted; paths outside the root are left out. A tracked file may be gone from disk.
+    pub fn files(&self) -> Result<Vec<String>> {
+        self.changed(&["ls-files", "--cached", "-z"])
+    }
+
     /// Files that differ between tree-ishes `from` and `to`, relative to the root; paths outside
     /// it are left out.
     pub fn diff_names(&self, from: &str, to: &str) -> Result<Vec<String>> {

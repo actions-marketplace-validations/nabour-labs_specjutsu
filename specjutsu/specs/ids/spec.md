@@ -295,9 +295,10 @@ clash and 0 when there is none.
 
 ### Requirement: sj ids rebase refuses what it can't renumber safely
 `sj ids rebase` SHALL exit 2 and change no file when `<ref>` names no commit, when a git
-merge, rebase or cherry-pick is in progress (its scenarios would look like the branch's own), or when the
+merge, rebase, cherry-pick, revert or `git am` is in progress (its scenarios would look like the branch's own), or when the
 branch's side of a clash is not in an open change, such as a scenario already archived into
-`specs/`. The message SHALL name the ID and its file, and say to renumber it by hand.
+`specs/`. The message SHALL name the ID and its file, and say to renumber it by hand. An operation in
+progress SHALL be named as git names it: `git am` stopping on a patch is not called a rebase.
 
 #### Scenario: IDS-036 An unknown base is refused
 - **WHEN** `sj ids rebase --base no-such-branch` runs
@@ -320,6 +321,24 @@ branch's side of a clash is not in an open change, such as a scenario already ar
   runs
 - **THEN** it exits 2 saying a rebase is in progress and to commit or abort it first, and no file
   changes
+
+#### Scenario: IDS-058 A cherry-pick in progress is refused
+- **WHEN** `feature` runs `git cherry-pick` of `main`'s commit that took `MATH-002 Subtracts` and
+  stops on a conflict, and `sj ids rebase --base main` runs
+- **THEN** it exits 2 saying a cherry-pick is in progress and to commit or abort it first, and no
+  file changes
+
+#### Scenario: IDS-059 A revert in progress is refused
+- **WHEN** `feature` runs `git revert` of a commit and stops on a conflict, so `REVERT_HEAD` exists,
+  and `sj ids rebase --base main` runs
+- **THEN** it exits 2 saying a revert is in progress and to commit or abort it first, and no file
+  changes
+
+#### Scenario: IDS-060 A git am in progress is named as such
+- **WHEN** `feature` runs `git am` of a patch made from `main`'s commit and it stops on a conflict,
+  and `sj ids rebase --base main` runs
+- **THEN** it exits 2 saying a `git am` is in progress and to commit or abort it first, does not
+  call it a rebase, and no file changes
 
 ### Requirement: sj ids reserve holds scenario numbers for a change
 `sj ids reserve <change> <PREFIX> <n>` SHALL reserve the next `n` free numbers of `<PREFIX>` for
@@ -388,3 +407,34 @@ holding `*`, and it SHALL leave an existing `.specjutsu/.gitignore` as it is.
 #### Scenario: IDS-057 The local folder ignores itself
 - **WHEN** a repository has no `.specjutsu/` folder and `sj ids reserve add-login AUTH 1` runs
 - **THEN** `.specjutsu/.gitignore` holds `*` and `git status --porcelain` prints nothing for `.specjutsu/`
+
+### Requirement: sj ids rebase names the mentions it leaves
+For each renumber, `sj ids rebase` SHALL print an indented line `still names <OLD>: <file>:<line>`
+for every line that names the old ID as a whole word once its edits are made, in the project's UTF-8
+text files that git tracks or would track (untracked and not ignored), ordered by file, then line. It
+SHALL NOT list a line that the same file holds at the tip of `<ref>`, which is the base's own
+mention, nor any line of specjutsu's own files, `.specjutsu/ledger/` and the coverage map, which
+name old IDs by design. It SHALL leave the listed lines unchanged, and they SHALL NOT change the
+exit code.
+
+#### Scenario: IDS-061 A source comment that still names the old ID is listed
+- **WHEN** after the IDS-029 setup `main` has `src/sub.rs` whose line 1 is `// Subtracts (MATH-002).`,
+  `feature` has merged `main` and has `src/mult.rs` whose line 1 is `// Multiplies (MATH-002).` and
+  line 2 is `// Not MATH-0021.`, git doesn't ignore `.specjutsu/ledger/old.jsonl`, whose line 1 names
+  `MATH-002`, and `sj ids rebase --base main` runs
+- **THEN** under `renumbered MATH-002 to MATH-003 (Multiplies)` it prints the indented line
+  `still names MATH-002: src/mult.rs:1`, prints no other `still names` line, leaves all three
+  files byte-identical and exits 0
+
+### Requirement: sj ids rebase carries an approval over a renumber
+When `sj ids rebase` renumbers a scenario of a change that has an `approval` file, it SHALL
+rename that scenario's line in the approval to the new ID, keeping its hash and the
+`approved` date, so the renumber alone does not make the change `spec-changed`. `--dry-run`
+SHALL leave the approval untouched.
+
+#### Scenario: IDS-062 A renumbered scenario stays approved
+- **WHEN** change `mult` on `feature` is approved with `MATH-002 <hash>`, `main` took
+  `MATH-002` after the fork, and `sj ids rebase --base main` renumbers it to `MATH-003`
+- **THEN** the approval of `mult` holds `MATH-003 <the same hash>` and no `MATH-002` line,
+  it lists `changes/mult/approval` among the changed files, and `sj verify` prints no
+  `spec-changed` line for `mult`

@@ -32,10 +32,10 @@ change's scenario IDs, so renumber them before the merge:
 
 ```bash
 git fetch origin
-sj ids rebase --base origin/<default branch>
+sj ids rebase --base origin/<default>
 ```
 
-Commit the renumber if it changed files, then merge `origin/<default branch>` and verify:
+Commit the renumber if it changed files, then merge `origin/<default>` and verify:
 
 ```bash
 git merge origin/<default>
@@ -51,7 +51,7 @@ Only `verify: ok` continues. Any problem line goes back to `sj-apply`, `sj-debug
 
 ## 2. Archive
 
-Archive only after the merge of `origin/<default branch>` in step 1, so the deltas merge into
+Archive only after the merge of `origin/<default>` in step 1, so the deltas merge into
 the latest specs.
 
 ```bash

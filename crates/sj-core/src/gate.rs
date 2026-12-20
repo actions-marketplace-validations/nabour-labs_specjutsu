@@ -14,7 +14,7 @@ use sj_runners::cargo::{
 use crate::config::{Config, RedOnBase, Runner};
 use crate::git::Git;
 use crate::run::suite::{self, JoinedOutcome, Pick};
-use crate::spec::{self, Fingerprint};
+use crate::spec::{self, base_spec_root, under_root, Fingerprint};
 use crate::testscan;
 use crate::trace::{self, Baseline, BaselineEntry, Report, BASELINE_FILE};
 
@@ -1143,6 +1143,10 @@ pub struct Prepared {
     /// IDs the branch adds that the base tip uses for another scenario, and IDs defined twice
     /// at head, with their fixes (GATE-099/100/101).
     pub id_clashes: Vec<(String, Fix)>,
+    /// Folder names in `changes/archive/` on the merge base (GATE-191).
+    pub base_archived: BTreeSet<String>,
+    /// Each change open on the merge base with its `approval` file's text (GATE-193).
+    pub base_approvals: BTreeMap<String, String>,
 }
 
 /// Gather the gate's inputs against the merge-base of `base` and `HEAD`, without running tests.
@@ -1204,6 +1208,25 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
         BTreeSet::new()
     };
     let archived_keep = archived_keep(&head_spec_root, &base_root, &base_paths)?;
+    let archive_dir = under_root(&base_root, "changes/archive/");
+    let base_archived: BTreeSet<String> = base_paths
+        .iter()
+        .filter_map(|p| p.strip_prefix(&archive_dir)?.split_once('/'))
+        .map(|(name, _)| name.to_string())
+        .collect();
+    let changes_dir = under_root(&base_root, "changes/");
+    let mut base_approvals = BTreeMap::new();
+    for path in &base_paths {
+        let Some((name, "approval")) = path
+            .strip_prefix(&changes_dir)
+            .and_then(|p| p.split_once('/'))
+        else {
+            continue;
+        };
+        if name != "archive" {
+            base_approvals.insert(name.to_string(), git.show(&mb, path)?);
+        }
+    }
     let head_specs = head_spec_root.join("specs");
     let mut head_fps = Vec::new();
     // Scenarios without an ID: new text fails, text already on base only counts (GATE-024/025).
@@ -1341,6 +1364,8 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
         property,
         untouched,
         id_clashes,
+        base_archived,
+        base_approvals,
     })
 }
 
@@ -1464,6 +1489,8 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         property,
         untouched,
         id_clashes,
+        base_archived,
+        base_approvals,
     } = prepare(root, &opts.spec_root, &config, &opts.base)?;
 
     let targets: Vec<&String> = changes
@@ -1704,6 +1731,15 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         base: opts.base.clone(),
     })?;
     merge_drift(&mut gate, &drift);
+    // GATE-190, GATE-192: every change open at head, checked against its approval as verify does;
+    // GATE-191: and every change the branch archived; GATE-193: re-approvals are listed.
+    merge_approval(
+        &mut gate,
+        &root.join(&opts.spec_root),
+        &base_archived,
+        &base_approvals,
+        config.mode,
+    )?;
     // LEDGER-019: a proof that can't be written is a warning; the gate's result stands.
     if let Err(e) = record_proof(
         root,
@@ -1842,6 +1878,94 @@ pub fn merge_drift(gate: &mut GateReport, drift: &crate::drift::DriftReport) {
     }
 }
 
+/// Add the approval [`Finding`](crate::authoring::approval::Finding) of each change open in
+/// `spec_root`, and of each archived change whose folder isn't in `base_archived`, to a gate
+/// report: a failure or a warning by `mode` (GATE-190, GATE-191, GATE-192). A change whose
+/// approval differs from its copy in `base_approvals` gets a `re-approved` info line (GATE-193).
+pub fn merge_approval(
+    gate: &mut GateReport,
+    spec_root: &Path,
+    base_archived: &BTreeSet<String>,
+    base_approvals: &BTreeMap<String, String>,
+    mode: crate::config::Mode,
+) -> Result<()> {
+    use crate::authoring::{approval, open_changes};
+    let before = gate.failures.len();
+    let mut changes = open_changes(spec_root)?;
+    changes.extend(archived_on_branch(spec_root, base_archived)?);
+    for c in changes {
+        if let (Some(base), Ok(head)) = (
+            base_approvals.get(&c.name),
+            std::fs::read_to_string(c.dir.join("approval")),
+        ) {
+            if let (Ok(old), Ok(new)) = (approval::parse(base), approval::parse(&head)) {
+                let diffs = approval::differences(&old, &new);
+                if !diffs.is_empty() {
+                    gate.info
+                        .push(format!("re-approved {}: {}", c.name, diffs.join(", ")));
+                }
+            }
+        }
+        let Some(f) = approval::finding(&c, mode)? else {
+            continue;
+        };
+        if !f.fails {
+            gate.warnings.push(f.message);
+            continue;
+        }
+        if let Some(hint) = f.hint {
+            gate.fixes.insert(
+                f.message.clone(),
+                Fix {
+                    hint,
+                    allow: String::new(),
+                },
+            );
+        }
+        gate.failures.push(f.message);
+    }
+    if gate.failures.len() > before {
+        gate.pass = false;
+        gate.summary = format!("gate: fail — {}", plural(gate.failures.len(), "problem"));
+    }
+    Ok(())
+}
+
+/// The changes in `spec_root`'s `changes/archive/` whose folder isn't in `base_archived`, in
+/// folder order, each named without its `YYYY-MM-DD-` prefix (GATE-191).
+fn archived_on_branch(
+    spec_root: &Path,
+    base_archived: &BTreeSet<String>,
+) -> Result<Vec<crate::authoring::Change>> {
+    let archive = spec_root.join("changes/archive");
+    if !archive.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(&archive)? {
+        let entry = entry?;
+        let folder = entry.file_name().to_string_lossy().into_owned();
+        if !entry.path().is_dir() || base_archived.contains(&folder) {
+            continue;
+        }
+        let name = match folder.get(..11) {
+            Some(date)
+                if date.as_bytes()[10] == b'-'
+                    && chrono::NaiveDate::parse_from_str(&date[..10], "%Y-%m-%d").is_ok() =>
+            {
+                folder[11..].to_string()
+            }
+            _ => folder.clone(),
+        };
+        out.push(crate::authoring::Change {
+            name,
+            dir: entry.path(),
+        });
+    }
+    out.sort_by(|a, b| a.dir.cmp(&b.dir));
+    Ok(out)
+}
+
 /// Add audit findings to a gate report: failures fail the gate, the rest are listed.
 pub fn merge_audit(gate: &mut GateReport, audit: &crate::audit::AuditReport) {
     use crate::audit::Severity;
@@ -1894,14 +2018,6 @@ struct SuiteJob {
     jobs: Vec<(String, testscan::TestFn)>,
 }
 
-/// `name` under the repo-relative spec root `root` (`""` or `"."` is the repo root).
-pub(crate) fn under_root(root: &str, name: &str) -> String {
-    match root.trim_end_matches('/') {
-        "" | "." => name.to_string(),
-        r => format!("{r}/{name}"),
-    }
-}
-
 /// The `[keep]` scenarios of the archived changes at head that the merge base, whose spec root is
 /// `base_root`, doesn't have (GATE-079).
 fn archived_keep(
@@ -1927,33 +2043,6 @@ fn archived_keep(
         }
     }
     Ok(out)
-}
-
-/// Scenario IDs that already had a linked test at `rev`, read from git objects.
-/// The spec root base scenarios are read from (GATE-044): the head's when it holds specs at
-/// base, otherwise the base commit's own setting or default, so moving the folder changes nothing.
-pub(crate) fn base_spec_root(git: &Git, rev: &str, head: &str, paths: &[String]) -> String {
-    if paths.iter().any(|p| spec::is_spec_path(p, head)) {
-        return head.to_string();
-    }
-    let set = git
-        .show(rev, crate::config::FILE)
-        .ok()
-        .and_then(|text| toml::from_str::<toml::Table>(&text).ok())
-        .and_then(|t| t.get("spec_root")?.as_str().map(str::to_string));
-    if let Some(root) = set {
-        return root;
-    }
-    let has = |dir: &str| paths.iter().any(|p| p.starts_with(&format!("{dir}/")));
-    let (default, legacy) = (
-        crate::config::DEFAULT_SPEC_ROOT,
-        crate::config::LEGACY_SPEC_ROOT,
-    );
-    if !has(default) && has(legacy) {
-        legacy.to_string()
-    } else {
-        default.to_string()
-    }
 }
 
 /// The untouched-test keys ([`crate::audit::untouched_key`]) of the tests base links to each

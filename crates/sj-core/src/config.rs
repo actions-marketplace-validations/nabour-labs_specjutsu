@@ -282,6 +282,114 @@ pub struct Config {
     /// how tasks are paired.
     #[serde(skip)]
     pub stages: sj_adapters::stages::Stages,
+    /// `[orchestrate]`: how `sj-orchestrate` runs (CONF-075).
+    pub orchestrate: Orchestrate,
+}
+
+/// The `[orchestrate]` table. Absent, usage is off and nothing else is set (CONF-075).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Orchestrate {
+    /// Whether `sj-orchestrate` reads token usage.
+    pub usage: bool,
+    /// Tokens per feature, at least 1; only with `usage` (CONF-077, CONF-078).
+    pub token_budget: Option<u64>,
+    /// A path relative to the repository root; only its type is checked.
+    pub backlog: Option<String>,
+    /// A non-empty GitHub label (CONF-079).
+    pub issue_label: Option<String>,
+    /// The orchestrator session's model, a model name or alias (CONF-081, CONF-082).
+    pub model: Option<String>,
+    /// The orchestrator session's effort, one of the `[models]` efforts (CONF-083).
+    pub effort: Option<String>,
+    /// The model of each feature session (CONF-081, CONF-082).
+    pub feature_model: Option<String>,
+    /// The effort of each feature session (CONF-083).
+    pub feature_effort: Option<String>,
+}
+
+impl Orchestrate {
+    /// Check the raw table; every error names the key (CONF-076..083).
+    fn parse(raw: Option<&toml::Value>) -> std::result::Result<Orchestrate, String> {
+        let mut o = Orchestrate::default();
+        let Some(raw) = raw else { return Ok(o) };
+        let table = raw
+            .as_table()
+            .ok_or_else(|| format!("orchestrate must be a table, got {raw}"))?;
+        let mut budget = None;
+        for (k, v) in table {
+            match k.as_str() {
+                "usage" => {
+                    o.usage = v.as_bool().ok_or_else(|| {
+                        format!("orchestrate.usage must be true or false, got {v}")
+                    })?
+                }
+                "token_budget" => budget = Some(v),
+                "backlog" => {
+                    let b = v
+                        .as_str()
+                        .ok_or_else(|| format!("orchestrate.backlog must be a path, got {v}"))?;
+                    o.backlog = Some(b.to_owned());
+                }
+                "issue_label" => match v.as_str() {
+                    Some("") => return Err("orchestrate.issue_label must not be empty".into()),
+                    Some(l) => o.issue_label = Some(l.to_owned()),
+                    None => {
+                        return Err(format!("orchestrate.issue_label must be a label, got {v}"))
+                    }
+                },
+                "model" => o.model = Some(Self::model_name(k, v)?),
+                "feature_model" => o.feature_model = Some(Self::model_name(k, v)?),
+                "effort" => o.effort = Some(Self::effort_name(k, v)?),
+                "feature_effort" => o.feature_effort = Some(Self::effort_name(k, v)?),
+                other => {
+                    return Err(format!(
+                        "orchestrate.{other} is an unknown key \
+                         (known: usage, token_budget, backlog, issue_label, model, effort, \
+                         feature_model, feature_effort)"
+                    ))
+                }
+            }
+        }
+        if let Some(v) = budget {
+            if !o.usage {
+                return Err("orchestrate.token_budget needs usage = true".into());
+            }
+            let n = v
+                .as_integer()
+                .filter(|n| *n >= 1)
+                .and_then(|n| u64::try_from(n).ok())
+                .ok_or_else(|| {
+                    format!(
+                        "orchestrate.token_budget must be a whole number of at least 1, got {v}"
+                    )
+                })?;
+            o.token_budget = Some(n);
+        }
+        Ok(o)
+    }
+
+    /// A model the way `[models]` checks one (CONF-082).
+    fn model_name(key: &str, v: &toml::Value) -> std::result::Result<String, String> {
+        v.as_str()
+            .filter(|m| sj_adapters::stages::is_model_name(m))
+            .map(str::to_owned)
+            .ok_or_else(|| format!("orchestrate.{key} must be a model name or alias, got {v}"))
+    }
+
+    /// One of the `[models]` efforts (CONF-083).
+    fn effort_name(key: &str, v: &toml::Value) -> std::result::Result<String, String> {
+        let efforts = sj_adapters::stages::EFFORTS;
+        v.as_str()
+            .filter(|e| efforts.contains(e))
+            .map(str::to_owned)
+            .ok_or_else(|| {
+                let (last, rest) = efforts.split_last().expect("EFFORTS is not empty");
+                format!(
+                    "orchestrate.{key} must be {} or {last}, got {v}",
+                    rest.join(", ")
+                )
+            })
+    }
 }
 
 /// The default `[drift] shared_threshold`, in thousandths.
@@ -311,6 +419,8 @@ struct RawConfig {
     models: Option<toml::Value>,
     review: Option<toml::Value>,
     apply: Option<toml::Value>,
+    /// Checked by [`Orchestrate::parse`].
+    orchestrate: Option<toml::Value>,
     #[serde(default, rename = "package")]
     packages: Vec<RawPackage>,
 }
@@ -445,6 +555,7 @@ impl Config {
             watch_stuck_after: WATCH_STUCK_AFTER,
             test_slow_after: TEST_SLOW_AFTER,
             stages: Default::default(),
+            orchestrate: Orchestrate::default(),
             id_prefixes: BTreeMap::new(),
             packages,
         }
@@ -491,6 +602,8 @@ impl Config {
             raw.apply.as_ref(),
         )
         .map_err(|e| anyhow::anyhow!("{FILE}: {e}"))?;
+        let orchestrate = Orchestrate::parse(raw.orchestrate.as_ref())
+            .map_err(|e| anyhow::anyhow!("{FILE}: {e}"))?;
 
         let id_prefixes = raw.ids.map(|i| i.prefixes).unwrap_or_default();
         for (cap, prefix) in &id_prefixes {
@@ -639,6 +752,7 @@ impl Config {
             watch_stuck_after,
             test_slow_after,
             stages,
+            orchestrate,
         })
     }
 
@@ -717,6 +831,12 @@ impl Config {
                 quote(model),
                 quote(effort)
             ));
+        }
+        out.push_str(
+            "\n# Recommended sj-orchestrate settings; uncomment to use.\n# [orchestrate]\n# usage = true\n",
+        );
+        for (key, value) in sj_adapters::stages::ORCHESTRATE_RECOMMENDED {
+            out.push_str(&format!("# {key} = {}\n", quote(value)));
         }
         out
     }

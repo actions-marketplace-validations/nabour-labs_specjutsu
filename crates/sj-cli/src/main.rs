@@ -450,6 +450,12 @@ enum SpecCommand {
         #[arg(long)]
         json: bool,
     },
+    /// Record the change's scenarios as approved: writes changes/<change>/approval.
+    Approve {
+        change: String,
+        #[command(flatten)]
+        args: SpecArgs,
+    },
     /// Draft `[keep]` scenarios from the untraced tests under the given paths (dry run).
     Infer {
         /// Test files or folders, relative to --root or absolute.
@@ -1561,7 +1567,7 @@ fn git_commit_msg(root: &Path, file: Option<PathBuf>) -> ExitCode {
 
 /// The top level of the repository holding `root`, and its staged paths relative to it,
 /// renames split into a deletion and an addition so the old path is judged too. No paths
-/// while a merge, rebase or cherry-pick is in progress.
+/// while a merge, rebase, cherry-pick or revert is in progress.
 fn staged_paths(root: &Path) -> Result<(PathBuf, Vec<String>)> {
     let git = |args: &[&str]| -> Result<String> {
         let out = std::process::Command::new("git")
@@ -1577,12 +1583,13 @@ fn staged_paths(root: &Path) -> Result<(PathBuf, Vec<String>)> {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     };
     let top = PathBuf::from(git(&["rev-parse", "--show-toplevel"])?.trim_end());
-    // A merge, rebase or cherry-pick is not judged. Its markers live in the per-worktree
-    // git dir, which git reports relative to where it runs.
+    // A merge, rebase, cherry-pick or revert is not judged. Its markers live in the
+    // per-worktree git dir, which git reports relative to where it runs.
     let git_dir = root.join(git(&["rev-parse", "--git-dir"])?.trim_end());
     let replaying = [
         "MERGE_HEAD",
         "CHERRY_PICK_HEAD",
+        "REVERT_HEAD",
         "rebase-merge",
         "rebase-apply",
     ]
@@ -2433,6 +2440,39 @@ fn spec_cmd(command: SpecCommand) -> Result<ExitCode> {
                 ExitCode::from(1)
             })
         }
+        SpecCommand::Approve { change, args } => {
+            let (_, spec_root) = spec_paths(&args)?;
+            let c = match authoring::find_change(&spec_root, &change) {
+                Ok(c) => {
+                    // Open questions and validate errors are checked for open changes only:
+                    // an archived change was checked when it was archived (SPEC-117).
+                    if let Some(why) = authoring::approval::refusal(&spec_root, &c)? {
+                        println!("cannot approve {change}: {why}");
+                        return Ok(ExitCode::from(1));
+                    }
+                    c
+                }
+                Err(_) => match authoring::find_archived_change(&spec_root, &change)? {
+                    Some(c) => c,
+                    None => {
+                        println!(
+                            "cannot approve {change}: no open change {change} \
+                             (sj spec list shows open changes)"
+                        );
+                        return Ok(ExitCode::from(1));
+                    }
+                },
+            };
+            let a = authoring::approval::approve(&c, authoring::approval::today())?;
+            for line in &a.differences {
+                println!("{line}");
+            }
+            println!(
+                "approved {change}: {}",
+                plural(a.approval.scenarios.len(), "scenario")
+            );
+            Ok(ExitCode::SUCCESS)
+        }
         SpecCommand::Show { item, args, json } => show_cmd(&item, &args, json),
         SpecCommand::Infer {
             paths,
@@ -3007,6 +3047,9 @@ fn verify_cmd(
         for w in &r.gate_warnings {
             writeln!(out, "warn    {w}")?;
         }
+        for w in &r.approval_warnings {
+            writeln!(out, "warn    {}", w.message)?;
+        }
         for id in &r.assumed {
             writeln!(
                 out,
@@ -3185,6 +3228,9 @@ fn ids_rebase_cmd(
         for (file, line, test) in &r.not_renumbered {
             let shown = file.display().to_string().replace('\\', "/");
             println!("  not renumbered: {shown}:{line} {test}");
+        }
+        for (file, line) in &r.still_names {
+            println!("  still names {}: {file}:{line}", r.from);
         }
     }
     if dry_run && !renumbered.is_empty() {

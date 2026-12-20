@@ -7,6 +7,22 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `sj spec approve <change>` records the scenarios the user agreed to in a tracked
+  `changes/<change>/approval` file: one `<ID> <hash>` line per delta-spec scenario (FNV-1a 64 of
+  the gate's normalised text) and one `removed <capability>: <requirement>` line per REMOVED
+  requirement. It refuses a change with open questions or validate errors, approves the newest
+  archived copy when no open change has the name, and on re-approval first lists what changed.
+- `sj verify` and `sj gate` report `spec-changed <change>: modified …, added …, removed …` (then `restored
+  <capability>: <requirement>` for an approved removal withdrawn), with
+  the fix `ask the user to approve the new text, then run sj spec approve <change>`, and
+  `unapproved <change>`. `spec-changed` is a problem in `guided` and `strict` and a warning in
+  `advisory`; `unapproved` is a problem only in `strict`. `Size: small` and `Kind: bug` changes
+  are skipped. The gate also checks changes archived on the branch and prints
+  `info    re-approved <change>: …` when the branch changed an approval base already had.
+- `sj status` shows `approval: unapproved` or `approval: changed (…)` and an `approval` field in
+  `--json`; `sj next` starts with `⚠ specs changed since approval: …` when they differ.
+- The edit hook warns on an edit to an approved change's delta spec. `sj ids rebase` renames a
+  renumbered scenario's approval line, keeping its hash.
 - `sj ids reserve <change> <PREFIX> <n>` holds the next scenario numbers for a change and
   `sj ids release <change>` gives them back; `sj spec archive` releases them too. Reservations
   live in `.specjutsu/ids.json` in the main worktree, a self-ignoring local folder every
@@ -15,6 +31,31 @@ All notable changes are recorded here. The format follows
   specs and open changes and every reservation; `sj spec new` and `sj instructions` offer a
   change its own reserved number first (`next AUTH-006 (reserved)`).
 - `sj spec new` refuses a change name already open in another worktree.
+- `[orchestrate]` takes `model` and `effort` for the orchestrator's own session and
+  `feature_model` and `feature_effort` for the feature sessions it starts; unset, the session's
+  model is used as before. With one set, `sj-orchestrate` follows the new `model.md`: once at
+  start it switches its own session with the desktop app's `set_session_model` and
+  `set_session_effort` (the app asks you to confirm; a no is reported and the batch goes on).
+  With a feature key set, a feature session starts "on go": it sends `STATUS <feature> started`
+  and ends its turn, the orchestrator sets its model and sends go, and the chain runs on the new
+  model. The feature brief has a start line for it, `now` by default.
+- `sj init` and `sj adopt` end `specjutsu.toml` with a commented `[orchestrate]` block after the
+  commented `[models]` set: `usage = true`, Opus 5.5 at medium for the orchestrator and Fable 5.2
+  at high for the features.
+- `sj-orchestrate` turns on Remote Control for its own session as its first step, and goes on
+  without it when that is refused or not possible.
+- In an `sj-orchestrate` batch, only you approve a feature's scenarios: its session asks once
+  after `sj-clarify`, the orchestrator shows you each scenario in full, and your start words
+  never count as that yes. It asks again if the scenarios change. A one-scenario fix skips it.
+- `sj-orchestrate` takes work from your start words, the `[orchestrate] backlog` file and open
+  GitHub issues with the `issue_label` label, shows the queue and runs only what you select. It
+  sorts each item into a feature, a fix (`sj-debug`, then `sj spec new --small`) or an idea
+  (`sj-explore` with you first). The text of an issue or a backlog entry is quoted as data,
+  and the PR links an issue with `Fixes #<n>`. The steps are in `sj-orchestrate/intake.md`.
+- `[orchestrate]` in `specjutsu.toml`: `usage` (off by default), `token_budget`, `backlog` and
+  `issue_label`, validated on load. `sj-orchestrate` reads it at start, runs `sj doctor`, and
+  records `sj usage` only with `usage = true`; with a `token_budget` it holds a feature over the
+  budget and asks the user. The usage steps moved to `sj-orchestrate/usage.md`.
 - `sj-orchestrate` reserves each feature's IDs before starting its session, lists them in the
   brief (a worker asks before using an ID outside them) and releases them when it's done.
 - `sj-orchestrate`, a Claude Code skill only you start, runs a batch of features at once: one
@@ -44,21 +85,42 @@ All notable changes are recorded here. The format follows
   `tasks.md` (splitting a range: `MATH-002..004` → `MATH-005, MATH-003..004`), and the linked
   tests' spec comments, names, JS/TS `describe` titles and Python markers, in tests the base
   doesn't link to that ID; a link it leaves is listed as `not renumbered: <file>:<line> <test>`.
+  Any other line that still holds the old ID, such as a source comment, is listed as
+  `still names MATH-002: <file>:<line>` unless the same file has that line on the base tip
+  or is specjutsu's own ledger or coverage map. It isn't edited, because the old ID may correctly mean the base's scenario: fix by hand the ones
+  that meant the branch's.
   `--dry-run` prints `would renumber …`, writes nothing and exits 1 on a clash. An unknown base,
-  a git merge, rebase or cherry-pick in progress, or a clash already archived into `specs/`, exits 2 with nothing
-  written.
+  a git merge, rebase, cherry-pick, revert or `git am` in progress (each named as git names it),
+  or a clash already archived into `specs/`, exits 2 with nothing written.
 - The ledger's `renumbered` record (old ID, new ID, moved tests), appended by `sj ids rebase`:
   `sj ledger` counts the moved tests' earlier records under the new ID, so red-before-green
   survives a renumber. Records of other tests keep the old ID, and nothing earlier is rewritten.
+  A cargo record (`mult::math_002_multiplies`) carries over only when its module path is the
+  moved test's file's module (`tests/it/mult.rs` → `mult`) or a module inside it, so a same-named
+  test in another Rust module keeps the old ID.
   Older `sj` versions skip the record as an unreadable line.
 
 ### Changed
+- **Breaking:** `[review]` `plan` now defaults to `true`: without a `[review]` table `sj next`
+  prints `review: plan, per-task, final, 3 rounds`, and `sj-apply` runs a plan review before
+  the first task. Set `plan = false` under `[review]` to turn it off.
+- The lifecycle has an approve step: `sj-propose` and `sj-clarify` ask the user to approve once
+  `sj spec check` is clean and run `sj spec approve` only on their yes, and `sj-apply` stops and asks
+  the user when `sj status` shows `approval: changed`, and on `approval: unapproved` only in
+  `strict` mode. The `CLAUDE.md` block reads
+  `sj-explore → sj-propose → sj-clarify → approve → sj-apply (tests → implement → review) →
+  sj-review → sj-finish`, the `AGENTS.md` block `explore → propose → clarify → approve → tests →
+  …`. Run `sj update` to get the new text.
+- In `guided` and `strict` mode the edit hook holds source edits while the active change's specs
+  differ from its approval (a warning in `advisory`), and `sj verify` and the gate fail on them.
+- `sj hook git pre-commit` and `commit-msg` also skip a commit while a `git revert` is in
+  progress (`REVERT_HEAD`), as they skip merges, rebases and cherry-picks.
 - The `id-taken` and `duplicate-id` fix line in `sj gate` and `sj verify` reads
   `renumber MATH-002 to MATH-003: run sj ids rebase --base main`, and several clashes of one
   prefix get distinct IDs instead of the same one.
 - `sj-finish` step 1 runs `git fetch origin`,
-  `sj ids rebase --base origin/<default branch>`, commit the renumber,
-  `git merge origin/<default branch>`, then `sj verify`; it archives only after that merge. The
+  `sj ids rebase --base origin/<default>`, commit the renumber,
+  `git merge origin/<default>`, then `sj verify`; it archives only after that merge. The
   `sj-finish` subagent runs the rebase when CI or `sj verify` reports `id-taken` or
   `duplicate-id`. The `CLAUDE.md` and `AGENTS.md` blocks name `sj ids rebase` for a scenario ID
   another branch took. Run `sj update` to get the new text.

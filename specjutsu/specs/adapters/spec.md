@@ -453,8 +453,8 @@ nothing and exit 0. A failure to run `git` at all SHALL still be an error.
 file is blocked, it SHALL print `specjutsu: <path>: <reason>` on stderr for each blocked file, then
 `specjutsu: to commit anyway, git commit --no-verify`, and exit 1. In `advisory` mode it SHALL
 print the same lines for warned files and exit 0. Unstaged and untracked files SHALL NOT be
-judged. During a merge, rebase or cherry-pick (`MERGE_HEAD`, `CHERRY_PICK_HEAD`, `rebase-merge/`
-or `rebase-apply/` in the git directory) it SHALL exit 0 without judging. Any internal error SHALL
+judged. During a merge, rebase, cherry-pick or revert (`MERGE_HEAD`, `CHERRY_PICK_HEAD`, `REVERT_HEAD`,
+`rebase-merge/` or `rebase-apply/` in the git directory) it SHALL exit 0 without judging. Any internal error SHALL
 exit 0 with a warning; the installed block SHALL let the commit through with a warning when `sj`
 is not on `PATH`.
 
@@ -481,6 +481,10 @@ is not on `PATH`.
 #### Scenario: ADAPT-073 A broken setup never blocks a commit
 - **WHEN** `specjutsu.toml` is not valid TOML and `src/auth.rs` is staged, and separately `git commit` runs the installed hook with no `sj` on `PATH`
 - **THEN** both let the commit through, each printing a warning
+
+#### Scenario: ADAPT-120 A revert in progress is not judged
+- **WHEN** `REVERT_HEAD` exists in the git directory and `src/auth.rs` is staged with AUTH-005 unproven
+- **THEN** `sj hook git pre-commit` exits 0 and prints nothing
 
 ### Requirement: sj doctor reports the git hook
 `sj doctor` SHALL print `git: hook` when the block is installed, among the agent lines. When at
@@ -593,7 +597,7 @@ project's specs or open changes, every staged source file SHALL be judged by tho
 the active task's: each ID needs a red run, with the exemptions of the pre-edit decision, and an
 ID that no scenario has SHALL be refused as `no scenario <ID>`. Any other subject SHALL get the
 decision `sj hook git pre-commit` makes. Modes, project lookup, output lines, exit codes, the
-merge, rebase and cherry-pick skip and the handling of internal errors SHALL be those of
+merge, rebase, cherry-pick and revert skip and the handling of internal errors SHALL be those of
 `sj hook git pre-commit`.
 
 #### Scenario: ADAPT-089 A named scenario with no red run is refused
@@ -675,3 +679,34 @@ features at once. The `AGENTS.md` block SHALL NOT name it.
 #### Scenario: ADAPT-119 Only the CLAUDE.md block names sj-orchestrate
 - **WHEN** `sj update` writes the `CLAUDE.md` block and the `AGENTS.md` block
 - **THEN** the `CLAUDE.md` block's `Also:` line names `sj-orchestrate` and the `AGENTS.md` block does not
+
+### Requirement: The edit hook guards an approved change's specs
+The pre-edit hook SHALL allow, with the warning
+`<change> is approved; changing its scenarios needs the user's approval again (sj spec approve <change>)`,
+an edit to a file under `<spec_root>/changes/<change>/specs/` when that change has an `approval`
+file, in every mode. When the active change's specs differ from its approval, the hook SHALL
+hold source edits with the reason
+`specs changed since approval: <differences>; ask the user, then sj spec approve <change>`:
+a block in `guided` and `strict`, a warning in `advisory`. An unreadable approval file SHALL
+count as differing, with `approval line <n> unreadable` as its difference. Changes with `Size: small` or
+`Kind: bug` SHALL be skipped.
+
+#### Scenario: ADAPT-122 Editing an approved delta spec warns
+- **WHEN** mode is `guided`, change `add-oauth-login` has an `approval` file, and the agent
+  edits `specjutsu/changes/add-oauth-login/specs/auth/spec.md`
+- **THEN** the hook exits 0 and its `additionalContext` has
+  `specjutsu: add-oauth-login is approved; changing its scenarios needs the user's approval again (sj spec approve add-oauth-login)`
+
+#### Scenario: ADAPT-123 Source edits are held while the specs differ from the approval
+- **WHEN** mode is `guided`, the active change `add-oauth-login` has a red run for every scenario
+  of its active task, AUTH-006 was edited after approval, and the agent edits `src/auth.rs`
+- **THEN** the hook blocks the edit with
+  `specs changed since approval: modified AUTH-006; ask the user, then sj spec approve add-oauth-login`
+- **AND** in mode `advisory` the same edit is allowed with that line as a warning
+
+#### Scenario: ADAPT-124 An unreadable approval holds source edits too
+- **WHEN** mode is `guided`, the active change `add-oauth-login` has a red run for every scenario
+  of its active task, line 3 of its `approval` file is `not a valid line`, and the agent edits
+  `src/auth.rs`
+- **THEN** the hook blocks the edit with
+  `specs changed since approval: approval line 3 unreadable; ask the user, then sj spec approve add-oauth-login`
