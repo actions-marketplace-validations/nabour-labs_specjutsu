@@ -1772,7 +1772,8 @@ It refuses, with exit 1 and nothing written, a change with an open question
 change nope (sj spec list shows open changes)`). When no open change has the name but one was
 archived, it approves the newest `changes/archive/<date>-<change>/`, the folder the gate
 checks. Run again, it first prints what changed since the last approval, modified, then
-added, then removed:
+added, then removed, then `removed <capability>: <requirement>` for a newly REMOVED requirement
+and `restored <capability>: <requirement>` for an approved removal the change no longer makes:
 
 ```
 $ sj spec approve add-oauth-login
@@ -1782,7 +1783,7 @@ approved add-oauth-login: 3 scenarios
 ```
 
 `sj verify` and the [gate](#how-the-gate-works) compare each change's delta specs with its
-approval:
+approval and report the same differences, `restored …` included:
 
 ```text
 spec-changed add-oauth-login: modified AUTH-006, added AUTH-007

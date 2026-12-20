@@ -12,7 +12,8 @@ All notable changes are recorded here. The format follows
   the gate's normalised text) and one `removed <capability>: <requirement>` line per REMOVED
   requirement. It refuses a change with open questions or validate errors, approves the newest
   archived copy when no open change has the name, and on re-approval first lists what changed.
-- `sj verify` and `sj gate` report `spec-changed <change>: modified …, added …, removed …`, with
+- `sj verify` and `sj gate` report `spec-changed <change>: modified …, added …, removed …` (then `restored
+  <capability>: <requirement>` for an approved removal withdrawn), with
   the fix `ask the user to approve the new text, then run sj spec approve <change>`, and
   `unapproved <change>`. `spec-changed` is a problem in `guided` and `strict` and a warning in
   `advisory`; `unapproved` is a problem only in `strict`. `Size: small` and `Kind: bug` changes
