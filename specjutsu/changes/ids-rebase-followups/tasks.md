@@ -12,7 +12,7 @@ Files: crates/sj-cli/src/main.rs, crates/sj-cli/tests/it/git_hook.rs
 ## 3. Ledger module match
 Files: crates/sj-core/src/ledger.rs, crates/sj-cli/tests/it/ledger_renumber.rs
 - [x] 3.1 Derive the module path from the file (LEDGER-031)
-- [ ] 3.2 Tie the module match to the moved file (LEDGER-029, LEDGER-030, LEDGER-025..028)
+- [x] 3.2 Tie the module match to the moved file (LEDGER-029, LEDGER-030, LEDGER-025..028)
 
 ## 4. Skill wording
 Files: crates/sj-adapters/assets/**, skills/**, crates/sj-adapters/tests/skills.rs, .claude/**
