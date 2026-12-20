@@ -1143,6 +1143,8 @@ pub struct Prepared {
     /// IDs the branch adds that the base tip uses for another scenario, and IDs defined twice
     /// at head, with their fixes (GATE-099/100/101).
     pub id_clashes: Vec<(String, Fix)>,
+    /// Folder names in `changes/archive/` on the merge base (GATE-191).
+    pub base_archived: BTreeSet<String>,
 }
 
 /// Gather the gate's inputs against the merge-base of `base` and `HEAD`, without running tests.
@@ -1204,6 +1206,12 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
         BTreeSet::new()
     };
     let archived_keep = archived_keep(&head_spec_root, &base_root, &base_paths)?;
+    let archive_dir = under_root(&base_root, "changes/archive/");
+    let base_archived: BTreeSet<String> = base_paths
+        .iter()
+        .filter_map(|p| p.strip_prefix(&archive_dir)?.split_once('/'))
+        .map(|(name, _)| name.to_string())
+        .collect();
     let head_specs = head_spec_root.join("specs");
     let mut head_fps = Vec::new();
     // Scenarios without an ID: new text fails, text already on base only counts (GATE-024/025).
@@ -1341,6 +1349,7 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
         property,
         untouched,
         id_clashes,
+        base_archived,
     })
 }
 
@@ -1464,6 +1473,7 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         property,
         untouched,
         id_clashes,
+        base_archived,
     } = prepare(root, &opts.spec_root, &config, &opts.base)?;
 
     let targets: Vec<&String> = changes
@@ -1704,8 +1714,14 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         base: opts.base.clone(),
     })?;
     merge_drift(&mut gate, &drift);
-    // GATE-190, GATE-192: every change open at head, checked against its approval as verify does.
-    merge_approval(&mut gate, &root.join(&opts.spec_root), config.mode)?;
+    // GATE-190, GATE-192: every change open at head, checked against its approval as verify does;
+    // GATE-191: and every change the branch archived.
+    merge_approval(
+        &mut gate,
+        &root.join(&opts.spec_root),
+        &base_archived,
+        config.mode,
+    )?;
     // LEDGER-019: a proof that can't be written is a warning; the gate's result stands.
     if let Err(e) = record_proof(
         root,
@@ -1845,15 +1861,19 @@ pub fn merge_drift(gate: &mut GateReport, drift: &crate::drift::DriftReport) {
 }
 
 /// Add the approval [`Finding`](crate::authoring::approval::Finding) of each change open in
-/// `spec_root` to a gate report: a failure or a warning by `mode` (GATE-190, GATE-192).
+/// `spec_root`, and of each archived change whose folder isn't in `base_archived`, to a gate
+/// report: a failure or a warning by `mode` (GATE-190, GATE-191, GATE-192).
 pub fn merge_approval(
     gate: &mut GateReport,
     spec_root: &Path,
+    base_archived: &BTreeSet<String>,
     mode: crate::config::Mode,
 ) -> Result<()> {
     use crate::authoring::{approval, open_changes};
     let before = gate.failures.len();
-    for c in open_changes(spec_root)? {
+    let mut changes = open_changes(spec_root)?;
+    changes.extend(archived_on_branch(spec_root, base_archived)?);
+    for c in changes {
         let Some(f) = approval::finding(&c, mode)? else {
             continue;
         };
@@ -1877,6 +1897,41 @@ pub fn merge_approval(
         gate.summary = format!("gate: fail — {}", plural(gate.failures.len(), "problem"));
     }
     Ok(())
+}
+
+/// The changes in `spec_root`'s `changes/archive/` whose folder isn't in `base_archived`, in
+/// folder order, each named without its `YYYY-MM-DD-` prefix (GATE-191).
+fn archived_on_branch(
+    spec_root: &Path,
+    base_archived: &BTreeSet<String>,
+) -> Result<Vec<crate::authoring::Change>> {
+    let archive = spec_root.join("changes/archive");
+    if !archive.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(&archive)? {
+        let entry = entry?;
+        let folder = entry.file_name().to_string_lossy().into_owned();
+        if !entry.path().is_dir() || base_archived.contains(&folder) {
+            continue;
+        }
+        let name = match folder.get(..11) {
+            Some(date)
+                if date.as_bytes()[10] == b'-'
+                    && chrono::NaiveDate::parse_from_str(&date[..10], "%Y-%m-%d").is_ok() =>
+            {
+                folder[11..].to_string()
+            }
+            _ => folder.clone(),
+        };
+        out.push(crate::authoring::Change {
+            name,
+            dir: entry.path(),
+        });
+    }
+    out.sort_by(|a, b| a.dir.cmp(&b.dir));
+    Ok(out)
 }
 
 /// Add audit findings to a gate report: failures fail the gate, the rest are listed.
