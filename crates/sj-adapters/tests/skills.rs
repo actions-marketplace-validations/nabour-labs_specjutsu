@@ -3849,9 +3849,9 @@ fn model_feature_part() -> &'static str {
         .unwrap_or_else(|| panic!("model.md has no `## ` section on the feature sessions:\n{text}"))
 }
 
-// spec: SKILL-123
+// spec: SKILL-126
 #[test]
-fn skill_123_go_waits_for_the_features_started_message() {
+fn skill_126_go_waits_for_the_features_started_message() {
     const STARTED: &str = "`STATUS <feature> started`";
     const TOOLS: [&str; 2] = ["`set_session_model`", "`set_session_effort`"];
     let part = model_feature_part();
@@ -3890,9 +3890,9 @@ fn skill_123_go_waits_for_the_features_started_message() {
     );
 }
 
-// spec: SKILL-124
+// spec: SKILL-127
 #[test]
-fn skill_124_the_briefs_start_line_is_now_unless_model_md_says_on_go() {
+fn skill_127_the_briefs_start_line_is_now_unless_model_md_says_on_go() {
     let text = orchestrate_brief();
     let start_line = items(text)
         .into_iter()
@@ -3938,9 +3938,9 @@ fn skill_124_the_briefs_start_line_is_now_unless_model_md_says_on_go() {
     );
 }
 
-// spec: SKILL-125
+// spec: SKILL-128
 #[test]
-fn skill_125_a_resume_applies_the_models_again() {
+fn skill_128_a_resume_applies_the_models_again() {
     let text = orchestrate_model();
     // A resume in a new session is a start: the orchestrator checks its own model again.
     assert_item_with("model.md", text, &["resume in a new session", "is a start"]);

@@ -8,7 +8,7 @@ Files: crates/sj-core/src/config.rs, crates/sj-core/src/adopt.rs, crates/sj-adap
 ## 2. sj-orchestrate applies them
 Files: skills/sj-orchestrate/**, crates/sj-adapters/assets/skills/sj-orchestrate/**, crates/sj-adapters/src/claude.rs, crates/sj-adapters/tests/skills.rs, crates/sj-adapters/tests/orchestrate.rs, .claude/skills/sj-orchestrate/**
 - [x] 2.1 model.md and the start step: the orchestrator's own session (SKILL-118..120)
-- [x] 2.2 Feature sessions start on go and get their model (SKILL-121..125)
+- [x] 2.2 Feature sessions start on go and get their model (SKILL-121, SKILL-122, SKILL-126..128)
 
 ## 3. Docs
 Files: README.md, site/manual.html, docs/**, CHANGELOG.md, specjutsu.toml

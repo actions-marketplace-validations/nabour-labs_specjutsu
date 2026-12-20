@@ -914,14 +914,14 @@ orchestrator sends go, because a model change applies from a session's next turn
 - **WHEN** the installed `sj-orchestrate/feature-brief.md` is read
 - **THEN** it has a start line naming `now` and `on go`, and says that on go the session sends `STATUS <feature> started`, ends its turn and starts the chain when the orchestrator sends go
 
-#### Scenario: SKILL-123 Go waits for the feature's started message
+#### Scenario: SKILL-126 Go waits for the feature's started message
 - **WHEN** the installed `sj-orchestrate/model.md` is read
 - **THEN** it says the orchestrator sets a feature session's model and effort and sends go when the session's `STATUS <feature> started` arrives and not before, and that this also holds for a session the user started from a card
 
-#### Scenario: SKILL-124 The brief's start line is now unless model.md says on go
+#### Scenario: SKILL-127 The brief's start line is now unless model.md says on go
 - **WHEN** the installed `sj-orchestrate/feature-brief.md` is read
 - **THEN** the placeholder of its start line says `now` unless `model.md` says `on go`
 
-#### Scenario: SKILL-125 A resume applies the models again
+#### Scenario: SKILL-128 A resume applies the models again
 - **WHEN** the installed `sj-orchestrate/model.md` is read
 - **THEN** it says a resume in a new session is a start, and that on a resume a feature the batch record shows at `started` gets its model set and its go
