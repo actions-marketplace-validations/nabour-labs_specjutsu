@@ -67,7 +67,7 @@ pub const CLAUDE_SKILLS: [(&str, &str); 1] = [(
 )];
 
 /// Reference files of [`CLAUDE_SKILLS`], as (skill, file name, source text).
-pub const CLAUDE_REFERENCES: [(&str, &str, &str); 3] = [
+pub const CLAUDE_REFERENCES: [(&str, &str, &str); 4] = [
     (
         "sj-orchestrate",
         "feature-brief.md",
@@ -82,6 +82,11 @@ pub const CLAUDE_REFERENCES: [(&str, &str, &str); 3] = [
         "sj-orchestrate",
         "usage.md",
         include_str!("../assets/skills/sj-orchestrate/usage.md"),
+    ),
+    (
+        "sj-orchestrate",
+        "model.md",
+        include_str!("../assets/skills/sj-orchestrate/model.md"),
     ),
 ];
 
