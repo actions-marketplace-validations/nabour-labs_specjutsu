@@ -96,11 +96,12 @@ Run `sj spec validate` afterwards. The merged specs must be clean.
 
 ## 4. After the PR merges
 
-From the main checkout, pull the default branch. Offer `sj-retro` for the change; skip the
-offer in a session started for a batch that runs the retro itself. Then remove every
-worktree and branch you used for the change: its own
-(`git worktree remove ../<repo>-<change>`), one you used to archive, and one an agent tool
-created, such as `.claude/worktrees/<name>`. Delete their local branches with `git branch -d`. If `remove` or `-d` refuses, check what is left
+Offer `sj-retro` for the change, run from the change's worktree, before you remove it;
+skip the offer in a session started for a batch that runs the retro itself. Then, from the
+main checkout, pull the default branch and remove every worktree and branch you used for
+the change: its own (`git worktree remove ../<repo>-<change>`), one you used to archive,
+and one an agent tool created, such as `.claude/worktrees/<name>`. Delete their local
+branches with `git branch -d`. If `remove` or `-d` refuses, check what is left
 (`git status` in the worktree, `git log origin/<default>..<branch>`) and ask before using
 `--force` or `-D`. After a squash or rebase merge `-d` usually refuses; when `gh pr view`
 shows the PR merged, say so when you ask.

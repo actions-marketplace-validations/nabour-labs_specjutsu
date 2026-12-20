@@ -9,8 +9,8 @@ A retro turns what went wrong in a change into improvements the project can keep
 
 ## When to run
 
-Run it once the change's PR has merged, from the change's worktree and before that worktree
-is removed, because the change's ledger lives there.
+Run it once the change's PR has merged. Outside a batch, run it from the change's worktree
+and before that worktree is removed, because the change's ledger lives there.
 
 For a change already archived, read it from `<spec_root>/changes/archive/`.
 
@@ -67,14 +67,16 @@ Unanswered proposals stay recorded, unapplied. Archiving and cleanup go ahead an
 Outside a batch, write unanswered proposals and issue-ready reports to
 `<spec_root>/changes/archive/<date>-<change>/retro.md`.
 
-Commit that file and the approved changes on their own branch, for a follow-up PR. Ask
-before the push and again before opening the PR, as `sj-finish` does.
+Commit that file and the approved changes on their own branch, started from the freshly
+pulled default branch, for a follow-up PR. Ask before the push and again before opening
+the PR, as `sj-finish` does.
 
 When there is nothing to record or apply, make no branch, no PR and no file.
 
 ## In a batch
 
-For a feature in a batch with a batch record:
+For a feature in a batch with a batch record, run it from the orchestrator's session,
+not the feature's worktree:
 
 - Read the feature's `QUESTION`, `BLOCKED` and `note:` messages (`STATUS <feature> note: …`)
   in the batch record.
