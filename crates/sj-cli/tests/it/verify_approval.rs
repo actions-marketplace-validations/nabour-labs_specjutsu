@@ -208,10 +208,8 @@ fn loop_207_a_change_with_no_approval_follows_the_mode() {
 
     let out = run(repo.path(), &["verify", "--fresh"]);
     assert!(
-        out.all
-            .lines()
-            .any(|l| l.starts_with("warn") && l.ends_with(LINE)),
-        "guided: no `{LINE}` warning in:\n{}",
+        !out.all.lines().any(|l| l.contains("unapproved")),
+        "guided: mentions `unapproved`:\n{}",
         out.all
     );
     assert!(out.stdout.lines().any(|l| l == "verify: ok"), "{}", out.all);

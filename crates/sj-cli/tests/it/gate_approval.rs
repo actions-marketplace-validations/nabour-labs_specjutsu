@@ -128,8 +128,8 @@ fn gate_192_an_unapproved_change_fails_the_gate_only_in_strict_mode() {
     assert!(!repo.path().join(CHANGE).join("approval").exists());
     let out = gate(repo.path());
     assert!(
-        out.stdout.lines().any(|l| l == format!("warn    {LINE}")),
-        "guided: no `{LINE}` warning in:\n{}",
+        !out.all.lines().any(|l| l.contains("unapproved")),
+        "guided: mentions `unapproved`:\n{}",
         out.all
     );
     assert!(
