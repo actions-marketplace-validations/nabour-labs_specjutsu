@@ -379,20 +379,29 @@ fn loop_087_a_keep_scenario_archived_on_the_branch_still_covers_a_source_change(
     );
     repo.write(
         "openspec/specs/web/spec.md",
-        &format!("# Web\n\n{}", web("[keep] ")),
+        &format!("# Web\n\n## Requirements\n\n{}", web("[keep] ")),
     );
     repo.commit("chore: web");
 
     // The branch archives a change that keeps WEB-002, which drops the marker from `specs/`
     // (GATE-079), adds a test for it with only passed records, and edits `src/lib.rs`.
+    // The change is approved while open, then archived, as `sj spec approve` leaves it (GATE-191).
     repo.branch("feature");
     repo.write(
-        "openspec/changes/archive/2026-01-01-keep-web/specs/web/spec.md",
+        "openspec/changes/keep-web/specs/web/spec.md",
         &format!("## MODIFIED Requirements\n\n{}", web("[keep] ")),
     );
+    approved::approve(repo.path(), "keep-web");
+    std::fs::create_dir_all(repo.path().join("openspec/changes/archive")).unwrap();
+    std::fs::rename(
+        repo.path().join("openspec/changes/keep-web"),
+        repo.path()
+            .join("openspec/changes/archive/2026-01-01-keep-web"),
+    )
+    .unwrap();
     repo.write(
         "openspec/specs/web/spec.md",
-        &format!("# Web\n\n{}", web("")),
+        &format!("# Web\n\n## Requirements\n\n{}", web("")),
     );
     repo.write(
         "tests/web.rs",
