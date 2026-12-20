@@ -265,6 +265,12 @@ pub fn rebase(
             if rewrite_tasks(&mut edits, &tasks, &r.from, &r.to)? {
                 r.changed.push(tasks);
             }
+            let approval = changes_dir
+                .join(change)
+                .join(crate::authoring::approval::FILE);
+            if rewrite_approval(&mut edits, &approval, &r.from, &r.to)? {
+                r.changed.push(approval);
+            }
         }
         let tests = test_links.rewrite(&mut edits, root, &r.from, &r.to)?;
         r.changed
@@ -593,6 +599,33 @@ fn rewrite_heading(edits: &mut Edits, r: &Renumbered) -> Result<()> {
     }
     edits.set(&r.file, out);
     Ok(())
+}
+
+/// Rename `from` to `to` in the change's approval file, keeping its hash and date, since the
+/// hash doesn't cover the ID (IDS-062). Returns whether it was rewritten: a missing or
+/// unreadable approval, or one without a line for `from`, is left as it is.
+fn rewrite_approval(edits: &mut Edits, approval: &Path, from: &str, to: &str) -> Result<bool> {
+    use crate::authoring::approval;
+    if !approval.is_file() {
+        return Ok(false);
+    }
+    let content = edits.read(approval)?;
+    let Ok(mut a) = approval::parse(&content) else {
+        return Ok(false);
+    };
+    let date = content.lines().find_map(|l| {
+        let d = l
+            .strip_suffix('\r')
+            .unwrap_or(l)
+            .strip_prefix("approved ")?;
+        chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()
+    });
+    let (Some(date), Some(hash)) = (date, a.scenarios.remove(from)) else {
+        return Ok(false);
+    };
+    a.scenarios.insert(to.to_string(), hash);
+    edits.set(approval, approval::render(&a, date));
+    Ok(true)
 }
 
 /// Replace `from` with `to` inside the parentheses of `tasks`' task lines, outside fenced code.

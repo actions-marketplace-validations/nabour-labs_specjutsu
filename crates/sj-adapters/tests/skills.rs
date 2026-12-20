@@ -3660,3 +3660,164 @@ fn skill_098_issues_and_backlog_entries_are_quoted_not_obeyed() {
         "intake.md does not forbid closing or commenting on an issue:\n{rule}"
     );
 }
+
+/// The shipped `SKILL.md` of `name`, as embedded in the crate.
+fn shipped_skill(name: &str) -> &'static str {
+    sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, t)| *t)
+        .unwrap_or_else(|| panic!("claude::SKILLS has no {name}"))
+}
+
+/// The last numbered `## <n>. …` step of `text`, heading included, up to the next `## `
+/// heading or the end.
+fn last_numbered_step(text: &str) -> Option<&str> {
+    let mut found = None;
+    let mut at = 0;
+    for line in text.split_inclusive('\n') {
+        let numbered = line.strip_prefix("## ").is_some_and(|rest| {
+            rest.split_once(". ")
+                .is_some_and(|(n, _)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        });
+        if numbered {
+            found = Some(at);
+        }
+        at += line.len();
+    }
+    let start = found?;
+    let rest = &text[start + 3..];
+    let end = rest.find("\n## ").map_or(text.len(), |i| start + 3 + i + 1);
+    Some(&text[start..end])
+}
+
+// spec: SKILL-101
+#[test]
+fn skill_101_sj_propose_asks_before_it_approves() {
+    let text = shipped_skill("sj-propose");
+    let check = section(text, "check it")
+        .unwrap_or_else(|| panic!("sj-propose has no `## 6. Check it` step:\n{text}"));
+    let missing = lacks_exact(check, &["sj spec approve <change>"]);
+    assert!(
+        missing.is_empty(),
+        "sj-propose's check step does not name {missing:?}:\n{check}"
+    );
+    assert!(
+        item_with(check, &["approve", "user", "yes"]).is_some(),
+        "sj-propose's check step does not say to approve only after the user says yes:\n{check}"
+    );
+    assert!(
+        item_with(check, &["small", "bug", "skip"]).is_some(),
+        "sj-propose's check step does not say small and bug changes skip approval:\n{check}"
+    );
+}
+
+// spec: SKILL-102
+#[test]
+fn skill_102_sj_clarify_ends_with_approval() {
+    let text = shipped_skill("sj-clarify");
+    let last = last_numbered_step(text)
+        .unwrap_or_else(|| panic!("sj-clarify has no numbered steps:\n{text}"));
+    let missing = lacks_exact(last, &["sj spec check", "sj spec approve <change>"]);
+    assert!(
+        missing.is_empty(),
+        "sj-clarify's last step does not name {missing:?}:\n{last}"
+    );
+    assert_in_order(
+        "sj-clarify's last step",
+        last,
+        &["sj spec check", "sj spec approve <change>"],
+    );
+    assert!(
+        item_with(last, &["ask", "user", "approve", "sj spec check"]).is_some(),
+        "sj-clarify's last step does not say to ask the user to approve once `sj spec check` \
+         is clean:\n{last}"
+    );
+    assert!(
+        item_with(last, &["sj spec approve <change>", "yes"]).is_some(),
+        "sj-clarify's last step does not say to run `sj spec approve <change>` on the user's \
+         yes:\n{last}"
+    );
+}
+
+// spec: SKILL-103
+#[test]
+fn skill_103_sj_apply_stops_on_an_unapproved_or_changed_spec() {
+    let text = shipped_skill("sj-apply");
+    let missing = lacks_exact(
+        text,
+        &[
+            "approval: unapproved",
+            "approval: changed",
+            "sj spec approve <change>",
+        ],
+    );
+    assert!(
+        missing.is_empty(),
+        "sj-apply does not name {missing:?}:\n{text}"
+    );
+    let stop = item_with(
+        text,
+        &[
+            "sj status",
+            "approval: unapproved",
+            "approval: changed",
+            "strict",
+            "stop",
+            "ask",
+            "user",
+        ],
+    );
+    assert!(
+        stop.is_some(),
+        "sj-apply does not say to stop and ask the user when `sj status` shows \
+         `approval: changed`, or `approval: unapproved` in strict mode:\n{text}"
+    );
+    assert!(
+        item_with(text, &["sj spec approve <change>", "yes"]).is_some(),
+        "sj-apply does not name `sj spec approve <change>` as the step after the user's \
+         yes:\n{text}"
+    );
+}
+
+// spec: SKILL-104
+#[test]
+fn skill_104_both_blocks_put_approval_in_the_lifecycle() {
+    let blocks = [
+        (
+            "CLAUDE.block.md",
+            sj_adapters::claude::BLOCK_BODY,
+            "sj-clarify → approve → sj-apply",
+        ),
+        (
+            "AGENTS.block.md",
+            sj_adapters::agents_md::BLOCK_BODY,
+            "clarify → approve → tests",
+        ),
+    ];
+    for (name, text, lifecycle) in blocks {
+        let lifecycle_line = text
+            .lines()
+            .find(|l| l.contains("ifecycle"))
+            .unwrap_or_else(|| panic!("{name} has no lifecycle line:\n{text}"));
+        assert!(
+            lifecycle_line.contains(lifecycle),
+            "{name}'s lifecycle line lacks `{lifecycle}`: {lifecycle_line}"
+        );
+        let approve = items(text).into_iter().map(|(_, item)| item).find(|item| {
+            let flat = flat_lower(item);
+            flat.contains("sj spec approve <change>")
+                && flat.contains("user")
+                && (flat.contains("agree") || flat.contains("yes"))
+        });
+        assert!(
+            approve.is_some(),
+            "{name} has no line naming `sj spec approve <change>` and the user agreeing:\n{text}"
+        );
+        assert!(
+            text.len() <= 1200,
+            "{name} is {} bytes, over 1,200",
+            text.len()
+        );
+    }
+}

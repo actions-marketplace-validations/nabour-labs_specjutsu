@@ -1046,3 +1046,96 @@ fn ids_061_a_source_comment_that_still_names_the_old_id_is_listed() {
     assert_eq!(read(&repo, sub_rel), sub_before, "{out}");
     assert_eq!(read(&repo, ledger_rel), ledger_before, "{out}");
 }
+
+/// The `<ID> <hash>` lines of an approval file, without the header and date.
+fn approval_lines(text: &str) -> Vec<(String, String)> {
+    text.lines()
+        .filter(|l| {
+            !l.starts_with('#') && !l.starts_with("approved ") && !l.starts_with("removed ")
+        })
+        .filter_map(|l| l.split_once(' '))
+        .map(|(id, hash)| (id.to_string(), hash.to_string()))
+        .collect()
+}
+
+#[test]
+fn ids_062_a_renumbered_scenario_stays_approved() {
+    const APPROVAL: &str = "openspec/changes/mult/approval";
+    let repo = forked();
+    on_main(&repo, |r| {
+        r.write(
+            MAIN_SPEC,
+            &math_spec(&[("MATH-001", "Adds"), ("MATH-002", "Subtracts")]),
+        )
+    });
+    // A requirement of its own, so the delta validates against the fork's `Math` and can
+    // be approved.
+    repo.write("openspec/changes/mult/proposal.md", "## Why\n\nTest.\n");
+    repo.write(
+        MULT_SPEC,
+        "## ADDED Requirements\n\n### Requirement: Multiplication\n\
+         The system SHALL multiply.\n\n\
+         #### Scenario: MATH-002 Multiplies\n- **WHEN** called with 2 and 3\n\
+         - **THEN** it returns 6\n\n",
+    );
+    crate::approved::approve(repo.path(), "mult");
+    repo.commit("spec: propose and approve mult");
+
+    let before = approval_lines(&read(&repo, APPROVAL));
+    let hash = before
+        .iter()
+        .find(|(id, _)| id == "MATH-002")
+        .map(|(_, h)| h.clone())
+        .unwrap_or_else(|| panic!("no MATH-002 line in the approval: {before:?}"));
+
+    let (code, out) = rebase(&repo);
+    assert_eq!(code, 0, "{out}");
+
+    // The approval holds MATH-003 with the same hash and no MATH-002 line.
+    let after = approval_lines(&read(&repo, APPROVAL));
+    assert!(
+        after.contains(&("MATH-003".to_string(), hash.clone())),
+        "no `MATH-003 {hash}` line in the approval:\n{out}\n{after:?}"
+    );
+    assert!(
+        !after.iter().any(|(id, _)| id == "MATH-002"),
+        "the approval still has a MATH-002 line:\n{out}\n{after:?}"
+    );
+
+    // The approval is among the changed files listed under the renumbered line.
+    let lines = stdout_lines(&out);
+    let at = lines
+        .iter()
+        .position(|l| *l == "renumbered MATH-002 to MATH-003 (Multiplies)")
+        .unwrap_or_else(|| panic!("no renumbered line:\n{out}"));
+    let files: Vec<&str> = lines[at + 1..]
+        .iter()
+        .take_while(|l| l.starts_with(' ') || l.starts_with('\t'))
+        .map(|l| l.trim())
+        .collect();
+    assert!(
+        files.iter().any(|f| f.contains("changes/mult/approval")),
+        "no indented line for the approval under the renumbered line:\n{out}"
+    );
+
+    // `sj verify` no longer sees the change's specs as changed since approval.
+    let verify = Command::cargo_bin("sj")
+        .unwrap()
+        .args(["verify", "--fresh", "--root"])
+        .arg(repo.path())
+        .output()
+        .unwrap();
+    let all = format!(
+        "{}{}",
+        String::from_utf8_lossy(&verify.stdout),
+        String::from_utf8_lossy(&verify.stderr)
+    );
+    let flagged: Vec<&str> = all
+        .lines()
+        .filter(|l| l.contains("spec-changed") && l.contains("mult"))
+        .collect();
+    assert!(
+        flagged.is_empty(),
+        "mult reported as spec-changed: {flagged:?}\n{all}"
+    );
+}

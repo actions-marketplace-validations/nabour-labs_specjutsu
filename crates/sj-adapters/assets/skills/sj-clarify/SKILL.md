@@ -61,3 +61,10 @@ sj spec validate <change>
 ```
 
 Done when `sj spec check` has no `clarify` lines and both commands are clean.
+
+## 5. Approve
+
+Once `sj spec check` is clean, ask the user to approve the change.
+
+On their yes, run `sj spec approve <change>`, never on your own judgment. Small and bug
+changes skip this.
