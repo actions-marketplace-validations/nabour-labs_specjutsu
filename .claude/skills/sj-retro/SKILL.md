@@ -5,8 +5,47 @@ description: Use when a change's PR has merged — "run a retro", "what went wro
 
 # Learn from a merged change
 
-Read what the change left behind: its tasks, its review findings and its CI fixes. Name what
-went wrong and what went well, then propose changes to the project's own rules: a line in
-principles.md, a `[models]` or `[review]` setting, or a template. Show each proposal on its
-own and apply it only after the user says yes to it.
-<!-- specjutsu:generated 89b43fbaaf253c0f -->
+A retro turns what went wrong in a change into improvements the project can keep.
+
+## Read the evidence
+
+For the change, read:
+
+- `sj ledger`: scenarios that went red more than once, or green without a red.
+- The review rounds: the `fix(<ID>)` commits, each `CHANGES_REQUESTED` verdict, and tasks
+  that reached `max_rounds`.
+- Subagent statuses: every `BLOCKED`, `NEEDS_CONTEXT` and `DONE_WITH_CONCERNS`, with its reason.
+- The `sj-clarify` questions, and how the user answered them.
+- The building session's last report.
+
+## Turn findings into proposals
+
+Turn each finding into one improvement. Write each proposal with the evidence it rests on: the
+scenario ID, commit, verdict or message. Drop a finding no evidence supports.
+
+## Where proposals go
+
+Propose changes only to what the project owns:
+
+- `<spec_root>/principles.md`, through `sj-principles`, for a standing rule.
+- `[models]` in `specjutsu.toml`, for a role that needs a stronger or cheaper model.
+- `[review]` in `specjutsu.toml`, for review rounds or depth.
+- The project's templates (`sj templates`), for a proposal, design or tasks shape.
+
+Never edit the skills or agents `sj update` writes under `.claude/` or `.agents/`, because
+`sj update` replaces them, or keeps a hand-edited copy frozen so it no longer gets fixes.
+
+A lesson about specjutsu's own skills or agents becomes an issue-ready report: a title, what
+happened, the evidence, and the suggested change.
+
+File that report upstream only on the user's yes.
+
+## Ask, then apply
+
+List the proposals to the user, numbered, each with its evidence.
+
+Apply a proposal only on the user's yes for that proposal. A yes to one is not a yes to the
+rest.
+
+Unanswered proposals stay recorded, unapplied. Archiving and cleanup go ahead anyway.
+<!-- specjutsu:generated 5ede2eaf4587df08 -->
