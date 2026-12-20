@@ -163,7 +163,7 @@ const HELD: &str = "specs changed since approval: modified AUTH-006; \
 
 #[test]
 fn adapt_123_source_edits_are_held_while_the_specs_differ_from_the_approval() {
-    // Guided: blocked, the reason on stderr.
+    // Guided: blocked, the reason on stderr, unprefixed like every block reason.
     let dir = edited_after_approval("guided");
     let out = hook(dir.path())
         .write_stdin(edit(dir.path(), "src/auth.rs"))
@@ -173,8 +173,8 @@ fn adapt_123_source_edits_are_held_while_the_specs_differ_from_the_approval() {
         .clone();
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
-        stderr.lines().any(|l| l == format!("specjutsu: {HELD}")),
-        "no `specjutsu: {HELD}` line in stderr:\n{stderr}"
+        stderr.lines().any(|l| l == HELD),
+        "no `{HELD}` line in stderr:\n{stderr}"
     );
 
     // Advisory: allowed, with the same line as a warning.
