@@ -18,7 +18,7 @@ Files: crates/sj-core/src/agent_loop/**, crates/sj-core/src/authoring/**, crates
 Files: crates/sj-core/src/gate.rs, crates/sj-core/src/gate/**, crates/sj-core/src/authoring/approval.rs, crates/sj-core/src/authoring/mod.rs, crates/sj-core/src/agent_loop/verify.rs, crates/sj-cli/src/main.rs, crates/sj-cli/tests/**
 - [x] 3.1 Open changes at head checked like verify (GATE-190, GATE-192)
 - [x] 3.2 Changes archived on the branch; approve finds them (GATE-191, SPEC-117)
-- [ ] 3.3 Re-approval info line against base (GATE-193)
+- [x] 3.3 Re-approval info line against base (GATE-193)
 
 ## 4. Edit hook
 Files: crates/sj-core/src/hook.rs, crates/sj-cli/tests/**
