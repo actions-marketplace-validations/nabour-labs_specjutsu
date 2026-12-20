@@ -53,10 +53,12 @@ old branch in `DONE`. Work and run every `sj` command there. Follow the project'
 1. `sj-explore`: think the feature through.
 2. `sj-propose`: write the change, named `<feature>`: proposal, specs with scenario IDs,
    design and tasks, each task with its `Files:` line. Send `STATUS <feature> proposed:
-   <change>`.
-3. `sj-clarify`: settle every open question. Then send `STATUS <feature> clarified` and wait
-   for the orchestrator's go before the next step; on hold, keep waiting. If sent back for
-   `Files:` lines, add them to the tasks and send `STATUS <feature> clarified` again.
+   <change>`. Don't ask for approval here: it waits for step 3.
+3. `sj-clarify`: settle every open question. Then ask once for the user's approval, as
+   "Approval" below says. Run `sj spec approve <change>` only on the user's yes, as the
+   orchestrator quotes it, and commit the approval. Then send `STATUS <feature> clarified`
+   and wait for the orchestrator's go before the next step; on hold, keep waiting. If sent
+   back for `Files:` lines, add them to the tasks and send `STATUS <feature> clarified` again.
 4. `sj-apply`: the test-first loop for each task.
 5. `sj-review`: review the whole change; only `APPROVED` goes on. Run `sj verify`; only
    `verify: ok` counts.
@@ -66,10 +68,18 @@ old branch in `DONE`. Work and run every `sj` command there. Follow the project'
 **The fix path.** A fix replaces steps 1 and 2: use `sj-debug` to find the root cause, and stop
 before its test and fix, which wait for step 4. Then run `sj spec new --small <feature>`, write
 the one scenario and its task with a `Files:` line, and send `STATUS <feature> proposed:
-<change>`. Go on from `sj-clarify` (step 3): send `clarified` and wait for go as there. If the
-fix grows past one scenario, send a `QUESTION`.
+<change>`. Go on from `sj-clarify` (step 3): send `clarified` and wait for go as there. A
+one-scenario fix skips the approval. If it grows past one scenario, drop `Size: small` from
+proposal.md, write design.md, and ask for approval as below before you go on.
 
 Test only what changed: the scenario tests and `sj test --affected`.
+
+## Approval
+
+- Ask for approval with a `QUESTION`: a short summary of the change, then each scenario's ID,
+  name, WHEN and THEN in full.
+- If the scenarios change after the yes, at any step, ask again the same way, marking what
+  changed. Approve again only on the new yes, before you go on.
 
 ## Questions
 
@@ -109,4 +119,4 @@ or deploy.
 Stop the servers and background processes you started, by their id. Then send `DONE` with the
 PR and every branch you used, helper branches included. Don't archive your own session: the
 orchestrator records your usage first and archives it.
-<!-- specjutsu:generated 8a1a8a75ac4a38bb -->
+<!-- specjutsu:generated 304bb56a203fe48b -->

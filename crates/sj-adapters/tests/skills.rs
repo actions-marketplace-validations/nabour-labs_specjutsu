@@ -3821,3 +3821,155 @@ fn skill_104_both_blocks_put_approval_in_the_lifecycle() {
         );
     }
 }
+
+// spec: SKILL-123
+#[test]
+fn skill_123_remote_control_comes_on_first() {
+    const CALL: [&str; 3] = ["`set_remote_control`", "`self`", "`enabled` true"];
+    const FALLBACK: [&str; 3] = ["missing or refused", "tell the user in one line", "go on"];
+    let text = orchestrate_skill();
+    let start = section(text, "start and resume")
+        .unwrap_or_else(|| panic!("sj-orchestrate has no `## Start and resume` section:\n{text}"));
+    let step_1 = items(start)
+        .into_iter()
+        .map(|(_, item)| item)
+        .find(|item| item.trim_start().starts_with("1. "))
+        .unwrap_or_else(|| panic!("the start section has no step 1:\n{start}"));
+    assert_item_with("step 1 of the start section", &step_1, &CALL);
+    for name in CALL {
+        assert_in_order("the start section", start, &[name, "`git pull"]);
+    }
+    assert_item_with("step 1 of the start section", &step_1, &FALLBACK);
+    let flat = flat_lower(&step_1);
+    assert!(
+        flat.contains("don't retry") || flat.contains("not retry"),
+        "step 1 of the start section does not say not to retry:\n{step_1}"
+    );
+}
+
+// spec: SKILL-124
+#[test]
+fn skill_124_the_brief_asks_for_approval_once_with_the_full_scenarios() {
+    const APPROVE: &str = "`sj spec approve <change>`";
+    let text = orchestrate_brief();
+    let chain = section(text, "the chain")
+        .unwrap_or_else(|| panic!("feature-brief.md has no `## The chain` section:\n{text}"));
+    // Step `n` of the chain, up to the next step, with any sub-items.
+    let step = |n: usize| {
+        let at = |n: usize| {
+            chain
+                .find(&format!("\n{n}. "))
+                .unwrap_or_else(|| panic!("the chain has no step {n}:\n{chain}"))
+        };
+        &chain[at(n)..at(n + 1)]
+    };
+    let (propose, clarify) = (step(2), step(3));
+
+    // Once, at the end of `sj-clarify` and before `clarified`, not in `sj-propose`.
+    assert_in_order(
+        "the sj-clarify step",
+        clarify,
+        &[
+            "`sj-clarify`",
+            "ask once",
+            APPROVE,
+            "`STATUS <feature> clarified`",
+        ],
+    );
+    assert!(
+        !propose.contains(APPROVE),
+        "the sj-propose step runs {APPROVE}:\n{propose}"
+    );
+    let flat = flat_lower(propose);
+    assert!(
+        sentences_of(&flat).iter().any(|s| {
+            (s.contains("don't ask for approval") || s.contains("never ask for approval"))
+                && (s.contains("step 3") || s.contains("`sj-clarify`"))
+        }),
+        "no sentence of the sj-propose step says not to ask for approval before step 3:\n{propose}"
+    );
+
+    // What the question gives.
+    let question = item_with(
+        text,
+        &[
+            "`QUESTION`",
+            "approv",
+            "summary",
+            "each scenario's ID",
+            "name",
+        ],
+    )
+    .unwrap_or_else(|| {
+        panic!("no step asks for approval with a summary and each scenario's ID and name:\n{text}")
+    });
+    let missing = lacks_exact(&question, &["`QUESTION`", "WHEN", "THEN"]);
+    assert!(
+        missing.is_empty(),
+        "the approval question lacks {missing:?}:\n{question}"
+    );
+
+    // Approved only on the user's quoted yes.
+    let flat = flat_lower(clarify);
+    assert!(
+        sentences_of(&flat).iter().any(|s| {
+            s.contains(APPROVE)
+                && ["only", "user's", "quote", "yes"]
+                    .iter()
+                    .all(|w| s.contains(w))
+        }),
+        "no sentence runs {APPROVE} only on the user's quoted yes:\n{clarify}"
+    );
+
+    // Asked again, marking what changed.
+    assert_item_with(
+        "feature-brief.md",
+        text,
+        &["scenarios change", "ask again", "mark", "what changed"],
+    );
+
+    // A one-scenario fix skips it; one that grows drops `Size: small` and asks. Each in one
+    // sentence: the fix path also says "task" and names the approval twice.
+    let flat = flat_lower(text);
+    let says = |words: &[&str]| {
+        sentences_of(&flat)
+            .iter()
+            .any(|s| words.iter().all(|w| s.contains(w)))
+    };
+    assert!(
+        says(&["one-scenario fix", "skips the approval"]),
+        "no sentence says a one-scenario fix skips the approval:\n{text}"
+    );
+    assert!(
+        says(&["grows", "drop", "`size: small`", "ask for approval"]),
+        "no sentence says a fix that grows drops `Size: small` and asks for approval:\n{text}"
+    );
+}
+
+// spec: SKILL-125
+#[test]
+fn skill_125_only_the_user_approves_after_seeing_the_scenarios() {
+    let text = orchestrate_skill();
+    let items: Vec<String> = items(text)
+        .into_iter()
+        .map(|(_, item)| flat_lower(&item))
+        .filter(|item| item.contains("approv"))
+        .collect();
+    // One sentence, in an item about approval, that names every word.
+    let says = |words: &[&str]| {
+        items.iter().any(|item| {
+            sentences_of(item)
+                .iter()
+                .any(|s| words.iter().all(|w| s.contains(w)))
+        })
+    };
+    assert!(
+        says(&["approval", "always", "user", "scenarios", "as sent"]),
+        "sj-orchestrate does not always take an approval question to the user with the \
+         scenarios as sent:\n{text}"
+    );
+    assert!(
+        says(&["start words", "never", "yes"]),
+        "sj-orchestrate does not say the start words are never the yes to an approval:\n{text}"
+    );
+}
