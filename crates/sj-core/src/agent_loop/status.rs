@@ -126,12 +126,14 @@ pub struct WorktreeStatus {
     /// order; what [`overlaps`] compares. Not part of the JSON.
     #[serde(skip)]
     pub files: Vec<(String, Vec<String>)>,
-    /// Each open change's name and the requirements its delta edits in place, as (capability,
-    /// name); compared like `files`. Not part of the JSON.
+    /// The name of each open change, and of each change archived on the branch, and the
+    /// requirements its delta edits in place, as (capability, name); compared like `files`.
+    /// Not part of the JSON.
     #[serde(skip)]
     pub edits: Vec<(String, Vec<(String, String)>)>,
-    /// The change the worktree works on and the files its branch changed that its own `Files:`
-    /// globs don't match, sorted; empty when they can't be told. Not part of the JSON.
+    /// The change the worktree works on and the files its branch changed, sorted, without those
+    /// an open change's own `Files:` globs match; empty when they can't be told. Not part of the
+    /// JSON.
     #[serde(skip)]
     pub changed: Vec<(String, Vec<String>)>,
 }
@@ -170,10 +172,11 @@ pub fn globs_overlap(a: &str, b: &str) -> bool {
     a.starts_with(&b) || b.starts_with(&a)
 }
 
-/// Every overlap between different open changes of different worktrees: the `Files:` glob
+/// Every overlap between different changes of different worktrees: the `Files:` glob
 /// pairs in worktree order, then the requirements both edit, sorted and each once per pair of
-/// changes, then the unlisted changed files, one per pair of changes. Changes in the same worktree are never compared, nor a change with itself in
-/// another checkout (a stacked branch). Each overlap names its changes in name order.
+/// changes, then the unlisted changed files, one per pair of changes. Changes in the same
+/// worktree are never compared, nor a change with itself in another checkout (a stacked
+/// branch). Each overlap names its changes in name order.
 pub fn overlaps(worktrees: &[WorktreeStatus]) -> Result<Vec<Overlap>> {
     let mut out = Vec::new();
     for ((cx, gx), (cy, gy)) in pairs(worktrees, |w| &w.files) {
@@ -356,14 +359,15 @@ pub fn worktrees(root: &Path, spec_root: Option<&Path>) -> Result<Vec<WorktreeSt
                     Ok((c.name.clone(), globs))
                 })
                 .collect::<Result<_>>()?;
+            let (archived, changed) = match &base {
+                Some(base) => branch_work(&project, &spec_root, base, &files)?,
+                None => (Vec::new(), None),
+            };
             let edits = open
                 .iter()
+                .chain(&archived)
                 .map(|c| Ok((c.name.clone(), archive::edited_by(c)?)))
                 .collect::<Result<_>>()?;
-            let changed = match &base {
-                Some(base) => unlisted_changes(&project, &spec_root, base, &files)?,
-                None => None,
-            };
             Ok(WorktreeStatus {
                 path: relative(&project, &here),
                 branch: w.branch,
@@ -378,50 +382,80 @@ pub fn worktrees(root: &Path, spec_root: Option<&Path>) -> Result<Vec<WorktreeSt
         .collect()
 }
 
-/// The open change the worktree at `project` works on, with the files outside the spec root
-/// that differ from the merge-base with `base` and that the change's globs in `files` don't
-/// match. The change is the one whose folder differs too; `None` when there is no merge-base,
-/// or not exactly one such change, or it isn't open.
-fn unlisted_changes(
+/// What the branch of the worktree at `project` did since its merge-base with `base`: the
+/// changes it archived, in folder order, and the change it works on with the files outside the
+/// spec root that differ, without those its globs in `files` match while it is open. The change
+/// is the one whose open folder differs or that the branch archived; `None` when there isn't
+/// exactly one. Both are empty when there is no merge-base.
+fn branch_work(
     project: &Path,
     spec_root: &Path,
     base: &str,
     files: &[Listed<String>],
-) -> Result<Option<Listed<String>>> {
+) -> Result<(Vec<Change>, Option<Listed<String>>)> {
+    let nothing = (Vec::new(), None);
     let git = Git::new(project);
     let Ok(merge_base) = git.merge_base(base, "HEAD") else {
-        return Ok(None);
+        return Ok(nothing);
     };
     let differing = match git.changed_files(&merge_base) {
         Ok(paths) => paths,
         // A bare repository is listed as a worktree but has no files.
-        Err(_) if !git.is_repo() => return Ok(None),
+        Err(_) if !git.is_repo() => return Ok(nothing),
         Err(e) => return Err(e),
     };
     let spec_root = canonical(spec_root);
     let Ok(specs) = spec_root.strip_prefix(project) else {
-        return Ok(None);
+        return Ok(nothing);
     };
     let (in_specs, mut paths): (Vec<String>, Vec<String>) = differing
         .into_iter()
         .partition(|p| Path::new(p).starts_with(specs));
     let open_folder = specs.join("changes");
-    let works_on: BTreeSet<String> = in_specs
-        .iter()
-        .filter_map(|p| {
-            let mut parts = Path::new(p).strip_prefix(&open_folder).ok()?.components();
-            let name = parts.next()?.as_os_str().to_string_lossy().into_owned();
-            // A file right under `changes/` is no change's folder.
-            parts.next().filter(|_| name != "archive").map(|_| name)
+    let archive_folder = open_folder.join("archive");
+    let mut archived = folders_in(&archive_folder, &in_specs);
+    if !archived.is_empty() {
+        // One the merge-base has was only edited here (LOOP-216).
+        let before = folders_in(&archive_folder, &git.ls_tree(&merge_base)?);
+        archived.retain(|f| !before.contains(f));
+    }
+    let archived: Vec<Change> = archived
+        .into_iter()
+        .map(|folder| Change {
+            name: authoring::show::split_archived(&folder)
+                .map_or(folder.as_str(), |(_, name)| name)
+                .to_string(),
+            dir: project.join(&archive_folder).join(&folder),
         })
         .collect();
-    let mut worked = files.iter().filter(|(name, _)| works_on.contains(name));
-    let (1, Some((name, globs))) = (works_on.len(), worked.next()) else {
-        return Ok(None);
+
+    let mut works_on = folders_in(&open_folder, &in_specs);
+    works_on.remove("archive");
+    works_on.extend(archived.iter().map(|c| c.name.clone()));
+    let (1, Some(name)) = (works_on.len(), works_on.pop_first()) else {
+        return Ok((archived, None));
     };
-    let listed = watch::files_matcher(globs)?;
-    paths.retain(|p| !listed.is_match(p));
-    Ok(Some((name.clone(), paths)))
+    if let Some((_, globs)) = files.iter().find(|(open, _)| *open == name) {
+        let listed = watch::files_matcher(globs)?;
+        paths.retain(|p| !listed.is_match(p));
+    } else if archived.is_empty() {
+        // The branch only deleted the change's folder.
+        return Ok((archived, None));
+    }
+    Ok((archived, Some((name, paths))))
+}
+
+/// The folders right under `parent` that hold any of `paths`.
+fn folders_in(parent: &Path, paths: &[String]) -> BTreeSet<String> {
+    paths
+        .iter()
+        .filter_map(|p| {
+            let mut parts = Path::new(p).strip_prefix(parent).ok()?.components();
+            let name = parts.next()?.as_os_str().to_string_lossy().into_owned();
+            // A file right under `parent` is in no folder of it.
+            parts.next().map(|_| name)
+        })
+        .collect()
 }
 
 /// `path` canonicalized; for a folder that is gone, its nearest existing ancestor
