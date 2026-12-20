@@ -545,7 +545,7 @@ fn rewrite_heading(edits: &mut Edits, r: &Renumbered) -> Result<()> {
 }
 
 /// Rename `from` to `to` in the change's approval file, keeping its hash and date, since the
-/// hash doesn't cover the ID (IDS-060). Returns whether it was rewritten: a missing or
+/// hash doesn't cover the ID (IDS-061). Returns whether it was rewritten: a missing or
 /// unreadable approval, or one without a line for `from`, is left as it is.
 fn rewrite_approval(edits: &mut Edits, approval: &Path, from: &str, to: &str) -> Result<bool> {
     use crate::authoring::approval;
