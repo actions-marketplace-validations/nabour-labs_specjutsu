@@ -20,5 +20,5 @@ Files: crates/sj-adapters/assets/**, skills/**, crates/sj-adapters/tests/skills.
 
 ## 5. Cleanup and docs
 Files: crates/sj-core/src/**, README.md, site/**, CHANGELOG.md
-- [ ] 5.1 Move base_spec_root and under_root into spec (no-scenario: refactor)
-- [ ] 5.2 README, manual and CHANGELOG (no-scenario: docs)
+- [x] 5.1 Move base_spec_root and under_root into spec (no-scenario: refactor)
+- [x] 5.2 README, manual and CHANGELOG (no-scenario: docs)
