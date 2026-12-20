@@ -12,3 +12,31 @@ Must work on Windows, macOS and Linux. specjutsu never calls an LLM.
 
 - Each task names the scenario IDs it covers
 - Commit the failing test first (test(ID): red), then the code (feat(ID): green)
+
+## Principles
+
+### P1. Formatted before every commit
+Run `cargo fmt` before every commit, red commits included. No commit's only change is formatting
+a file an earlier commit on the same branch added.
+
+**Why:** unformatted red commits needed follow-up `cargo fmt` commits on #204 and #210, and one
+reached CI unformatted on #215.
+
+### P2. Windows file behaviour has a scenario
+Code that locks, renames or deletes files names its Windows behaviour in a scenario (a file
+another process holds open, a delete that is still pending), and its review checks the Windows
+path.
+
+**Why:** Windows refuses or delays these operations where macOS and Linux don't. On #204 three
+lock fixes for Windows followed a CI failure, after review had approved the code.
+
+### P3. Docs show what the binary does
+A docs task runs every command and example it shows against the built `sj` and checks each
+link. A docs task that documents a new flag, setting or output line gets its own review.
+
+**Why:** on #216 the unreviewed docs tasks said `--planned` printed less than it does, and linked
+to the wrong heading. Only the final review caught them.
+
+## Amendments
+
+- 2026-12-20: added P1, P2 and P3 (from the orchestrator work's retro).
