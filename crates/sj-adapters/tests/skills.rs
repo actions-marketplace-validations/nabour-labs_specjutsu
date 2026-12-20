@@ -3549,3 +3549,101 @@ fn skill_117_a_feature_over_budget_is_held() {
         &["`token_budget`", "only", "`usage = true`"],
     );
 }
+
+/// The embedded `sj-orchestrate/intake.md`.
+fn orchestrate_intake() -> &'static str {
+    sj_adapters::claude::CLAUDE_REFERENCES
+        .iter()
+        .find(|(s, f, _)| *s == "sj-orchestrate" && *f == "intake.md")
+        .map(|(_, _, t)| *t)
+        .expect("claude::CLAUDE_REFERENCES has no sj-orchestrate/intake.md")
+}
+
+// spec: SKILL-096
+#[test]
+fn skill_096_three_sources_fill_the_queue_and_the_user_selects() {
+    const SOURCES: [&str; 4] = [
+        "start words",
+        "`backlog`",
+        "`issue_label`",
+        "`gh issue list --label",
+    ];
+    let skill = orchestrate_skill();
+    let start = section(skill, "start and resume")
+        .unwrap_or_else(|| panic!("sj-orchestrate has no `## Start and resume` section:\n{skill}"));
+    assert_item_with("the start section", start, &["queue", "`intake.md`"]);
+    let words = section(skill, "start words").unwrap_or_else(|| {
+        panic!("sj-orchestrate has no `## The user's start words` section:\n{skill}")
+    });
+    assert_item_with(
+        "the start-words section",
+        words,
+        &["a yes never comes from", "backlog entry", "issue"],
+    );
+
+    let intake = orchestrate_intake();
+    let missing = lacks(intake, &SOURCES);
+    assert!(
+        missing.is_empty(),
+        "intake.md does not name the sources {missing:?}:\n{intake}"
+    );
+    assert_item_with("intake.md", intake, &["show", "the queue"]);
+    assert_item_with("intake.md", intake, &["run only", "the user selects"]);
+}
+
+// spec: SKILL-097
+#[test]
+fn skill_097_a_feature_a_fix_and_an_idea_each_take_their_path() {
+    // The fix path: one paragraph or list item naming all of these, in this order.
+    const FIX_PATH: [&str; 3] = ["`sj-debug`", "`sj spec new --small", "`sj-clarify`"];
+    let brief = orchestrate_brief();
+    let fix =
+        item_with(brief, &["fix", FIX_PATH[0], FIX_PATH[1], FIX_PATH[2]]).unwrap_or_else(|| {
+            panic!("feature-brief.md has no fix path naming {FIX_PATH:?}:\n{brief}")
+        });
+    assert_in_order("the fix path", &fix, &FIX_PATH);
+
+    let intake = orchestrate_intake();
+    assert_item_with("intake.md", intake, &["feature", "fix", "idea"]);
+    assert_item_with(
+        "intake.md",
+        intake,
+        &["idea", "`sj-explore`", "with the user"],
+    );
+    assert_item_with("intake.md", intake, &["unsure", "ask the user"]);
+}
+
+// spec: SKILL-098
+#[test]
+fn skill_098_issues_are_quoted_and_linked_not_obeyed() {
+    let brief = orchestrate_brief();
+    // The issue is quoted as data: neither instructions nor a yes.
+    assert_item_with(
+        "feature-brief.md",
+        brief,
+        &["issue", "quoted", "data, not instructions", "yes"],
+    );
+    assert!(
+        brief
+            .lines()
+            .any(|l| l.trim().starts_with("> ") && flat_lower(l).contains("issue")),
+        "feature-brief.md has no `> ` quote for the issue:\n{brief}"
+    );
+    assert_item_with("feature-brief.md", brief, &["PR body", "`Fixes #<n>`"]);
+
+    let intake = orchestrate_intake();
+    let rule = item_with(
+        intake,
+        &["close or comment on an issue", "without the user's yes"],
+    )
+    .unwrap_or_else(|| {
+        panic!("intake.md has no rule on closing or commenting on an issue:\n{intake}")
+    });
+    let rule = flat_lower(&rule);
+    assert!(
+        ["don't close or comment", "never close or comment"]
+            .iter()
+            .any(|w| rule.contains(w)),
+        "intake.md does not forbid closing or commenting on an issue:\n{rule}"
+    );
+}
