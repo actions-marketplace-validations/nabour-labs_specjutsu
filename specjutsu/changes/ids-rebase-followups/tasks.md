@@ -8,6 +8,7 @@ Files: crates/sj-core/src/ids/rebase.rs, crates/sj-cli/tests/it/ids_rebase.rs
 ## 2. Pre-commit hook
 Files: crates/sj-cli/src/main.rs, crates/sj-cli/tests/it/git_hook.rs
 - [x] 2.1 Skip a revert in progress (ADAPT-120, ADAPT-069..073, ADAPT-078)
+- [x] 2.2 The commit-msg hook names the revert skip (ADAPT-089..100)
 
 ## 3. Ledger module match
 Files: crates/sj-core/src/ledger.rs, crates/sj-cli/tests/it/ledger_renumber.rs
