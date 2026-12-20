@@ -8,7 +8,7 @@ Files: crates/sj-core/src/config.rs, crates/sj-core/src/adopt.rs, crates/sj-core
 Files: skills/sj-orchestrate/**, crates/sj-adapters/assets/skills/sj-orchestrate/**, crates/sj-adapters/src/claude.rs, crates/sj-adapters/tests/skills.rs, crates/sj-adapters/tests/orchestrate.rs, .claude/skills/sj-orchestrate/**
 - [x] 2.1 Usage only when on, read at start with sj doctor (SKILL-115, SKILL-116)
 - [x] 2.2 Usage steps and the token budget in usage.md (SKILL-116, SKILL-117)
-- [ ] 2.3 The archived usage requirements follow `usage = true` (SKILL-077, SKILL-078)
+- [x] 2.3 The archived usage requirements follow `usage = true` (SKILL-077, SKILL-078)
 
 ## 3. Docs
 Files: README.md, site/manual.html, docs/**, CHANGELOG.md
