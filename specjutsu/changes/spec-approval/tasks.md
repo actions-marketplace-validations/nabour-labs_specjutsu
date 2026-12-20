@@ -32,7 +32,7 @@ Files: crates/sj-core/src/ids.rs, crates/sj-core/src/ids/**, crates/sj-core/src/
 ## 6. Skills and agent blocks
 Files: crates/sj-adapters/assets/**, crates/sj-adapters/tests/**, skills/**, .claude/**, .agents/**, adapters/**, CLAUDE.md, AGENTS.md
 - [x] 6.1 sj-propose and sj-clarify ask, then approve on the user's yes (SKILL-101, SKILL-102)
-- [ ] 6.2 sj-apply stops on unapproved or changed specs (SKILL-103)
+- [x] 6.2 sj-apply stops on unapproved or changed specs (SKILL-103)
 - [ ] 6.3 CLAUDE.md and AGENTS.md blocks: approve in the lifecycle, within 1,200 bytes (SKILL-104)
 
 ## 7. Docs
