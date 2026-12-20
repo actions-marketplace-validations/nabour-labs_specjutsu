@@ -103,5 +103,5 @@ about 80 bytes free.
 - [Merge of `main` changes a scenario the branch carries] → only delta specs of the branch's own
   changes are approved; `specs/` is not, so merges don't trip the check.
 - [`sj ids rebase` renumbers an approved scenario] → it renames the scenario's approval line to
-  the new ID with the same hash (IDS-061): the user approved the text, not the number.
+  the new ID with the same hash (IDS-062): the user approved the text, not the number.
 - [Byte limits] → the skill and block tests already fail on an oversized file.

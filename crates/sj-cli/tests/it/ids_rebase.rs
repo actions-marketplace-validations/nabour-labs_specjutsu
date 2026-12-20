@@ -1000,7 +1000,7 @@ fn approval_lines(text: &str) -> Vec<(String, String)> {
 }
 
 #[test]
-fn ids_061_a_renumbered_scenario_stays_approved() {
+fn ids_062_a_renumbered_scenario_stays_approved() {
     const APPROVAL: &str = "openspec/changes/mult/approval";
     let repo = forked();
     on_main(&repo, |r| {

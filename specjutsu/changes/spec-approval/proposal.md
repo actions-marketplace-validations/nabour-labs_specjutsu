@@ -81,4 +81,4 @@ None.
   changes skip it; the agent runs it, but only after the user says yes.
 - Keep the edit-hook part (ADAPT-122/123) here or split it? → Keep it in this change.
 - Should `sj ids rebase` rewrite an approved scenario's ID in the approval? → Yes: the user
-  approved the text, not the number (IDS-061).
+  approved the text, not the number (IDS-062).

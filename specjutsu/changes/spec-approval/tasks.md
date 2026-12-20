@@ -27,7 +27,7 @@ Files: crates/sj-core/src/hook.rs, crates/sj-cli/tests/**
 
 ## 5. sj ids rebase
 Files: crates/sj-core/src/ids.rs, crates/sj-core/src/ids/**, crates/sj-core/src/authoring/**, crates/sj-cli/tests/**
-- [x] 5.1 Rename the renumbered scenario's approval line (IDS-061)
+- [x] 5.1 Rename the renumbered scenario's approval line (IDS-062)
 
 ## 6. Skills and agent blocks
 Files: crates/sj-adapters/assets/**, crates/sj-adapters/tests/**, skills/**, .claude/**, .agents/**, adapters/**, CLAUDE.md, AGENTS.md
