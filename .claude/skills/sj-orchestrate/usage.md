@@ -12,13 +12,13 @@ the `DONE` message names. Their union covers helper branches. Put it in the batc
 ## The token budget
 
 `token_budget` in `[orchestrate]` is the tokens one feature may use. It applies only with
-`usage = true`. On each `STATUS` from a feature, run
-`sj usage --json --session <feature session>`; if its total is over `token_budget`, hold the
-feature (tell its session to pause) and ask the user whether to raise the budget, continue or
-stop it. Send go only on the user's answer.
+`usage = true`. Each time you wake, read each running feature's tokens with
+`sj usage --json --session <feature session>`. Hold a feature whose total passes
+`token_budget` (tell its session to pause) and ask the user whether to let it go on. Send go
+only on the user's answer.
 
 ## The orchestrator
 
 At the end of the batch, record the orchestrator's own usage with `sj usage --session` and its
 session id (from `get_session`). Show the totals and put them in the batch record.
-<!-- specjutsu:generated 4bbff951ec958321 -->
+<!-- specjutsu:generated 3ea6545eaf0b7f21 -->
