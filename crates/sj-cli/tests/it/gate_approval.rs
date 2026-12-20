@@ -148,3 +148,34 @@ fn gate_192_an_unapproved_change_fails_the_gate_only_in_strict_mode() {
     );
     assert_eq!(out.code, Some(1), "{}", out.all);
 }
+
+#[test]
+fn gate_191_a_change_archived_on_the_branch_is_still_checked() {
+    const LINE: &str = "fail    spec-changed add-oauth-login: modified AUTH-006";
+    const ARCHIVED: &str = "openspec/changes/archive/2026-12-19-add-oauth-login";
+    let repo = feature("guided", true);
+    repo.write(
+        &format!("{CHANGE}/specs/auth/spec.md"),
+        &delta(&[AUTH_005, &AUTH_006.replace("is 200", "is 2xx")]),
+    );
+    repo.write(
+        &format!("{CHANGE}/tasks.md"),
+        "# Tasks\n\n- [x] 1.1 OAuth login (AUTH-005, AUTH-006)\n",
+    );
+    repo.commit("spec: edit AUTH-006");
+
+    sj(repo.path(), &["spec", "archive", "add-oauth-login"])
+        .assert()
+        .success();
+    assert!(!repo.path().join(CHANGE).exists());
+    assert!(repo.path().join(ARCHIVED).join("approval").is_file());
+    repo.commit("spec: archive add-oauth-login");
+
+    let out = gate(repo.path());
+    assert!(
+        out.stdout.lines().any(|l| l == LINE),
+        "no `{LINE}` line in:\n{}",
+        out.all
+    );
+    assert_eq!(out.code, Some(1), "{}", out.all);
+}
