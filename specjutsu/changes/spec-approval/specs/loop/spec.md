@@ -57,6 +57,8 @@ problem or warning kind `spec-changed` or `unapproved`, the change name and the 
 - **WHEN** mode is `strict`, open change `fix-rounding` has `Kind: bug` and open change
   `tweak-help` has `Size: small`, neither has an `approval` file, and `sj verify` runs
 - **THEN** it prints no `unapproved` or `spec-changed` line for either change
+- **AND** it prints `unapproved add-oauth-login (run sj spec approve add-oauth-login once the user agrees)`
+  for a third open change `add-oauth-login` in the same project that has neither marker nor approval
 
 #### Scenario: LOOP-210 A hand-edited approval file is reported
 - **WHEN** mode is `guided` and line 4 of the approval of `add-oauth-login` reads
