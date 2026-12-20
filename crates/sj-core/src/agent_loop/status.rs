@@ -60,14 +60,10 @@ fn approval_word<S: serde::Serializer>(s: &approval::State, ser: S) -> Result<S:
 /// The `  approval: …` line, or `None` when the change is approved or needs no approval.
 fn render_approval(s: &approval::State) -> Option<String> {
     match s {
-        approval::State::Skipped | approval::State::Approved => None,
         approval::State::Unapproved => Some("  approval: unapproved".to_string()),
-        approval::State::Changed { differences, .. } => {
-            Some(format!("  approval: changed ({})", differences.join(", ")))
-        }
-        approval::State::Unreadable { line } => Some(format!(
-            "  approval: changed (approval line {line} unreadable)"
-        )),
+        _ => s
+            .differences()
+            .map(|d| format!("  approval: changed ({d})")),
     }
 }
 

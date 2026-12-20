@@ -509,12 +509,12 @@ fn decide_with(
         )
         .collect();
     // With every red run in place, the active change's specs must still match its approval
-    // (ADAPT-123). Only that change is read.
+    // (ADAPT-123); an unreadable approval counts as changed (ADAPT-124). Only that change is
+    // read.
     if let (true, Some(change)) = (reasons.is_empty(), &active) {
-        if let approval::State::Changed { differences, .. } = approval::state(change)? {
+        if let Some(differences) = approval::state(change)?.differences() {
             reasons.push(format!(
-                "specs changed since approval: {}; ask the user, then sj spec approve {}",
-                differences.join(", "),
+                "specs changed since approval: {differences}; ask the user, then sj spec approve {}",
                 change.name
             ));
         }

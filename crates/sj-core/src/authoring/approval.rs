@@ -239,6 +239,19 @@ pub enum State {
     Unreadable { line: usize },
 }
 
+impl State {
+    /// What differs from the approval, joined with `, `: the [`differences`] lines for
+    /// [`State::Changed`], `approval line <n> unreadable` for [`State::Unreadable`], and `None`
+    /// for any other state.
+    pub fn differences(&self) -> Option<String> {
+        match self {
+            State::Changed { differences, .. } => Some(differences.join(", ")),
+            State::Unreadable { line } => Some(format!("approval line {line} unreadable")),
+            _ => None,
+        }
+    }
+}
+
 /// Whether the change in folder `dir` is a small or bug change, which needs no approval
 /// (LOOP-209).
 pub fn skipped(dir: &Path) -> Result<bool> {

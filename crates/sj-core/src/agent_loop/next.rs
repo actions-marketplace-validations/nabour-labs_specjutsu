@@ -310,15 +310,12 @@ pub fn render_brief(n: &Next) -> String {
 /// The warning line for change `c` when its deltas differ from its approval; an unreadable
 /// approval counts as changed, as in `sj status`.
 fn approval_warning(c: &Change) -> Result<Option<String>> {
-    let differences = match approval::state(c)? {
-        approval::State::Changed { differences, .. } => differences.join(", "),
-        approval::State::Unreadable { line } => format!("approval line {line} unreadable"),
-        _ => return Ok(None),
-    };
-    Ok(Some(format!(
-        "⚠ specs changed since approval: {differences} (ask the user, then sj spec approve {})",
-        c.name
-    )))
+    Ok(approval::state(c)?.differences().map(|differences| {
+        format!(
+            "⚠ specs changed since approval: {differences} (ask the user, then sj spec approve {})",
+            c.name
+        )
+    }))
 }
 
 fn render_with(n: &Next, controller: bool) -> String {
