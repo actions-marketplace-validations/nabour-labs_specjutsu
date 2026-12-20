@@ -1,4 +1,4 @@
-//! GATE-190..GATE-192, SPEC-117 (specjutsu/changes/spec-approval): `sj gate --base` checks the
+//! GATE-190..GATE-193, SPEC-117 (specjutsu/changes/spec-approval): `sj gate --base` checks the
 //! approval of every open change at head the way `sj verify` does.
 
 use crate::support;
@@ -239,4 +239,62 @@ fn spec_117_an_archived_change_can_be_approved_again() {
         Some(new_006.as_str()),
         "{after}"
     );
+}
+
+#[test]
+fn gate_193_a_re_approval_on_the_branch_is_shown_to_reviewers() {
+    const LINE: &str = "info    re-approved add-oauth-login: modified AUTH-006";
+    let repo = Repo::with_lib("pub fn oauth() -> u16 {\n    0\n}\n");
+    repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/\n");
+    repo.write(
+        "specjutsu.toml",
+        &format!("schema = 1\nmode = \"guided\"\n\n{CONFIG}"),
+    );
+    repo.write(
+        &format!("{CHANGE}/proposal.md"),
+        "## Why\n\nOAuth login.\n\n## What Changes\n\n- Sign in with OAuth.\n",
+    );
+    repo.write(
+        &format!("{CHANGE}/specs/auth/spec.md"),
+        &delta(&[AUTH_005, AUTH_006]),
+    );
+    repo.write(
+        &format!("{CHANGE}/tasks.md"),
+        "# Tasks\n\n- [ ] 1.1 OAuth login (AUTH-005, AUTH-006)\n",
+    );
+    sj(repo.path(), &["spec", "approve", "add-oauth-login"])
+        .assert()
+        .success();
+    assert!(repo.path().join(CHANGE).join("approval").is_file());
+    repo.commit("spec: add-oauth-login, approved");
+
+    repo.branch("feature");
+    repo.write(
+        &format!("{CHANGE}/specs/auth/spec.md"),
+        &delta(&[AUTH_005, &AUTH_006.replace("is 200", "is 2xx")]),
+    );
+    sj(repo.path(), &["spec", "approve", "add-oauth-login"])
+        .assert()
+        .success();
+    repo.commit("spec: edit AUTH-006, re-approved");
+    repo.write(
+        "tests/oauth.rs",
+        "#[test]\nfn auth_005_redirects_to_the_provider() {\n    assert_eq!(demo::oauth(), 200);\n}\n\n\
+         #[test]\nfn auth_006_callback_returns_a_session() {\n    assert_eq!(demo::oauth(), 200);\n}\n",
+    );
+    repo.write("src/lib.rs", "pub fn oauth() -> u16 {\n    200\n}\n");
+    repo.commit("feat: oauth login");
+
+    let out = gate(repo.path());
+    assert!(
+        out.stdout.starts_with("gate: pass"),
+        "gate did not pass:\n{}",
+        out.all
+    );
+    assert!(
+        out.stdout.lines().any(|l| l == LINE),
+        "no `{LINE}` line in:\n{}",
+        out.all
+    );
+    assert_eq!(out.code, Some(0), "{}", out.all);
 }
