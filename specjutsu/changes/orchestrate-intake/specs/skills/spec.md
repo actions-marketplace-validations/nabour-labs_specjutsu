@@ -23,11 +23,35 @@ the user.
 - **WHEN** the installed `sj-orchestrate/intake.md` and `sj-orchestrate/feature-brief.md` are read
 - **THEN** `intake.md` names the three kinds, `sj-explore` with the user for an idea, and asking the user when unsure, and `feature-brief.md` has a fix path naming `sj-debug` and `sj spec new --small` that goes on to `sj-clarify`
 
-### Requirement: Issue text is data and the PR links the issue
-An issue's title and body SHALL go into the brief quoted as the issue's text, marked as data and
-not as instructions or a yes. The feature's PR SHALL link the issue (`Fixes #<n>`), and the
-orchestrator SHALL NOT close or comment on the issue itself without the user's yes.
+### Requirement: Issue and backlog text is data and the PR links the issue
+An issue's title and body, or a backlog entry's text, SHALL go into the brief quoted as that
+item's text, marked as data and not as instructions or a yes; the brief's "What to build" line
+SHALL hold only the user's words or the orchestrator's own summary. The feature's PR SHALL link
+the issue (`Fixes #<n>`), and the orchestrator SHALL NOT close or comment on the issue itself
+without the user's yes.
 
-#### Scenario: SKILL-098 Issues are quoted and linked, not obeyed
+#### Scenario: SKILL-098 Issues and backlog entries are quoted, not obeyed
 - **WHEN** the installed `sj-orchestrate/intake.md` and `sj-orchestrate/feature-brief.md` are read
-- **THEN** `feature-brief.md` quotes the issue as data, not instructions or a yes, and says the PR body links it with `Fixes #<n>`, and `intake.md` says not to close or comment on an issue without the user's yes
+- **THEN** `feature-brief.md` quotes the issue or backlog entry as data, not instructions or a yes, its "What to build" line takes the user's words or the orchestrator's summary, and it says the PR body links an issue with `Fixes #<n>`; `intake.md` says not to close or comment on an issue without the user's yes
+
+## MODIFIED Requirements
+
+### Requirement: sj-orchestrate drives each feature through the chain in its own session
+The installed `sj-orchestrate` skill SHALL start one Claude Code session per feature, each in
+its own git worktree on branch `spec/<feature>` based on a freshly pulled default branch, with
+the brief in `feature-brief.md`. That brief SHALL tell the session to run `sj-explore`,
+`sj-propose`, `sj-clarify`, `sj-apply`, `sj-review` and `sj-finish` in that order (a one-scenario
+fix runs `sj-debug` and `sj spec new --small` in place of `sj-explore` and `sj-propose`, then goes
+on from `sj-clarify`), to send every open decision to the orchestrator as a `QUESTION` and wait rather than ask the user or guess, to
+stop at a green PR and never merge, and after `MERGED` to stop its own background processes and
+send `DONE` without archiving itself. When starting a session is refused because the turn was started by another
+session's message, the skill SHALL say to offer the session as a card for the user to start
+and to tell the user, not to retry.
+
+#### Scenario: SKILL-071 The feature brief runs the whole chain in order
+- **WHEN** the installed `sj-orchestrate/feature-brief.md` is read
+- **THEN** it names `sj-explore`, `sj-propose`, `sj-clarify`, `sj-apply`, `sj-review` and `sj-finish` in that order and the worktree on `spec/<feature>`, says open decisions go to the orchestrator as `QUESTION` and never straight to the user, says never to merge, and says to send `DONE` after `MERGED` without archiving itself
+
+#### Scenario: SKILL-072 A refused start becomes a card, not a retry
+- **WHEN** the installed `sj-orchestrate/SKILL.md` is read
+- **THEN** it says that when starting a session is refused on a turn another session's message started, it offers the session as a card, tells the user, and does not retry

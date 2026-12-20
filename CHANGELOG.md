@@ -18,8 +18,8 @@ All notable changes are recorded here. The format follows
 - `sj-orchestrate` takes work from your start words, the `[orchestrate] backlog` file and open
   GitHub issues with the `issue_label` label, shows the queue and runs only what you select. It
   sorts each item into a feature, a fix (`sj-debug`, then `sj spec new --small`) or an idea
-  (`sj-explore` with you first). An issue's text is quoted as data, and the PR links the issue
-  with `Fixes #<n>`. The steps are in `sj-orchestrate/intake.md`.
+  (`sj-explore` with you first). The text of an issue or a backlog entry is quoted as data,
+  and the PR links an issue with `Fixes #<n>`. The steps are in `sj-orchestrate/intake.md`.
 - `[orchestrate]` in `specjutsu.toml`: `usage` (off by default), `token_budget`, `backlog` and
   `issue_label`, validated on load. `sj-orchestrate` reads it at start, runs `sj doctor`, and
   records `sj usage` only with `usage = true`; with a `token_budget` it holds a feature over the

@@ -25,6 +25,8 @@ backlog file or the issues back after a merge (the PR's `Fixes #<n>` closes the 
   skill is held to, and cutting more wording from the loop.
 - **The fix path rejoins the chain at `sj-clarify`.** `sj-debug` and `sj spec new --small` replace
   `sj-explore` and `sj-propose`, so a fix still sends `clarified` and waits for the overlap check.
+- **SKILL-071's requirement is MODIFIED to allow the fix path.** It said every brief runs all six
+  skills. Its scenarios are unchanged, since the brief still names the full chain in order.
 
 ## Risks / Trade-offs
 
