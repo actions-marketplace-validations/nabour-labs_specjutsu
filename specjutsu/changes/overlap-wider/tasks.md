@@ -4,7 +4,7 @@
 Files: crates/sj-core/src/agent_loop/**, crates/sj-core/src/authoring/**, crates/sj-core/src/git.rs, crates/sj-core/tests/**, crates/sj-cli/src/main.rs, crates/sj-cli/tests/it/**
 - [x] 1.1 The same requirement in two open changes (LOOP-214, LOOP-183..186)
 - [x] 1.2 Unlisted changed files (LOOP-215)
-- [ ] 1.3 Changes archived on an unmerged branch (LOOP-216, LOOP-222)
+- [x] 1.3 Changes archived on an unmerged branch (LOOP-216, LOOP-222)
 - [ ] 1.4 What can't be compared is named (LOOP-217, LOOP-224)
 
 ## 2. Shared files
