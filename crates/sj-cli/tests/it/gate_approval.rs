@@ -3,7 +3,7 @@
 
 use crate::support;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use assert_cmd::Command;
 use support::Repo;
@@ -149,10 +149,21 @@ fn gate_192_an_unapproved_change_fails_the_gate_only_in_strict_mode() {
     assert_eq!(out.code, Some(1), "{}", out.all);
 }
 
+/// Where `sj spec archive` put `add-oauth-login`: it names the folder after the real date, so the
+/// date is not assumed.
+fn archived(root: &Path) -> PathBuf {
+    let found: Vec<PathBuf> = std::fs::read_dir(root.join("openspec/changes/archive"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.to_string_lossy().ends_with("-add-oauth-login"))
+        .collect();
+    assert_eq!(found.len(), 1, "archived copies: {found:?}");
+    found[0].clone()
+}
+
 #[test]
 fn gate_191_a_change_archived_on_the_branch_is_still_checked() {
     const LINE: &str = "fail    spec-changed add-oauth-login: modified AUTH-006";
-    const ARCHIVED: &str = "openspec/changes/archive/2026-12-19-add-oauth-login";
     let repo = feature("guided", true);
     repo.write(
         &format!("{CHANGE}/specs/auth/spec.md"),
@@ -168,7 +179,7 @@ fn gate_191_a_change_archived_on_the_branch_is_still_checked() {
         .assert()
         .success();
     assert!(!repo.path().join(CHANGE).exists());
-    assert!(repo.path().join(ARCHIVED).join("approval").is_file());
+    assert!(archived(repo.path()).join("approval").is_file());
     repo.commit("spec: archive add-oauth-login");
 
     let out = gate(repo.path());
@@ -192,7 +203,6 @@ fn approval_hash(text: &str, id: &str) -> Option<String> {
 
 #[test]
 fn spec_117_an_archived_change_can_be_approved_again() {
-    const ARCHIVED: &str = "openspec/changes/archive/2026-12-19-add-oauth-login";
     let repo = feature("guided", true);
     let edited = delta(&[AUTH_005, &AUTH_006.replace("is 200", "is 2xx")]);
     repo.write(&format!("{CHANGE}/specs/auth/spec.md"), &edited);
@@ -204,12 +214,12 @@ fn spec_117_an_archived_change_can_be_approved_again() {
     sj(repo.path(), &["spec", "archive", "add-oauth-login"])
         .assert()
         .success();
-    let approval = repo.path().join(ARCHIVED).join("approval");
+    let archived = archived(repo.path());
+    let approval = archived.join("approval");
     assert!(approval.is_file());
     repo.commit("spec: archive add-oauth-login");
 
-    let archived_spec =
-        std::fs::read_to_string(repo.path().join(ARCHIVED).join("specs/auth/spec.md")).unwrap();
+    let archived_spec = std::fs::read_to_string(archived.join("specs/auth/spec.md")).unwrap();
     let new_006 = sj_core::authoring::approval::scenario_hashes(&archived_spec)
         .into_iter()
         .find(|(id, _)| id == "AUTH-006")
