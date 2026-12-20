@@ -820,3 +820,100 @@ fn loop_222_a_requirement_edited_by_a_change_archived_on_an_unmerged_branch_is_n
         "still printed after the merge:\n{text}"
     );
 }
+
+/// The `changed files not compared` lines of `text`, sorted.
+fn not_compared_lines(text: &str) -> Vec<&str> {
+    let mut lines: Vec<&str> = text
+        .lines()
+        .map(str::trim)
+        .filter(|l| l.starts_with("changed files not compared"))
+        .collect();
+    lines.sort_unstable();
+    lines
+}
+
+// spec: LOOP-217
+#[test]
+fn loop_217_no_default_base_is_said_once() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = checkouts_with_files(
+        &tmp,
+        &[
+            ("a", "crates/sj-core/src/gain.rs, README.md"),
+            ("b", "crates/sj-core/src/**"),
+            ("c", "site/**"),
+        ],
+    );
+    // No remote, and neither `main` nor `master`: none of the default bases resolves.
+    git(&main, &["branch", "-m", "main", "trunk"]);
+
+    let text = worktrees_text(&main);
+    assert_eq!(
+        not_compared_lines(&text),
+        ["changed files not compared: no base"],
+        "{text}"
+    );
+    assert_eq!(
+        overlap_lines(&text),
+        ["overlap a b: crates/sj-core/src/gain.rs ~ crates/sj-core/src/**"],
+        "{text}"
+    );
+
+    let v = json_out(&main, &["status", "--worktrees", "--json"]);
+    assert_eq!(
+        v["not_compared"],
+        serde_json::json!([{ "path": null, "reason": "no base" }]),
+        "{v}"
+    );
+}
+
+// spec: LOOP-224
+#[test]
+fn loop_224_a_worktree_that_cannot_be_compared_is_named() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = checkouts_with_files(&tmp, &[("a", "src/a.rs")]);
+    let a = tmp.join("app-a");
+    put(&a, "src/a.rs", "pub fn a() {}\n");
+    git(&a, &["add", "-A"]);
+    git(&a, &["commit", "-q", "-m", "work of a"]);
+
+    // Stacked on `spec/a`, so it holds the folder and the file of `a` as well as its own.
+    git(
+        &main,
+        &[
+            "worktree", "add", "-q", "../app-s", "-b", "spec/s", "spec/a",
+        ],
+    );
+    let s = tmp.join("app-s");
+    change(
+        &s,
+        "s",
+        &["WORK-201"],
+        "# Tasks\n\n## 1. Work\n\nFiles: src/s.rs\n\n- [ ] 1.1 Work (WORK-201)\n",
+    );
+    put(&s, "src/s.rs", "pub fn s() {}\n");
+    git(&s, &["add", "-A"]);
+    git(&s, &["commit", "-q", "-m", "work of s"]);
+    assert!(s.join("openspec/changes/a/tasks.md").is_file());
+
+    // The same project files as `main`, in a root commit of their own.
+    git(&main, &["worktree", "add", "-q", "--detach", "../app-o"]);
+    let o = tmp.join("app-o");
+    git(&o, &["checkout", "-q", "--orphan", "spec/o"]);
+    put(&o, "src/o.rs", "pub fn o() {}\n");
+    git(&o, &["add", "-A"]);
+    git(&o, &["commit", "-q", "-m", "a history of its own"]);
+
+    let text = worktrees_text(&main);
+    assert_eq!(
+        not_compared_lines(&text),
+        [
+            "changed files not compared in ../app-o: no merge-base with main",
+            "changed files not compared in ../app-s: it works on a, s",
+        ],
+        "{text}"
+    );
+    assert!(overlap_lines(&text).is_empty(), "an overlap line:\n{text}");
+}
