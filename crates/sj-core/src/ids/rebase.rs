@@ -9,9 +9,8 @@ use anyhow::{Context, Result};
 use regex::Regex;
 
 use crate::config::Config;
-use crate::gate::base_spec_root;
 use crate::git::Git;
-use crate::spec::{self, Scenario};
+use crate::spec::{self, base_spec_root, Scenario};
 use crate::{testscan, trace};
 
 /// One ID `sj ids rebase` renumbered.
