@@ -11,5 +11,5 @@ Files: skills/sj-orchestrate/**, crates/sj-adapters/assets/skills/sj-orchestrate
 
 ## 3. Docs
 Files: README.md, site/manual.html, docs/**, CHANGELOG.md
-- [ ] 3.1 README and site/manual.html: the `[orchestrate]` table, usage off by default (no-scenario: docs)
-- [ ] 3.2 CHANGELOG `[Unreleased]` (no-scenario: docs)
+- [x] 3.1 README and site/manual.html: the `[orchestrate]` table, usage off by default (no-scenario: docs)
+- [x] 3.2 CHANGELOG `[Unreleased]` (no-scenario: docs)
