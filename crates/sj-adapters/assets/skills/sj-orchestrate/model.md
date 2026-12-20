@@ -27,5 +27,6 @@ the session's model and effort.
    `set_session_effort` if `feature_effort` is set, each with the new session's id, not
    `self`. The app asks the user to confirm one higher than yours. The session starts on
    your model and effort and a change applies from its next turn, so it waits for go.
-3. Then send the session go. If the user says no or the app refuses a switch, tell the user
-   in one line and still send go.
+3. When the session's `STATUS <feature> started` arrives, send it go. Not before: go that
+   lands in its first turn would start the chain on the old model. If the user says no or
+   the app refuses a switch, tell the user in one line and still send go.
