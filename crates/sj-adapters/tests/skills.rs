@@ -2821,6 +2821,8 @@ fn skill_077_usage_is_recorded_before_the_session_is_archived() {
     // The usage step: one paragraph or list item naming all three.
     const USAGE: [&str; 3] = ["`sj usage", "--session", "--branch"];
     const EACH_BRANCH: &str = "each branch the `DONE` message names";
+    // The usage step runs only when the setting is on.
+    const USAGE_ON: &str = "`usage = true`";
     const ARCHIVE: &str = "archive the session";
     // The cleanup, each after the archive.
     const CLEANUP: [&str; 4] = [
@@ -2837,6 +2839,10 @@ fn skill_077_usage_is_recorded_before_the_session_is_archived() {
     assert!(
         flat_lower(&usage).contains(&flat_lower(EACH_BRANCH)),
         "the usage step does not say {EACH_BRANCH:?}: {usage}"
+    );
+    assert!(
+        usage.contains(USAGE_ON),
+        "the usage step does not run only under {USAGE_ON}: {usage}"
     );
     let archive_at = text
         .to_lowercase()
@@ -2872,7 +2878,11 @@ fn skill_078_the_batch_record_and_a_fresh_session_per_batch() {
         "state",
         "usage",
     ];
+    // Usage is kept per feature only when the setting is on.
+    const USAGE_IF_ON: &str = "usage (if on)";
     const NAMES: [&str; 1] = ["`sj usage --session`"];
+    // The orchestrator records its own usage only when the setting is on.
+    const USAGE_ON: &str = "`usage = true`";
     const PHRASES: [&str; 3] = [
         "end of the batch",
         "fresh orchestrator session",
@@ -2888,10 +2898,29 @@ fn skill_078_the_batch_record_and_a_fresh_session_per_batch() {
         missing.is_empty(),
         "the batch record's step lacks {missing:?}: {record}"
     );
+    assert!(
+        flat_lower(&record).contains(USAGE_IF_ON),
+        "the batch record's step does not keep usage only if on ({USAGE_IF_ON:?}): {record}"
+    );
     let missing = lacks_exact(text, &NAMES);
     assert!(
         missing.is_empty(),
         "sj-orchestrate lacks {missing:?}:\n{text}"
+    );
+    let end = section(text, "end of the batch")
+        .unwrap_or_else(|| panic!("sj-orchestrate has no `## End of the batch` section:\n{text}"));
+    let (_, own) = items(end)
+        .into_iter()
+        .find(|(_, item)| item.contains(NAMES[0]))
+        .unwrap_or_else(|| {
+            panic!(
+                "sj-orchestrate's End of the batch section has no step naming {}:\n{end}",
+                NAMES[0]
+            )
+        });
+    assert!(
+        own.contains(USAGE_ON),
+        "the end-of-batch usage step does not run only under {USAGE_ON}: {own}"
     );
     let missing = lacks(text, &PHRASES);
     assert!(
@@ -3407,5 +3436,116 @@ fn skill_094_reserved_ids_go_in_the_brief_and_are_released_when_done() {
         item_with(brief, &["`QUESTION`", "id outside"]).is_some(),
         "feature-brief.md does not say to send a `QUESTION` before using an ID outside the \
          reserved IDs:\n{brief}"
+    );
+}
+
+// spec: SKILL-115
+#[test]
+fn skill_115_no_usage_is_recorded_unless_usage_is_on() {
+    const START: [&str; 2] = ["`[orchestrate]`", "`sj doctor`"];
+    // The usage-off rule: one paragraph or list item naming all of these.
+    const OFF: [&str; 7] = [
+        "`usage`",
+        "false or absent",
+        "the default",
+        "runs no `sj usage`",
+        "records no usage",
+        "for a feature",
+        "end of the batch",
+    ];
+    let text = orchestrate_skill();
+    let start = section(text, "start")
+        .unwrap_or_else(|| panic!("sj-orchestrate has no `## ` section on starting:\n{text}"));
+    let missing = lacks_exact(start, &START);
+    assert!(
+        missing.is_empty(),
+        "the start step lacks {missing:?}:\n{start}"
+    );
+    // `sj doctor` is run to stop on an invalid `[orchestrate]` table.
+    assert_item_with(
+        "the start step",
+        start,
+        &["`sj doctor`", "stop on a config error"],
+    );
+    assert_item_with("sj-orchestrate", text, &OFF);
+}
+
+/// The embedded `sj-orchestrate/usage.md`.
+fn orchestrate_usage() -> &'static str {
+    sj_adapters::claude::CLAUDE_REFERENCES
+        .iter()
+        .find(|(s, f, _)| *s == "sj-orchestrate" && *f == "usage.md")
+        .map(|(_, _, t)| *t)
+        .expect("claude::CLAUDE_REFERENCES has no sj-orchestrate/usage.md")
+}
+
+/// Asserts that `what` names `usage.md` and that every item naming it is under
+/// `usage = true`.
+fn assert_usage_md_only_when_on(what: &str, text: &str) {
+    assert_item_with(what, text, &["`usage.md`", "`usage = true`"]);
+    for (_, item) in items(text) {
+        let flat = flat_lower(&item);
+        if flat.contains("`usage.md`") {
+            assert!(
+                flat.contains("`usage = true`"),
+                "{what} names `usage.md` outside `usage = true`:\n{item}"
+            );
+        }
+    }
+}
+
+// spec: SKILL-116
+#[test]
+fn skill_116_with_usage_on_usage_is_recorded_as_before() {
+    let text = orchestrate_skill();
+    let done = section(text, "feature done")
+        .unwrap_or_else(|| panic!("sj-orchestrate has no `## Feature done` section:\n{text}"));
+    assert_usage_md_only_when_on("the Feature done section", done);
+    assert_in_order(
+        "the Feature done section",
+        done,
+        &["`usage.md`", "`archive_session`"],
+    );
+    let end = section(text, "end of the batch")
+        .unwrap_or_else(|| panic!("sj-orchestrate has no `## End of the batch` section:\n{text}"));
+    assert_usage_md_only_when_on("the End of the batch section", end);
+
+    let usage = orchestrate_usage();
+    assert_item_with(
+        "usage.md",
+        usage,
+        &["`sj usage --json --session", "each feature"],
+    );
+    assert_item_with("usage.md", usage, &["`sj usage --session", "orchestrator"]);
+}
+
+// spec: SKILL-117
+#[test]
+fn skill_117_a_feature_over_budget_is_held() {
+    let text = orchestrate_skill();
+    let start = section(text, "start")
+        .unwrap_or_else(|| panic!("sj-orchestrate has no `## ` section on starting:\n{text}"));
+    // The budget is checked while features run, so the start step must send the
+    // orchestrator to `usage.md` before any feature is done.
+    assert_item_with(
+        "the start step",
+        start,
+        &["`usage.md`", "`usage = true`", "each time you wake"],
+    );
+    let usage = orchestrate_usage();
+    assert_item_with(
+        "usage.md",
+        usage,
+        &[
+            "`token_budget`",
+            "`sj usage --json --session",
+            "hold",
+            "ask the user",
+        ],
+    );
+    assert_item_with(
+        "usage.md",
+        usage,
+        &["`token_budget`", "only", "`usage = true`"],
     );
 }

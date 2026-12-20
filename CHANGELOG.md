@@ -15,6 +15,11 @@ All notable changes are recorded here. The format follows
   specs and open changes and every reservation; `sj spec new` and `sj instructions` offer a
   change its own reserved number first (`next AUTH-006 (reserved)`).
 - `sj spec new` refuses a change name already open in another worktree.
+- `[orchestrate]` in `specjutsu.toml`: `usage` (off by default) and `token_budget`, plus
+  `backlog` and `issue_label`, which are only validated for now. `sj-orchestrate` reads it at
+  start, runs `sj doctor`, and records `sj usage` only with `usage = true`; with a
+  `token_budget` it holds a feature over the budget and asks the user. The usage steps moved to
+  `sj-orchestrate/usage.md`.
 - `sj-orchestrate` reserves each feature's IDs before starting its session, lists them in the
   brief (a worker asks before using an ID outside them) and releases them when it's done.
 - `sj-orchestrate`, a Claude Code skill only you start, runs a batch of features at once: one
@@ -44,6 +49,10 @@ All notable changes are recorded here. The format follows
   `tasks.md` (splitting a range: `MATH-002..004` → `MATH-005, MATH-003..004`), and the linked
   tests' spec comments, names, JS/TS `describe` titles and Python markers, in tests the base
   doesn't link to that ID; a link it leaves is listed as `not renumbered: <file>:<line> <test>`.
+  Any other line that still holds the old ID, such as a source comment, is listed as
+  `still names MATH-002: <file>:<line>` unless the same file has that line on the base tip
+  or is specjutsu's own ledger or coverage map. It isn't edited, because the old ID may correctly mean the base's scenario: fix by hand the ones
+  that meant the branch's.
   `--dry-run` prints `would renumber …`, writes nothing and exits 1 on a clash. An unknown base,
   a git merge, rebase, cherry-pick, revert or `git am` in progress (each named as git names it),
   or a clash already archived into `specs/`, exits 2 with nothing written.
