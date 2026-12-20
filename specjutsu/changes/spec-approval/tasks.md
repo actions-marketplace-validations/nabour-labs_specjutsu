@@ -15,7 +15,7 @@ Files: crates/sj-core/src/agent_loop/**, crates/sj-core/src/authoring/**, crates
 - [x] 2.5 Next warning line (LOOP-212)
 
 ## 3. Gate
-Files: crates/sj-core/src/gate.rs, crates/sj-core/src/gate/**, crates/sj-cli/tests/**
+Files: crates/sj-core/src/gate.rs, crates/sj-core/src/gate/**, crates/sj-core/src/authoring/approval.rs, crates/sj-core/src/agent_loop/verify.rs, crates/sj-cli/tests/**
 - [ ] 3.1 Open changes at head checked like verify (GATE-190, GATE-192)
 - [ ] 3.2 Changes archived on the branch (GATE-191)
 - [ ] 3.3 Re-approval info line against base (GATE-193)
