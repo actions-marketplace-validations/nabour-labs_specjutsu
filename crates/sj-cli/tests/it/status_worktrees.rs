@@ -607,3 +607,78 @@ fn loop_214_two_changes_editing_the_same_requirement_are_named() {
         "an overlap line names c:\n{text}"
     );
 }
+
+// spec: LOOP-215
+#[test]
+fn loop_215_changed_files_no_files_line_lists_are_named() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = checkouts_with_files(&tmp, &[]);
+    put(&main, "README.md", "# App\n");
+    put(&main, "docs/a.md", "# A\n");
+    git(&main, &["add", "-A"]);
+    git(&main, &["commit", "-q", "-m", "docs"]);
+
+    for (name, globs, id) in [
+        ("a", "src/a.rs", "AUTH-001"),
+        ("b", "README.md, docs/**", "AUTH-002"),
+        ("c", "site/**", "AUTH-003"),
+    ] {
+        // A capability of its own for each change, so no requirement overlaps.
+        worktree_with_delta(
+            &main,
+            name,
+            globs,
+            &format!("cap-{name}"),
+            &format!(
+                "## ADDED Requirements\n\n{}",
+                requirement(&format!("Work of {name}"), id)
+            ),
+        );
+    }
+
+    let a = tmp.join("app-a");
+    put(&a, "README.md", "# App\n\nFrom a.\n");
+    put(&a, "src/a.rs", "pub fn a() {}\n");
+    git(&a, &["add", "README.md", "src/a.rs"]);
+    git(&a, &["commit", "-q", "-m", "work of a"]);
+    put(&a, "docs/a.md", "# A\n\nEdited, not committed.\n");
+    put(&a, "docs/b.md", "# B\n");
+    put(&a, "docs/c.md", "# C\n");
+
+    let c = tmp.join("app-c");
+    put(&c, "README.md", "# App\n\nFrom c.\n");
+    git(&c, &["add", "README.md"]);
+    git(&c, &["commit", "-q", "-m", "work of c"]);
+
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .args(["status", "--worktrees"])
+        .current_dir(&main)
+        .output()
+        .unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{text}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let lines: Vec<&str> = text.lines().map(str::trim).collect();
+    for want in [
+        "overlap a b: changed README.md, docs/a.md, docs/b.md +1 more",
+        "overlap a c: changed README.md",
+        "overlap b c: changed README.md",
+    ] {
+        let n = lines.iter().filter(|l| **l == want).count();
+        assert_eq!(n, 1, "lines `{want}`:\n{text}");
+    }
+    // `a` lists src/a.rs itself, so it is not an unlisted changed file.
+    assert!(
+        !lines
+            .iter()
+            .any(|l| l.contains(": changed ") && l.contains("src/a.rs")),
+        "a changed line names src/a.rs:\n{text}"
+    );
+}
