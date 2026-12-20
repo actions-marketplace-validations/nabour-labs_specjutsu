@@ -39,12 +39,12 @@ When `sj next` would have no base sj SHALL print `changed files not compared: no
 whose changed files can't be compared SHALL be named in a line `changed files not compared in
 <path>: <reason>`: `no merge-base with <base>`, or `it works on <a>, <s>` when it works on more than
 one change, as a branch stacked on another does. With no base or no merge-base, changes archived on
-that branch SHALL NOT be looked for either. The rest of the output SHALL stay as usual, and the exit
-code 0.
+that branch SHALL NOT be looked for either. A worktree whose folder is gone SHALL be skipped. The rest of
+the output SHALL stay as usual, and the exit code 0.
 
 #### Scenario: LOOP-217 No default base
 - **WHEN** `sj status --worktrees` runs in a repository where none of the default bases resolves, with the changes of LOOP-183
-- **THEN** it prints `changed files not compared: no base`, still prints the `overlap a b` line of LOOP-183, and exits 0
+- **THEN** it prints `changed files not compared: no base`, still prints the `overlap a b` line of LOOP-183, and exits 0; with `--json`, `not_compared` has one entry with `path` null and `reason` `no base`
 
 #### Scenario: LOOP-224 A worktree that can't be compared is named
 - **WHEN** `s` in `../app-s` is stacked on `spec/a`, whose worktree is `../app-a`, each changed its own file under `src/` and lists it in `Files:`, and the branch in `../app-o` shares no history with `main`
@@ -77,7 +77,7 @@ object SHALL also have `shared` (`changes` and `paths`), `no_files` (change name
 
 #### Scenario: LOOP-219 The order of the lines and the JSON
 - **WHEN** worktrees of `a`, `b` and `d` have one overlap of each kind between `a` and `b`, the last with four paths, a shared `CHANGELOG.md`, no `Files:` line in `d`, and a stacked `../app-s` as in LOOP-224
-- **THEN** the lines come in the order `Files:` globs, requirement, changed, shared, `no Files:`, not compared; and with `--json` the `overlaps` have `kind` `files`, `requirement` (`capability` `auth`, `requirement` `Login tokens expire`) and `changed` (four `paths`), `shared` has `CHANGELOG.md`, `no_files` is `["d"]`, and `not_compared` has `../app-s` with its reason
+- **THEN** the lines come in the order `Files:` globs, requirement, changed, shared, `no Files:`, not compared; and with `--json` the `overlaps` have `kind` `files` (once for each worktree holding `a`), `requirement` (`capability` `auth`, `requirement` `Login tokens expire`) and `changed` (four `paths`), `shared` has `CHANGELOG.md`, `no_files` is `["d"]`, and `not_compared` has `../app-s` with its reason
 
 ### Requirement: A planned feature's files can be checked before it has a change
 `sj status --worktrees --planned <glob>` (repeatable) SHALL compare the globs, as if they were the
