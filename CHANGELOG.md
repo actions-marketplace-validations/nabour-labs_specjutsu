@@ -35,7 +35,7 @@ All notable changes are recorded here. The format follows
   without it when that is refused or not possible.
 - In an `sj-orchestrate` batch, only you approve a feature's scenarios: its session asks once
   after `sj-clarify`, the orchestrator shows you each scenario in full, and your start words
-  never count as that yes. A one-scenario fix skips it.
+  never count as that yes. It asks again if the scenarios change. A one-scenario fix skips it.
 - `sj-orchestrate` takes work from your start words, the `[orchestrate] backlog` file and open
   GitHub issues with the `issue_label` label, shows the queue and runs only what you select. It
   sorts each item into a feature, a fix (`sj-debug`, then `sj spec new --small`) or an idea
