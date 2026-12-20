@@ -75,6 +75,7 @@ mod migrate_cmd;
 mod next_brief;
 mod next_pairing;
 mod next_review;
+mod orchestrate_config;
 mod property_cmd;
 mod show_view_cmd;
 mod skill_references;
