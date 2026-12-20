@@ -3496,6 +3496,16 @@ fn skill_116_with_usage_on_usage_is_recorded_as_before() {
 // spec: SKILL-117
 #[test]
 fn skill_117_a_feature_over_budget_is_held() {
+    let text = orchestrate_skill();
+    let start = section(text, "start")
+        .unwrap_or_else(|| panic!("sj-orchestrate has no `## ` section on starting:\n{text}"));
+    // The budget is checked while features run, so the start step must send the
+    // orchestrator to `usage.md` before any feature is done.
+    assert_item_with(
+        "the start step",
+        start,
+        &["`usage.md`", "`usage = true`", "each time you wake"],
+    );
     let usage = orchestrate_usage();
     assert_item_with(
         "usage.md",
