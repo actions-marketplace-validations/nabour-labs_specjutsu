@@ -1313,7 +1313,7 @@ fn hook_cmd(agent: &str, event: &str, file: Option<PathBuf>, root: Option<PathBu
                 }
                 Ok(Decision::Block(reasons)) => {
                     for r in reasons {
-                        eprintln!("specjutsu: {r}");
+                        eprintln!("{r}");
                     }
                     return ExitCode::from(2);
                 }
