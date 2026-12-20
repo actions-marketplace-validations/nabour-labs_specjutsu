@@ -10,7 +10,7 @@ Files: crates/sj-core/src/agent_loop/**, crates/sj-core/src/authoring/**, crates
 ## 2. Shared files
 Files: crates/sj-core/src/config.rs, crates/sj-core/src/adopt.rs, crates/sj-core/src/agent_loop/**, crates/sj-core/tests/**, crates/sj-cli/src/main.rs, crates/sj-cli/tests/it/**
 - [x] 2.1 `[overlap] shared` is read and checked (CONF-087)
-- [ ] 2.2 Shared pairs are printed apart (LOOP-218, LOOP-225)
+- [x] 2.2 Shared pairs are printed apart (LOOP-218, LOOP-225)
 - [ ] 2.3 The order of the lines and the JSON (LOOP-219)
 
 ## 3. Planned features
