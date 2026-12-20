@@ -3192,6 +3192,45 @@ fn skill_110_the_retro_reads_usage_and_pr_comments() {
     );
 }
 
+// spec: SKILL-111
+#[test]
+fn skill_111_the_retro_runs_after_the_merge_from_the_changes_worktree() {
+    let text = retro_skill();
+    // Once the PR has merged, from the change's worktree before it is removed,
+    // because the ledger lives there.
+    assert_item_with(
+        "sj-retro",
+        text,
+        &["merged", "worktree", "before", "removed", "ledger"],
+    );
+    assert!(
+        text.contains("changes/archive/"),
+        "sj-retro does not name `changes/archive/`:\n{text}"
+    );
+    assert_item_with("sj-retro", text, &["archived", "changes/archive/"]);
+}
+
+// spec: SKILL-112
+#[test]
+fn skill_112_open_proposals_and_reports_are_written_down() {
+    const RETRO: &str = "<spec_root>/changes/archive/<date>-<change>/retro.md";
+    let text = retro_skill();
+    assert!(
+        text.contains(RETRO),
+        "sj-retro does not name `{RETRO}`:\n{text}"
+    );
+    assert_item_with("sj-retro", text, &[RETRO, "unanswered", "report"]);
+    // That file and the approved changes go on their own branch and PR, each
+    // pushed and opened only when asked.
+    assert_item_with(
+        "sj-retro",
+        text,
+        &["own branch", "approved", "push", "pr", "ask"],
+    );
+    // Neither the branch nor the PR when there is nothing to record or apply.
+    assert_item_with("sj-retro", text, &["nothing to record", "apply", "branch"]);
+}
+
 /// Whitespace-flattened, lower-cased text with backticks and curly quotes as `"`.
 fn flatten_for_finish(text: &str) -> String {
     text.split_whitespace()
