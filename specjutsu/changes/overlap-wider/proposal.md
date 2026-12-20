@@ -18,7 +18,7 @@ changes that already exist.
 
 - `sj status --worktrees` names two more overlaps: `overlap a b: requirement <capability>: <name>`
   and `overlap a b: changed <paths>`. Both also cover a change archived on an unmerged branch.
-  `--base` picks what "changed" is measured against, and a worktree that can't be compared is named.
+  A worktree that can't be compared is named.
 - New `[overlap] shared` in `specjutsu.toml` lists files that parallel changes may both edit. A
   pair that meets only on them prints `shared a b: …` instead of `overlap`.
 - New `--planned <glob>` checks files for a feature that has no change yet, and prints only that.

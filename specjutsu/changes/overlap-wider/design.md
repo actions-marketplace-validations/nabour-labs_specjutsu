@@ -23,7 +23,7 @@ This revises the first proposal, written before the orchestrator had run on real
 - **Requirements of archived changes count too,** until their branch is merged. That is when the
   next feature is most likely to start.
 - **Two changes that add a requirement with the same name** are left out on purpose: archiving the
-  second fails and says so, so nothing is lost silently.
+  second fails unless the text is identical, so nothing is lost silently.
 - **Only unlisted changed files.** A changed file that its own change's `Files:` covers is already
   compared through the glob. Printing it again would double every line. A path is matched to a
   glob as `sj watch` does it; only two globs are compared by prefix, as today.
@@ -47,6 +47,8 @@ This revises the first proposal, written before the orchestrator had run on real
 - **Shared pairs are still printed.** A setting that hid them would be hard to notice when wrong.
 - **`--planned` prints only its own result,** including a line that says there is no overlap. The
   orchestrator asks one question before each start and shouldn't pay for every worktree's status.
+- **No `--base`, and no JSON for `--planned`.** The orchestrator starts features from the default
+  branch and reads the text, so nothing would use them. Both can be added when something does.
 - **No `--planned-capability`.** A capability isn't an overlap any more, and the requirements a
   planned feature will modify aren't known yet.
 
@@ -57,5 +59,7 @@ This revises the first proposal, written before the orchestrator had run on real
 - One `git diff` and one `git ls-files` per worktree are added, only with `--worktrees`.
 - Two changes to one capability still meet in a text conflict when the second merges. It is small,
   and `sj-finish` merges the default branch before archiving.
+- A change that was already on the default branch gets no changed files until its branch edits the
+  change's folder. The orchestrator's features create their change on their own branch.
 - A running feature that has no change yet is invisible to sj. The orchestrator still compares
   expected files itself for those.
