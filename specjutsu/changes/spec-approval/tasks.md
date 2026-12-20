@@ -39,3 +39,8 @@ Files: crates/sj-adapters/assets/**, crates/sj-adapters/tests/**, skills/**, .cl
 Files: README.md, site/manual.html, site/index.html, CHANGELOG.md, CONTRIBUTING.md
 - [x] 7.1 README and site/manual.html: `sj spec approve`, the approval file, the verify/gate kinds and mode table, the lifecycle step (no-scenario: docs)
 - [x] 7.2 site/index.html lifecycle and CHANGELOG entry; CONTRIBUTING if it lists the lifecycle (no-scenario: docs)
+
+## 8. Final-review fixes
+Files: crates/sj-core/src/authoring/**, crates/sj-core/src/agent_loop/**, crates/sj-core/src/hook.rs, crates/sj-core/src/gate.rs, crates/sj-cli/tests/**
+- [ ] 8.1 A withdrawn removal is a difference (LOOP-213)
+- [ ] 8.2 An unreadable approval holds source edits (ADAPT-124)

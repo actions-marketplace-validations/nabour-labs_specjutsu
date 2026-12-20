@@ -67,7 +67,8 @@ folder `changes/archive/<YYYY-MM-DD>-<change>/`, the one the gate checks, writin
 ### Requirement: Approving again lists what changed
 When the change already has an approval, `sj spec approve <change>` SHALL print, before the
 `approved` line, one line per difference from the old approval as the gate classifies it:
-`modified <ID>`, `added <ID>` or `removed <ID>` (and `removed <capability>: <requirement>`),
+`modified <ID>`, `added <ID>` or `removed <ID>` (then `removed <capability>: <requirement>` and
+`restored <capability>: <requirement>`, as `sj verify` reports them),
 modified, then added, then removed, each in ID order, then replace the file.
 
 #### Scenario: SPEC-114 Re-approval shows the changed IDs
