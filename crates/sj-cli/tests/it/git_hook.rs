@@ -545,6 +545,19 @@ fn adapt_072_cherry_picks_and_rebases_are_not_judged() {
     }
 }
 
+#[test]
+fn adapt_120_a_revert_in_progress_is_not_judged() {
+    let repo = gated();
+    git(&repo, &["add", "src/auth.rs"]);
+    // Contrast: without a revert in progress the same staged file blocks.
+    pre_commit(&repo).code(1);
+    let head = git_out(&repo, &["rev-parse", "HEAD"]);
+    std::fs::write(git_dir(&repo).join("REVERT_HEAD"), format!("{head}\n")).unwrap();
+    let out = pre_commit(&repo).code(0).get_output().clone();
+    assert_eq!(String::from_utf8(out.stderr).unwrap(), "");
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), "");
+}
+
 // spec: ADAPT-073
 #[test]
 fn adapt_073_a_broken_config_lets_the_commit_through_with_a_warning() {

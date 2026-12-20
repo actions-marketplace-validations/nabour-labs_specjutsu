@@ -14,7 +14,7 @@ use sj_runners::cargo::{
 use crate::config::{Config, RedOnBase, Runner};
 use crate::git::Git;
 use crate::run::suite::{self, JoinedOutcome, Pick};
-use crate::spec::{self, Fingerprint};
+use crate::spec::{self, base_spec_root, under_root, Fingerprint};
 use crate::testscan;
 use crate::trace::{self, Baseline, BaselineEntry, Report, BASELINE_FILE};
 
@@ -1894,14 +1894,6 @@ struct SuiteJob {
     jobs: Vec<(String, testscan::TestFn)>,
 }
 
-/// `name` under the repo-relative spec root `root` (`""` or `"."` is the repo root).
-pub(crate) fn under_root(root: &str, name: &str) -> String {
-    match root.trim_end_matches('/') {
-        "" | "." => name.to_string(),
-        r => format!("{r}/{name}"),
-    }
-}
-
 /// The `[keep]` scenarios of the archived changes at head that the merge base, whose spec root is
 /// `base_root`, doesn't have (GATE-079).
 fn archived_keep(
@@ -1927,33 +1919,6 @@ fn archived_keep(
         }
     }
     Ok(out)
-}
-
-/// Scenario IDs that already had a linked test at `rev`, read from git objects.
-/// The spec root base scenarios are read from (GATE-044): the head's when it holds specs at
-/// base, otherwise the base commit's own setting or default, so moving the folder changes nothing.
-pub(crate) fn base_spec_root(git: &Git, rev: &str, head: &str, paths: &[String]) -> String {
-    if paths.iter().any(|p| spec::is_spec_path(p, head)) {
-        return head.to_string();
-    }
-    let set = git
-        .show(rev, crate::config::FILE)
-        .ok()
-        .and_then(|text| toml::from_str::<toml::Table>(&text).ok())
-        .and_then(|t| t.get("spec_root")?.as_str().map(str::to_string));
-    if let Some(root) = set {
-        return root;
-    }
-    let has = |dir: &str| paths.iter().any(|p| p.starts_with(&format!("{dir}/")));
-    let (default, legacy) = (
-        crate::config::DEFAULT_SPEC_ROOT,
-        crate::config::LEGACY_SPEC_ROOT,
-    );
-    if !has(default) && has(legacy) {
-        legacy.to_string()
-    } else {
-        default.to_string()
-    }
 }
 
 /// The untouched-test keys ([`crate::audit::untouched_key`]) of the tests base links to each
