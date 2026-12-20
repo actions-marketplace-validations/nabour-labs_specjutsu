@@ -3491,3 +3491,42 @@ fn skill_102_sj_clarify_ends_with_approval() {
          yes:\n{last}"
     );
 }
+
+// spec: SKILL-103
+#[test]
+fn skill_103_sj_apply_stops_on_an_unapproved_or_changed_spec() {
+    let text = shipped_skill("sj-apply");
+    let missing = lacks_exact(
+        text,
+        &[
+            "approval: unapproved",
+            "approval: changed",
+            "sj spec approve <change>",
+        ],
+    );
+    assert!(
+        missing.is_empty(),
+        "sj-apply does not name {missing:?}:\n{text}"
+    );
+    let stop = item_with(
+        text,
+        &[
+            "sj status",
+            "approval: unapproved",
+            "approval: changed",
+            "stop",
+            "ask",
+            "user",
+        ],
+    );
+    assert!(
+        stop.is_some(),
+        "sj-apply does not say to stop and ask the user when `sj status` shows \
+         `approval: unapproved` or `approval: changed`:\n{text}"
+    );
+    assert!(
+        item_with(text, &["sj spec approve <change>", "yes"]).is_some(),
+        "sj-apply does not name `sj spec approve <change>` as the step after the user's \
+         yes:\n{text}"
+    );
+}
