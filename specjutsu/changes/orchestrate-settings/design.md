@@ -25,6 +25,12 @@ into config is a separate decision.
   `specs/` yet and cannot be copied as MODIFIED. The new requirements narrow SKILL-077's behaviour.
   Archive `add-sj-orchestrate` first; if SKILL-077's test then conflicts with the new text, this
   change rewrites it as MODIFIED before apply.
+- **The usage steps and the budget live in `usage.md`.** The `sj-orchestrate` body reached its
+  6,000-byte limit with the usage-off rule, and the budget rule needs about 150 bytes more. Usage
+  is off by default, so the reference file `usage.md` carries text most batches never read, and
+  `SKILL.md` names it only under `usage = true`. Rejected: moving an unrelated section (Messages,
+  Merge gate) out, which puts a core part of the loop where the orchestrator may not look, and
+  raising the body limit, which every skill is held to.
 
 ## Risks / Trade-offs
 
