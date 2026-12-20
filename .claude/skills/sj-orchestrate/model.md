@@ -7,9 +7,9 @@ the session's model and effort.
 ## Your own session
 
 1. Once, at start, before you start any feature, read this session's model and effort
-   (`get_session` with `self`). A resume is a start too: a new session may be on another
-   model. Don't check again on a later wake: a model the user picks during a batch is
-   theirs.
+   (`get_session` with `self`). A resume in a new session is a start too: it may be on
+   another model. Don't check again on a later wake: a model the user picks during a batch
+   is theirs.
 2. If `model` is set and differs from the session's model, call `set_session_model` with
    `session_id` `self`. If `effort` is set and differs, call `set_session_effort` with
    `self`. The app asks the user to confirm each one. A change applies from your next
@@ -17,4 +17,16 @@ the session's model and effort.
 3. If the user says no or the app refuses, as it does for a model id it doesn't offer and
    for a session a schedule or a remote coordinator started, tell the user in one line
    which model and effort the batch runs on, and carry on. Don't retry and don't ask again.
-<!-- specjutsu:generated 3b26ecd3008c4c9f -->
+
+## Feature sessions
+
+1. If `feature_model` or `feature_effort` is set, fill the brief's start line with `on go`.
+   With neither set, fill the start line with `now` and set no feature session's model or
+   effort.
+2. After `start_session`, call `set_session_model` if `feature_model` is set and
+   `set_session_effort` if `feature_effort` is set, each with the new session's id, not
+   `self`. The app asks the user to confirm one higher than yours. The session starts on
+   your model and effort and a change applies from its next turn, so it waits for go.
+3. Then send the session go. If the user says no or the app refuses a switch, tell the user
+   in one line and still send go.
+<!-- specjutsu:generated a3321b10bcd03e1c -->
