@@ -232,16 +232,23 @@ pub enum State {
     Unreadable { line: usize },
 }
 
+/// Whether the change in folder `dir` is a small or bug change, which needs no approval
+/// (LOOP-209).
+pub fn skipped(dir: &Path) -> Result<bool> {
+    let proposal = dir.join("proposal.md");
+    if !proposal.is_file() {
+        return Ok(false);
+    }
+    let text = read(&proposal)?;
+    Ok(super::is_small(&text) || super::is_bug_proposal(&text))
+}
+
 /// The approval state of change `c`, read from its approval file and its deltas now. A small
 /// or bug change is [`State::Skipped`]; an approval file with an unreadable line is
 /// [`State::Unreadable`].
 pub fn state(c: &Change) -> Result<State> {
-    let proposal = c.dir.join("proposal.md");
-    if proposal.is_file() {
-        let text = read(&proposal)?;
-        if super::is_small(&text) || super::is_bug_proposal(&text) {
-            return Ok(State::Skipped);
-        }
+    if skipped(&c.dir)? {
+        return Ok(State::Skipped);
     }
     let path = c.dir.join(FILE);
     let text = match std::fs::read_to_string(&path) {

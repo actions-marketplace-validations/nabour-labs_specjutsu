@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 
 use crate::agent_loop::{classify_against_base, next, status};
-use crate::authoring::blocks;
+use crate::authoring::{approval, blocks};
 use crate::config::{self, Mode};
 use crate::gate::{Change, Classifier};
 use crate::git::Git;
@@ -381,13 +381,11 @@ fn approved_delta(root: &Path, spec_root: &str, rel: &str) -> Option<String> {
         return None;
     }
     let dir = root.join(spec_root).join("changes").join(name);
-    if !dir.join(crate::authoring::approval::FILE).is_file() {
+    if !dir.join(approval::FILE).is_file() {
         return None;
     }
-    if let Ok(text) = std::fs::read_to_string(dir.join("proposal.md")) {
-        if crate::authoring::is_small(&text) || crate::authoring::is_bug_proposal(&text) {
-            return None;
-        }
+    if approval::skipped(&dir).unwrap_or(false) {
+        return None;
     }
     Some(format!(
         "{name} is approved; changing its scenarios needs the user's approval again \
@@ -450,6 +448,7 @@ fn decide_with(
             named = None;
         }
     }
+    let mut active = None;
     let named = match named {
         Some(ids) => ids
             .iter()
@@ -457,11 +456,12 @@ fn decide_with(
             .cloned()
             .collect(),
         None => {
-            let Some((_, task)) = next::pick(&spec_root, None)? else {
+            let Some((change, task)) = next::pick(&spec_root, None)? else {
                 return Ok(Decision::Warn(vec![
                     "no active task gates this edit; run `sj next` to see the task".to_string(),
                 ]));
             };
+            active = Some(change);
             blocks::task_ids(&task.text)
         }
     };
@@ -499,7 +499,7 @@ fn decide_with(
             });
         }
     }
-    let reasons: Vec<String> = unknown
+    let mut reasons: Vec<String> = unknown
         .iter()
         .map(|id| format!("no scenario {id}"))
         .chain(
@@ -508,6 +508,17 @@ fn decide_with(
                 .map(|id| format!("write a failing test for {id} first (sj test {id})")),
         )
         .collect();
+    // With every red run in place, the active change's specs must still match its approval
+    // (ADAPT-123). Only that change is read.
+    if let (true, Some(change)) = (reasons.is_empty(), &active) {
+        if let approval::State::Changed { differences, .. } = approval::state(change)? {
+            reasons.push(format!(
+                "specs changed since approval: {}; ask the user, then sj spec approve {}",
+                differences.join(", "),
+                change.name
+            ));
+        }
+    }
     Ok(match (reasons.is_empty(), config.mode) {
         (true, _) => Decision::Allow,
         (false, Mode::Advisory) => Decision::Warn(reasons),
