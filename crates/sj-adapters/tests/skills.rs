@@ -3925,16 +3925,21 @@ fn skill_124_the_brief_asks_for_approval_once_with_the_full_scenarios() {
         &["scenarios change", "ask again", "mark", "what changed"],
     );
 
-    // A one-scenario fix skips it; one that grows drops `Size: small` and asks.
-    assert_item_with(
-        "feature-brief.md",
-        text,
-        &["one-scenario fix", "skip", "approv"],
+    // A one-scenario fix skips it; one that grows drops `Size: small` and asks. Each in one
+    // sentence: the fix path also says "task" and names the approval twice.
+    let flat = flat_lower(text);
+    let says = |words: &[&str]| {
+        sentences_of(&flat)
+            .iter()
+            .any(|s| words.iter().all(|w| s.contains(w)))
+    };
+    assert!(
+        says(&["one-scenario fix", "skips the approval"]),
+        "no sentence says a one-scenario fix skips the approval:\n{text}"
     );
-    assert_item_with(
-        "feature-brief.md",
-        text,
-        &["grows", "drop", "`Size: small`", "ask", "approv"],
+    assert!(
+        says(&["grows", "drop", "`size: small`", "ask for approval"]),
+        "no sentence says a fix that grows drops `Size: small` and asks for approval:\n{text}"
     );
 }
 
