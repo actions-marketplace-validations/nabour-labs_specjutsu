@@ -99,7 +99,9 @@ fn conf_082_a_model_that_is_not_a_model_name_is_an_error() {
         "specjutsu.toml: orchestrate.model must be a model name or alias, got \"opus 5\""
     );
     assert_eq!(
-        err_text(&format!("{SCHEMA_ONLY}\n[orchestrate]\nfeature_model = 5\n")),
+        err_text(&format!(
+            "{SCHEMA_ONLY}\n[orchestrate]\nfeature_model = 5\n"
+        )),
         "specjutsu.toml: orchestrate.feature_model must be a model name or alias, got 5"
     );
 }
