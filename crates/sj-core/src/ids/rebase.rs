@@ -31,6 +31,9 @@ pub struct Renumbered {
     /// The tests whose links moved to the new ID, as (file relative to the root, test name)
     /// (LEDGER-025, LEDGER-027).
     pub tests: Vec<(PathBuf, String)>,
+    /// Each line that still names the old ID after the edits and isn't the base tip's, as (file
+    /// relative to the root, line): left as it is, since it may mean the base's scenario (IDS-061).
+    pub still_names: Vec<(String, usize)>,
 }
 
 /// What `sj ids rebase` would do: the IDs it renumbers and the files' new contents, written
@@ -240,6 +243,7 @@ pub fn rebase(
             changed: Vec::new(),
             not_renumbered: Vec::new(),
             tests: Vec::new(),
+            still_names: Vec::new(),
         });
     }
     let test_links = if out.is_empty() {
@@ -274,11 +278,58 @@ pub fn rebase(
         r.not_renumbered = tests.not_renumbered;
         r.tests = tests.moved;
     }
+    if !out.is_empty() {
+        find_still_named(&mut out, &edits, root, &git, &base_sha)?;
+    }
     Ok(RebasePlan {
         renumbered: out,
         root: root.to_path_buf(),
         edits,
     })
+}
+
+/// Fill each renumber's `still_names` from the files git tracks or would track, read as `edits`
+/// leaves them. Links, binary files and files that can't be read are skipped, and so are
+/// specjutsu's own: the ledger names old IDs by design.
+fn find_still_named(
+    renumbered: &mut [Renumbered],
+    edits: &Edits,
+    root: &Path,
+    git: &Git,
+    base_sha: &str,
+) -> Result<()> {
+    let words = renumbered
+        .iter()
+        .map(|r| Regex::new(&format!(r"\b{}\b", regex::escape(&r.from))))
+        .collect::<Result<Vec<_>, _>>()?;
+    for rel in git.files()? {
+        let path = root.join(&rel);
+        let is_file = std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file());
+        if !is_file || crate::config::is_own_file(&rel) {
+            continue;
+        }
+        let Ok(content) = edits.read(&path) else {
+            continue;
+        };
+        if content.contains('\0') || !words.iter().any(|w| w.is_match(&content)) {
+            continue;
+        }
+        // `lines` drops a `\r\n` too, so a checkout's line endings don't hide the base's line.
+        let base = git.show_blob(base_sha, &rel)?.map(|(_, bytes)| bytes);
+        let base = String::from_utf8_lossy(base.as_deref().unwrap_or_default());
+        let base_lines: BTreeSet<&str> = base.lines().collect();
+        for (i, line) in content.lines().enumerate() {
+            if base_lines.contains(line) {
+                continue;
+            }
+            for (r, word) in renumbered.iter_mut().zip(&words) {
+                if word.is_match(line) {
+                    r.still_names.push((rel.clone(), i + 1));
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The merge, rebase, git am, cherry-pick or revert in progress, if any (IDS-044, IDS-046,

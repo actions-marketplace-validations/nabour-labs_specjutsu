@@ -3229,6 +3229,9 @@ fn ids_rebase_cmd(
             let shown = file.display().to_string().replace('\\', "/");
             println!("  not renumbered: {shown}:{line} {test}");
         }
+        for (file, line) in &r.still_names {
+            println!("  still names {}: {file}:{line}", r.from);
+        }
     }
     if dry_run && !renumbered.is_empty() {
         return Ok(ExitCode::FAILURE);
