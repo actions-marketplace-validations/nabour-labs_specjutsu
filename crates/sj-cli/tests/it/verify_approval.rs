@@ -250,11 +250,11 @@ fn loop_208_advisory_mode_only_warns_about_a_changed_spec() {
 
 #[test]
 fn loop_209_small_and_bug_changes_skip_the_approval_check() {
-    let repo = Repo::with_lib("");
-    repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/\n");
-    set_mode(&repo, "strict");
-    repo.commit("config");
-    repo.branch("feature");
+    const CONTROL: &str =
+        "unapproved add-oauth-login (run sj spec approve add-oauth-login once the user agrees)";
+    // `add-oauth-login`, the control: an ordinary change with neither marker nor approval.
+    let repo = repo("strict", &[AUTH_005, AUTH_006], "AUTH-005, AUTH-006");
+    assert!(!repo.path().join(CHANGE).join("approval").exists());
 
     // `fix-rounding`, as `sj spec new --bug` scaffolds it: a reproduction and a keep scenario.
     let bug = "openspec/changes/fix-rounding";
@@ -321,6 +321,11 @@ fn loop_209_small_and_bug_changes_skip_the_approval_check() {
             out.all
         );
     }
+    assert!(
+        out.all.lines().any(|l| l.trim() == CONTROL),
+        "no `{CONTROL}` line for the control change:\n{}",
+        out.all
+    );
 }
 
 #[test]
