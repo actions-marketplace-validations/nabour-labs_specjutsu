@@ -26,3 +26,7 @@ distribution = "DIST"
 # Files that parallel changes may both edit. Uncomment once the installed `sj` knows `[overlap]`.
 # [overlap]
 # shared = ["CHANGELOG.md"]
+
+# The implementer only makes red tests green; the reviewers check its work (add-sj-retro retro).
+[models]
+implement = { model = "claude-sonnet-5-5", effort = "medium" }

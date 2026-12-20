@@ -2,7 +2,8 @@
 name: sj-implement
 description: specjutsu implementer. Makes one task's red tests pass without editing them and commits feat(<ID>): green. Dispatched by sj-apply.
 tools: Read, Grep, Glob, Edit, Write, Bash, Skill, Monitor, TaskStop
-model: inherit
+model: claude-sonnet-5-5
+effort: medium
 ---
 
 # specjutsu implementer
@@ -19,4 +20,4 @@ change folder no further than it says.
 - Don't change scenarios or tasks.md, start subagents, or run `sj task done`.
 - Never wait on a command with `sleep`: run it in the foreground with a timeout long enough,
   or in the background and wait for it to finish.
-<!-- specjutsu:generated 5f16a97e41150263 -->
+<!-- specjutsu:generated 86aa68d614583f23 -->
