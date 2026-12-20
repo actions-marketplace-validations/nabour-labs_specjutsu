@@ -1268,7 +1268,7 @@ It may also set the model per stage of the skill chain and when changes are
 reviewed, in `[models]` and `[review]`; see [Models per stage](#models-per-stage). `[orchestrate]`
 holds `sj-orchestrate`'s settings: usage recording, off by default, and the model its own
 session and its feature sessions run on. `[overlap]` lists the files that parallel changes may
-both edit; see `sj status --worktrees` under [The agent loop](#the-agent-loop).
+both edit; see `sj status --worktrees` under [The agent loop](#the-agent-loop-1).
 
 Nobody should write it by hand. `sj init` writes it for a new project. `sj adopt`
 reads an existing one's manifests (Cargo, pnpm, npm and yarn workspaces,
@@ -2298,8 +2298,8 @@ takes `--json`, except `sj task done`.
   ```
 
   It prints `no overlap with planned` when there is no `overlap` line. The `no Files:` and
-  `changed files not compared` lines still follow, and that all-clear doesn't cover the changes
-  they name. `--planned` needs `--worktrees` and can't be combined with `--json`.
+  `changed files not compared` lines still follow, and the all-clear may miss files of the changes
+  or worktrees they name (of every worktree, for `no base`). `--planned` needs `--worktrees` and can't be combined with `--json`.
 
   `--worktrees --json` prints one object:
 
