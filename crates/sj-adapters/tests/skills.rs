@@ -3530,3 +3530,45 @@ fn skill_103_sj_apply_stops_on_an_unapproved_or_changed_spec() {
          yes:\n{text}"
     );
 }
+
+// spec: SKILL-104
+#[test]
+fn skill_104_both_blocks_put_approval_in_the_lifecycle() {
+    let blocks = [
+        (
+            "CLAUDE.block.md",
+            sj_adapters::claude::BLOCK_BODY,
+            "sj-clarify → approve → sj-apply",
+        ),
+        (
+            "AGENTS.block.md",
+            sj_adapters::agents_md::BLOCK_BODY,
+            "clarify → approve → tests",
+        ),
+    ];
+    for (name, text, lifecycle) in blocks {
+        let lifecycle_line = text
+            .lines()
+            .find(|l| l.contains("ifecycle"))
+            .unwrap_or_else(|| panic!("{name} has no lifecycle line:\n{text}"));
+        assert!(
+            lifecycle_line.contains(lifecycle),
+            "{name}'s lifecycle line lacks `{lifecycle}`: {lifecycle_line}"
+        );
+        let approve = items(text).into_iter().map(|(_, item)| item).find(|item| {
+            let flat = flat_lower(item);
+            flat.contains("sj spec approve <change>")
+                && flat.contains("user")
+                && (flat.contains("agree") || flat.contains("yes"))
+        });
+        assert!(
+            approve.is_some(),
+            "{name} has no line naming `sj spec approve <change>` and the user agreeing:\n{text}"
+        );
+        assert!(
+            text.len() <= 1200,
+            "{name} is {} bytes, over 1,200",
+            text.len()
+        );
+    }
+}
