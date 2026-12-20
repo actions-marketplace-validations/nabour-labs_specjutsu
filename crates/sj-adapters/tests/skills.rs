@@ -2907,10 +2907,17 @@ fn skill_078_the_batch_record_and_a_fresh_session_per_batch() {
         missing.is_empty(),
         "sj-orchestrate lacks {missing:?}:\n{text}"
     );
-    let (_, own) = items(text)
+    let end = section(text, "end of the batch")
+        .unwrap_or_else(|| panic!("sj-orchestrate has no `## End of the batch` section:\n{text}"));
+    let (_, own) = items(end)
         .into_iter()
         .find(|(_, item)| item.contains(NAMES[0]))
-        .unwrap_or_else(|| panic!("sj-orchestrate has no step naming {}:\n{text}", NAMES[0]));
+        .unwrap_or_else(|| {
+            panic!(
+                "sj-orchestrate's End of the batch section has no step naming {}:\n{end}",
+                NAMES[0]
+            )
+        });
     assert!(
         own.contains(USAGE_ON),
         "the end-of-batch usage step does not run only under {USAGE_ON}: {own}"
