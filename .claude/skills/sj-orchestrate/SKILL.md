@@ -88,7 +88,7 @@ Each feature session message has one tag and wakes you.
 ## Feature done
 
 1. Check the PR merged (`gh pr view --json state`) and pull the default branch.
-2. Run the retro in `retro.md`.
+2. Run `sj-retro` on the change.
 3. If `usage = true`, follow `usage.md`: `sj usage --json --session`, with `--branch` for
    each branch the `DONE` message names.
 4. Archive the session (`archive_session`).
@@ -112,4 +112,4 @@ session for each batch (every event re-reads the conversation), then stop.
 - Never merge a PR that is not green. Never release or deploy.
 - Send out-of-scope findings to the feature that owns the area, or to the user.
 - One line per event; summaries only when asked or at the end.
-<!-- specjutsu:generated b3ba7512ab52bf5a -->
+<!-- specjutsu:generated 941b85ee87c13bd7 -->
