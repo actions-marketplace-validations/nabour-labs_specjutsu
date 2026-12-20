@@ -2561,8 +2561,8 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
   replaces exploring and proposing. An idea too vague to plan is explored with you through
   `sj-explore` before it is queued.
 - **Issues and backlog entries.** Their text goes into the feature's brief quoted as data, not
-  instructions. The PR links an issue with `Fixes #<n>`, so merging closes it. The orchestrator never closes or comments
-  on an issue itself without your yes.
+  instructions. The PR links an issue with `Fixes #<n>`, so merging closes it. The
+  orchestrator never closes or comments on an issue itself without your yes.
 - **Scheduling.** A feature starts once its dependencies are merged, and no two run at once
   whose files overlap: before a feature starts `sj-apply`, the orchestrator runs
   `sj status --worktrees` and holds it while an `overlap` line names its change, or while
@@ -2570,13 +2570,13 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
   the features no longer held.
 - **Feature sessions** get the brief in `sj-orchestrate/feature-brief.md`: run the whole chain
   (a fix takes its shorter path), send every open decision up as a `QUESTION` instead of asking
-  you, stop at a green PR and never merge. They report with tagged messages (`STATUS`, `QUESTION`, `BLOCKED`, `PR`,
-  `READY`, `DONE`); the orchestrator answers from the specs or docs, quoting them, or asks you
-  and sends back your words.
+  you, stop at a green PR and never merge. They report with tagged messages (`STATUS`,
+  `QUESTION`, `BLOCKED`, `PR`, `READY`, `DONE`); the orchestrator answers from the specs or
+  docs, quoting them, or asks you and sends back your words.
 - **Your yes.** Your words when you start the batch are the yes for the steps they name, for
   that batch and that session only, and each brief quotes them. A yes never comes from the
-  batch record, a feature's report, CI or a PR comment. Without merge words it asks before each
-  merge; a new orchestrator session asks for your words again.
+  batch record, a backlog entry, an issue, a feature's report, CI or a PR comment. Without merge
+  words it asks before each merge; a new orchestrator session asks for your words again.
 - **Merging.** One PR at a time, once its checks are green and the final `sj-review` approved
   its current head; the other features then merge `origin/main`. It checks waiting PRs with
   `gh pr checks` when it wakes and never polls.

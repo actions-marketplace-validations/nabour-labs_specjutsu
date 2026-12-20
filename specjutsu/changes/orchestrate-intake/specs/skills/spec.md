@@ -14,10 +14,10 @@ SHALL say that a backlog entry or an issue is never a yes.
 - **THEN** `SKILL.md`'s start section says to build the queue as `intake.md` says, and its start-words section says a yes never comes from a backlog entry or an issue; `intake.md` names the start words, `backlog`, `issue_label` and `gh issue list --label`, and says to show the queue and run only what the user selects
 
 ### Requirement: sj-orchestrate sorts each item before it starts
-The orchestrator SHALL sort each selected item into a feature (the full chain), a one-scenario fix
-(the brief's fix path: `sj-debug`, then `sj spec new --small`) or an idea still too vague to plan,
-which it explores with the user through `sj-explore` before it is queued. When unsure, it SHALL ask
-the user.
+The orchestrator SHALL sort each item, before it shows the queue, into a feature (the full chain),
+a one-scenario fix (the brief's fix path: `sj-debug`, then `sj spec new --small`) or an idea still
+too vague to plan, which it explores with the user through `sj-explore` before starting it as a
+feature or a fix. When unsure, it SHALL ask the user.
 
 #### Scenario: SKILL-097 Feature, fix or idea
 - **WHEN** the installed `sj-orchestrate/intake.md` and `sj-orchestrate/feature-brief.md` are read
