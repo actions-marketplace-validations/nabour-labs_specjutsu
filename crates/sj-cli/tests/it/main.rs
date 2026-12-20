@@ -48,6 +48,7 @@ mod gate_suite_drift;
 mod gate_test_drift;
 mod git_hook;
 mod hook_antigravity;
+mod hook_approval;
 mod hook_check_edit;
 mod hook_cmd;
 mod hook_codex;
