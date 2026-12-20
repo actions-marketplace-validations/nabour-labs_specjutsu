@@ -23,6 +23,6 @@ Files: skills/sj-orchestrate/**, crates/sj-adapters/assets/skills/sj-orchestrate
 
 ## 5. Docs
 Files: README.md, site/manual.html, docs/skill-evals.md, CHANGELOG.md, specjutsu.toml
-- [ ] 5.1 README, site/manual.html and CHANGELOG: the overlap kinds, `[overlap] shared` and `--planned` (no-scenario: docs)
-- [ ] 5.2 docs/skill-evals.md: an eval where only shared files meet and both features run (no-scenario: docs)
-- [ ] 5.3 This repository's specjutsu.toml gets a commented `[overlap]` block (no-scenario: config)
+- [x] 5.1 README, site/manual.html and CHANGELOG: the overlap kinds, `[overlap] shared` and `--planned` (no-scenario: docs)
+- [x] 5.2 docs/skill-evals.md: an eval where only shared files meet and both features run (no-scenario: docs)
+- [x] 5.3 This repository's specjutsu.toml gets a commented `[overlap]` block (no-scenario: config)
