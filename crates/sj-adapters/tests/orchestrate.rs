@@ -94,10 +94,14 @@ fn adapt_116_shared_skills_and_other_tools_never_get_sj_orchestrate() {
         .filter(|n| n.starts_with("sj-"))
         .collect();
     shared.sort();
-    let mut ten: Vec<String> = claude::SKILLS.iter().map(|(n, _)| n.to_string()).collect();
-    ten.sort();
-    assert_eq!(ten.len(), 10);
-    assert_eq!(shared, ten, ".agents/skills holds the ten sj-* skills");
+    let mut eleven: Vec<String> = claude::SKILLS.iter().map(|(n, _)| n.to_string()).collect();
+    eleven.sort();
+    assert_eq!(eleven.len(), 11, "{eleven:?}");
+    assert_eq!(shared, eleven, ".agents/skills holds the eleven sj-* skills");
+    assert!(
+        shared.contains(&"sj-retro".to_string()),
+        ".agents/skills has no sj-retro: {shared:?}"
+    );
     assert!(!shared.contains(&"sj-orchestrate".to_string()));
 
     // No file outside `.claude/` names it. `CLAUDE.md` is Claude Code's own instruction
