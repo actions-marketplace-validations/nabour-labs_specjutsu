@@ -1,6 +1,7 @@
 //! `sj gate` for tests in a module of a test target
 //! (specjutsu/changes/module-test-targets).
 
+use crate::approved;
 use crate::support;
 
 use assert_cmd::Command;
@@ -30,7 +31,7 @@ fn run_gate(mut sj: Command, repo: &Repo) -> (Option<i32>, String) {
 }
 
 /// A branch that adds AUTH-004 with its test in `tests/it/auth.rs` and sets the lib to
-/// [`ADD_OK`], over a `main` whose lib is `base_lib`.
+/// [`ADD_OK`], over a `main` whose lib is `base_lib`. The change is approved.
 fn auth_004(base_lib: &str) -> Repo {
     let repo = Repo::with_lib(base_lib);
     repo.branch("feature");
@@ -38,6 +39,7 @@ fn auth_004(base_lib: &str) -> Repo {
     repo.write("src/lib.rs", ADD_OK);
     repo.write("tests/it/main.rs", "mod auth;\n");
     repo.write("tests/it/auth.rs", AUTH_TEST);
+    approved::approve(repo.path(), "auth");
     repo.commit("feat(AUTH-004): green");
     repo
 }
@@ -113,6 +115,7 @@ fn gate_127_only_the_tests_under_check_run_on_base() {
     repo.write("src/lib.rs", ADD_OK);
     repo.write("tests/it/main.rs", "mod auth;\nmod other;\n");
     repo.write("tests/it/auth.rs", AUTH_TEST);
+    approved::approve(repo.path(), "auth");
     repo.commit("feat(AUTH-004): green");
     let (code, out) = gate(&repo);
     let runs = std::fs::read_to_string(&marker).unwrap_or_default();
@@ -486,6 +489,7 @@ fn gate_133_a_declared_name_for_a_module_target_is_the_one_run_on_base() {
     repo.write("src/lib.rs", ADD_OK);
     repo.write("tests/it/main.rs", "mod auth;\n");
     repo.write("tests/it/auth.rs", AUTH_TEST);
+    approved::approve(repo.path(), "auth");
     repo.commit("feat(AUTH-004): green");
     let (code, _, out) = gate_failures(&repo, "never");
     assert_eq!(

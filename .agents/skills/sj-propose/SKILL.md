@@ -8,7 +8,7 @@ description: Use when a direction is agreed and needs to become a change — a p
 ## 1. Scaffold
 
 ```bash
-sj spec new <change-name>      # kebab-case, e.g. add-oauth-login
+sj spec new <change-name>  # kebab-case, e.g. add-oauth-login
 ```
 
 It prints `next <PREFIX>-<NNN>` per prefix: use those for new scenarios, never reuse an ID.
@@ -53,7 +53,7 @@ least one scenario:
 A scenario is one observable behaviour one test can prove, with concrete values,
 not "works correctly". Write questions you can't answer as `[NEEDS CLARIFICATION: …]`.
 
-When a behaviour must hold for every input, put a FOR ALL step before WHEN. Its tests must include a property test:
+When a behaviour must hold for every input, put a FOR ALL step before WHEN; its tests need a property test:
 
 ```markdown
 #### Scenario: PAY-020 Refund never exceeds the charge
@@ -101,25 +101,26 @@ Files: src/auth/**, tests/auth/**
   fallback order, a branch on an environment variable or flag. Give it a scenario, e.g. `the
   dev server prefers the export when both are set`. Plain docs, manifests and pure moves need none.
 - Every added or modified scenario is named by some task.
-- Give each group a `Files:` line of comma-separated globs its tasks may touch; the change
+- Give each group a `Files:` line: comma-separated globs its tasks may touch; the change
   folder and linked tests are always in scope. `sj next` shows it, and `sj watch` prints
   `⚠ out of scope` for other edits.
-- Mark `[P]` on tasks that can run in parallel with neighbours.
+- Mark `[P]` on tasks that can run beside neighbours.
   `sj next --parallel` confirms their tests don't share files.
-- Order tasks so each builds on finished work.
+- Order tasks so each builds on done work.
 
-Once the scenarios are written, a cheaper model or subagent can draft tasks.md.
+A cheaper model or subagent can draft tasks.md from the scenarios.
 
 ## 6. Check it
 
 ```bash
-sj spec validate <change>      # format, IDs, WHEN/THEN, SHALL, deltas, tasks
-sj spec check <change>         # uncovered scenarios, unknown IDs, open questions
+sj spec validate <change>  # format, IDs, WHEN/THEN, SHALL, deltas, tasks
+sj spec check <change>     # uncovered scenarios, unknown IDs, open questions
 ```
 
-Fix everything they report. Both must be clean before you hand the change back, except
-`clarify` lines, which go to `sj-clarify` with the user. Then show the user the proposal and
-scenario list (`sj status <change>`), not the whole folder.
+Fix what they report until both are clean, except `clarify` lines, which go to `sj-clarify`
+with the user. Show the user the proposal and scenarios (`sj status <change>`), not the
+folder, and ask them to approve. On their yes, run `sj spec approve <change>`,
+never on your own judgment. Small and bug changes skip it.
 
 ## From existing tests
 
@@ -133,9 +134,9 @@ sj spec infer <paths> [--capability <name>] --write
   `spec:` comment above each test.
 - Each scenario has a WHEN and THEN drafted from its test and a `[NEEDS CLARIFICATION:
   confirm the drafted steps — see <file>:<line>]` line. Check the draft against the
-  test, reword it with the test's values, then remove the line. Replace
+  test, reword it with its values, then remove the line. Replace
   any step left as a marker. Rename weak headings.
 - Run `sj spec check <change>` until no `clarify` lines remain, answering from the
   test, not with sj-clarify. The scenarios are `[keep]`: don't change the test bodies.
   Then `sj task done <change> all` closes every task.
-<!-- specjutsu:generated ea9de8162b13e0db -->
+<!-- specjutsu:generated d5c95d537c079ae3 -->

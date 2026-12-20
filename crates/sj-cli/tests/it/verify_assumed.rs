@@ -1,6 +1,7 @@
 //! LOOP-055, LOOP-056, LOOP-058 (specjutsu/changes/assumed-contracts): `sj verify` warns about
 //! assumed scenarios without counting them as problems.
 
+use crate::approved;
 use crate::support;
 
 use std::path::Path;
@@ -97,6 +98,7 @@ fn loop_055_verify_warns_about_an_assumed_scenario_and_still_passes() {
         &spec,
         "Feed (MYOS-001, MYOS-003)",
     );
+    approved::approve(repo.path(), "add-myos-feed");
     prove(
         &repo,
         "tests/feed.rs",

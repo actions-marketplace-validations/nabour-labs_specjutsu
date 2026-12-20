@@ -1,6 +1,7 @@
 //! LOOP-080, LOOP-082, LOOP-085, LOOP-086, LOOP-087, LOOP-088 (specjutsu/changes/prove-red-against-base-source): an `sj test`
 //! red run counts only when the branch's changed source files still matched the merge-base.
 
+use crate::approved;
 use crate::support;
 
 use assert_cmd::Command;
@@ -42,6 +43,7 @@ fn branch_with_auth_006_red_only_after_source_changed(tasks: &str) -> Repo {
         ],
     );
     repo.write("openspec/changes/auth/tasks.md", tasks);
+    approved::approve(repo.path(), "auth");
     repo.write(
         "tests/auth.rs",
         "#[test]\nfn auth_006_rejects_expired() {\n    assert!(!demo::auth::refresh(0));\n}\n\n\
@@ -377,20 +379,29 @@ fn loop_087_a_keep_scenario_archived_on_the_branch_still_covers_a_source_change(
     );
     repo.write(
         "openspec/specs/web/spec.md",
-        &format!("# Web\n\n{}", web("[keep] ")),
+        &format!("# Web\n\n## Requirements\n\n{}", web("[keep] ")),
     );
     repo.commit("chore: web");
 
     // The branch archives a change that keeps WEB-002, which drops the marker from `specs/`
     // (GATE-079), adds a test for it with only passed records, and edits `src/lib.rs`.
+    // The change is approved while open, then archived, as `sj spec approve` leaves it (GATE-191).
     repo.branch("feature");
     repo.write(
-        "openspec/changes/archive/2026-01-01-keep-web/specs/web/spec.md",
+        "openspec/changes/keep-web/specs/web/spec.md",
         &format!("## MODIFIED Requirements\n\n{}", web("[keep] ")),
     );
+    approved::approve(repo.path(), "keep-web");
+    std::fs::create_dir_all(repo.path().join("openspec/changes/archive")).unwrap();
+    std::fs::rename(
+        repo.path().join("openspec/changes/keep-web"),
+        repo.path()
+            .join("openspec/changes/archive/2026-01-01-keep-web"),
+    )
+    .unwrap();
     repo.write(
         "openspec/specs/web/spec.md",
-        &format!("# Web\n\n{}", web("")),
+        &format!("# Web\n\n## Requirements\n\n{}", web("")),
     );
     repo.write(
         "tests/web.rs",
@@ -433,6 +444,7 @@ fn loop_088_on_the_default_branch_a_red_run_after_a_source_edit_still_counts() {
         "openspec/changes/auth/tasks.md",
         "- [ ] 1.1 Reject expired tokens (AUTH-006)\n",
     );
+    approved::approve(repo.path(), "auth");
     repo.write(
         "tests/auth.rs",
         "#[test]\nfn auth_006_rejects_expired() {\n    assert!(!demo::auth::refresh(0));\n}\n",

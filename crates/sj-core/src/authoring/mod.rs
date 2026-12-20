@@ -1,5 +1,6 @@
 //! `sj spec`: create, list, validate, check and archive spec changes.
 
+pub mod approval;
 pub mod archive;
 pub mod blocks;
 pub mod check;
@@ -53,6 +54,32 @@ pub fn find_change(spec_root: &Path, name: &str) -> Result<Change> {
         name: name.to_string(),
         dir,
     })
+}
+
+/// The newest folder `changes/archive/<YYYY-MM-DD>-<name>/`, newest by the date prefix, then by
+/// folder name (SPEC-117).
+pub fn find_archived_change(spec_root: &Path, name: &str) -> Result<Option<Change>> {
+    let dir = spec_root.join("changes").join("archive");
+    if !dir.is_dir() {
+        return Ok(None);
+    }
+    let mut folders: Vec<String> = std::fs::read_dir(&dir)
+        .with_context(|| format!("cannot read {}", dir.display()))?
+        .filter_map(|e| e.ok())
+        .filter(|e| e.path().is_dir())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|f| {
+            f.get(..11).is_some_and(|date| {
+                date.ends_with('-')
+                    && chrono::NaiveDate::parse_from_str(&date[..10], "%Y-%m-%d").is_ok()
+            }) && f.get(11..) == Some(name)
+        })
+        .collect();
+    folders.sort();
+    Ok(folders.pop().map(|f| Change {
+        name: name.to_string(),
+        dir: dir.join(f),
+    }))
 }
 
 /// Every `spec.md` under `dir`, sorted, recursively.
