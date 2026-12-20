@@ -1,4 +1,4 @@
-//! GATE-190..GATE-192 (specjutsu/changes/spec-approval): `sj gate --base` checks the
+//! GATE-190..GATE-192, SPEC-117 (specjutsu/changes/spec-approval): `sj gate --base` checks the
 //! approval of every open change at head the way `sj verify` does.
 
 use crate::support;
@@ -178,4 +178,65 @@ fn gate_191_a_change_archived_on_the_branch_is_still_checked() {
         out.all
     );
     assert_eq!(out.code, Some(1), "{}", out.all);
+}
+
+/// The hash recorded for `id` in an approval file's `<ID> <hash>` lines.
+fn approval_hash(text: &str, id: &str) -> Option<String> {
+    text.lines().find_map(|l| {
+        let mut parts = l.split(' ');
+        (parts.next() == Some(id))
+            .then(|| parts.next().map(str::to_string))
+            .flatten()
+    })
+}
+
+#[test]
+fn spec_117_an_archived_change_can_be_approved_again() {
+    const ARCHIVED: &str = "openspec/changes/archive/2026-12-19-add-oauth-login";
+    let repo = feature("guided", true);
+    let edited = delta(&[AUTH_005, &AUTH_006.replace("is 200", "is 2xx")]);
+    repo.write(&format!("{CHANGE}/specs/auth/spec.md"), &edited);
+    repo.write(
+        &format!("{CHANGE}/tasks.md"),
+        "# Tasks\n\n- [x] 1.1 OAuth login (AUTH-005, AUTH-006)\n",
+    );
+    repo.commit("spec: edit AUTH-006");
+    sj(repo.path(), &["spec", "archive", "add-oauth-login"])
+        .assert()
+        .success();
+    let approval = repo.path().join(ARCHIVED).join("approval");
+    assert!(approval.is_file());
+    repo.commit("spec: archive add-oauth-login");
+
+    let archived_spec =
+        std::fs::read_to_string(repo.path().join(ARCHIVED).join("specs/auth/spec.md")).unwrap();
+    let new_006 = sj_core::authoring::approval::scenario_hashes(&archived_spec)
+        .into_iter()
+        .find(|(id, _)| id == "AUTH-006")
+        .map(|(_, h)| h)
+        .unwrap();
+    let before = std::fs::read_to_string(&approval).unwrap();
+    assert_ne!(
+        approval_hash(&before, "AUTH-006").as_deref(),
+        Some(new_006.as_str()),
+        "the archived approval already matches AUTH-006:\n{before}"
+    );
+
+    let out = sj(repo.path(), &["spec", "approve", "add-oauth-login"])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let all = format!("{stdout}{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(
+        stdout, "modified AUTH-006\napproved add-oauth-login: 2 scenarios\n",
+        "{all}"
+    );
+    assert_eq!(out.status.code(), Some(0), "{all}");
+
+    let after = std::fs::read_to_string(&approval).unwrap();
+    assert_eq!(
+        approval_hash(&after, "AUTH-006").as_deref(),
+        Some(new_006.as_str()),
+        "{after}"
+    );
 }
