@@ -367,6 +367,34 @@ pub fn message_ids(message: &str) -> Option<Vec<String>> {
     Some(ids)
 }
 
+/// The warning for an edit to `rel`, a delta spec under `<spec_root>/changes/<change>/specs/`
+/// of an open change that has an approval file and needs one (ADAPT-122). Only that change's
+/// proposal and approval file are read.
+fn approved_delta(root: &Path, spec_root: &str, rel: &str) -> Option<String> {
+    let spec_root = spec_root.trim_end_matches('/');
+    let changes = match spec_root {
+        "" | "." => "changes/".to_string(),
+        s => format!("{}/changes/", s.trim_start_matches("./")),
+    };
+    let (name, rest) = rel.strip_prefix(&changes)?.split_once('/')?;
+    if name == "archive" || !rest.starts_with("specs/") {
+        return None;
+    }
+    let dir = root.join(spec_root).join("changes").join(name);
+    if !dir.join(crate::authoring::approval::FILE).is_file() {
+        return None;
+    }
+    if let Ok(text) = std::fs::read_to_string(dir.join("proposal.md")) {
+        if crate::authoring::is_small(&text) || crate::authoring::is_bug_proposal(&text) {
+            return None;
+        }
+    }
+    Some(format!(
+        "{name} is approved; changing its scenarios needs the user's approval again \
+         (sj spec approve {name})"
+    ))
+}
+
 fn decide_with(
     root: &Path,
     target: &str,
@@ -393,6 +421,9 @@ fn decide_with(
         return Ok(Decision::Allow);
     };
     let rel = rel.to_string_lossy().replace('\\', "/");
+    if let Some(reason) = approved_delta(root, &config.spec_root, &rel) {
+        return Ok(Decision::Warn(vec![reason]));
+    }
     let classifier = classifier(root, &config, &config.spec_root)?;
     if !classifier.is_impl(&rel) {
         return Ok(Decision::Allow);
