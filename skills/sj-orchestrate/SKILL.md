@@ -22,7 +22,7 @@ main checkout on the default branch, in the desktop app, for its session tools.
    it each time you wake.
 3. Read the batch record; run `sj status` and `sj status --worktrees`. List the linked
    sessions (`list_sessions` with `linked: true`). A feature whose session is gone goes back
-   to waiting, unless its PR merged: it is finished, run "Feature done".
+   to waiting, unless its PR merged (it is finished): run "Feature done".
    If it left a worktree and a `spec/<feature>` branch, remove the worktree, then name the
    branch in its brief to reuse, or delete it.
 4. Build the queue as `intake.md` says. Report briefly: done, in flight, next up.
@@ -62,7 +62,8 @@ Each feature session message has one tag and wakes you.
 - `STATUS`: record it. Tell the user only on a stage change.
 - `QUESTION`: answer it yourself only from the specs or docs, never a yes to an outward
   action, and quote the passage. Otherwise ask the user and answer quoting the user's
-  words.
+  words. An approval question always goes to the user with the scenarios as sent; start
+  words are never that yes.
 - `BLOCKED` (an account, a key): ask the user. It frees the slot.
 - `PR`: bind the PR (`bind_pr`) and turn on the PR monitor with Auto-fix (`set_monitor`).
   Both act on your session: forward each CI or review event to the feature session
@@ -81,8 +82,8 @@ Each feature session message has one tag and wakes you.
   `--rebase`), without `--delete-branch`: it fails while the branch is in a worktree.
   Delete the remote branch separately (`git push origin --delete <branch>`).
 - Send `MERGED` to the feature. Ask other running sessions to merge `origin/main`.
-- Auto-fix doesn't wake you on green checks. Each time you wake, run `gh pr checks` on PRs
-  waiting to merge. Don't poll.
+- Auto-fix doesn't wake you on green checks. Each time you wake, run `gh pr checks` on
+  waiting PRs. Don't poll.
 
 ## Feature done
 
