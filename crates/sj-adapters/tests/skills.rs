@@ -4,7 +4,7 @@ use std::path::Path;
 
 use sj_adapters::skills::{self, Problem};
 
-const SKILLS: [&str; 10] = [
+const SKILLS: [&str; 11] = [
     "sj-explore",
     "sj-propose",
     "sj-clarify",
@@ -14,6 +14,7 @@ const SKILLS: [&str; 10] = [
     "sj-review",
     "sj-verify",
     "sj-finish",
+    "sj-retro",
     "sj-onboard",
 ];
 

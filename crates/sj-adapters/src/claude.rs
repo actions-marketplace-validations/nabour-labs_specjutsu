@@ -16,7 +16,7 @@ pub const END: &str = "<!-- specjutsu:end -->";
 pub const BLOCK_BODY: &str = include_str!("../assets/claude/CLAUDE.block.md");
 
 /// The skills, as (name, source text).
-pub const SKILLS: [(&str, &str); 10] = [
+pub const SKILLS: [(&str, &str); 11] = [
     (
         "sj-explore",
         include_str!("../assets/skills/sj-explore/SKILL.md"),
@@ -52,6 +52,10 @@ pub const SKILLS: [(&str, &str); 10] = [
     (
         "sj-finish",
         include_str!("../assets/skills/sj-finish/SKILL.md"),
+    ),
+    (
+        "sj-retro",
+        include_str!("../assets/skills/sj-retro/SKILL.md"),
     ),
     (
         "sj-onboard",
