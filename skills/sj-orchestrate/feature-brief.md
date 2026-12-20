@@ -18,8 +18,9 @@ way.
   `QUESTION`.
 - Expected files: `<the paths it should touch>`. Stay inside them; tell the orchestrator before
   touching anything else.
-- Start: `<now, or on go>`. If it says `on go`, send `STATUS <feature> started`, end your
-  turn, and start the chain only when the orchestrator sends go.
+- Start: `<now, unless model.md says on go>`. If it says `on go`, send
+  `STATUS <feature> started`, end your turn, and start the chain only when the orchestrator
+  sends go.
 
 ## The user's start words
 

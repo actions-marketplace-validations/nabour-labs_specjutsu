@@ -18,8 +18,9 @@ way.
   `QUESTION`.
 - Expected files: `<the paths it should touch>`. Stay inside them; tell the orchestrator before
   touching anything else.
-- Start: `<now, or on go>`. If it says `on go`, send `STATUS <feature> started`, end your
-  turn, and start the chain only when the orchestrator sends go.
+- Start: `<now, unless model.md says on go>`. If it says `on go`, send
+  `STATUS <feature> started`, end your turn, and start the chain only when the orchestrator
+  sends go.
 
 ## The user's start words
 
@@ -93,4 +94,4 @@ or deploy.
 Stop the servers and background processes you started, by their id. Then send `DONE` with the
 PR and every branch you used, helper branches included. Don't archive your own session: the
 orchestrator records your usage first and archives it.
-<!-- specjutsu:generated d46865b8b1e7cfae -->
+<!-- specjutsu:generated 05dc46cbb00b6be5 -->
