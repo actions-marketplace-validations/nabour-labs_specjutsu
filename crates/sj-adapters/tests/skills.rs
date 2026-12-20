@@ -3819,6 +3819,140 @@ fn skill_122_a_feature_started_on_go_waits_for_it() {
     );
 }
 
+/// Whether `text` says "not before" or "never before".
+fn says_not_before(text: &str) -> bool {
+    let flat = flat_lower(text);
+    let words = flat_words(&flat);
+    words
+        .windows(2)
+        .any(|pair| matches!(pair[0].1, "not" | "never") && pair[1].1 == "before")
+}
+
+/// Whether a sentence of `text` that is not about a refused switch sends go, so "still send
+/// go" after a refusal does not stand in for the go itself.
+fn sends_go_outside_a_refusal(text: &str) -> bool {
+    flat_lower(text)
+        .split(". ")
+        .any(|sentence| !sentence.contains("refus") && !go_sends(sentence).is_empty())
+}
+
+/// The `## ` section of `model.md` on the feature sessions.
+fn model_feature_part() -> &'static str {
+    let text = orchestrate_model();
+    section(text, "feature")
+        .unwrap_or_else(|| panic!("model.md has no `## ` section on the feature sessions:\n{text}"))
+}
+
+// spec: SKILL-123
+#[test]
+fn skill_123_go_waits_for_the_features_started_message() {
+    const STARTED: &str = "`STATUS <feature> started`";
+    const TOOLS: [&str; 2] = ["`set_session_model`", "`set_session_effort`"];
+    let part = model_feature_part();
+    // The step on the started message: when it arrives, go is sent, and not before.
+    let (step_at, _) = items(part)
+        .into_iter()
+        .find(|(_, item)| {
+            item.contains(STARTED) && sends_go_outside_a_refusal(item) && says_not_before(item)
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "the feature-session part of model.md has no step that names {STARTED}, sends \
+                 go in a sentence that is not about a refusal, and says \"not before\":\n{part}"
+            )
+        });
+    // The model and the effort are set when that message arrives too: both tools are named
+    // in that step or after it, and nowhere before it. A session that gets its model
+    // straight after `start_session` may still be in its first turn.
+    for tool in TOOLS {
+        let at = part.find(tool).unwrap_or_else(|| {
+            panic!("the feature-session part of model.md does not name {tool}:\n{part}")
+        });
+        assert!(
+            at >= step_at,
+            "the feature-session part of model.md names {tool} before the step on {STARTED}, \
+             not in it or after it:\n{part}"
+        );
+    }
+    // The same holds for a session the user started from a card.
+    assert!(
+        items(part).into_iter().any(|(at, item)| {
+            at >= step_at && names_word(&item, "user") && lacks(&item, &["from a card"]).is_empty()
+        }),
+        "the feature-session part of model.md does not say, in the step on {STARTED} or after \
+         it, that this holds for a session the user started from a card:\n{part}"
+    );
+}
+
+// spec: SKILL-124
+#[test]
+fn skill_124_the_briefs_start_line_is_now_unless_model_md_says_on_go() {
+    let text = orchestrate_brief();
+    let start_line = items(text)
+        .into_iter()
+        .map(|(_, item)| item)
+        .find(|item| {
+            item.strip_prefix("- ")
+                .and_then(|rest| rest.split_once(':'))
+                .is_some_and(|(label, _)| label.to_lowercase().contains("start"))
+        })
+        .unwrap_or_else(|| panic!("feature-brief.md has no `- Start…: ` line:\n{text}"));
+    // The placeholder the orchestrator replaces: the first `<…>` of the line.
+    let placeholder = start_line
+        .split_once("`<")
+        .and_then(|(_, rest)| rest.split_once(">`"))
+        .map(|(inner, _)| inner)
+        .unwrap_or_else(|| {
+            panic!("the start line of feature-brief.md has no `<…>` placeholder:\n{start_line}")
+        });
+    // "now unless model.md says on go", in that order: `now` is the value an orchestrator
+    // that never reads `model.md` fills in.
+    let flat = flat_lower(placeholder);
+    let words = flat_words(&flat);
+    let word_at = |word: &str| words.iter().position(|(_, w)| *w == word);
+    let now = word_at("now").unwrap_or_else(|| {
+        panic!("the placeholder of the start line does not name `now`:\n{start_line}")
+    });
+    let unless = word_at("unless").unwrap_or_else(|| {
+        panic!("the placeholder of the start line does not say \"unless\":\n{start_line}")
+    });
+    let model_md = word_at("model.md").unwrap_or_else(|| {
+        panic!("the placeholder of the start line does not name `model.md`:\n{start_line}")
+    });
+    let on_go = words
+        .windows(2)
+        .position(|pair| pair[0].1 == "on" && pair[1].1 == "go")
+        .unwrap_or_else(|| {
+            panic!("the placeholder of the start line does not name `on go`:\n{start_line}")
+        });
+    assert!(
+        now < unless && unless < model_md && model_md < on_go,
+        "the placeholder of the start line does not say `now` unless `model.md` says `on go`, \
+         in that order:\n{start_line}"
+    );
+}
+
+// spec: SKILL-125
+#[test]
+fn skill_125_a_resume_applies_the_models_again() {
+    let text = orchestrate_model();
+    // A resume in a new session is a start: the orchestrator checks its own model again.
+    assert_item_with("model.md", text, &["resume in a new session", "is a start"]);
+    // On a resume, a feature the batch record shows at `started` has had neither its model
+    // nor its go. `started` counts in backticks, alone or at the end of the status message.
+    let part = model_feature_part();
+    assert!(
+        items(part).into_iter().any(|(_, item)| {
+            let flat = flat_lower(&item);
+            item.contains("started`")
+                && lacks(&item, &["resume", "batch record", "model"]).is_empty()
+                && !go_sends(&flat).is_empty()
+        }),
+        "the feature-session part of model.md has no step saying that on a resume a feature \
+         the batch record shows at `started` gets its model set and its go:\n{part}"
+    );
+}
+
 /// The shipped `SKILL.md` of `name`, as embedded in the crate.
 fn shipped_skill(name: &str) -> &'static str {
     sj_adapters::claude::SKILLS
