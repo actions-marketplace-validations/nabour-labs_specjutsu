@@ -3173,6 +3173,25 @@ fn skill_089_each_proposal_waits_for_its_own_yes() {
     );
 }
 
+// spec: SKILL-110
+#[test]
+fn skill_110_the_retro_reads_usage_and_pr_comments() {
+    const NAMES: [&str; 3] = ["sj usage <change> --json", "gh pr view", "--comments"];
+    let text = retro_skill();
+    let missing = lacks_exact(text, &NAMES);
+    assert!(missing.is_empty(), "sj-retro lacks {missing:?}:\n{text}");
+    assert_item_with("sj-retro", text, &["gh pr view", "--comments"]);
+    // No session found by `sj usage`: the retro goes on without usage.
+    assert_item_with("sj-retro", text, &["sj usage", "no session", "without usage"]);
+    // A `[models]` proposal cites the stage's tokens, or without usage that
+    // stage's review rounds or repeated reds.
+    assert_item_with(
+        "sj-retro",
+        text,
+        &["`[models]`", "tokens", "review rounds", "reds"],
+    );
+}
+
 /// Whitespace-flattened, lower-cased text with backticks and curly quotes as `"`.
 fn flatten_for_finish(text: &str) -> String {
     text.split_whitespace()
