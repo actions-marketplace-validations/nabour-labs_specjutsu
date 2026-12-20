@@ -2821,6 +2821,8 @@ fn skill_077_usage_is_recorded_before_the_session_is_archived() {
     // The usage step: one paragraph or list item naming all three.
     const USAGE: [&str; 3] = ["`sj usage", "--session", "--branch"];
     const EACH_BRANCH: &str = "each branch the `DONE` message names";
+    // The usage step runs only when the setting is on.
+    const USAGE_ON: &str = "`usage = true`";
     const ARCHIVE: &str = "archive the session";
     // The cleanup, each after the archive.
     const CLEANUP: [&str; 4] = [
@@ -2837,6 +2839,10 @@ fn skill_077_usage_is_recorded_before_the_session_is_archived() {
     assert!(
         flat_lower(&usage).contains(&flat_lower(EACH_BRANCH)),
         "the usage step does not say {EACH_BRANCH:?}: {usage}"
+    );
+    assert!(
+        usage.contains(USAGE_ON),
+        "the usage step does not run only under {USAGE_ON}: {usage}"
     );
     let archive_at = text
         .to_lowercase()
@@ -2872,7 +2878,11 @@ fn skill_078_the_batch_record_and_a_fresh_session_per_batch() {
         "state",
         "usage",
     ];
+    // Usage is kept per feature only when the setting is on.
+    const USAGE_IF_ON: &str = "usage (if on)";
     const NAMES: [&str; 1] = ["`sj usage --session`"];
+    // The orchestrator records its own usage only when the setting is on.
+    const USAGE_ON: &str = "`usage = true`";
     const PHRASES: [&str; 3] = [
         "end of the batch",
         "fresh orchestrator session",
@@ -2888,10 +2898,22 @@ fn skill_078_the_batch_record_and_a_fresh_session_per_batch() {
         missing.is_empty(),
         "the batch record's step lacks {missing:?}: {record}"
     );
+    assert!(
+        flat_lower(&record).contains(USAGE_IF_ON),
+        "the batch record's step does not keep usage only if on ({USAGE_IF_ON:?}): {record}"
+    );
     let missing = lacks_exact(text, &NAMES);
     assert!(
         missing.is_empty(),
         "sj-orchestrate lacks {missing:?}:\n{text}"
+    );
+    let (_, own) = items(text)
+        .into_iter()
+        .find(|(_, item)| item.contains(NAMES[0]))
+        .unwrap_or_else(|| panic!("sj-orchestrate has no step naming {}:\n{text}", NAMES[0]));
+    assert!(
+        own.contains(USAGE_ON),
+        "the end-of-batch usage step does not run only under {USAGE_ON}: {own}"
     );
     let missing = lacks(text, &PHRASES);
     assert!(
