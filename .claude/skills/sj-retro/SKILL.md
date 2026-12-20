@@ -71,4 +71,16 @@ Commit that file and the approved changes on their own branch, for a follow-up P
 before the push and again before opening the PR, as `sj-finish` does.
 
 When there is nothing to record or apply, make no branch and no file.
-<!-- specjutsu:generated 6ca073a58f8960ae -->
+
+## In a batch
+
+For a feature in a batch with a batch record:
+
+- Read the feature's `QUESTION`, `BLOCKED` and `note:` messages (`STATUS <feature> note: …`)
+  in the batch record.
+- Read the ledger with `sj ledger --root <feature worktree>`. Don't edit the feature's
+  worktree.
+- Write unanswered proposals and issue-ready reports to the batch record, not to an archive
+  file.
+- In a batch, run `sj usage` only when `[orchestrate]` has `usage = true`.
+<!-- specjutsu:generated 7bbde6a0d50f81e7 -->
