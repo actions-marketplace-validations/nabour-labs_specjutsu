@@ -682,3 +682,141 @@ fn loop_215_changed_files_no_files_line_lists_are_named() {
         "a changed line names src/a.rs:\n{text}"
     );
 }
+
+/// Commits the open change `name` in its worktree `root`, then archives it as `sj archive`
+/// leaves it: its folder moved under `changes/archive/`, committed on the branch.
+fn commit_and_archive(root: &Path, name: &str) {
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-q", "-m", "open change"]);
+    let open = format!("openspec/changes/{name}");
+    let archived = format!("openspec/changes/archive/2026-01-02-{name}");
+    std::fs::create_dir_all(root.join("openspec/changes/archive")).unwrap();
+    git(root, &["mv", &open, &archived]);
+    git(root, &["commit", "-q", "-m", "archive the change"]);
+    assert!(!root.join(&open).exists());
+    assert!(root.join(&archived).join("tasks.md").is_file());
+}
+
+/// What `sj status --worktrees` prints in `dir`, which must exit 0.
+fn worktrees_text(dir: &Path) -> String {
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .args(["status", "--worktrees"])
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{text}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    text
+}
+
+/// The `overlap` lines of `text`, in order.
+fn overlap_lines(text: &str) -> Vec<&str> {
+    text.lines()
+        .map(str::trim)
+        .filter(|l| l.starts_with("overlap "))
+        .collect()
+}
+
+// spec: LOOP-216
+#[test]
+fn loop_216_a_change_archived_on_an_unmerged_branch_still_counts() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = checkouts_with_files(&tmp, &[]);
+    let old = "openspec/changes/archive/2025-12-01-old";
+    put(
+        &main,
+        &format!("{old}/proposal.md"),
+        "## Why\n\nOld work.\n",
+    );
+    put(
+        &main,
+        &format!("{old}/tasks.md"),
+        "# Tasks\n\n## 1. Work\n\nFiles: src/x.rs\n\n- [x] 1.1 Work (OLD-001)\n",
+    );
+    git(&main, &["add", "-A"]);
+    git(&main, &["commit", "-q", "-m", "archived old"]);
+
+    // `a` lists src/a.rs itself: only an open change's own globs are left out.
+    for (name, globs, id) in [("a", "src/a.rs", "AUTH-001"), ("b", "src/**", "AUTH-002")] {
+        worktree_with_delta(
+            &main,
+            name,
+            globs,
+            &format!("cap-{name}"),
+            &format!(
+                "## ADDED Requirements\n\n{}",
+                requirement(&format!("Work of {name}"), id)
+            ),
+        );
+    }
+    let a = tmp.join("app-a");
+    put(&a, "src/a.rs", "pub fn a() {}\n");
+    commit_and_archive(&a, "a");
+
+    // No change of its own: `old` was archived before this branch's merge-base.
+    git(&main, &["worktree", "add", "-q", "../app-x", "-b", "fix/x"]);
+    let x = tmp.join("app-x");
+    put(&x, "src/x.rs", "pub fn x() {}\n");
+    put(
+        &x,
+        &format!("{old}/proposal.md"),
+        "## Why\n\nOld work, typo fixed.\n",
+    );
+    git(&x, &["add", "-A"]);
+    git(&x, &["commit", "-q", "-m", "fix x"]);
+
+    // The only overlap line: nothing for `old`, and src/x.rs, which `b`'s glob matches too,
+    // belongs to no change.
+    let text = worktrees_text(&main);
+    assert_eq!(
+        overlap_lines(&text),
+        ["overlap a b: changed src/a.rs"],
+        "{text}"
+    );
+
+    git(&main, &["merge", "-q", "--no-ff", "--no-edit", "spec/a"]);
+    let text = worktrees_text(&main);
+    assert!(
+        overlap_lines(&text).is_empty(),
+        "an overlap after the merge:\n{text}"
+    );
+}
+
+// spec: LOOP-222
+#[test]
+fn loop_222_a_requirement_edited_by_a_change_archived_on_an_unmerged_branch_is_named() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = checkouts_with_files(&tmp, &[]);
+    let expire = requirement("Login tokens expire", "AUTH-001");
+    put(
+        &main,
+        "openspec/specs/auth/spec.md",
+        &format!("# auth\n\n## Purpose\n\nSigning in.\n\n## Requirements\n\n{expire}"),
+    );
+    git(&main, &["add", "-A"]);
+    git(&main, &["commit", "-q", "-m", "auth spec"]);
+
+    let delta = format!("## MODIFIED Requirements\n\n{expire}");
+    worktree_with_delta(&main, "a", "src/a.rs", "auth", &delta);
+    worktree_with_delta(&main, "b", "src/b.rs", "auth", &delta);
+    commit_and_archive(&tmp.join("app-a"), "a");
+
+    let want = "overlap a b: requirement auth: Login tokens expire";
+    let text = worktrees_text(&main);
+    assert_eq!(overlap_lines(&text), [want], "{text}");
+
+    git(&main, &["merge", "-q", "--no-ff", "--no-edit", "spec/a"]);
+    let text = worktrees_text(&main);
+    assert!(
+        !overlap_lines(&text).contains(&want),
+        "still printed after the merge:\n{text}"
+    );
+}
