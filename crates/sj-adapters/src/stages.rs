@@ -164,7 +164,8 @@ pub struct Stages {
     pub pairing: Pairing,
 }
 
-fn is_model_name(m: &str) -> bool {
+/// Whether `m` can be a model name or alias: letters, digits, `.`, `_`, `:`, `-`, `[` and `]`.
+pub fn is_model_name(m: &str) -> bool {
     let mut chars = m.chars();
     chars.next().is_some_and(|c| c.is_ascii_alphanumeric())
         && chars.all(|c| c.is_ascii_alphanumeric() || "._:-[]".contains(c))
