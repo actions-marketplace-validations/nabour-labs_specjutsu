@@ -7,6 +7,13 @@ description: Use when a change's PR has merged — "run a retro", "what went wro
 
 A retro turns what went wrong in a change into improvements the project can keep.
 
+## When to run
+
+Run it once the change's PR has merged, from the change's worktree and before that worktree
+is removed, because the change's ledger lives there.
+
+For a change already archived, read it from `<spec_root>/changes/archive/`.
+
 ## Read the evidence
 
 For the change, read:
@@ -54,4 +61,14 @@ Apply a proposal only on the user's yes for that proposal. A yes to one is not a
 rest.
 
 Unanswered proposals stay recorded, unapplied. Archiving and cleanup go ahead anyway.
-<!-- specjutsu:generated d18450ac83b25406 -->
+
+## Record what is left
+
+Outside a batch, write unanswered proposals and issue-ready reports to
+`<spec_root>/changes/archive/<date>-<change>/retro.md`.
+
+Commit that file and the approved changes on their own branch, for a follow-up PR. Ask
+before the push and again before opening the PR, as `sj-finish` does.
+
+When there is nothing to record or apply, make no branch and no file.
+<!-- specjutsu:generated 6ca073a58f8960ae -->
