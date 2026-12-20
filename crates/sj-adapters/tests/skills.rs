@@ -3514,6 +3514,7 @@ fn skill_103_sj_apply_stops_on_an_unapproved_or_changed_spec() {
             "sj status",
             "approval: unapproved",
             "approval: changed",
+            "strict",
             "stop",
             "ask",
             "user",
@@ -3522,7 +3523,7 @@ fn skill_103_sj_apply_stops_on_an_unapproved_or_changed_spec() {
     assert!(
         stop.is_some(),
         "sj-apply does not say to stop and ask the user when `sj status` shows \
-         `approval: unapproved` or `approval: changed`:\n{text}"
+         `approval: changed`, or `approval: unapproved` in strict mode:\n{text}"
     );
     assert!(
         item_with(text, &["sj spec approve <change>", "yes"]).is_some(),
