@@ -283,7 +283,8 @@ pub struct Finding {
 }
 
 /// Change `c`'s approval [`state`] as a [`Finding`] under `mode`, or `None` when it is
-/// approved or needs no approval.
+/// approved or needs no approval. An unapproved change is a finding only in `strict`
+/// (LOOP-207, GATE-192).
 pub fn finding(c: &Change, mode: Mode) -> Result<Option<Finding>> {
     let spec_changed = |message: String, ids: Vec<String>| Finding {
         kind: "spec-changed",
@@ -297,6 +298,7 @@ pub fn finding(c: &Change, mode: Mode) -> Result<Option<Finding>> {
     };
     Ok(Some(match state(c)? {
         State::Skipped | State::Approved => return Ok(None),
+        State::Unapproved if mode != Mode::Strict => return Ok(None),
         State::Unapproved => Finding {
             kind: "unapproved",
             message: format!(
@@ -305,7 +307,7 @@ pub fn finding(c: &Change, mode: Mode) -> Result<Option<Finding>> {
             ),
             ids: Vec::new(),
             hint: None,
-            fails: mode == Mode::Strict,
+            fails: true,
         },
         State::Unreadable { line } => spec_changed(
             format!("spec-changed {}: approval line {line} unreadable", c.name),
