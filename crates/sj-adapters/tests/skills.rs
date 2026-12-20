@@ -3060,13 +3060,13 @@ fn skill_081_the_orchestrator_does_not_code_push_to_main_or_release() {
     );
 }
 
-/// The embedded `sj-orchestrate/retro.md`.
-fn orchestrate_retro() -> &'static str {
-    sj_adapters::claude::CLAUDE_REFERENCES
+/// The embedded `sj-retro/SKILL.md`.
+fn retro_skill() -> &'static str {
+    sj_adapters::claude::SKILLS
         .iter()
-        .find(|(s, f, _)| *s == "sj-orchestrate" && *f == "retro.md")
-        .map(|(_, _, t)| *t)
-        .expect("claude::CLAUDE_REFERENCES has no sj-orchestrate/retro.md")
+        .find(|(n, _)| *n == "sj-retro")
+        .map(|(_, t)| *t)
+        .expect("claude::SKILLS has no sj-retro")
 }
 
 /// Asserts that one paragraph or list item of `text` names every phrase of `wants`.
@@ -3102,7 +3102,7 @@ fn skill_085_the_retro_comes_between_the_merge_and_the_usage_record() {
 // spec: SKILL-086
 #[test]
 fn skill_086_the_retro_names_its_inputs() {
-    const NAMES: [&str; 10] = [
+    const NAMES: [&str; 8] = [
         "`sj ledger`",
         "`fix(<ID>)`",
         "`CHANGES_REQUESTED`",
@@ -3111,35 +3111,28 @@ fn skill_086_the_retro_names_its_inputs() {
         "`NEEDS_CONTEXT`",
         "`DONE_WITH_CONCERNS`",
         "`sj-clarify`",
-        "`QUESTION`",
-        "`note:`",
     ];
-    let text = orchestrate_retro();
+    let text = retro_skill();
     let missing = lacks_exact(text, &NAMES);
-    assert!(missing.is_empty(), "retro.md lacks {missing:?}:\n{text}");
-    assert_item_with("retro.md", text, &["`fix(<ID>)`", "commits"]);
-    assert_item_with("retro.md", text, &["`sj-clarify`", "questions"]);
-    assert_item_with(
-        "retro.md",
-        text,
-        &["`QUESTION`", "`BLOCKED`", "`note:`", "batch record"],
-    );
-    assert_item_with("retro.md", text, &["feature session's last report"]);
-    assert_item_with("retro.md", text, &["each proposal", "evidence"]);
+    assert!(missing.is_empty(), "sj-retro lacks {missing:?}:\n{text}");
+    assert_item_with("sj-retro", text, &["`fix(<ID>)`", "commits"]);
+    assert_item_with("sj-retro", text, &["`sj-clarify`", "questions"]);
+    assert_item_with("sj-retro", text, &["building session's last report"]);
+    assert_item_with("sj-retro", text, &["each proposal", "evidence"]);
 }
 
 // spec: SKILL-087
 #[test]
 fn skill_087_proposals_go_to_principles_models_review_and_templates() {
     const NAMES: [&str; 3] = ["`[models]`", "`[review]`", "`sj templates`"];
-    let text = orchestrate_retro();
+    let text = retro_skill();
     let missing = lacks_exact(text, &NAMES);
-    assert!(missing.is_empty(), "retro.md lacks {missing:?}:\n{text}");
-    assert_item_with("retro.md", text, &["principles.md", "`sj-principles`"]);
+    assert!(missing.is_empty(), "sj-retro lacks {missing:?}:\n{text}");
+    assert_item_with("sj-retro", text, &["principles.md", "`sj-principles`"]);
     // Never edit what `sj update` writes, and why: it replaces them or keeps a
     // hand-edited copy frozen.
     assert_item_with(
-        "retro.md",
+        "sj-retro",
         text,
         &["never edit", "skills", "agents", "`sj update`", "because"],
     );
@@ -3148,35 +3141,35 @@ fn skill_087_proposals_go_to_principles_models_review_and_templates() {
 // spec: SKILL-088
 #[test]
 fn skill_088_a_lesson_about_specjutsus_skills_becomes_an_issue_ready_report() {
-    let text = orchestrate_retro();
+    let text = retro_skill();
     assert_item_with(
-        "retro.md",
+        "sj-retro",
         text,
         &[
             "specjutsu's own skills or agents",
-            "batch record",
+            "report",
             "title",
             "what happened",
             "evidence",
             "suggested change",
         ],
     );
-    assert_item_with("retro.md", text, &["file", "only", "user's yes"]);
+    assert_item_with("sj-retro", text, &["file", "only", "user's yes"]);
 }
 
 // spec: SKILL-089
 #[test]
 fn skill_089_each_proposal_waits_for_its_own_yes() {
-    let text = orchestrate_retro();
+    let text = retro_skill();
     assert_item_with(
-        "retro.md",
+        "sj-retro",
         text,
         &["apply", "only", "user's yes", "for that proposal"],
     );
     assert_item_with(
-        "retro.md",
+        "sj-retro",
         text,
-        &["unanswered", "batch record", "unapplied", "archiv"],
+        &["unanswered", "recorded", "unapplied", "archiving", "clean"],
     );
 }
 
