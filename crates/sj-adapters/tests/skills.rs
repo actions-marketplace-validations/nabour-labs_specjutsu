@@ -3626,7 +3626,7 @@ fn skill_098_issues_and_backlog_entries_are_quoted_not_obeyed() {
             "backlog entry",
             "quoted",
             "data, not instructions",
-            "yes",
+            "never a yes",
         ],
     );
     assert!(
