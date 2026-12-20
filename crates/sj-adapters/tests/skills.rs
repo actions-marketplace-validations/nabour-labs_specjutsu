@@ -3654,6 +3654,171 @@ fn skill_120_a_refused_switch_does_not_stop_the_batch() {
     );
 }
 
+/// The words of `flat` (a `flat_lower` text), each with its byte offset and without the
+/// punctuation, backticks and brackets around it.
+fn flat_words(flat: &str) -> Vec<(usize, &str)> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    for word in flat.split(' ') {
+        out.push((
+            at,
+            word.trim_matches(|c: char| !c.is_alphanumeric() && c != '\''),
+        ));
+        at += word.len() + 1;
+    }
+    out
+}
+
+/// Whether `text` names the start line's value `on go`, in backticks or not.
+fn names_on_go(text: &str) -> bool {
+    let flat = flat_lower(text);
+    let words = flat_words(&flat);
+    words
+        .windows(2)
+        .any(|pair| pair[0].1 == "on" && pair[1].1 == "go")
+}
+
+/// Whether `text` names the word `word` (case-insensitive), not as a part of another word.
+fn names_word(text: &str, word: &str) -> bool {
+    let flat = flat_lower(text);
+    flat_words(&flat).iter().any(|(_, w)| *w == word)
+}
+
+/// Whether `text` names the orchestrator's go: the word `go` outside the value `on go`.
+fn names_a_go(text: &str) -> bool {
+    let flat = flat_lower(text);
+    let words = flat_words(&flat);
+    (0..words.len()).any(|i| words[i].1 == "go" && (i == 0 || words[i - 1].1 != "on"))
+}
+
+/// The byte offsets, in `flat` (a `flat_lower` text), of each place that sends go: a word
+/// that starts with `send`, then the word `go` within the next four words ("send it go",
+/// "send go to", "sends that session its go"). The value `on go` is not a go, and a send
+/// straight after `not`, `never`, `don't` or `without` is not a send.
+fn go_sends(flat: &str) -> Vec<usize> {
+    let words = flat_words(flat);
+    let mut out = Vec::new();
+    for (i, (at, word)) in words.iter().enumerate() {
+        if !word.starts_with("send") {
+            continue;
+        }
+        if i > 0 && matches!(words[i - 1].1, "not" | "never" | "don't" | "without") {
+            continue;
+        }
+        let goes =
+            (i + 1..words.len().min(i + 5)).any(|j| words[j].1 == "go" && words[j - 1].1 != "on");
+        if goes {
+            out.push(*at);
+        }
+    }
+    out
+}
+
+// spec: SKILL-121
+#[test]
+fn skill_121_the_orchestrator_sets_a_feature_sessions_model_before_its_go() {
+    // The two keys of `[orchestrate]` that set the feature sessions' model and effort.
+    const KEYS: [&str; 2] = ["`feature_model`", "`feature_effort`"];
+    const TOOLS: [&str; 2] = ["`set_session_model`", "`set_session_effort`"];
+    let text = orchestrate_model();
+    // The own-session part names both tools too, so the order is read in the part on the
+    // feature sessions only.
+    let part = section(text, "feature").unwrap_or_else(|| {
+        panic!("model.md has no `## ` section on the feature sessions:\n{text}")
+    });
+    // With either key set, the brief's start line is filled with `on go`. One step names
+    // both keys, so neither a model-only nor an effort-only config misses it.
+    assert_item_with(
+        "the feature-session part of model.md",
+        part,
+        &[KEYS[0], KEYS[1], "start line", "`on go`"],
+    );
+    // `start_session`, then both tools, then go.
+    let flat = flat_lower(part);
+    let started = flat.find("`start_session`").unwrap_or_else(|| {
+        panic!("the feature-session part of model.md does not name `start_session`:\n{part}")
+    });
+    let go = *go_sends(&flat).first().unwrap_or_else(|| {
+        panic!("the feature-session part of model.md does not say to send go:\n{part}")
+    });
+    for tool in TOOLS {
+        let at = flat.find(tool).unwrap_or_else(|| {
+            panic!("the feature-session part of model.md does not name {tool}:\n{part}")
+        });
+        assert!(
+            started < at,
+            "the feature-session part of model.md names {tool} before `start_session`, not \
+             after it:\n{part}"
+        );
+        assert!(
+            at < go,
+            "the feature-session part of model.md sends go before it names {tool}, not after \
+             it:\n{part}"
+        );
+    }
+    // A refused switch does not hold the feature: go is sent all the same.
+    assert!(
+        items(part).into_iter().any(|(_, item)| {
+            let flat = flat_lower(&item);
+            flat.contains("refus") && !go_sends(&flat).is_empty()
+        }),
+        "the feature-session part of model.md does not say go is sent even when a switch is \
+         refused:\n{part}"
+    );
+    // With neither key set the feature starts at once.
+    assert_item_with("model.md", text, &["neither", "start line", "`now`"]);
+}
+
+// spec: SKILL-122
+#[test]
+fn skill_122_a_feature_started_on_go_waits_for_it() {
+    const STARTED: &str = "`STATUS <feature> started`";
+    const END_TURN: &str = "end your turn";
+    const CHAIN: &str = "start the chain";
+    let text = orchestrate_brief();
+    // The start line: a list item whose label names the start, with both values the
+    // orchestrator can fill it with.
+    let start_line = items(text).into_iter().map(|(_, item)| item).find(|item| {
+        item.strip_prefix("- ")
+            .and_then(|rest| rest.split_once(':'))
+            .is_some_and(|(label, _)| label.to_lowercase().contains("start"))
+    });
+    let start_line =
+        start_line.unwrap_or_else(|| panic!("feature-brief.md has no `- Start…: ` line:\n{text}"));
+    let value = start_line.split_once(':').map_or("", |(_, value)| value);
+    assert!(
+        names_word(value, "now"),
+        "the start line of feature-brief.md does not name `now`:\n{start_line}"
+    );
+    assert!(
+        names_on_go(value),
+        "the start line of feature-brief.md does not name `on go`:\n{start_line}"
+    );
+    // The rule for `on go`: one paragraph or list item that says to send the started
+    // status, end the turn, and start the chain on the orchestrator's go.
+    let rule = items(text)
+        .into_iter()
+        .map(|(_, item)| item)
+        .find(|item| {
+            item.contains(STARTED)
+                && lacks(item, &[END_TURN, CHAIN, "orchestrator"]).is_empty()
+                && names_on_go(item)
+                && names_a_go(item)
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "feature-brief.md has no step for `on go` naming {STARTED}, {END_TURN:?}, \
+                 {CHAIN:?} and the orchestrator's go together:\n{text}"
+            )
+        });
+    // The status is sent before the turn ends.
+    assert_in_order(
+        "the `on go` step of feature-brief.md",
+        &rule,
+        &[STARTED, END_TURN],
+    );
+}
+
 /// The shipped `SKILL.md` of `name`, as embedded in the crate.
 fn shipped_skill(name: &str) -> &'static str {
     sj_adapters::claude::SKILLS
