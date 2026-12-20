@@ -14,6 +14,8 @@ way.
 - What to build: `<the feature, in the user's words>`
 - Depends on (already merged): `<dependencies, or none>`
 - Branch to reuse: `<a leftover spec/<feature> branch, or none>`
+- Reserved IDs: `<the range sj ids reserve printed>`. Before using an ID outside it, send a
+  `QUESTION`.
 - Expected files: `<the paths it should touch>`. Stay inside them; tell the orchestrator before
   touching anything else.
 
@@ -89,4 +91,4 @@ or deploy.
 Stop the servers and background processes you started, by their id. Then send `DONE` with the
 PR and every branch you used, helper branches included. Don't archive your own session: the
 orchestrator records your usage first and archives it.
-<!-- specjutsu:generated 72693e6c17eab7df -->
+<!-- specjutsu:generated 2b561ea5b1df7b6f -->

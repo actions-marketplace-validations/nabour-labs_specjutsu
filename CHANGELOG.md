@@ -7,6 +7,16 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `sj ids reserve <change> <PREFIX> <n>` holds the next scenario numbers for a change and
+  `sj ids release <change>` gives them back; `sj spec archive` releases them too. Reservations
+  live in `.specjutsu/ids.json` in the main worktree, a self-ignoring local folder every
+  worktree shares, written under a lock so parallel runs never get the same number.
+- Next IDs from `sj spec new`, `sj instructions` and `sj ids reserve` count every worktree's
+  specs and open changes and every reservation; `sj spec new` and `sj instructions` offer a
+  change its own reserved number first (`next AUTH-006 (reserved)`).
+- `sj spec new` refuses a change name already open in another worktree.
+- `sj-orchestrate` reserves each feature's IDs before starting its session, lists them in the
+  brief (a worker asks before using an ID outside them) and releases them when it's done.
 - `sj-orchestrate`, a Claude Code skill only you start, runs a batch of features at once: one
   session and worktree per feature through the whole chain, no two with overlapping files at
   once, dependencies first, merges one green and approved PR at a time on your start words,
@@ -27,8 +37,31 @@ All notable changes are recorded here. The format follows
   per task. Select by change, `--branch` (repeatable), `--session` (repeatable, or'd with the
   branches) and `--since`; with none, the current branch. `--json` prints a stable `v: 1` record.
   Tokens only, no dollars; message text is never printed.
+- `sj ids rebase --base <ref>` renumbers the scenario IDs the branch took that `<ref>` also took,
+  by the gate's `id-taken` and `duplicate-id` rules (the same text on both sides is no clash).
+  Only the branch's scenario moves, to the next free ID, with distinct numbers for several
+  clashes; a MODIFIED copy keeps its original's ID. It rewrites the delta heading, the change's
+  `tasks.md` (splitting a range: `MATH-002..004` → `MATH-005, MATH-003..004`), and the linked
+  tests' spec comments, names, JS/TS `describe` titles and Python markers, in tests the base
+  doesn't link to that ID; a link it leaves is listed as `not renumbered: <file>:<line> <test>`.
+  `--dry-run` prints `would renumber …`, writes nothing and exits 1 on a clash. An unknown base,
+  a git merge, rebase or cherry-pick in progress, or a clash already archived into `specs/`, exits 2 with nothing
+  written.
+- The ledger's `renumbered` record (old ID, new ID, moved tests), appended by `sj ids rebase`:
+  `sj ledger` counts the moved tests' earlier records under the new ID, so red-before-green
+  survives a renumber. Records of other tests keep the old ID, and nothing earlier is rewritten.
+  Older `sj` versions skip the record as an unreadable line.
 
 ### Changed
+- The `id-taken` and `duplicate-id` fix line in `sj gate` and `sj verify` reads
+  `renumber MATH-002 to MATH-003: run sj ids rebase --base main`, and several clashes of one
+  prefix get distinct IDs instead of the same one.
+- `sj-finish` step 1 runs `git fetch origin`,
+  `sj ids rebase --base origin/<default branch>`, commit the renumber,
+  `git merge origin/<default branch>`, then `sj verify`; it archives only after that merge. The
+  `sj-finish` subagent runs the rebase when CI or `sj verify` reports `id-taken` or
+  `duplicate-id`. The `CLAUDE.md` and `AGENTS.md` blocks name `sj ids rebase` for a scenario ID
+  another branch took. Run `sj update` to get the new text.
 - `sj-finish` works from the latest default branch: before creating a worktree it runs
   `git fetch origin`, updates the default branch (`git pull --ff-only` where it is checked out,
   `git fetch origin <default>:<default>` otherwise; stopping to tell the user if the pull fails)

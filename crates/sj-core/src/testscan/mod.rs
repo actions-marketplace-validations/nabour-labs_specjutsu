@@ -58,6 +58,15 @@ pub struct TestFn {
     /// marks a test in a language without a dedicated reader.
     #[serde(skip)]
     pub generic_name: Option<std::ops::Range<usize>>,
+    /// Each ID in `comment_ids` and `name_ids` with the 1-based line it was read from: its
+    /// `spec:` comment, marker, group title, class or the test's own line.
+    #[serde(skip)]
+    pub id_lines: Vec<(String, usize)>,
+}
+
+/// `ids`, each paired with the 1-based `line` it was read from.
+pub(crate) fn at_line(ids: &[String], line: usize) -> impl Iterator<Item = (String, usize)> + '_ {
+    ids.iter().map(move |id| (id.clone(), line))
 }
 
 /// Find test functions (`fn` items carrying a `#[...test...]` attribute) in one Rust file.
@@ -87,6 +96,7 @@ pub fn scan_rust(file: &Path, content: &str) -> Vec<TestFn> {
     // State gathered from the run of attribute/comment/blank lines above the current line.
     let mut pending_test = false;
     let mut pending_ids: Vec<String> = Vec::new();
+    let mut pending_lines: Vec<(String, usize)> = Vec::new();
     let mut pending_skip = false;
     let mut pending_property = false;
     // Matched against with string bodies and block comments blanked, so lines inside them are
@@ -98,7 +108,9 @@ pub fn scan_rust(file: &Path, content: &str) -> Vec<TestFn> {
             continue;
         }
         if let Some(c) = spec_re.captures(line) {
-            pending_ids.extend(c[1].split(',').map(|s| s.trim().to_string()));
+            let ids: Vec<String> = c[1].split(',').map(|s| s.trim().to_string()).collect();
+            pending_lines.extend(at_line(&ids, i + 1));
+            pending_ids.extend(ids);
             continue;
         }
         let t = line.trim();
@@ -124,13 +136,17 @@ pub fn scan_rust(file: &Path, content: &str) -> Vec<TestFn> {
         }
         if let Some(c) = fn_re.captures(line) {
             if pending_test {
+                let name_ids = ids_in_name(&c[1]);
+                let mut id_lines = std::mem::take(&mut pending_lines);
+                id_lines.extend(at_line(&name_ids, i + 1));
                 out.push(TestFn {
                     name: c[1].to_string(),
                     file: file.to_path_buf(),
                     line: i + 1,
                     end_line: rust_body_end(content, i),
                     comment_ids: std::mem::take(&mut pending_ids),
-                    name_ids: ids_in_name(&c[1]),
+                    name_ids,
+                    id_lines,
                     skipped: pending_skip,
                     property: pending_property || i < block_end,
                     ..TestFn::default()
@@ -141,6 +157,7 @@ pub fn scan_rust(file: &Path, content: &str) -> Vec<TestFn> {
         pending_skip = false;
         pending_property = false;
         pending_ids.clear();
+        pending_lines.clear();
     }
     out
 }

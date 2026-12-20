@@ -4,6 +4,11 @@
 //! highest one ever used under the spec root, archive included; a delta copy of a `specs/`
 //! scenario shares its ID. Writing inserts the ID before each name and changes no other byte.
 
+pub mod clash;
+mod rebase;
+
+pub use rebase::{rebase, RebasePlan, Renumbered};
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -11,6 +16,8 @@ use anyhow::{bail, Context, Result};
 
 use crate::authoring::blocks;
 use crate::spec;
+
+pub mod reserve;
 
 /// One ID `sj ids --write` would insert.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -486,6 +493,129 @@ pub fn highest_numbers(spec_root: &Path) -> Result<BTreeMap<String, u64>> {
     let mut out: BTreeMap<String, u64> = BTreeMap::new();
     for id in used_ids(spec_root)? {
         note_highest(&mut out, &id);
+    }
+    Ok(out)
+}
+
+/// [`used_ids`] of `spec_root` and of every other git worktree's spec root (its own config's,
+/// or the default). A worktree whose folder is gone is skipped; outside git, `spec_root` alone.
+pub fn used_ids_across_worktrees(
+    project_root: &Path,
+    spec_root: &Path,
+) -> Result<BTreeSet<String>> {
+    let mut out = used_ids(spec_root)?;
+    for other in other_worktree_spec_roots(project_root)? {
+        out.extend(used_ids(&other)?);
+    }
+    Ok(out)
+}
+
+/// The highest number per ID prefix used in `used` or held by any reservation.
+fn highest_with_reservations(
+    project_root: &Path,
+    used: &BTreeSet<String>,
+) -> Result<BTreeMap<String, u64>> {
+    let mut out: BTreeMap<String, u64> = BTreeMap::new();
+    for id in used {
+        note_highest(&mut out, id);
+    }
+    for r in reserve::held(project_root)? {
+        let e = out.entry(r.prefix).or_insert(0);
+        *e = (*e).max(r.to);
+    }
+    Ok(out)
+}
+
+/// The highest number per ID prefix used under `spec_root` or any other git worktree's spec
+/// root, or held by any reservation, so the next ID skips numbers open in a parallel change
+/// (IDS-033) or reserved (IDS-034).
+pub fn highest_numbers_across_worktrees(
+    project_root: &Path,
+    spec_root: &Path,
+) -> Result<BTreeMap<String, u64>> {
+    highest_with_reservations(
+        project_root,
+        &used_ids_across_worktrees(project_root, spec_root)?,
+    )
+}
+
+/// The next free ID per prefix, as `(id, reserved)`: for a prefix `change` holds a reservation
+/// of, its lowest reserved number no worktree uses yet, marked reserved; otherwise one more
+/// than [`highest_numbers_across_worktrees`] (IDS-034).
+pub fn next_ids_for(
+    project_root: &Path,
+    spec_root: &Path,
+    change: &str,
+) -> Result<Vec<(String, bool)>> {
+    let used = used_ids_across_worktrees(project_root, spec_root)?;
+    let mut own: Vec<reserve::Reservation> = reserve::held(project_root)?
+        .into_iter()
+        .filter(|r| r.change == change)
+        .collect();
+    own.sort_by_key(|r| r.from);
+    let mut out = Vec::new();
+    for (prefix, n) in highest_with_reservations(project_root, &used)? {
+        let reserved = own
+            .iter()
+            .filter(|r| r.prefix == prefix)
+            .flat_map(|r| r.from..=r.to)
+            .map(|k| format!("{prefix}-{k:03}"))
+            .find(|id| !used.contains(id));
+        out.push(match reserved {
+            Some(id) => (id, true),
+            None => (format!("{prefix}-{:03}", n + 1), false),
+        });
+    }
+    Ok(out)
+}
+
+/// The other worktree's project folder, relative to `project_root`, holding an open change
+/// `name` (SPEC-105); none when no other worktree has one.
+pub fn change_open_in_other_worktree(project_root: &Path, name: &str) -> Result<Option<String>> {
+    let Ok(here) = project_root.canonicalize() else {
+        return Ok(None);
+    };
+    for (project, spec_root) in other_worktree_projects(&here)? {
+        if spec_root.join("changes").join(name).is_dir() {
+            // Paths on different roots (Windows drives) share nothing to climb from.
+            if project.components().next() != here.components().next() {
+                return Ok(Some(project.display().to_string()));
+            }
+            return Ok(Some(crate::agent_loop::status::relative(&project, &here)));
+        }
+    }
+    Ok(None)
+}
+
+/// The spec roots of the project's folder in each other existing git worktree; none when
+/// `project_root` is not in a git repository.
+fn other_worktree_spec_roots(project_root: &Path) -> Result<Vec<PathBuf>> {
+    Ok(other_worktree_projects(project_root)?
+        .into_iter()
+        .map(|(_, spec_root)| spec_root)
+        .collect())
+}
+
+/// The project's folder and its spec root in each other existing git worktree; none when
+/// `project_root` is not in a git repository.
+fn other_worktree_projects(project_root: &Path) -> Result<Vec<(PathBuf, PathBuf)>> {
+    let Ok(here) = project_root.canonicalize() else {
+        return Ok(Vec::new());
+    };
+    let git = crate::git::Git::new(&here);
+    let Ok(prefix) = git.prefix() else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    for w in git.worktrees()? {
+        let Ok(project) = w.path.join(&prefix).canonicalize() else {
+            continue;
+        };
+        if project == here {
+            continue;
+        }
+        let spec_root = project.join(crate::config::load(&project)?.spec_root);
+        out.push((project, spec_root));
     }
     Ok(out)
 }

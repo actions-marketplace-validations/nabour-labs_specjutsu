@@ -41,8 +41,9 @@ its session tools.
   run at once, 3 if the user gave none.
 - Before starting a feature, compare its expected files with those of the running
   features. If they overlap, hold it until the other one merges.
-- Start one session per feature (`start_session`), in a worktree from freshly pulled main,
-  with the brief in `feature-brief.md` filled in. The session moves to `spec/<feature>`.
+- Run `sj ids reserve <change> <PREFIX> <n>`, then start one session per feature
+  (`start_session`), in a worktree from freshly pulled main, with the brief in
+  `feature-brief.md` filled in. The session moves to `spec/<feature>`.
 - If starting a session is refused, as it is on a turn another session's message started,
   offer it as a card instead, tell the user to click it, and don't retry.
 - On `STATUS <feature> clarified`, before `sj-apply`, run `sj status --worktrees` and
@@ -95,16 +96,16 @@ You send back answers, go or hold, `MERGED`, or a PR sent back with the reason
    `git worktree prune`.
 6. Delete its branches locally with `git branch -D` (`-d` refuses after a squash;
    step 1 confirmed the merge) and remotely if still there.
-7. Mark it finished. Run `sj status --worktrees` and send go to each held feature that no
-   `overlap` line names any more, unless its change still has a `no Files:` line. Start the
-   next feature that is ready.
+7. Run `sj ids release <change>` and mark it finished. Run `sj status --worktrees` and
+   send go to each held feature that no `overlap` line names any more, unless its change
+   still has a `no Files:` line. Start the next feature that is ready.
 
 ## End of the batch
 
 When every feature is finished, record your own usage with `sj usage --session` and your
-own session id (from `get_session`) at the end of the batch. Show the totals and the
-user's to-dos, then stop. Tell the user to start a fresh orchestrator session for each
-batch: every event re-reads the whole conversation.
+own session id (from `get_session`). Show the totals and the user's to-dos, then stop.
+Tell the user to start a fresh orchestrator session for each batch: every event re-reads
+the whole conversation.
 
 ## Rules
 
@@ -112,4 +113,4 @@ batch: every event re-reads the whole conversation.
 - Never merge a PR that is not green. Never release or deploy.
 - Send out-of-scope findings to the feature that owns the area, or to the user.
 - One line per event; summaries only when asked or at the end of the batch.
-<!-- specjutsu:generated 0aea136704e0026f -->
+<!-- specjutsu:generated 5009cff549613a09 -->

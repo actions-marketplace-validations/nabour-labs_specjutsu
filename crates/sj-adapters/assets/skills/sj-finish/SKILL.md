@@ -27,22 +27,32 @@ merge (step 4).
 ## 1. Verify
 
 Bring the branch up to date with the latest default branch first, so verify checks the
-merged result while the change is still open:
+merged result while the change is still open. A change merged first may have taken this
+change's scenario IDs, so renumber them before the merge:
 
 ```bash
 git fetch origin
+sj ids rebase --base origin/<default branch>
+```
+
+Commit the renumber if it changed files, then merge `origin/<default branch>` and verify:
+
+```bash
 git merge origin/<default>
 sj verify <change>
 ```
 
 Merge rather than rebase, so the pushed branch never needs `--force`. A conflict in scenarios
-or IDs (an ID already taken on the default branch) goes back through `sj-propose`. Ask the
+or IDs that `sj ids rebase` didn't settle goes back through `sj-propose`. Ask the
 user about any other conflict the merge can't settle; don't guess.
 
 Only `verify: ok` continues. Any problem line goes back to `sj-apply`, `sj-debug` or
 `sj-clarify`. `sj status <change>` should show every task done.
 
 ## 2. Archive
+
+Archive only after the merge of `origin/<default branch>` in step 1, so the deltas merge into
+the latest specs.
 
 ```bash
 sj spec archive <change>

@@ -1246,18 +1246,9 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
     // Added by the branch: at head, not at the merge-base (GATE-099/100).
     let mb_ids: BTreeSet<&str> = base_fps.iter().map(|f| f.id.as_str()).collect();
     head_ids.retain(|id, _| !mb_ids.contains(id.as_str()));
-    // The highest number per prefix across head and the base tip, archives included, for the
-    // next free ID (GATE-103). With the tip at the merge-base, its IDs are `base_fps`'.
-    let mut highest = crate::ids::highest_numbers(&head_spec_root)?;
-    let mut id_clashes = if base_sha != mb {
-        id_clashes(&git, base, &base_sha, &spec_root, &mut highest, &head_ids)?
-    } else {
-        for f in &base_fps {
-            crate::ids::note_highest(&mut highest, &f.id);
-        }
-        Vec::new()
-    };
-    id_clashes.extend(head_duplicates(root, &head_spec_root, &highest)?);
+    // The clash rules `sj ids rebase` shares, so the two can't disagree (GATE-099..103).
+    let clashes = crate::ids::clash::find(&git, &base_sha, &spec_root, &head_spec_root, &head_ids)?;
+    let id_clashes = id_clash_failures(root, base, &clashes);
     let mut changes = classify(&base_fps, &head_fps);
     // GATE-036: an added ID whose text (last occurrence, as `classify`) existed without an ID.
     let head_text: BTreeMap<&str, &str> = head_fps
@@ -1353,85 +1344,32 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
     })
 }
 
-/// A scenario with an ID on the base tip.
-struct TipScenario {
-    file: String,
-    line: usize,
-    name: String,
-    /// Fingerprint text: name and steps.
-    text: String,
+/// `id-taken <ID> (<base>: <file>:<line> <name>)` for each ID the branch adds that the base tip
+/// uses for a scenario with other text (GATE-099/100/102).
+fn taken_failures(base: &str, clashes: &crate::ids::clash::Clashes) -> Vec<(String, String)> {
+    clashes
+        .taken
+        .iter()
+        .map(|id| {
+            let t = &clashes.tip[id][0];
+            let failure = format!("id-taken {id} ({base}: {}:{} {})", t.file, t.line, t.name);
+            (id.clone(), failure)
+        })
+        .collect()
 }
 
-/// `id-taken <ID> (<base>: <file>:<line> <name>)` for each ID in `added` (an ID the branch adds,
-/// with its texts at head) that the base tip uses for a scenario with other text, with the fix
-/// naming the next free ID. Raises `highest` by the base tip's IDs, archives included
-/// (GATE-099/100/102/103).
-fn id_clashes(
-    git: &Git,
-    base: &str,
-    base_sha: &str,
-    spec_root: &str,
-    highest: &mut BTreeMap<String, u64>,
-    added: &BTreeMap<String, BTreeSet<String>>,
-) -> Result<Vec<(String, Fix)>> {
-    let mut paths = git.ls_tree(base_sha)?;
-    let tip_root = base_spec_root(git, base_sha, spec_root, &paths);
-    let specs_dir = under_root(&tip_root, "specs/");
-    let changes_dir = under_root(&tip_root, "changes/");
-    // `specs/` first, as `prepare` orders the merge-base's, so its copy is the one named.
-    paths.sort_by_key(|p| (!p.starts_with(&specs_dir), p.clone()));
-    // The base tip's scenarios with an ID, in specs/ and open changes.
-    let mut tip: BTreeMap<String, Vec<TipScenario>> = BTreeMap::new();
-    for path in &paths {
-        let under = path.starts_with(&specs_dir) || path.starts_with(&changes_dir);
-        if !under || !path.ends_with("/spec.md") {
-            continue;
-        }
-        let content = git.show(base_sha, path)?;
-        let live = spec::is_spec_path(path, &tip_root);
-        for (s, text) in spec::scenario_texts(Path::new(path), &content) {
-            let Some(id) = s.id else { continue };
-            crate::ids::note_highest(highest, &id);
-            if live {
-                tip.entry(id).or_default().push(TipScenario {
-                    file: path.clone(),
-                    line: s.line,
-                    name: s.name,
-                    text,
-                });
-            }
-        }
-    }
-    let mut out = Vec::new();
-    for (id, texts) in added {
-        let Some(theirs) = tip.get(id) else { continue };
-        if theirs.iter().any(|t| texts.contains(&t.text)) {
-            continue;
-        }
-        let TipScenario {
-            file, line, name, ..
-        } = &theirs[0];
-        let failure = format!("id-taken {id} ({base}: {file}:{line} {name})");
-        out.push((failure, renumber_fix(id, highest)));
-    }
-    Ok(out)
-}
-
-/// `duplicate-id <ID> (<file>:<line> and <file>:<line>)` for each ID defined twice at head, by
-/// `sj spec validate`'s duplicate rule, with the fix naming the next free ID (GATE-101).
-fn head_duplicates(
-    root: &Path,
-    head_spec_root: &Path,
-    highest: &BTreeMap<String, u64>,
-) -> Result<Vec<(String, Fix)>> {
+/// `duplicate-id <ID> (<file>:<line> and <file>:<line>)` for each ID defined twice at head
+/// (GATE-101).
+fn head_duplicates(root: &Path, clashes: &crate::ids::clash::Clashes) -> Vec<(String, String)> {
     let rel = |p: &Path| {
         p.strip_prefix(root)
             .unwrap_or(p)
             .to_string_lossy()
             .replace('\\', "/")
     };
-    Ok(crate::authoring::validate::duplicate_ids(head_spec_root)?
-        .into_iter()
+    clashes
+        .duplicates
+        .iter()
         .map(|d| {
             let failure = format!(
                 "duplicate-id {} ({}:{} and {}:{})",
@@ -1441,21 +1379,40 @@ fn head_duplicates(
                 rel(&d.second.0),
                 d.second.1
             );
-            (failure, renumber_fix(&d.id, highest))
+            (d.id.clone(), failure)
         })
-        .collect())
+        .collect()
 }
 
-/// Renumber `id` to the next free ID: its prefix's highest number plus one, zero-padded like
-/// `id` (GATE-103).
-fn renumber_fix(id: &str, highest: &BTreeMap<String, u64>) -> Fix {
-    let hint = match id.rsplit_once('-') {
-        Some((prefix, digits)) => {
-            let next = highest.get(prefix).copied().unwrap_or(0) + 1;
-            let next = format!("{prefix}-{next:0width$}", width = digits.len());
-            format!("renumber {id} to {next} in the change and in its tests' spec tags")
-        }
-        None => format!("renumber {id} in the change and in its tests' spec tags"),
+/// The id-taken and duplicate-id failures, each with a fix naming the ID `sj ids rebase --base
+/// <base>` gives it: numbers are taken in the order of the clashing IDs, as the rebase takes
+/// them, so several clashes get distinct IDs (GATE-099, GATE-103, GATE-186).
+fn id_clash_failures(
+    root: &Path,
+    base: &str,
+    clashes: &crate::ids::clash::Clashes,
+) -> Vec<(String, Fix)> {
+    let mut found = taken_failures(base, clashes);
+    found.extend(head_duplicates(root, clashes));
+    let mut order: Vec<usize> = (0..found.len()).collect();
+    order.sort_by(|a, b| found[*a].0.cmp(&found[*b].0));
+    let mut highest = clashes.highest.clone();
+    let mut next = vec![None; found.len()];
+    for i in order {
+        next[i] = crate::ids::clash::take_next(&found[i].0, &mut highest);
+    }
+    found
+        .into_iter()
+        .zip(next)
+        .map(|((id, failure), to)| (failure, renumber_fix(&id, to.as_deref(), base)))
+        .collect()
+}
+
+/// Renumber `id` to `to` with `sj ids rebase` (GATE-099).
+fn renumber_fix(id: &str, to: Option<&str>, base: &str) -> Fix {
+    let hint = match to {
+        Some(to) => format!("renumber {id} to {to}: run sj ids rebase --base {base}"),
+        None => format!("renumber {id}: run sj ids rebase --base {base}"),
     };
     Fix {
         hint,
@@ -1938,7 +1895,7 @@ struct SuiteJob {
 }
 
 /// `name` under the repo-relative spec root `root` (`""` or `"."` is the repo root).
-fn under_root(root: &str, name: &str) -> String {
+pub(crate) fn under_root(root: &str, name: &str) -> String {
     match root.trim_end_matches('/') {
         "" | "." => name.to_string(),
         r => format!("{r}/{name}"),
@@ -1975,7 +1932,7 @@ fn archived_keep(
 /// Scenario IDs that already had a linked test at `rev`, read from git objects.
 /// The spec root base scenarios are read from (GATE-044): the head's when it holds specs at
 /// base, otherwise the base commit's own setting or default, so moving the folder changes nothing.
-fn base_spec_root(git: &Git, rev: &str, head: &str, paths: &[String]) -> String {
+pub(crate) fn base_spec_root(git: &Git, rev: &str, head: &str, paths: &[String]) -> String {
     if paths.iter().any(|p| spec::is_spec_path(p, head)) {
         return head.to_string();
     }

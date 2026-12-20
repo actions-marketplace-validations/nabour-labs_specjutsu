@@ -2394,6 +2394,25 @@ fn skill_062_sj_finish_agent_needs_its_own_yes_for_a_force_push() {
     );
 }
 
+/// The installed sj-finish body (frontmatter dropped), on one line, lowercased, with
+/// curly quotes and backticks turned into plain double quotes.
+fn sj_finish_body_flat() -> String {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-finish")
+        .unwrap();
+    let body = text
+        .strip_prefix("---")
+        .and_then(|rest| rest.split_once("\n---"))
+        .map(|(_, body)| body)
+        .unwrap_or(text);
+    body.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+        .replace(['\u{201c}', '\u{201d}', '`'], "\"")
+}
+
 /// A temporary copy of this repository's `skills/` folder.
 fn repo_skills() -> tempfile::TempDir {
     fn copy(from: &Path, to: &Path) {
@@ -3030,6 +3049,122 @@ fn flatten_for_finish(text: &str) -> String {
         .replace(['\u{201c}', '\u{201d}', '`'], "\"")
 }
 
+/// Byte position of the first `needle` in `text` at or after `from`.
+fn position_after(text: &str, needle: &str, from: usize) -> Option<usize> {
+    text[from..].find(needle).map(|i| i + from)
+}
+
+/// Position of the merge of `origin/<default branch>` in the sj-finish body.
+fn sj_finish_merge_position(flat: &str) -> usize {
+    [
+        "git merge origin/<default branch>",
+        "merge \"origin/<default branch>\"",
+    ]
+    .iter()
+    .filter_map(|needle| flat.find(needle))
+    .min()
+    .unwrap_or_else(|| panic!("sj-finish must say to merge \"origin/<default branch>\": {flat}"))
+}
+
+#[test]
+fn skill_092_sj_finish_runs_sj_ids_rebase_before_merging_the_default_branch() {
+    let flat = sj_finish_body_flat();
+    let fetch = flat
+        .find("git fetch")
+        .unwrap_or_else(|| panic!("sj-finish must say to fetch (\"git fetch\"): {flat}"));
+    let rebase = position_after(&flat, "sj ids rebase --base origin/<default branch>", fetch)
+        .unwrap_or_else(|| {
+            panic!(
+                "sj-finish must say to run \"sj ids rebase --base origin/<default branch>\" \
+                 after the fetch: {flat}"
+            )
+        });
+    let commit = position_after(&flat, "commit", rebase).unwrap_or_else(|| {
+        panic!("sj-finish must say to commit the renumber after sj ids rebase: {flat}")
+    });
+    let start = flat[..commit].rfind(". ").map_or(0, |i| i + 2);
+    let end = position_after(&flat, ". ", commit).unwrap_or(flat.len());
+    let commit_sentence = &flat[start..end];
+    assert!(
+        commit_sentence.contains("renumber"),
+        "the commit after sj ids rebase must be the commit of the renumber: {commit_sentence:?}"
+    );
+    let merge = sj_finish_merge_position(&flat);
+    let verify = flat
+        .find("sj verify <change>")
+        .unwrap_or_else(|| panic!("sj-finish must run \"sj verify <change>\": {flat}"));
+    assert!(
+        fetch < rebase && rebase < commit && commit < merge && merge < verify,
+        "sj-finish must say, before sj verify, to fetch, run sj ids rebase, commit the renumber \
+         and merge origin/<default branch>, in that order: fetch {fetch}, rebase {rebase}, \
+         commit {commit}, merge {merge}, verify {verify}"
+    );
+}
+
+#[test]
+fn skill_090_sj_finish_archives_after_the_branch_is_up_to_date() {
+    let flat = sj_finish_body_flat();
+    let merge = sj_finish_merge_position(&flat);
+    let archive = flat
+        .find("sj spec archive <change>")
+        .unwrap_or_else(|| panic!("sj-finish must run \"sj spec archive <change>\": {flat}"));
+    assert!(
+        merge < archive,
+        "the archive step must come after the merge of origin/<default branch>: merge {merge}, \
+         archive {archive}"
+    );
+    let heading = flat[..archive]
+        .rfind("## ")
+        .expect("the archive command sits under a step heading");
+    let end = position_after(&flat, "## ", archive).unwrap_or(flat.len());
+    let step = &flat[heading..end];
+    assert!(
+        step.contains("after") && step.contains("merg") && step.contains("origin/<default branch>"),
+        "the archive step must say it runs after the merge of origin/<default branch>: {step:?}"
+    );
+}
+
+// spec: SKILL-091
+#[test]
+fn skill_091_sj_finish_agent_runs_ids_rebase_on_an_id_clash() {
+    let sentences = sj_finish_agent_body_sentences();
+    assert!(
+        sentences.iter().any(
+            |s| s.contains("sj ids rebase --base origin/<default branch>")
+                && s.contains("id-taken")
+                && s.contains("duplicate-id")
+                && (s.contains("ci") || s.contains("sj verify"))
+        ),
+        "the sj-finish subagent must say to run \"sj ids rebase --base origin/<default branch>\" \
+         when CI or sj verify reports id-taken or duplicate-id: {sentences:?}"
+    );
+}
+
+// spec: SKILL-093
+#[test]
+fn skill_093_both_blocks_point_at_sj_ids_rebase() {
+    for block in ["claude/CLAUDE.block.md", "agents-md/AGENTS.block.md"] {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("assets")
+            .join(block);
+        let text = std::fs::read_to_string(&path).unwrap();
+        // A list item may wrap, so join each item's continuation lines.
+        let joined = text.replace("\n  ", " ");
+        assert!(
+            joined.lines().any(|l| {
+                let lower = l.to_lowercase();
+                l.contains("`sj ids rebase")
+                    && lower.contains("scenario id")
+                    && ["another branch", "took", "taken", "id-taken"]
+                        .iter()
+                        .any(|clash| lower.contains(clash))
+            }),
+            "{block} has no line naming `sj ids rebase` and a scenario ID another branch \
+             took:\n{text}"
+        );
+    }
+}
+
 /// The flattened `sj-finish/SKILL.md` section whose heading starts with `heading`
 /// (lower case, without `## `), up to the next `## ` heading.
 fn sj_finish_section(heading: &str) -> String {
@@ -3240,5 +3375,40 @@ fn skill_069_the_sj_finish_subagent_updates_the_branch_before_it_opens_a_pr() {
             && s.contains("behaviour")),
         "the sj-finish subagent must stop and report a conflict it cannot settle without \
          changing behaviour: {flat}"
+    );
+}
+
+// spec: SKILL-094
+#[test]
+fn skill_094_reserved_ids_go_in_the_brief_and_are_released_when_done() {
+    let skill = orchestrate_skill();
+    let reserve = skill
+        .find("`sj ids reserve")
+        .unwrap_or_else(|| panic!("sj-orchestrate does not name `sj ids reserve`:\n{skill}"));
+    let start = skill
+        .find("`start_session`")
+        .unwrap_or_else(|| panic!("sj-orchestrate does not name `start_session`:\n{skill}"));
+    assert!(
+        reserve < start,
+        "sj-orchestrate names `sj ids reserve` after `start_session`, not before it:\n{skill}"
+    );
+    let done = section(skill, "feature done")
+        .unwrap_or_else(|| panic!("sj-orchestrate has no `## Feature done` section:\n{skill}"));
+    assert!(
+        done.contains("`sj ids release"),
+        "the Feature done section does not name `sj ids release`:\n{done}"
+    );
+
+    let brief = orchestrate_brief();
+    assert!(
+        brief
+            .lines()
+            .any(|l| flat_lower(l).contains("reserved ids")),
+        "feature-brief.md has no reserved-IDs line:\n{brief}"
+    );
+    assert!(
+        item_with(brief, &["`QUESTION`", "id outside"]).is_some(),
+        "feature-brief.md does not say to send a `QUESTION` before using an ID outside the \
+         reserved IDs:\n{brief}"
     );
 }

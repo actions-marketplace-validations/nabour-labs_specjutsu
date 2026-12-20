@@ -376,10 +376,9 @@ pub fn template_text(spec_root: &Path, name: &str) -> Result<String> {
         .with_context(|| format!("no template `{name}`"))
 }
 
-/// Create `changes/<name>/` with the templates and an empty `specs/` folder. With `bug`, the
-/// proposal is the bug-fix scaffold instead of the proposal template. With `small`, the
-/// proposal gets a `Size: small` line and there is no `design.md` (SPEC-103, SPEC-104).
-pub fn new_change(spec_root: &Path, name: &str, bug: bool, small: bool) -> Result<PathBuf> {
+/// `changes/<name>/` under `spec_root`, after checking `name` is kebab-case, not `archive`,
+/// and not already a folder there.
+pub fn check_new_change(spec_root: &Path, name: &str) -> Result<PathBuf> {
     if !is_kebab(name) {
         bail!("change name `{name}` must be kebab-case (lowercase letters, digits and hyphens)");
     }
@@ -387,6 +386,14 @@ pub fn new_change(spec_root: &Path, name: &str, bug: bool, small: bool) -> Resul
     if name == "archive" || dir.exists() {
         bail!("change `{name}` already exists: {}", dir.display());
     }
+    Ok(dir)
+}
+
+/// Create `changes/<name>/` with the templates and an empty `specs/` folder. With `bug`, the
+/// proposal is the bug-fix scaffold instead of the proposal template. With `small`, the
+/// proposal gets a `Size: small` line and there is no `design.md` (SPEC-103, SPEC-104).
+pub fn new_change(spec_root: &Path, name: &str, bug: bool, small: bool) -> Result<PathBuf> {
+    let dir = check_new_change(spec_root, name)?;
     std::fs::create_dir_all(dir.join("specs"))
         .with_context(|| format!("cannot create {}", dir.display()))?;
     for file in ["proposal.md", "design.md", "tasks.md"] {
