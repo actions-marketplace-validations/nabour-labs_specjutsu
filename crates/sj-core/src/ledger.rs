@@ -234,10 +234,11 @@ pub fn record_renumbers(root: &Path, renumbers: &[Renumbering<'_>]) -> Result<()
                     .any(|r| r.test == *name && r.ids.iter().any(|id| id == from));
             let id = if bare_only { name.clone() } else { full };
             let module = module_path(file);
-            let in_file = |prefix: &str| {
-                module.as_deref().is_none_or(|m| {
+            let in_file = |prefix: &str| match module.as_deref() {
+                None => true,
+                Some(m) => {
                     prefix == m || prefix.strip_prefix(m).is_some_and(|r| r.starts_with("::"))
-                })
+                }
             };
             let by_module = records.iter().filter(|r| {
                 r.ids.iter().any(|id| id == from)
