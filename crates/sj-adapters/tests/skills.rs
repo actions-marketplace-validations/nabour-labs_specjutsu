@@ -3582,21 +3582,24 @@ fn skill_118_the_start_step_names_model_md() {
     let text = orchestrate_skill();
     let start = section(text, "start")
         .unwrap_or_else(|| panic!("sj-orchestrate has no `## ` section on starting:\n{text}"));
-    let missing = lacks_exact(start, &["`[orchestrate]`", "`model.md`"]);
+    // The step that names `model.md` says what it is for: an `[orchestrate]` that sets a
+    // model or an effort. It names the table and both settings, so neither a model-only
+    // nor an effort-only config misses the file. The file's own name does not count as
+    // naming the model setting.
+    let step = items(start)
+        .into_iter()
+        .map(|(_, item)| item)
+        .find(|item| item.contains("`model.md`"))
+        .unwrap_or_else(|| panic!("the start step lacks [\"`model.md`\"]:\n{start}"));
+    assert!(
+        step.contains("`[orchestrate]`"),
+        "the step naming `model.md` does not name `[orchestrate]`:\n{step}"
+    );
+    let rest = flat_lower(&step).replace("`model.md`", "");
+    let missing = lacks(&rest, &["model", "effort"]);
     assert!(
         missing.is_empty(),
-        "the start step lacks {missing:?}:\n{start}"
-    );
-    // The step that names `model.md` says what it is for: a model or an effort that
-    // `[orchestrate]` sets. The file's own name does not count as naming the setting.
-    let for_a_setting = items(start).into_iter().any(|(_, item)| {
-        let flat = flat_lower(&item);
-        let rest = flat.replace("`model.md`", "");
-        flat.contains("`model.md`") && (rest.contains("model") || rest.contains("effort"))
-    });
-    assert!(
-        for_a_setting,
-        "the start step names `model.md` without a model or an effort setting:\n{start}"
+        "the step naming `model.md` lacks the setting {missing:?}:\n{step}"
     );
 }
 
