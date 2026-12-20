@@ -12,6 +12,6 @@ Files: skills/sj-orchestrate/**, crates/sj-adapters/assets/skills/sj-orchestrate
 
 ## 3. Docs
 Files: README.md, site/manual.html, docs/**, CHANGELOG.md, specjutsu.toml
-- [ ] 3.1 README and site/manual.html: the four keys, the switch, the wait for go, the commented block (no-scenario: docs)
-- [ ] 3.2 CHANGELOG `[Unreleased]` (no-scenario: docs)
-- [ ] 3.3 This repository's specjutsu.toml gets the commented block (no-scenario: config)
+- [x] 3.1 README and site/manual.html: the four keys, the switch, the wait for go, the commented block (no-scenario: docs)
+- [x] 3.2 CHANGELOG `[Unreleased]` (no-scenario: docs)
+- [x] 3.3 This repository's specjutsu.toml gets the commented block (no-scenario: config)
