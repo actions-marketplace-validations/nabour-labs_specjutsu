@@ -19,6 +19,9 @@ way.
   `QUESTION`.
 - Expected files: `<the paths it should touch>`. Stay inside them; tell the orchestrator before
   touching anything else.
+- Start: `<now, unless model.md says on go>`. If it says `on go`, send
+  `STATUS <feature> started`, end your turn, and start the chain only when the orchestrator
+  sends go. That go only starts the chain: the go after `clarified` is a separate one.
 
 ## The issue or backlog entry
 

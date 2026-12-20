@@ -16,10 +16,10 @@ main checkout on the default branch, in the desktop app, for its session tools.
    retry.
 2. Pull the default branch (`git pull --ff-only`) and follow the project's own rules
    (`CLAUDE.md`, `AGENTS.md`, hooks), such as its git identity. Read `[orchestrate]` in
-   `specjutsu.toml`, run `sj doctor` and stop on a config error. With `usage` false or
-   absent (the default), the batch runs no `sj usage` and records no usage, for a
-   feature or at the end of the batch. With `usage = true`, read `usage.md` now and follow
-   it each time you wake.
+   `specjutsu.toml`, run `sj doctor` and stop on a config error. If `[orchestrate]` sets a
+   model or an effort, follow `model.md` now. With `usage` false or absent (the default),
+   the batch runs no `sj usage` and records no usage, for a feature or at the end of the
+   batch. With `usage = true`, read `usage.md` now and follow it each time you wake.
 3. Read the batch record; run `sj status` and `sj status --worktrees`. List the linked
    sessions (`list_sessions` with `linked: true`). A feature whose session is gone goes back
    to waiting, unless its PR merged (it is finished): run "Feature done".
@@ -112,4 +112,4 @@ fresh orchestrator session for each batch: every event re-reads the conversation
 - Never merge a PR that is not green. Never release or deploy.
 - Send out-of-scope findings to the feature that owns the area, or to the user.
 - One line per event; summaries only when asked or at the end of the batch.
-<!-- specjutsu:generated 14ee0b33421d547d -->
+<!-- specjutsu:generated 67bba26af88254c0 -->

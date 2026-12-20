@@ -297,10 +297,18 @@ pub struct Orchestrate {
     pub backlog: Option<String>,
     /// A non-empty GitHub label (CONF-079).
     pub issue_label: Option<String>,
+    /// The orchestrator session's model, a model name or alias (CONF-081, CONF-082).
+    pub model: Option<String>,
+    /// The orchestrator session's effort, one of the `[models]` efforts (CONF-083).
+    pub effort: Option<String>,
+    /// The model of each feature session (CONF-081, CONF-082).
+    pub feature_model: Option<String>,
+    /// The effort of each feature session (CONF-083).
+    pub feature_effort: Option<String>,
 }
 
 impl Orchestrate {
-    /// Check the raw table; every error names the key (CONF-076..080).
+    /// Check the raw table; every error names the key (CONF-076..083).
     fn parse(raw: Option<&toml::Value>) -> std::result::Result<Orchestrate, String> {
         let mut o = Orchestrate::default();
         let Some(raw) = raw else { return Ok(o) };
@@ -329,10 +337,15 @@ impl Orchestrate {
                         return Err(format!("orchestrate.issue_label must be a label, got {v}"))
                     }
                 },
+                "model" => o.model = Some(Self::model_name(k, v)?),
+                "feature_model" => o.feature_model = Some(Self::model_name(k, v)?),
+                "effort" => o.effort = Some(Self::effort_name(k, v)?),
+                "feature_effort" => o.feature_effort = Some(Self::effort_name(k, v)?),
                 other => {
                     return Err(format!(
                         "orchestrate.{other} is an unknown key \
-                         (known: usage, token_budget, backlog, issue_label)"
+                         (known: usage, token_budget, backlog, issue_label, model, effort, \
+                         feature_model, feature_effort)"
                     ))
                 }
             }
@@ -353,6 +366,29 @@ impl Orchestrate {
             o.token_budget = Some(n);
         }
         Ok(o)
+    }
+
+    /// A model the way `[models]` checks one (CONF-082).
+    fn model_name(key: &str, v: &toml::Value) -> std::result::Result<String, String> {
+        v.as_str()
+            .filter(|m| sj_adapters::stages::is_model_name(m))
+            .map(str::to_owned)
+            .ok_or_else(|| format!("orchestrate.{key} must be a model name or alias, got {v}"))
+    }
+
+    /// One of the `[models]` efforts (CONF-083).
+    fn effort_name(key: &str, v: &toml::Value) -> std::result::Result<String, String> {
+        let efforts = sj_adapters::stages::EFFORTS;
+        v.as_str()
+            .filter(|e| efforts.contains(e))
+            .map(str::to_owned)
+            .ok_or_else(|| {
+                let (last, rest) = efforts.split_last().expect("EFFORTS is not empty");
+                format!(
+                    "orchestrate.{key} must be {} or {last}, got {v}",
+                    rest.join(", ")
+                )
+            })
     }
 }
 
@@ -795,6 +831,12 @@ impl Config {
                 quote(model),
                 quote(effort)
             ));
+        }
+        out.push_str(
+            "\n# Recommended sj-orchestrate settings; uncomment to use.\n# [orchestrate]\n# usage = true\n",
+        );
+        for (key, value) in sj_adapters::stages::ORCHESTRATE_RECOMMENDED {
+            out.push_str(&format!("# {key} = {}\n", quote(value)));
         }
         out
     }

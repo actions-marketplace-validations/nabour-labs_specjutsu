@@ -19,6 +19,9 @@ way.
   `QUESTION`.
 - Expected files: `<the paths it should touch>`. Stay inside them; tell the orchestrator before
   touching anything else.
+- Start: `<now, unless model.md says on go>`. If it says `on go`, send
+  `STATUS <feature> started`, end your turn, and start the chain only when the orchestrator
+  sends go. That go only starts the chain: the go after `clarified` is a separate one.
 
 ## The issue or backlog entry
 
@@ -119,4 +122,4 @@ or deploy.
 Stop the servers and background processes you started, by their id. Then send `DONE` with the
 PR and every branch you used, helper branches included. Don't archive your own session: the
 orchestrator records your usage first and archives it.
-<!-- specjutsu:generated 304bb56a203fe48b -->
+<!-- specjutsu:generated f8bf949b63112dbd -->
