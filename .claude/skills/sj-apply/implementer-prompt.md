@@ -54,6 +54,9 @@ and name it.
 
 ## Report
 
+Before you send the report, wait for or stop every background run you started, not only
+`sj test` runs.
+
 Reply with exactly one status line, then the details:
 
 - `DONE`: commits made, and the last `sj test <ID>` summary line (with no scenario, the
@@ -64,4 +67,4 @@ Reply with exactly one status line, then the details:
 - `BLOCKED`: what stops you, what you tried, and what would unblock it.
 
 Keep the report short. The reviewer reads the code, not your report.
-<!-- specjutsu:generated 1995ef6dea1bbcdc -->
+<!-- specjutsu:generated f48b86e0383faa4c -->

@@ -17,6 +17,10 @@ All notable changes are recorded here. The format follows
 - The commented `[models]` block that `sj init` and `sj adopt` write is headed
   `# Default model per stage; uncomment to change. model = "inherit" uses the session's model.`
 
+### Fixed
+- The `sj-apply` implementer and single prompts tell the agent to wait for or stop every
+  background run it started, not only `sj test` runs, before it sends its report.
+
 ## [0.8.0] - 2026-12-21
 
 ### Added
