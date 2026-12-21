@@ -48,13 +48,13 @@ impl Stage {
         }
     }
 
-    /// The recommended `(model, effort)` for this stage, which `sj init` and `sj adopt`
-    /// suggest commented out.
+    /// The balanced default `(model, effort)` for this stage, used when `[models]` leaves it
+    /// out and written commented out by `sj init` and `sj adopt`.
     pub fn recommended(self) -> (&'static str, &'static str) {
         match self {
-            Stage::Explore => ("claude-fable-5-2", "high"),
-            Stage::Tests => ("claude-opus-5-5", "medium"),
-            Stage::Review => ("claude-opus-5-5", "high"),
+            Stage::Explore => ("claude-opus-5-5", "high"),
+            Stage::Tests => ("claude-sonnet-5-5", "high"),
+            Stage::Review => ("claude-opus-5-5", "medium"),
             Stage::Implement => ("claude-sonnet-5-5", "medium"),
             Stage::Finish => ("claude-sonnet-5-5", "low"),
         }
@@ -78,7 +78,7 @@ pub const ORCHESTRATE_RECOMMENDED: [(&str, &str); 4] = [
 /// The efforts a stage may set.
 pub const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 
-/// One stage's settings; `None` inherits the session's.
+/// One stage's settings; `None` leaves the field unset.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StageModel {
     pub model: Option<String>,
@@ -86,10 +86,11 @@ pub struct StageModel {
 }
 
 impl StageModel {
-    /// The frontmatter lines for the set fields, each ending in a newline.
+    /// The frontmatter lines for the set fields, each ending in a newline. A model of
+    /// `inherit` writes no `model:` line: the skill runs on the session's model.
     pub fn lines(&self) -> String {
         let mut out = String::new();
-        if let Some(m) = &self.model {
+        if let Some(m) = self.model.as_ref().filter(|m| *m != "inherit") {
             out.push_str(&format!("model: {m}\n"));
         }
         if let Some(e) = &self.effort {
@@ -113,7 +114,7 @@ pub struct Review {
 }
 
 /// The default `[review] max_rounds`.
-pub const MAX_ROUNDS: u32 = 3;
+pub const MAX_ROUNDS: u32 = 2;
 
 impl Default for Review {
     fn default() -> Review {
@@ -127,7 +128,7 @@ impl Default for Review {
 }
 
 impl Review {
-    /// The `sj next` line: `review: plan, per-task, final, 3 rounds`, with the parts that apply.
+    /// The `sj next` line: `review: plan, per-task, final, 2 rounds`, with the parts that apply.
     pub fn line(&self) -> String {
         let mut parts: Vec<String> = Vec::new();
         if self.plan {
@@ -196,9 +197,16 @@ fn flag(t: &toml::Table, key: &str, default: bool) -> Result<bool, String> {
 }
 
 impl Stages {
-    /// The settings of `stage`; both fields `None` when it is left out.
+    /// The settings of `stage`: what `[models]` lists for it, or the balanced default when
+    /// it is left out.
     pub fn model(&self, stage: Stage) -> StageModel {
-        self.models.get(&stage).cloned().unwrap_or_default()
+        self.models.get(&stage).cloned().unwrap_or_else(|| {
+            let (model, effort) = stage.recommended();
+            StageModel {
+                model: Some(model.to_string()),
+                effort: Some(effort.to_string()),
+            }
+        })
     }
 
     /// Set one stage's settings.

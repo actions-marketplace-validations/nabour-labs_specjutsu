@@ -6,6 +6,19 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- **BREAKING** A stage left out of `[models]`, or every stage when there is no `[models]` table,
+  runs on the balanced set: explore `claude-opus-5-5`/`high`, tests `claude-sonnet-5-5`/`high`,
+  review `claude-opus-5-5`/`medium`, implement `claude-sonnet-5-5`/`medium`, finish
+  `claude-sonnet-5-5`/`low`. After `sj update`, the Claude Code agents and stage skills carry
+  those `model:` and `effort:` lines. A listed stage still uses only what it lists. Set
+  `model = "inherit"` on a stage to run it on the session's model: its agent gets
+  `model: inherit` and its skills get no `model:` line.
+- The commented `[models]` block that `sj init` and `sj adopt` write is headed
+  `# Default model per stage; uncomment to change. model = "inherit" uses the session's model.`
+
+## [0.8.0] - 2026-12-21
+
 ### Added
 - The `sj-apply` test-writer and single prompts tell the agent to allow an assertion a MODIFIED
   scenario dropped with a `Specjutsu-Allow: weakened-test` trailer in the red commit (for a
@@ -121,8 +134,19 @@ All notable changes are recorded here. The format follows
   the skills `sj update` writes; lessons about specjutsu become issue-ready reports. Unanswered
   proposals go in `<spec_root>/changes/archive/<date>-<change>/retro.md` in a follow-up PR.
   `sj-finish` offers it after the merge, and its Claude Code copy takes the `review` model.
+- `sj-orchestrate` runs features and fixes in one batch: a fix takes a parallel slot and the same
+  dependency, overlap, `sj ids reserve` and merge-gate steps, and its expected files are the area
+  its report points at until its `Files:` line. The brief's fix path runs `sj-debug` phases 1 to
+  3, scaffolds with `sj spec new --small --bug`, records the root cause in `proposal.md`, writes a
+  reproduction and a `[keep]` scenario, fixes test-first at the root cause, sends a `QUESTION`
+  after 3 failed fixes or when no cause is found, and explains the fix in the PR body.
 
 ### Changed
+- `sj init` and `sj adopt` recommend the cost-balanced stage models: explore `claude-opus-5-5`/high,
+  tests `claude-sonnet-5-5`/high, review `claude-opus-5-5`/medium, implement
+  `claude-sonnet-5-5`/medium, finish `claude-sonnet-5-5`/low.
+- **Breaking:** `[review] max_rounds` defaults to 2, not 3, so `sj next` prints `… 2 rounds` and
+  `sj-apply` asks the user after two review rounds. Set `max_rounds = 3` to keep the old limit.
 - `sj-verify` takes the user's approval of a MODIFIED scenario that drops or narrows a THEN
   clause as the OK for a `weakened-test` trailer on its test naming where the clause went, and
   for no other trailer.
@@ -138,7 +162,7 @@ All notable changes are recorded here. The format follows
   `sj-retro` skill, which `sj-orchestrate` now runs for each merged feature. `sj update` removes
   an unedited `retro.md` and keeps a hand-edited one.
 - **Breaking:** `[review]` `plan` now defaults to `true`: without a `[review]` table `sj next`
-  prints `review: plan, per-task, final, 3 rounds`, and `sj-apply` runs a plan review before
+  prints `review: plan, per-task, final, 2 rounds`, and `sj-apply` runs a plan review before
   the first task. Set `plan = false` under `[review]` to turn it off.
 - The lifecycle has an approve step: `sj-propose` and `sj-clarify` ask the user to approve once
   `sj spec check` is clean and run `sj spec approve` only on their yes, and `sj-apply` stops and asks
@@ -1139,7 +1163,8 @@ All notable changes are recorded here. The format follows
 - `sj gate --since <commit>`: check every `feat(ID)` commit has an earlier `test(ID): red`.
 - `cargo test` runner with libtest result parsing.
 
-[Unreleased]: https://github.com/nabour-labs/specjutsu/compare/v0.7.2...HEAD
+[Unreleased]: https://github.com/nabour-labs/specjutsu/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/nabour-labs/specjutsu/compare/v0.7.2...v0.8.0
 [0.7.2]: https://github.com/nabour-labs/specjutsu/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/nabour-labs/specjutsu/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/nabour-labs/specjutsu/compare/v0.6.2...v0.7.0

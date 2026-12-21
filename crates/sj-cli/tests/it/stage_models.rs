@@ -109,25 +109,66 @@ fn adapt_088_the_agents_name_the_brief_and_forbid_sleep_polling() {
 
 // spec: ADAPT-081
 #[test]
-fn adapt_081_a_stage_left_out_inherits() {
+fn adapt_081_a_stage_left_out_runs_on_its_balanced_model() {
     let dir = project("");
     let root = dir.path();
     sj(root, &["init", "--agents", "claude"]).assert().success();
-    for a in AGENTS {
-        let rel = format!(".claude/agents/{a}.md");
-        assert!(root.join(&rel).is_file(), "{rel} was not generated");
-        let f = front(root, &rel);
-        assert!(has_line(&f, &format!("name: {a}")), "{a}: {f:?}");
-        assert!(has_line(&f, "model: inherit"), "{a}: {f:?}");
-        assert!(!has_key(&f, "effort"), "{a}: {f:?}");
-    }
-    for (name, _) in sj_adapters::claude::SKILLS {
-        let f = front(root, &format!(".claude/skills/{name}/SKILL.md"));
-        assert!(
-            !has_key(&f, "model") && !has_key(&f, "effort"),
-            "{name}: {f:?}"
-        );
-    }
+    let implement = front(root, ".claude/agents/sj-implement.md");
+    assert!(
+        has_line(&implement, "model: claude-sonnet-5-5"),
+        "{implement:?}"
+    );
+    assert!(has_line(&implement, "effort: medium"), "{implement:?}");
+    let review = front(root, ".claude/agents/sj-review.md");
+    assert!(has_line(&review, "model: claude-opus-5-5"), "{review:?}");
+    assert!(has_line(&review, "effort: medium"), "{review:?}");
+}
+
+// spec: ADAPT-127
+#[test]
+fn adapt_127_a_stage_set_to_inherit_runs_on_the_sessions_model() {
+    let dir = project("\n[models]\nreview = { model = \"inherit\" }\n");
+    let root = dir.path();
+    sj(root, &["init", "--agents", "claude"]).assert().success();
+    let review = front(root, ".claude/agents/sj-review.md");
+    assert!(has_line(&review, "model: inherit"), "{review:?}");
+    assert!(!has_key(&review, "effort"), "{review:?}");
+    let implement = front(root, ".claude/agents/sj-implement.md");
+    assert!(
+        has_line(&implement, "model: claude-sonnet-5-5"),
+        "{implement:?}"
+    );
+    assert!(has_line(&implement, "effort: medium"), "{implement:?}");
+}
+
+// spec: ADAPT-128
+#[test]
+fn adapt_128_a_stage_left_out_puts_its_balanced_model_on_its_skills() {
+    let dir = project("");
+    let root = dir.path();
+    sj(root, &["init", "--agents", "claude"]).assert().success();
+    let explore = front(root, ".claude/skills/sj-explore/SKILL.md");
+    assert!(has_line(&explore, "model: claude-opus-5-5"), "{explore:?}");
+    assert!(has_line(&explore, "effort: high"), "{explore:?}");
+    let verify = front(root, ".claude/skills/sj-verify/SKILL.md");
+    assert!(has_line(&verify, "model: claude-sonnet-5-5"), "{verify:?}");
+    assert!(has_line(&verify, "effort: low"), "{verify:?}");
+}
+
+// spec: ADAPT-129
+#[test]
+fn adapt_129_a_stage_set_to_inherit_writes_no_skill_model_line() {
+    let dir = project(
+        "\n[models]\nexplore = { model = \"inherit\", effort = \"high\" }\nreview = { model = \"inherit\" }\n",
+    );
+    let root = dir.path();
+    sj(root, &["init", "--agents", "claude"]).assert().success();
+    let explore = front(root, ".claude/skills/sj-explore/SKILL.md");
+    assert!(has_line(&explore, "effort: high"), "{explore:?}");
+    assert!(!has_key(&explore, "model"), "{explore:?}");
+    let review = front(root, ".claude/skills/sj-review/SKILL.md");
+    assert!(!has_key(&review, "model"), "{review:?}");
+    assert!(!has_key(&review, "effort"), "{review:?}");
 }
 
 // spec: ADAPT-082

@@ -441,8 +441,8 @@ fn check_apply(dir: &Path, text: &str, out: &mut Vec<Problem>) -> Result<()> {
             "does not send each task to a fresh reviewer subagent",
         ));
     }
-    if !t.contains("3 rounds") {
-        out.push(problem(NAME, "does not limit the fix loop to 3 rounds"));
+    if !t.contains("2 rounds") {
+        out.push(problem(NAME, "does not limit the fix loop to 2 rounds"));
     }
     // Each prompt as written (for status tokens) and normalised (for phrases).
     let read = |f: &str| -> Result<Option<(String, String)>> {
