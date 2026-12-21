@@ -68,12 +68,22 @@ old branch in `DONE`. Work and run every `sj` command there. Follow the project'
 6. `sj-finish`: verify, archive the change and open the PR, using only the actions the start
    words cover.
 
-**The fix path.** A fix replaces steps 1 and 2: use `sj-debug` to find the root cause, and stop
-before its test and fix, which wait for step 4. Then run `sj spec new --small <feature>`, write
-the one scenario and its task with a `Files:` line, and send `STATUS <feature> proposed:
-<change>`. Go on from `sj-clarify` (step 3): send `clarified` and wait for go as there. A
-one-scenario fix skips the approval. If it grows past one scenario, drop `Size: small` from
-proposal.md, write design.md, and ask for approval as below before you go on.
+**The fix path.** A fix replaces steps 1 and 2: run `sj-debug` phases 1 to 3 to find the root
+cause, and stop before Phase 4, which waits for step 4. Then run `sj spec new --small --bug`
+with the feature name, and write the root cause and its evidence in `proposal.md` (`## Why` and
+`## Current Behaviour`). Write one reproduction scenario with the concrete failing values, and
+a `[keep]` scenario for neighbouring behaviour that must not change. Write one task naming the
+scenarios, the root cause's file and function, and a `Files:` line. `[keep]` scenarios don't
+count toward the one scenario that lets a fix skip approval. If no cause is found in the code,
+send a `QUESTION` with what was ruled out and how, and plan no fix. Otherwise send `STATUS
+<feature> proposed: <change>`. Go on from `sj-clarify` (step 3): send `clarified` and wait for
+go as there. A one-scenario fix skips the approval. If it grows past one scenario, drop
+`Size: small` from proposal.md, write design.md, and ask for approval as below before you go
+on. At step 4 the reproduction test fails on base the way the report says, and each `[keep]`
+test passes on base. Put the fix at the root cause, not where the symptom showed, and run
+`sj test --affected` to check nothing else broke. After 3 failed fixes, stop and send a
+`QUESTION` with what each attempt showed, not a fourth. The PR body gives the cause, why the
+tests missed it, and the fix.
 
 Test only what changed: the scenario tests and `sj test --affected`.
 
