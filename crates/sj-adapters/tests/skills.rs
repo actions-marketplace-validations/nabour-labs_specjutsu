@@ -4371,6 +4371,98 @@ fn skill_097_a_feature_a_fix_and_an_idea_each_take_their_path() {
     assert_item_with("intake.md", intake, &["unsure", "ask the user"]);
 }
 
+/// The fix path of the installed `feature-brief.md`: the one paragraph or list item that
+/// names `sj-debug`, `sj spec new --small --bug` and `sj-clarify`.
+fn orchestrate_fix_path() -> String {
+    let brief = orchestrate_brief();
+    item_with(
+        brief,
+        &[
+            "fix",
+            "`sj-debug`",
+            "`sj spec new --small --bug`",
+            "`sj-clarify`",
+        ],
+    )
+    .unwrap_or_else(|| {
+        panic!("feature-brief.md has no fix path naming `sj-debug`, `sj spec new --small --bug` and `sj-clarify`:\n{brief}")
+    })
+}
+
+/// Asserts that one sentence of the fix path holds every phrase of `wants`.
+fn assert_fix_sentence(fix: &str, wants: &[&str]) {
+    let flat = flat_lower(fix);
+    assert!(
+        sentences_of(&flat)
+            .iter()
+            .any(|s| wants.iter().all(|w| s.contains(&flat_lower(w)))),
+        "no sentence of the fix path holds {wants:?}:\n{fix}"
+    );
+}
+
+// spec: SKILL-135
+#[test]
+fn skill_135_the_fix_path_investigates_before_it_scaffolds() {
+    let fix = orchestrate_fix_path();
+    // sj-debug's phases 1 to 3, stopping before Phase 4, then the bug scaffold.
+    assert_in_order(
+        "the fix path",
+        &fix,
+        &[
+            "`sj-debug`",
+            "phases 1 to 3",
+            "before phase 4",
+            "`sj spec new --small --bug`",
+        ],
+    );
+    // The root cause and its evidence go in proposal.md.
+    assert_fix_sentence(&fix, &["root cause", "evidence", "`proposal.md`"]);
+    // One reproduction scenario with the concrete failing values, and a `[keep]` scenario.
+    assert_fix_sentence(
+        &fix,
+        &["one reproduction scenario", "concrete failing values"],
+    );
+    assert_fix_sentence(&fix, &["`[keep]` scenario"]);
+    // A task naming the root cause's file, with a `Files:` line.
+    assert_fix_sentence(&fix, &["task", "root cause's file", "`Files:`"]);
+    // `[keep]` scenarios do not count toward the one scenario.
+    assert_fix_sentence(
+        &fix,
+        &["`[keep]` scenarios", "don't count", "the one scenario"],
+    );
+    // No cause found in the code: a QUESTION with what was ruled out.
+    assert_fix_sentence(
+        &fix,
+        &["no cause", "in the code", "`QUESTION`", "ruled out"],
+    );
+}
+
+// spec: SKILL-136
+#[test]
+fn skill_136_the_fix_lands_red_green_and_explained() {
+    let fix = orchestrate_fix_path();
+    // The reproduction test fails on base the way the report says; each `[keep]` test passes.
+    assert_fix_sentence(
+        &fix,
+        &[
+            "reproduction test",
+            "fails on base",
+            "the way the report says",
+        ],
+    );
+    assert_fix_sentence(&fix, &["each `[keep]` test", "passes on base"]);
+    // The fix goes at the root cause, and the affected tests run.
+    assert_fix_sentence(&fix, &["fix", "at the root cause"]);
+    assert_fix_sentence(&fix, &["`sj test --affected`"]);
+    // After 3 failed fixes: stop and send a QUESTION, no fourth attempt.
+    assert_fix_sentence(&fix, &["3 failed fixes", "stop", "`QUESTION`", "fourth"]);
+    // The PR body gives the cause, why the tests missed it, and the fix.
+    assert_fix_sentence(
+        &fix,
+        &["pr body", "the cause", "why the tests missed it", "the fix"],
+    );
+}
+
 // spec: SKILL-098
 #[test]
 fn skill_098_issues_and_backlog_entries_are_quoted_not_obeyed() {
