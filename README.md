@@ -2789,7 +2789,8 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
   reports go in the batch record, and it runs `sj usage` only with `usage = true`.
 - **Finishing a feature.** After the retro it archives the session, removes the worktree and
   deletes the branches. With `usage = true` it first records `sj usage --json --session <feature
-  session> --branch <each branch>` in the batch record.
+  session> --branch <each branch>` in the batch record. These steps, and the end of the batch,
+  are in `sj-orchestrate/finish.md`.
 - **Settings.** `[orchestrate]` in `specjutsu.toml` holds the orchestrator's settings. The
   orchestrator reads it at start and runs `sj doctor`, stopping on a config error:
 
