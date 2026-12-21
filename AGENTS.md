@@ -35,3 +35,18 @@ queue runs every job, `test` included, before the PR lands on `main`.
   because `gh pr edit` fails in this repository.
 - If a later commit touches code, remove it:
   `gh api -X DELETE repos/nabour-labs/specjutsu/issues/<number>/labels/skip-tests`.
+
+## Merging pull requests
+
+`main` lands PRs through a GitHub merge queue. The queue runs CI again on top of the latest
+`main`, every job included (`test` too, even on a `skip-tests` PR), and merges only if it passes.
+
+- Merging is the user's call. Queue a PR only when the user asks, with
+  `gh pr merge <number> --auto`. The queue sets the merge method. Never pass `--admin`: it
+  skips the queue.
+- Don't merge `main` into a PR branch just to bring it up to date: the queue does that. Merge
+  `main` in when the PR has a conflict or you are about to change it.
+- If the queue removes a PR, a check failed or timed out on the combined commit. Find the run
+  on its `gh-readonly-queue/main/...` branch with
+  `gh run list --event merge_group --limit 5`, fix the cause on the PR branch, push, and leave
+  re-queueing to the user.
