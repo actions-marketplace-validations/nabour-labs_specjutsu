@@ -21,9 +21,9 @@ checkout on the default branch, in the desktop app (session tools).
    `usage = true`, read `usage.md` now and follow it each time you wake.
 3. Read the batch record; run `sj status` and `sj status --worktrees`. List linked sessions
    (`list_sessions`, `linked: true`). A feature whose session is gone goes back to waiting,
-   unless its PR merged (finished): run "Feature done". If it left a worktree and a
-   `spec/<feature>` branch, remove the worktree, then name the branch in its brief to reuse,
-   or delete it.
+   unless its PR merged (finished): follow "Feature done" in `finish.md`. If it left a
+   worktree and a `spec/<feature>` branch, remove the worktree, then name the branch in its
+   brief to reuse, or delete it.
 4. Build the queue per `intake.md`. Report briefly: done, in flight, next up.
 
 ## The user's start words
@@ -70,7 +70,7 @@ Each feature session message has one tag and wakes you.
   act on your session: forward each CI or review event to the feature
   (`send_message`); never fix it yourself.
 - `READY`: run the merge gate.
-- `DONE`: run "Feature done".
+- `DONE`: follow "Feature done" in `finish.md`.
 
 ## Merge gate
 
@@ -87,24 +87,12 @@ Each feature session message has one tag and wakes you.
 
 ## Feature done
 
-1. Check the PR merged (`gh pr view --json state`) and pull the default branch.
-2. Run `sj-retro` on the change.
-3. If `usage = true`, follow `usage.md`: `sj usage --json --session`, with `--branch` for
-   each branch the `DONE` message names.
-4. Archive the session (`archive_session`).
-5. If `git worktree list` still shows its worktree: `git worktree remove <path>`,
-   `git worktree prune`.
-6. Delete its branches: `git branch -D` (`-d` refuses after a squash), and remotely if
-   still there.
-7. Run `sj ids release <change>`, mark it finished and run `sj status --worktrees`. Send go
-   to each held feature no `overlap` line names now, unless its change still has a
-   `no Files:` line. Start the next ready feature.
+On a feature's `DONE`, follow "Feature done" in `finish.md`: retro, usage if on, archive,
+cleanup, ID release, then the next feature.
 
 ## End of the batch
 
-When every feature is done, if `usage = true`, record your usage per `usage.md`
-(`sj usage --session`). Show the user's to-dos, tell them to start a fresh orchestrator
-session for each batch (every event re-reads the conversation), then stop.
+When every feature is done, follow "End of the batch" in `finish.md`.
 
 ## Rules
 
@@ -112,4 +100,4 @@ session for each batch (every event re-reads the conversation), then stop.
 - Never merge a PR that is not green. Never release or deploy.
 - Send out-of-scope findings to the feature that owns the area, or to the user.
 - One line per event; summaries only when asked or at the end.
-<!-- specjutsu:generated 941b85ee87c13bd7 -->
+<!-- specjutsu:generated 3983c62984a6c85a -->
