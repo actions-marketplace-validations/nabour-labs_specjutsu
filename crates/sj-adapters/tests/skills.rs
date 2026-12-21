@@ -4982,3 +4982,47 @@ fn skill_133_a_reviewer_does_not_flag_an_allowed_dropped_then_clause() {
         );
     }
 }
+
+// spec: SKILL-137
+#[test]
+fn skill_137_the_implementer_reports_only_once_its_background_runs_have_ended() {
+    const RULE: &str = "Before you send the report, wait for or stop every background run you \
+                        started, not only `sj test` runs";
+    for file in ["implementer-prompt.md", "single-prompt.md"] {
+        let text = apply_reference(file);
+        let report = section(text, "report")
+            .unwrap_or_else(|| panic!("sj-apply/{file} has no `## Report` section:\n{text}"));
+        let flat = report.split_whitespace().collect::<Vec<_>>().join(" ");
+        let rule_at = flat.find(RULE).unwrap_or_else(|| {
+            panic!("the `## Report` section of sj-apply/{file} lacks \"{RULE}\":\n{report}")
+        });
+        let status_at = flat
+            .find("- `DONE`")
+            .unwrap_or_else(|| panic!("the `## Report` section of {file} has no `DONE` line"));
+        assert!(
+            rule_at < status_at,
+            "the background-run rule comes after the status lines in the `## Report` section \
+             of sj-apply/{file}, not ahead of them:\n{report}"
+        );
+    }
+}
+
+// spec: SKILL-138
+#[test]
+fn skill_138_a_background_sj_test_run_is_still_waited_for() {
+    const RULE: &str = "If a run moves to the background, wait for it and read its output";
+    for file in [
+        "test-writer-prompt.md",
+        "implementer-prompt.md",
+        "single-prompt.md",
+    ] {
+        let flat = apply_reference(file)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(
+            flat.contains(RULE),
+            "the `sj test` rule of sj-apply/{file} lacks \"{RULE}\""
+        );
+    }
+}
