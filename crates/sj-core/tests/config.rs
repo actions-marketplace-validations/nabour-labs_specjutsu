@@ -443,6 +443,9 @@ fn conf_089_a_listed_stage_takes_nothing_from_the_balanced_set() {
     let review = c.stages.model(Stage::Review);
     assert_eq!(review.model.as_deref(), Some("inherit"));
     assert_eq!(review.effort, None);
+    let implement = c.stages.model(Stage::Implement);
+    assert_eq!(implement.model.as_deref(), Some("claude-sonnet-5-5"));
+    assert_eq!(implement.effort.as_deref(), Some("medium"));
 }
 
 // spec: CONF-059
