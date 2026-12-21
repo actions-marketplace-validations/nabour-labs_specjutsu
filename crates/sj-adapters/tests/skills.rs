@@ -59,7 +59,7 @@ delete `changes/sj-onboard-demo/`, the demo test and the demo code. Don't archiv
 const APPLY: &str = "Run `sj next` and give it to an implementer with `implementer-prompt.md`. \
 Then send the task to a fresh reviewer subagent with `task-reviewer-prompt.md`. Findings go \
 back to the implementer and then to a fresh re-reviewer with `re-review-prompt.md`, for at \
-most 3 rounds. After approval, run `sj test AUTH-001` and `sj task done` yourself.";
+most 2 rounds. After approval, run `sj test AUTH-001` and `sj task done` yourself.";
 
 /// An implementer prompt that satisfies SKILL-013.
 const IMPLEMENTER: &str = "Run `sj test` red, then green. Never run `sj task done`. Report \
@@ -604,7 +604,7 @@ fn skill_011_sj_apply_names_the_per_task_review_loop() {
         "sj-apply: does not name task-reviewer-prompt.md",
         "sj-apply: does not name re-review-prompt.md",
         "sj-apply: does not send each task to a fresh reviewer subagent",
-        "sj-apply: does not limit the fix loop to 3 rounds",
+        "sj-apply: does not limit the fix loop to 2 rounds",
     ] {
         assert!(has(&got, want), "{want}: {got:?}");
     }
