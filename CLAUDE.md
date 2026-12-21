@@ -20,3 +20,18 @@ and each test must fail before its code exists.
 
 `sj update` rewrites only this block; edit outside it.
 <!-- specjutsu:end -->
+
+## Pull requests that need no tests
+
+Add the `skip-tests` label to a PR when nothing in it can change what `cargo test` checks:
+`specjutsu.toml`, CI workflows, docs, comments, or formatting and other lint-only fixes. CI then
+skips the `test` jobs. `lint`, `adapters`, `trace` and `gate` still run.
+
+- Leave the label off if the PR touches anything under `crates/`, a test, `Cargo.toml`,
+  `Cargo.lock` or `rust-toolchain.toml`. Those TOML files change the build, so they need the
+  tests. Leave it off when you're unsure.
+- Add it when you open the PR: `gh pr create --label skip-tests`. On an open PR, use
+  `gh api -X POST repos/nabour-labs/specjutsu/issues/<number>/labels -f 'labels[]=skip-tests'`,
+  because `gh pr edit` fails in this repository.
+- If a later commit touches code, remove it:
+  `gh api -X DELETE repos/nabour-labs/specjutsu/issues/<number>/labels/skip-tests`.
