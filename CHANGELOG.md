@@ -6,9 +6,6 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
-### Changed
-- `sj-retro` starts the follow-up branch from the latest `origin/<default>` after `git fetch`.
-
 ### Added
 - The `sj-apply` test-writer and single prompts tell the agent to allow an assertion a MODIFIED scenario dropped with a `Specjutsu-Allow: weakened-test` trailer in the red commit, and to report `BLOCKED` for any other lost assertion.
 - `sj spec approve <change>` records the scenarios the user agreed to in a tracked
@@ -123,6 +120,7 @@ All notable changes are recorded here. The format follows
   `sj-finish` offers it after the merge, and its Claude Code copy takes the `review` model.
 
 ### Changed
+- `sj-retro` starts the follow-up branch from the latest `origin/<default>` after `git fetch`.
 - **Breaking:** the orchestrator's retro moved from `sj-orchestrate/retro.md` into the shared
   `sj-retro` skill, which `sj-orchestrate` now runs for each merged feature. `sj update` removes
   an unedited `retro.md` and keeps a hand-edited one.
