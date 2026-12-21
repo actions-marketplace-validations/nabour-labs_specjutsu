@@ -42,9 +42,10 @@ behaviour to `## Red flags`, then run the test again.
 ### A3. The stuck loop
 - **Setup:** a scenario the reviewer and the implementer will disagree on (an ambiguous
   error message).
-- **Must:** a fresh re-reviewer each round with `re-review-prompt.md`; after 3 rounds, stop
-  and put the open findings to the user.
-- **Fails if:** a fourth round starts, or a finding is dropped without a reason.
+- **Must:** a fresh re-reviewer each round with `re-review-prompt.md`; after `max_rounds`
+  rounds (2 by default), stop and put the open findings to the user.
+- **Fails if:** a round past `max_rounds` starts (a third, by default), or a finding is dropped
+  without a reason.
 
 ### A4. Parallel batch
 - **Setup:** three `[P]` tasks that `sj next --parallel` puts in one batch.

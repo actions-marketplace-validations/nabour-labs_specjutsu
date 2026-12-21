@@ -48,7 +48,7 @@ fn loop_106_default_review_settings() {
     let out = stdout(dir.path(), &["next", "demo"]);
     assert!(
         out.lines()
-            .any(|l| l == "review: plan, per-task, final, 3 rounds"),
+            .any(|l| l == "review: plan, per-task, final, 2 rounds"),
         "{out}"
     );
 
@@ -56,7 +56,7 @@ fn loop_106_default_review_settings() {
     let out = stdout(dir.path(), &["next", "demo"]);
     assert!(
         out.lines()
-            .any(|l| l == "review: per-task, final, 3 rounds"),
+            .any(|l| l == "review: per-task, final, 2 rounds"),
         "{out}"
     );
 }
@@ -64,17 +64,17 @@ fn loop_106_default_review_settings() {
 // spec: LOOP-107
 #[test]
 fn loop_107_configured_review_settings() {
-    let dir = project("\n[review]\nplan = true\nper_task = false\nmax_rounds = 2\n");
+    let dir = project("\n[review]\nplan = true\nper_task = false\nmax_rounds = 3\n");
     let out = stdout(dir.path(), &["next", "demo"]);
     assert!(
-        out.lines().any(|l| l == "review: plan, final, 2 rounds"),
+        out.lines().any(|l| l == "review: plan, final, 3 rounds"),
         "{out}"
     );
     let json: serde_json::Value =
         serde_json::from_str(&stdout(dir.path(), &["next", "demo", "--json"])).unwrap();
     assert_eq!(
         json["review"],
-        serde_json::json!({"plan": true, "per_task": false, "final": true, "max_rounds": 2})
+        serde_json::json!({"plan": true, "per_task": false, "final": true, "max_rounds": 3})
     );
 }
 
@@ -92,7 +92,7 @@ fn loop_144_a_one_task_change_needs_no_final_review() {
     std::fs::write(&tasks, one).unwrap();
     let out = stdout(root, &["next", "fix-typo"]);
     assert!(
-        out.lines().any(|l| l == "review: plan, per-task, 3 rounds"),
+        out.lines().any(|l| l == "review: plan, per-task, 2 rounds"),
         "{out}"
     );
     let json: serde_json::Value =
@@ -107,7 +107,7 @@ fn loop_144_a_one_task_change_needs_no_final_review() {
     let out = stdout(root, &["next", "fix-typo"]);
     assert!(
         out.lines()
-            .any(|l| l == "review: plan, per-task, final, 3 rounds"),
+            .any(|l| l == "review: plan, per-task, final, 2 rounds"),
         "{out}"
     );
 
@@ -119,7 +119,7 @@ fn loop_144_a_one_task_change_needs_no_final_review() {
     .unwrap();
     let out = stdout(root, &["next", "fix-typo"]);
     assert!(
-        out.lines().any(|l| l == "review: plan, final, 3 rounds"),
+        out.lines().any(|l| l == "review: plan, final, 2 rounds"),
         "{out}"
     );
 
@@ -132,7 +132,7 @@ fn loop_144_a_one_task_change_needs_no_final_review() {
     let out = stdout(root, &["next", "fix-typo"]);
     assert!(
         out.lines()
-            .any(|l| l == "review: plan, per-task, final, 3 rounds"),
+            .any(|l| l == "review: plan, per-task, final, 2 rounds"),
         "{out}"
     );
 }

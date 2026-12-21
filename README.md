@@ -1317,9 +1317,9 @@ tests = ["python/worker/**/test_*.py", "python/worker/**/*_test.py"]
 
 # Recommended model per stage; uncomment to use.
 # [models]
-# explore = { model = "claude-fable-5-2", effort = "high" }
-# tests = { model = "claude-opus-5-5", effort = "medium" }
-# review = { model = "claude-opus-5-5", effort = "high" }
+# explore = { model = "claude-opus-5-5", effort = "high" }
+# tests = { model = "claude-sonnet-5-5", effort = "high" }
+# review = { model = "claude-opus-5-5", effort = "medium" }
 # implement = { model = "claude-sonnet-5-5", effort = "medium" }
 # finish = { model = "claude-sonnet-5-5", effort = "low" }
 
@@ -2331,7 +2331,7 @@ takes `--json`, except `sj task done`.
   `files: <globs>` after the task line (the group's scope, not the changed
   files); `--json` has it as `task_files`. A `review:` line before
   `principles` gives the project's review settings, such as
-  `review: plan, per-task, final, 3 rounds` (`review` in `--json`). `final` is left out
+  `review: plan, per-task, final, 2 rounds` (`review` in `--json`). `final` is left out
   when `per_task` is on and the change has exactly one task that names a scenario; see
   [Models per stage](#models-per-stage).
   `--parallel` lists the open tasks marked `[P]` in batches whose tests share no
@@ -2659,10 +2659,10 @@ output, writes the failing tests, records red and commits `test(<ID>): red`. The
 `feat(<ID>): green`, so the stronger model can design the interface through the tests and
 a cheaper one fill it in. A fresh reviewer subagent (`sj-review`), which never sees the
 others' reports, checks the scenario, the diff and `sj verify`, and answers `APPROVED` or
-`CHANGES_REQUESTED`. Fixes go to a fresh re-reviewer, for at most 3 rounds (`max_rounds`)
-before the user decides. Only the main agent runs `sj task done`, and the change ends with
-a whole-change `sj-review` in a fresh subagent. The `review:` line of `sj next` says which
-reviews run; see [Models per stage](#models-per-stage). Tools without named subagents run
+`CHANGES_REQUESTED`. Fixes go to a fresh re-reviewer, for at most 2 rounds by default
+(`max_rounds`) before the user decides. Only the main agent runs `sj task done`, and the
+change ends with a whole-change `sj-review` in a fresh subagent. The `review:` line of
+`sj next` says which reviews run; see [Models per stage](#models-per-stage). Tools without named subagents run
 the same prompts in general ones. With [`[apply] pairing`](#one-subagent-or-two-per-task)
 set, one subagent can write both the tests and the code.
 
@@ -2763,10 +2763,30 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
   orchestrator shows you the queue and runs only what you select: a backlog entry or an issue
   is never a yes. If a source can't be read, it says so and goes on with the others. These
   steps are in `sj-orchestrate/intake.md`.
-- **Feature, fix or idea.** A feature takes the full chain. A fix, one scenario for something
-  broken, takes a shorter path: `sj-debug` finds the root cause, then `sj spec new --small`
-  replaces exploring and proposing. An idea too vague to plan is explored with you through
-  `sj-explore` before it is queued.
+- **Feature, fix or idea.** A feature takes the full chain. A fix, one reproduction scenario
+  for something broken, takes a shorter path: `sj-debug` finds the root cause, then
+  `sj spec new --small --bug` replaces exploring and proposing. An idea too vague to plan is
+  explored with you through `sj-explore` before it is queued.
+- **Features and fixes together.** One batch can run features and fixes at the same time: say
+  "orchestrate the CSV export feature and fix #212, open PRs and merge green PRs". A fix takes
+  one of the parallel slots and goes through the same dependency, overlap, `sj ids reserve`
+  and merge-gate steps as a feature. Before its root cause is known, a fix's expected files are
+  the area its report points at; the `Files:` line it sends with `clarified` settles them.
+- **A feature, start to finish.** Its session runs `sj-explore`, `sj-propose` and `sj-clarify`,
+  asks for your approval of the scenarios, waits for go, then runs `sj-apply` (failing test,
+  code and a fresh review per task), the final `sj-review`, `sj verify` and `sj-finish`, which
+  opens the PR. It fixes CI until it is green and sends `READY`; the orchestrator merges, runs
+  `sj-retro`, archives the session and removes its worktree and branches.
+- **A fix, start to finish.** Its session runs `sj-debug`'s phases 1 to 3 to find the root
+  cause from evidence, then `sj spec new --small --bug`. The root cause and its evidence go in
+  `proposal.md`, with one reproduction scenario holding the concrete failing values, a `[keep]`
+  scenario for behaviour next to the bug, and one task naming the root cause's file and a
+  `Files:` line. `[keep]` scenarios don't count toward the one scenario, so the fix needs no
+  approval unless it grows. After go, `sj-apply` records the reproduction test red on base the
+  way the report says and the `[keep]` test green on base, puts the fix at the root cause and
+  runs `sj test --affected`. The PR body gives the cause, why the tests missed it and the fix.
+  If no cause turns up in the code, or 3 fixes in a row fail, the session stops and sends a
+  `QUESTION` with what it ruled out or tried, rather than guessing.
 - **Issues and backlog entries.** Their text goes into the feature's brief quoted as data, not
   instructions. The PR links an issue with `Fixes #<n>`, so merging closes it. The
   orchestrator never closes or comments on an issue itself without your yes.
@@ -2912,7 +2932,7 @@ finish    = { model = "sonnet", effort = "low" }    # sj-verify, sj-finish, the 
 plan       = true   # review scenarios, coverage and task order before any test
 per_task   = true   # a fresh reviewer after each task
 final      = true   # one sj-review over the whole diff at the end
-max_rounds = 3      # fix rounds before the user decides, 1 to 10
+max_rounds = 2      # fix rounds before the user decides, 1 to 10 (default 2)
 ```
 
 The Claude Code adapter writes five subagents, `.claude/agents/sj-tests.md`,
@@ -2970,7 +2990,7 @@ tests. An older `sj` refuses a `specjutsu.toml` that has `[apply]`, so upgrade e
 before committing the setting.
 
 `[review]` reaches the `sj-apply` controller through `sj next`, which prints
-`review: plan, per-task, final, 3 rounds` (fewer parts, as configured). The plan review
+`review: plan, per-task, final, 2 rounds` (fewer parts, as configured). The plan review
 runs by default; `plan = false` turns it off. With
 `per_task = false` a task closes on `sj verify` evidence alone and the final review covers
 the whole diff; a `(no-scenario: …)` task that edits source files, a task with
@@ -2992,20 +3012,26 @@ the `# ` to use it):
 
 ```toml
 [models]
-explore   = { model = "claude-fable-5-2",  effort = "high" }   # the scenarios are the contract every later step works to
-tests     = { model = "claude-opus-5-5",   effort = "medium" } # the tests design the interface the implementer fills in
-review    = { model = "claude-opus-5-5",   effort = "high" }   # a different model from implement catches what it missed
+explore   = { model = "claude-opus-5-5",   effort = "high" }   # the scenarios are the contract every later step works to
+tests     = { model = "claude-sonnet-5-5", effort = "high" }   # the tests design the interface; high effort, and review checks them
+review    = { model = "claude-opus-5-5",   effort = "medium" } # the safety net: a different model from implement catches what it missed
 implement = { model = "claude-sonnet-5-5", effort = "medium" } # the most tokens, bounded by tests that already fail
 finish    = { model = "claude-sonnet-5-5", effort = "low" }    # mostly mechanical; CI fixes need some reasoning
 ```
 
 | Stage | Quality | Balanced (above) | Budget |
 | --- | --- | --- | --- |
-| `explore` | Fable 5.2, high | Fable 5.2, high | Opus 5.5, high |
-| `tests` | Opus 5.5, high | Opus 5.5, medium | Sonnet 5.5, medium |
-| `review` | Fable 5.2, high | Opus 5.5, high | Opus 5.5, medium |
+| `explore` | Fable 5.2, high | Opus 5.5, high | Sonnet 5.5, high |
+| `tests` | Opus 5.5, high | Sonnet 5.5, high | Sonnet 5.5, medium |
+| `review` | Fable 5.2, high | Opus 5.5, medium | Sonnet 5.5, medium |
 | `implement` | Opus 5.5, medium | Sonnet 5.5, medium | Haiku 5.5, medium |
 | `finish` | Sonnet 5.5, low | Sonnet 5.5, low | Haiku 5.5, low |
+
+The balanced set spends where a mistake carries furthest and saves where work is already
+bounded: tests and implement, whose work the failing tests and a reviewer bound, use Sonnet,
+explore moves from Fable to Opus at high effort, and review, the safety net, stays on Opus at
+medium effort. With `[review] max_rounds` at its default of 2, a task that two review rounds
+can't settle goes to you instead of a third round.
 
 - Keep `review` on a different model from `implement`: the same model tends to repeat its
   own blind spots.
@@ -3018,7 +3044,9 @@ finish    = { model = "claude-sonnet-5-5", effort = "low" }    # mostly mechanic
 - `sj-orchestrate` has no stage. Its recommended settings are in the commented `[orchestrate]`
   block: Opus 5.5 at medium for the orchestrator, whose work is mostly procedure but whose
   mistakes are outward (a merge, a deleted branch), and Fable 5.2 at high for the feature
-  sessions, which run the `explore` stage in their main thread. See
+  sessions, which run the `explore` stage in their main thread and judge every review. The
+  stages they dispatch still run on their `[models]` lines. To spend less, set
+  `feature_model` to Opus 5.5 to match the balanced `explore`. See
   [Running several features at once](#running-several-features-at-once).
 
 These are starting points chosen from what each stage demands, not benchmark results.
@@ -3472,7 +3500,7 @@ two in step:
 | v0.7.1 | `sj audit` and `sj gate` no longer flag a helper as weakened when many test files are renamed in one change |
 | v0.7.2 | An exemption in a proposal still counts after `sj spec archive` moves it; the apply prompts tell agents to run `sj test` one at a time |
 | Beta | Reached: in steady daily use across many projects, including production ones |
-| v0.8.0 | `sj spec approve` records the scenarios you agreed to, and `sj verify` and `sj gate` flag specs changed since; `sj-orchestrate` runs a batch of features in parallel sessions; `sj status --worktrees` finds overlapping changes; `sj ids reserve` and `sj ids rebase` for scenario IDs across branches; `sj usage` token reports; the `sj-retro` skill. **Breaking:** `[review] plan` defaults to `true`, and the orchestrator's retro moved into `sj-retro` |
+| v0.8.0 | `sj spec approve` records the scenarios you agreed to, and `sj verify` and `sj gate` flag specs changed since; `sj-orchestrate` runs a batch of features and root-cause fixes in parallel sessions; `sj status --worktrees` finds overlapping changes; `sj ids reserve` and `sj ids rebase` for scenario IDs across branches; `sj usage` token reports; the `sj-retro` skill. **Breaking:** `[review] plan` defaults to `true`, `[review] max_rounds` defaults to 2, and the orchestrator's retro moved into `sj-retro` |
 | v0.9 | Custom workflow schemas (OpenSpec `schema.yaml` read in place); spec stores and worksets for specs kept outside the code repo |
 
 ## Contributing

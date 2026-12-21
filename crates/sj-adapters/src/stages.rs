@@ -52,9 +52,9 @@ impl Stage {
     /// suggest commented out.
     pub fn recommended(self) -> (&'static str, &'static str) {
         match self {
-            Stage::Explore => ("claude-fable-5-2", "high"),
-            Stage::Tests => ("claude-opus-5-5", "medium"),
-            Stage::Review => ("claude-opus-5-5", "high"),
+            Stage::Explore => ("claude-opus-5-5", "high"),
+            Stage::Tests => ("claude-sonnet-5-5", "high"),
+            Stage::Review => ("claude-opus-5-5", "medium"),
             Stage::Implement => ("claude-sonnet-5-5", "medium"),
             Stage::Finish => ("claude-sonnet-5-5", "low"),
         }
@@ -113,7 +113,7 @@ pub struct Review {
 }
 
 /// The default `[review] max_rounds`.
-pub const MAX_ROUNDS: u32 = 3;
+pub const MAX_ROUNDS: u32 = 2;
 
 impl Default for Review {
     fn default() -> Review {
@@ -127,7 +127,7 @@ impl Default for Review {
 }
 
 impl Review {
-    /// The `sj next` line: `review: plan, per-task, final, 3 rounds`, with the parts that apply.
+    /// The `sj next` line: `review: plan, per-task, final, 2 rounds`, with the parts that apply.
     pub fn line(&self) -> String {
         let mut parts: Vec<String> = Vec::new();
         if self.plan {
