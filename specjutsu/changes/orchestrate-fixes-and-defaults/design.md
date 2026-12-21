@@ -24,6 +24,16 @@ features in the same batch; the recommended models and round limit match PR #225
 - **`[keep]` scenarios don't count toward the one-scenario approval skip.** Otherwise every
   well-formed bug fix (reproduction + keep) would need approval.
 - **3 failed fixes → `QUESTION`.** A feature session never talks to the user directly.
+- **A grown fix keeps `Kind: bug`, so the brief enforces its approval.** With `Kind: bug` the
+  tool skips the approval check (LOOP-209), so `unapproved` and `spec-changed` never show for a fix
+  that grows past one reproduction scenario. Dropping `Kind: bug` would lose the reproduction and
+  `[keep]` checks, which matter more for a fix. The brief already makes a grown fix drop
+  `Size: small`, write `design.md` and ask for approval, and the orchestrator always takes that
+  question to the user (SKILL-125), so the approval still happens; only the tool's check of it
+  is missing.
+- **The orchestrator's own recommended models stay.** `feature_model` (Fable/high) sets a feature
+  session's controller, which judges reviews and talks to the orchestrator; each stage still runs
+  on its `[models]` line. The docs say why the two differ.
 - **Defaults follow PR #225**, including `max_rounds = 2`, as the user chose.
 
 ## Risks / Trade-offs
