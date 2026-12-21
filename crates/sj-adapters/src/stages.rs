@@ -48,8 +48,8 @@ impl Stage {
         }
     }
 
-    /// The recommended `(model, effort)` for this stage, which `sj init` and `sj adopt`
-    /// suggest commented out.
+    /// The balanced default `(model, effort)` for this stage, used when `[models]` leaves it
+    /// out and written commented out by `sj init` and `sj adopt`.
     pub fn recommended(self) -> (&'static str, &'static str) {
         match self {
             Stage::Explore => ("claude-opus-5-5", "high"),
@@ -78,7 +78,7 @@ pub const ORCHESTRATE_RECOMMENDED: [(&str, &str); 4] = [
 /// The efforts a stage may set.
 pub const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 
-/// One stage's settings; `None` inherits the session's.
+/// One stage's settings; `None` leaves the field unset.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StageModel {
     pub model: Option<String>,
@@ -196,9 +196,16 @@ fn flag(t: &toml::Table, key: &str, default: bool) -> Result<bool, String> {
 }
 
 impl Stages {
-    /// The settings of `stage`; both fields `None` when it is left out.
+    /// The settings of `stage`: what `[models]` lists for it, or the balanced default when
+    /// it is left out.
     pub fn model(&self, stage: Stage) -> StageModel {
-        self.models.get(&stage).cloned().unwrap_or_default()
+        self.models.get(&stage).cloned().unwrap_or_else(|| {
+            let (model, effort) = stage.recommended();
+            StageModel {
+                model: Some(model.to_string()),
+                effort: Some(effort.to_string()),
+            }
+        })
     }
 
     /// Set one stage's settings.
