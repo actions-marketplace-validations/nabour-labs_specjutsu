@@ -39,6 +39,10 @@ Anything the controller adds after this brief is context from earlier tasks.
   pre-edit hook blocks source edits until red is recorded; don't work around it.
 - Never run `sj task done`. Don't start subagents.
 - Don't change scenarios or tasks.md. If the scenario is wrong, report `BLOCKED`.
+- When a MODIFIED scenario drops or narrows a THEN clause, so a test linked to it loses an assertion, put
+  `Specjutsu-Allow: weakened-test <file> › <test> — <reason>` in the red commit's message, with a reason
+  naming where the clause went (another scenario's ID, or removed). Any other lost assertion is
+  weakening: report `BLOCKED`.
 - Read the failure excerpt `sj test` prints, not raw logs.
 - Run `sj test` one at a time. If a run moves to the background, wait for it and read its
   output; don't start a second copy of it.
