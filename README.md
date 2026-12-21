@@ -2649,8 +2649,8 @@ output, writes the failing tests, records red and commits `test(<ID>): red`. The
 `feat(<ID>): green`, so the stronger model can design the interface through the tests and
 a cheaper one fill it in. A fresh reviewer subagent (`sj-review`), which never sees the
 others' reports, checks the scenario, the diff and `sj verify`, and answers `APPROVED` or
-`CHANGES_REQUESTED`. Fixes go to a fresh re-reviewer, for at most 2 rounds by default (`max_rounds`)
-before the user decides. Only the main agent runs `sj task done`, and the change ends with
+`CHANGES_REQUESTED`. Fixes go to a fresh re-reviewer, for at most 2 rounds by default
+(`max_rounds`) before the user decides. Only the main agent runs `sj task done`, and the change ends with
 a whole-change `sj-review` in a fresh subagent. The `review:` line of `sj next` says which
 reviews run; see [Models per stage](#models-per-stage). Tools without named subagents run
 the same prompts in general ones. With [`[apply] pairing`](#one-subagent-or-two-per-task)
@@ -2765,7 +2765,7 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
   asks for your approval of the scenarios, waits for go, then runs `sj-apply` (failing test,
   code and a fresh review per task), the final `sj-review`, `sj verify` and `sj-finish`, which
   opens the PR. It fixes CI until it is green and sends `READY`; the orchestrator merges, runs
-  `sj-retro`, and removes the session, worktree and branches.
+  `sj-retro`, archives the session and removes its worktree and branches.
 - **A fix, start to finish.** Its session runs `sj-debug`'s phases 1 to 3 to find the root
   cause from evidence, then `sj spec new --small --bug`. The root cause and its evidence go in
   `proposal.md`, with one reproduction scenario holding the concrete failing values, a `[keep]`
@@ -3017,10 +3017,10 @@ finish    = { model = "claude-sonnet-5-5", effort = "low" }    # mostly mechanic
 | `finish` | Sonnet 5.5, low | Sonnet 5.5, low | Haiku 5.5, low |
 
 The balanced set spends where a mistake carries furthest and saves where work is already
-bounded: the two stages that run once per task (tests and implement) use Sonnet, explore
-moves from Fable to Opus at high effort, and review, the safety net, stays on Opus at medium
-effort. With `[review] max_rounds` at its default of 2, a task that two review rounds can't
-settle goes to you instead of a third round, which rarely finds anything new.
+bounded: tests and implement, whose work the failing tests and a reviewer bound, use Sonnet,
+explore moves from Fable to Opus at high effort, and review, the safety net, stays on Opus at
+medium effort. With `[review] max_rounds` at its default of 2, a task that two review rounds
+can't settle goes to you instead of a third round.
 
 - Keep `review` on a different model from `implement`: the same model tends to repeat its
   own blind spots.

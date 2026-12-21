@@ -34,6 +34,10 @@ features in the same batch; the recommended models and round limit match PR #225
 - **The orchestrator's own recommended models stay.** `feature_model` (Fable/high) sets a feature
   session's controller, which judges reviews and talks to the orchestrator; each stage still runs
   on its `[models]` line. The docs say why the two differ.
+- **The docs' Budget tier moves down with the balanced set.** The new balanced explore (Opus,
+  high) and review (Opus, medium) were the old budget values, so the budget tier takes Sonnet
+  for explore and review (keeping review on a different model from Haiku implement); the
+  Quality tier is unchanged.
 - **Defaults follow PR #225**, including `max_rounds = 2`, as the user chose.
 
 ## Risks / Trade-offs
