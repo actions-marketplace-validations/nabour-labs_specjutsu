@@ -121,7 +121,7 @@ All notable changes are recorded here. The format follows
 ### Changed
 - `sj-orchestrate`'s "Feature done" and "End of the batch" steps moved, word for word, into a new
   reference file `sj-orchestrate/finish.md`, which `sj init` and `sj update` install. `SKILL.md`
-  keeps both headings pointing to it, and its body drops from 6,000 to 5,279 bytes, so new rules
+  keeps both headings pointing to it, and its body drops from 6,000 to 5,274 bytes, so new rules
   fit without shortening existing ones (#220).
 - **Breaking:** the orchestrator's retro moved from `sj-orchestrate/retro.md` into the shared
   `sj-retro` skill, which `sj-orchestrate` now runs for each merged feature. `sj update` removes
