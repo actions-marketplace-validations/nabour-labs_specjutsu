@@ -335,7 +335,7 @@ trace: <span class="c-g">3 mapped</span>, <span class="c-r">1 gaps</span>, <span
         <li><strong>Machine-readable everything:</strong> every command takes <code>--json</code>.</li>
         <li><strong>Can't be talked around:</strong> where a tool can't block an edit, the CI gate still refuses unproven work.</li>
         <li><strong>TDD at the keyboard:</strong> a pre-edit hook blocks source edits until the active task's scenarios have a failing test.</li>
-        <li><strong>Eleven <code>sj-*</code> skills:</strong> explore, propose, clarify, principles, apply, debug, review, verify, finish, retro and onboard, each driven by <code>sj</code> commands, plus <code>sj-orchestrate</code> in Claude Code for running several features at once.</li>
+        <li><strong>Eleven <code>sj-*</code> skills:</strong> explore, propose, clarify, principles, apply, debug, review, verify, finish, retro and onboard, each driven by <code>sj</code> commands, plus <code>sj-orchestrate</code> in Claude Code for running several features and fixes at once.</li>
         <li><strong>Any language, any repo:</strong> Rust, vitest, Jest, Playwright and pytest today, plus any runner that writes JUnit XML. Monorepos get per-package suites.</li>
       </ul>
       <p style="color:var(--muted);font-size:14px;margin-top:16px">Claude Code since v0.3.0; Codex, Cursor, Cline and a shared <code>AGENTS.md</code> since v0.4.0 (<code>sj init --agents auto</code>). Copilot, Gemini CLI, Windsurf, Kiro, Antigravity, shared <code>.agents/skills/</code> and <code>--global</code> skills since v0.5.0.</p>
@@ -408,10 +408,10 @@ trace: <span class="c-g">3 mapped</span>, <span class="c-r">1 gaps</span>, <span
       <figure class="models">
         <figcaption><strong>Recommended models</strong> · you can change them</figcaption>
 <pre class="code"><span class="c-k">[models]</span>
-explore   = { model = <span class="c-s">"claude-fable-5-2"</span>,  effort = <span class="c-s">"high"</span> }
-tests     = { model = <span class="c-s">"claude-opus-5-5"</span>,   effort = <span class="c-s">"medium"</span> }
+explore   = { model = <span class="c-s">"claude-opus-5-5"</span>,   effort = <span class="c-s">"high"</span> }
+tests     = { model = <span class="c-s">"claude-sonnet-5-5"</span>, effort = <span class="c-s">"high"</span> }
 implement = { model = <span class="c-s">"claude-sonnet-5-5"</span>, effort = <span class="c-s">"medium"</span> }
-review    = { model = <span class="c-s">"claude-opus-5-5"</span>,   effort = <span class="c-s">"high"</span> }
+review    = { model = <span class="c-s">"claude-opus-5-5"</span>,   effort = <span class="c-s">"medium"</span> }
 finish    = { model = <span class="c-s">"claude-sonnet-5-5"</span>, effort = <span class="c-s">"low"</span> }</pre>
         <p class="models-note">Our suggested set, not a requirement. <code>sj init</code> writes it into <code>specjutsu.toml</code> commented out: uncomment it, or set your own model and effort for any stage.</p>
       </figure>

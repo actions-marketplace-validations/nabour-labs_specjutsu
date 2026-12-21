@@ -59,7 +59,7 @@ delete `changes/sj-onboard-demo/`, the demo test and the demo code. Don't archiv
 const APPLY: &str = "Run `sj next` and give it to an implementer with `implementer-prompt.md`. \
 Then send the task to a fresh reviewer subagent with `task-reviewer-prompt.md`. Findings go \
 back to the implementer and then to a fresh re-reviewer with `re-review-prompt.md`, for at \
-most 3 rounds. After approval, run `sj test AUTH-001` and `sj task done` yourself.";
+most 2 rounds. After approval, run `sj test AUTH-001` and `sj task done` yourself.";
 
 /// An implementer prompt that satisfies SKILL-013.
 const IMPLEMENTER: &str = "Run `sj test` red, then green. Never run `sj task done`. Report \
@@ -604,7 +604,7 @@ fn skill_011_sj_apply_names_the_per_task_review_loop() {
         "sj-apply: does not name task-reviewer-prompt.md",
         "sj-apply: does not name re-review-prompt.md",
         "sj-apply: does not send each task to a fresh reviewer subagent",
-        "sj-apply: does not limit the fix loop to 3 rounds",
+        "sj-apply: does not limit the fix loop to 2 rounds",
     ] {
         assert!(has(&got, want), "{want}: {got:?}");
     }
@@ -2809,6 +2809,57 @@ fn skill_129_the_start_check_uses_planned() {
     );
 }
 
+// spec: SKILL-134
+#[test]
+fn skill_134_features_and_fixes_share_the_slots_and_the_checks() {
+    let text = orchestrate_skill();
+    let start = section(text, "starting a feature").unwrap_or_else(|| {
+        panic!("sj-orchestrate has no `## Starting a feature` section:\n{text}")
+    });
+    // A batch may run features and fixes at the same time.
+    let missing = lacks(start, &["features and fixes at the same time"]);
+    assert!(
+        missing.is_empty(),
+        "Starting a feature lacks {missing:?}:\n{start}"
+    );
+    // One step: a fix takes a slot and goes through the same four checks as a feature.
+    const SAME_CHECKS: [&str; 10] = [
+        "a fix",
+        "takes a slot",
+        "slot",
+        "parallel limit",
+        "dependenc",
+        "overlap",
+        "`sj ids reserve`",
+        "merge gate",
+        "the same",
+        "as a feature",
+    ];
+    let gate_hyphen = SAME_CHECKS.map(|w| if w == "merge gate" { "merge-gate" } else { w });
+    assert!(
+        item_with(start, &SAME_CHECKS).is_some() || item_with(start, &gate_hyphen).is_some(),
+        "Starting a feature has no step saying a fix takes a slot of the parallel limit and the \
+         same dependency, overlap, `sj ids reserve` and merge-gate steps as a feature:\n{start}"
+    );
+    // One step: a fix's expected files are the report's area until `Files:` at `clarified`.
+    const EXPECTED: [&str; 9] = [
+        "a fix",
+        "expected files",
+        "area",
+        "report",
+        "points at",
+        "until",
+        "`Files:`",
+        "`clarified`",
+        "settles",
+    ];
+    assert!(
+        item_with(start, &EXPECTED).is_some(),
+        "Starting a feature has no step saying a fix's expected files are the area its report \
+         points at until its `Files:` line at `clarified` settles them:\n{start}"
+    );
+}
+
 // spec: SKILL-074
 #[test]
 fn skill_074_the_start_words_are_the_yes_quoted_in_each_brief() {
@@ -4318,6 +4369,98 @@ fn skill_097_a_feature_a_fix_and_an_idea_each_take_their_path() {
         &["idea", "`sj-explore`", "with the user"],
     );
     assert_item_with("intake.md", intake, &["unsure", "ask the user"]);
+}
+
+/// The fix path of the installed `feature-brief.md`: the one paragraph or list item that
+/// names `sj-debug`, `sj spec new --small --bug` and `sj-clarify`.
+fn orchestrate_fix_path() -> String {
+    let brief = orchestrate_brief();
+    item_with(
+        brief,
+        &[
+            "fix",
+            "`sj-debug`",
+            "`sj spec new --small --bug`",
+            "`sj-clarify`",
+        ],
+    )
+    .unwrap_or_else(|| {
+        panic!("feature-brief.md has no fix path naming `sj-debug`, `sj spec new --small --bug` and `sj-clarify`:\n{brief}")
+    })
+}
+
+/// Asserts that one sentence of the fix path holds every phrase of `wants`.
+fn assert_fix_sentence(fix: &str, wants: &[&str]) {
+    let flat = flat_lower(fix);
+    assert!(
+        sentences_of(&flat)
+            .iter()
+            .any(|s| wants.iter().all(|w| s.contains(&flat_lower(w)))),
+        "no sentence of the fix path holds {wants:?}:\n{fix}"
+    );
+}
+
+// spec: SKILL-135
+#[test]
+fn skill_135_the_fix_path_investigates_before_it_scaffolds() {
+    let fix = orchestrate_fix_path();
+    // sj-debug's phases 1 to 3, stopping before Phase 4, then the bug scaffold.
+    assert_in_order(
+        "the fix path",
+        &fix,
+        &[
+            "`sj-debug`",
+            "phases 1 to 3",
+            "before phase 4",
+            "`sj spec new --small --bug`",
+        ],
+    );
+    // The root cause and its evidence go in proposal.md.
+    assert_fix_sentence(&fix, &["root cause", "evidence", "`proposal.md`"]);
+    // One reproduction scenario with the concrete failing values, and a `[keep]` scenario.
+    assert_fix_sentence(
+        &fix,
+        &["one reproduction scenario", "concrete failing values"],
+    );
+    assert_fix_sentence(&fix, &["a `[keep]` scenario", "must not change"]);
+    // A task naming the root cause's file, with a `Files:` line.
+    assert_fix_sentence(&fix, &["task", "root cause's file", "`Files:`"]);
+    // `[keep]` scenarios do not count toward the one scenario.
+    assert_fix_sentence(
+        &fix,
+        &["`[keep]` scenarios", "don't count", "the one scenario"],
+    );
+    // No cause found in the code: a QUESTION with what was ruled out.
+    assert_fix_sentence(
+        &fix,
+        &["no cause", "in the code", "`QUESTION`", "ruled out"],
+    );
+}
+
+// spec: SKILL-136
+#[test]
+fn skill_136_the_fix_lands_red_green_and_explained() {
+    let fix = orchestrate_fix_path();
+    // The reproduction test fails on base the way the report says; each `[keep]` test passes.
+    assert_fix_sentence(
+        &fix,
+        &[
+            "reproduction test",
+            "fails on base",
+            "the way the report says",
+        ],
+    );
+    assert_fix_sentence(&fix, &["each `[keep]` test", "passes on base"]);
+    // The fix goes at the root cause, and the affected tests run.
+    assert_fix_sentence(&fix, &["put the fix at the root cause"]);
+    assert_fix_sentence(&fix, &["`sj test --affected`"]);
+    // After 3 failed fixes: stop and send a QUESTION, no fourth attempt.
+    assert_fix_sentence(&fix, &["3 failed fixes", "stop", "`QUESTION`", "fourth"]);
+    // The PR body gives the cause, why the tests missed it, and the fix.
+    assert_fix_sentence(
+        &fix,
+        &["pr body", "the cause", "why the tests missed it", "the fix"],
+    );
 }
 
 // spec: SKILL-098

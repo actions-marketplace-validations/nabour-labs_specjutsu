@@ -41,7 +41,11 @@ checkout on the default branch, in the desktop app (session tools).
 ## Starting a feature
 
 - A feature starts only once its dependencies are merged. At most the user's parallel limit
-  run at once, 3 if the user gave none.
+  run at once, 3 if the user gave none. A batch may run features and fixes at the same time.
+- A fix takes a slot of the parallel limit and the same dependency, overlap, `sj ids reserve`
+  and merge gate steps as a feature.
+- A fix's expected files are the area its report points at, until its `Files:` line at
+  `clarified` settles them.
 - Before a start, run `sj status --worktrees --planned <glob>`, one `--planned` per expected
   file (quoted, from the root, no `./`). Hold while an `overlap planned` line names a running
   feature, until that one merges. If a running feature has no change yet, or `no Files:` or
@@ -100,4 +104,4 @@ When every feature is done, follow "End of the batch" in `finish.md`.
 - Never merge a PR that is not green. Never release or deploy.
 - Send out-of-scope findings to the feature that owns the area, or to the user.
 - One line per event; summaries only when asked or at the end.
-<!-- specjutsu:generated 3983c62984a6c85a -->
+<!-- specjutsu:generated fe4d33f5fdea9643 -->

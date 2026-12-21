@@ -10,9 +10,9 @@ use support::Repo;
 
 const SUGGESTED: [&str; 6] = [
     "# [models]",
-    "# explore = { model = \"claude-fable-5-2\", effort = \"high\" }",
-    "# tests = { model = \"claude-opus-5-5\", effort = \"medium\" }",
-    "# review = { model = \"claude-opus-5-5\", effort = \"high\" }",
+    "# explore = { model = \"claude-opus-5-5\", effort = \"high\" }",
+    "# tests = { model = \"claude-sonnet-5-5\", effort = \"high\" }",
+    "# review = { model = \"claude-opus-5-5\", effort = \"medium\" }",
     "# implement = { model = \"claude-sonnet-5-5\", effort = \"medium\" }",
     "# finish = { model = \"claude-sonnet-5-5\", effort = \"low\" }",
 ];
@@ -90,9 +90,9 @@ fn conf_073_the_uncommented_suggestion_is_a_valid_models_table() {
 
     let c = config::load(repo.path()).unwrap();
     let expected = [
-        (Stage::Explore, "claude-fable-5-2", "high"),
-        (Stage::Tests, "claude-opus-5-5", "medium"),
-        (Stage::Review, "claude-opus-5-5", "high"),
+        (Stage::Explore, "claude-opus-5-5", "high"),
+        (Stage::Tests, "claude-sonnet-5-5", "high"),
+        (Stage::Review, "claude-opus-5-5", "medium"),
         (Stage::Implement, "claude-sonnet-5-5", "medium"),
         (Stage::Finish, "claude-sonnet-5-5", "low"),
     ];
