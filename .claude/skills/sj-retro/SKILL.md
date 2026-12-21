@@ -1,6 +1,8 @@
 ---
 name: sj-retro
 description: Use when a change's PR has merged — "run a retro", "what went wrong", "learn from this change". Turns the change's evidence into proposed changes to the project's own principles, [models], [review] and templates, each applied only on the user's yes.
+model: claude-opus-5-5
+effort: medium
 ---
 
 # Learn from a merged change
@@ -67,9 +69,9 @@ Unanswered proposals stay recorded, unapplied. Archiving and cleanup go ahead an
 Outside a batch, write unanswered proposals and issue-ready reports to
 `<spec_root>/changes/archive/<date>-<change>/retro.md`.
 
-Commit that file and the approved changes on their own branch, started from the freshly
-pulled default branch, for a follow-up PR. Ask before the push and again before opening
-the PR, as `sj-finish` does.
+Commit that file and the approved changes on their own branch, started from the latest
+`origin/<default>` after `git fetch`, for a follow-up PR. Ask before the push and again
+before opening the PR, as `sj-finish` does.
 
 When there is nothing to record or apply, make no branch, no PR and no file.
 
@@ -85,4 +87,4 @@ not the feature's worktree:
 - Write unanswered proposals and issue-ready reports to the batch record, not to an archive
   file.
 - In a batch, run `sj usage` only when `[orchestrate]` has `usage = true`.
-<!-- specjutsu:generated a4e6b6c4d9dfcdae -->
+<!-- specjutsu:generated 8ae149c716d6a03b -->

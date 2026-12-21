@@ -46,6 +46,11 @@ Anything the controller adds after this brief is context from earlier tasks.
 - Don't change scenarios or tasks.md. If the scenario is wrong, report `BLOCKED`.
 - Don't edit files outside this task's scope, and don't fix unrelated problems you notice.
   Mention them under concerns.
+- When a MODIFIED scenario drops or narrows a THEN clause, so a test linked to it loses an assertion, put
+  `Specjutsu-Allow: weakened-test <file> › <test> — <reason>` in the red commit's message, with a reason
+  naming where the clause went (another scenario's ID, or removed). For a `[keep]` scenario, put
+  it in the commit that updates its test. The `DONE` report names the trailer. Any other lost
+  assertion is weakening: report `BLOCKED`.
 - Read the failure excerpt `sj test` prints, not raw logs.
 - Run `sj test` one at a time. If a run moves to the background, wait for it and read its
   output; don't start a second copy of it.
@@ -54,11 +59,11 @@ Anything the controller adds after this brief is context from earlier tasks.
 
 Reply with exactly one status line, then the details:
 
-- `DONE`: the red and green commits, and the last `sj test <ID>` summary line.
+- `DONE`: the red and green commits, and the last `sj test <ID>` summary line, and any `weakened-test` trailer.
 - `DONE_WITH_CONCERNS`: as DONE, plus each concern (a doubt about correctness, scope, or
   something you noticed but didn't change).
 - `NEEDS_CONTEXT`: the specific question, and what you checked before asking.
 - `BLOCKED`: what stops you, what you tried, and what would unblock it.
 
 Keep the report short. The reviewer reads the code, not your report.
-<!-- specjutsu:generated 523e58346b1f7aa4 -->
+<!-- specjutsu:generated 45715ea5a3799da9 -->

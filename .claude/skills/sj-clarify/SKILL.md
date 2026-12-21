@@ -1,6 +1,8 @@
 ---
 name: sj-clarify
 description: Use when a change has open questions — `[NEEDS CLARIFICATION]` markers, vague scenarios, or `sj spec check` reporting clarify lines — and they must be resolved with the user before implementation starts, or when any of its tasks is marked `no-scenario` and must be read for a hidden decision.
+model: claude-opus-5-5
+effort: high
 ---
 
 # Resolve a change's open questions
@@ -68,4 +70,4 @@ Once `sj spec check` is clean, ask the user to approve the change.
 
 On their yes, run `sj spec approve <change>`, never on your own judgment. Small and bug
 changes skip this.
-<!-- specjutsu:generated 2b1c9e99bc34d8f3 -->
+<!-- specjutsu:generated cecf1842098bb998 -->

@@ -61,6 +61,12 @@ for new contributors. `main` only changes through pull requests, and only the
 maintainer can merge them (see [GOVERNANCE.md](GOVERNANCE.md)). The `gate` check must
 pass first.
 
+A PR that changes no code, such as a config or docs change, can skip the `test` jobs on
+all three platforms: add the `skip-tests` label, and CI runs again without them. A PR
+that touches `crates/`, tests, `Cargo.toml` or `Cargo.lock` needs the tests. Lint,
+`adapters`, `trace` and `gate` still run, and every push to `main` runs the full test
+suite. Remove the label once the PR touches code.
+
 ## Good first PRs
 
 - A test-runner adapter (`runner-adapter` label).

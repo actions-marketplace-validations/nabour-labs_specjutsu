@@ -36,7 +36,10 @@ started from.
    with one line of evidence (`file:line`, or the `sj verify` line).
 2. Read the new diff for new problems it introduces: a weaker assertion, a removed test,
    behaviour no scenario describes (with no scenario, that the task line doesn't describe
-   either), or a fix in the wrong place. With no scenario, also report a decision no scenario in the change's `specs/` or
+   either), or a fix in the wrong place. A lost assertion with
+   `Specjutsu-Allow: weakened-test <file> › <test> — <reason>` is not a finding when its
+   MODIFIED scenario dropped or narrowed that THEN clause and the reason names where the
+   clause went; any other weaker assertion stays a finding. With no scenario, also report a decision no scenario in the change's `specs/` or
    `<spec_root>/specs/` describes, as a blocking finding, even if the task line asks for it.
 3. Don't reopen the parts of the task the earlier review accepted unless the new diff
    touches them.

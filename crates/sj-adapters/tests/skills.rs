@@ -3249,6 +3249,15 @@ fn skill_112_open_proposals_and_reports_are_written_down() {
             "before opening the pr",
         ],
     );
+    // That branch starts from the latest `origin/<default>` after `git fetch`.
+    assert_item_with(
+        "sj-retro",
+        text,
+        &[
+            "own branch",
+            "the latest `origin/<default>` after `git fetch`",
+        ],
+    );
     // Neither the branch nor the PR when there is nothing to record or apply.
     assert_item_with(
         "sj-retro",
@@ -4699,4 +4708,134 @@ fn skill_113_sj_finish_offers_sj_retro_before_removing_the_worktree() {
         merged,
         &["skip", "session", "batch", "runs the retro"],
     );
+}
+
+/// The embedded `sj-apply/<file>`, as written (line breaks kept).
+fn apply_reference(file: &str) -> &'static str {
+    sj_adapters::claude::REFERENCES
+        .iter()
+        .find(|(s, f, _)| *s == "sj-apply" && *f == file)
+        .map(|(_, _, t)| *t)
+        .unwrap_or_else(|| panic!("claude::REFERENCES has no sj-apply/{file}"))
+}
+
+// spec: SKILL-131
+#[test]
+fn skill_131_a_dropped_then_clause_gets_a_trailer_in_the_red_commit() {
+    const TRAILER: &str = "Specjutsu-Allow: weakened-test <file> › <test> — <reason>";
+    for file in ["test-writer-prompt.md", "single-prompt.md"] {
+        let text = apply_reference(file);
+        let item = item_with(
+            text,
+            &[
+                "MODIFIED",
+                "drops or narrows a THEN clause",
+                "in the red commit's message",
+                "where the clause went",
+                "any other lost assertion",
+                "BLOCKED",
+            ],
+        )
+        .unwrap_or_else(|| {
+            panic!(
+                "{file} has no step naming a MODIFIED scenario that drops or narrows a THEN \
+                 clause, a trailer in the red commit with the reason naming where the clause \
+                 went, and `BLOCKED` for any other lost assertion:\n{text}"
+            )
+        });
+        let missing = lacks_exact(
+            &item.split_whitespace().collect::<Vec<_>>().join(" "),
+            &[TRAILER],
+        );
+        assert!(
+            missing.is_empty(),
+            "the step of {file} about a dropped THEN clause does not give `{TRAILER}`:\n{item}"
+        );
+        // AND: for a `[keep]` scenario the trailer goes in the commit that updates its test,
+        // and the `DONE` report names the trailer.
+        let missing = lacks(
+            &item,
+            &[
+                "for a `[keep]` scenario",
+                "the commit that updates its test",
+                "the `DONE` report names the trailer",
+            ],
+        );
+        assert!(
+            missing.is_empty(),
+            "the step of {file} about a dropped THEN clause does not say that for a `[keep]` \
+             scenario the trailer goes in the commit that updates its test, and that the `DONE` \
+             report names the trailer; missing {missing:?}:\n{item}"
+        );
+    }
+}
+
+// spec: SKILL-132
+#[test]
+fn skill_132_an_approved_dropped_clause_is_the_ok_for_its_weakened_test_trailer() {
+    let text = shipped_skill("sj-verify");
+    let item = item_with(text, &["`Specjutsu-Allow:` trailer", "needs the user's OK"])
+        .unwrap_or_else(|| {
+            panic!("sj-verify has no step saying a `Specjutsu-Allow:` trailer needs the user's OK:\n{text}")
+        });
+    let missing = lacks(
+        &item,
+        &[
+            "the user's approval of a MODIFIED scenario",
+            "drops or narrows a THEN clause",
+            "is that OK for a `weakened-test` trailer",
+            "on its test",
+            "naming where the clause went",
+            "for no other trailer",
+        ],
+    );
+    assert!(
+        missing.is_empty(),
+        "sj-verify's step on the user's OK does not say the user's approval of a MODIFIED \
+         scenario that drops or narrows a THEN clause is that OK for a `weakened-test` trailer \
+         on its test naming where the clause went, and for no other trailer; missing \
+         {missing:?}:\n{item}"
+    );
+}
+
+// spec: SKILL-133
+#[test]
+fn skill_133_a_reviewer_does_not_flag_an_allowed_dropped_then_clause() {
+    const TRAILER: &str = "Specjutsu-Allow: weakened-test <file> › <test> — <reason>";
+    for file in ["task-reviewer-prompt.md", "re-review-prompt.md"] {
+        let text = apply_reference(file);
+        let item = item_with(
+            text,
+            &[
+                "lost assertion",
+                "is not a finding",
+                "MODIFIED scenario",
+                "dropped or narrowed that THEN clause",
+                "the reason names where the clause went",
+            ],
+        )
+        .unwrap_or_else(|| {
+            panic!(
+                "{file} has no step saying a lost assertion with a `weakened-test` trailer is \
+                 not a finding when its MODIFIED scenario dropped or narrowed that THEN clause \
+                 and the reason names where the clause went:\n{text}"
+            )
+        });
+        let missing = lacks_exact(
+            &item.split_whitespace().collect::<Vec<_>>().join(" "),
+            &[TRAILER],
+        );
+        assert!(
+            missing.is_empty(),
+            "the step of {file} about an allowed dropped THEN clause does not give \
+             `{TRAILER}`:\n{item}"
+        );
+        // AND: any other weaker assertion stays a finding.
+        let missing = lacks(&item, &["any other weaker assertion stays a finding"]);
+        assert!(
+            missing.is_empty(),
+            "the step of {file} about an allowed dropped THEN clause does not say any other \
+             weaker assertion stays a finding:\n{item}"
+        );
+    }
 }
