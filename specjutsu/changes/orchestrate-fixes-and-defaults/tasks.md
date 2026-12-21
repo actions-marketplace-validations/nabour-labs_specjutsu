@@ -2,7 +2,7 @@
 
 ## 1. Recommended models and the round default
 Files: crates/sj-adapters/src/stages.rs, crates/sj-adapters/src/skills.rs, crates/sj-adapters/assets/skills/sj-apply/**, skills/sj-apply/**, .claude/skills/sj-apply/**, .agents/skills/sj-apply/**, crates/sj-adapters/tests/**, crates/sj-cli/tests/**, crates/sj-core/tests/**
-- [ ] 1.1 `sj init` and `sj adopt` recommend the cost-balanced stage models (CONF-071..073)
+- [x] 1.1 `sj init` and `sj adopt` recommend the cost-balanced stage models (CONF-071..073)
 - [ ] 1.2 `[review] max_rounds` defaults to 2, in `sj next` and sj-apply (LOOP-106, LOOP-107, LOOP-144, SKILL-011; unchanged: CONF-062, CONF-063, SKILL-012, SKILL-013)
 
 ## 2. The orchestrator runs features and fixes together
