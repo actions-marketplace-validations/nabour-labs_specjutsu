@@ -374,7 +374,7 @@ and it checks it deterministically:
 The [public token benchmark](https://nabour-labs.github.io/specjutsu-bench/) is out: see how many context bytes each workflow
 spends on the same feature, bug fix and change. specjutsu is not ahead everywhere yet:
 the rest of OpenSpec parity (custom workflow schemas, multi-repo spec stores) is planned for
-v0.7. Specs for code that already exists ship as
+v0.9. Specs for code that already exists ship as
 `sj spec infer`, which drafts `[keep]` scenarios from untraced tests, and
 [`FOR ALL` scenarios](#property-scenarios) need a property test, whose shrunk
 counterexample the gate shows as evidence. See [How specjutsu compares](docs/competitive-analysis.md) for the full
