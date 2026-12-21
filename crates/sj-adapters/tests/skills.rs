@@ -2823,14 +2823,17 @@ fn skill_134_features_and_fixes_share_the_slots_and_the_checks() {
         "Starting a feature lacks {missing:?}:\n{start}"
     );
     // One step: a fix takes a slot and goes through the same four checks as a feature.
-    const SAME_CHECKS: [&str; 7] = [
+    const SAME_CHECKS: [&str; 10] = [
         "a fix",
+        "takes a slot",
         "slot",
         "parallel limit",
         "dependenc",
         "overlap",
         "`sj ids reserve`",
         "merge gate",
+        "the same",
+        "as a feature",
     ];
     let gate_hyphen = SAME_CHECKS.map(|w| if w == "merge gate" { "merge-gate" } else { w });
     assert!(
@@ -2839,13 +2842,16 @@ fn skill_134_features_and_fixes_share_the_slots_and_the_checks() {
          same dependency, overlap, `sj ids reserve` and merge-gate steps as a feature:\n{start}"
     );
     // One step: a fix's expected files are the report's area until `Files:` at `clarified`.
-    const EXPECTED: [&str; 6] = [
+    const EXPECTED: [&str; 9] = [
         "a fix",
         "expected files",
         "area",
         "report",
+        "points at",
+        "until",
         "`Files:`",
         "`clarified`",
+        "settles",
     ];
     assert!(
         item_with(start, &EXPECTED).is_some(),
