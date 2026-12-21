@@ -52,6 +52,6 @@ Anything the controller adds after this brief is context from earlier tasks.
 
 Reply with exactly one status line, then the details:
 
-- `DONE`: the red commit, each test's name, and the last `sj test <ID>` summary line.
+- `DONE`: the red commit, each test's name, and the last `sj test <ID>` summary line, and any `weakened-test` trailer.
 - `NEEDS_CONTEXT`: the specific question, and what you checked before asking.
 - `BLOCKED`: what stops you, what you tried, and what would unblock it.

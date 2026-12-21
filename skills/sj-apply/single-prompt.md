@@ -59,7 +59,7 @@ Anything the controller adds after this brief is context from earlier tasks.
 
 Reply with exactly one status line, then the details:
 
-- `DONE`: the red and green commits, and the last `sj test <ID>` summary line.
+- `DONE`: the red and green commits, and the last `sj test <ID>` summary line, and any `weakened-test` trailer.
 - `DONE_WITH_CONCERNS`: as DONE, plus each concern (a doubt about correctness, scope, or
   something you noticed but didn't change).
 - `NEEDS_CONTEXT`: the specific question, and what you checked before asking.

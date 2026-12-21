@@ -59,11 +59,11 @@ Anything the controller adds after this brief is context from earlier tasks.
 
 Reply with exactly one status line, then the details:
 
-- `DONE`: the red and green commits, and the last `sj test <ID>` summary line.
+- `DONE`: the red and green commits, and the last `sj test <ID>` summary line, and any `weakened-test` trailer.
 - `DONE_WITH_CONCERNS`: as DONE, plus each concern (a doubt about correctness, scope, or
   something you noticed but didn't change).
 - `NEEDS_CONTEXT`: the specific question, and what you checked before asking.
 - `BLOCKED`: what stops you, what you tried, and what would unblock it.
 
 Keep the report short. The reviewer reads the code, not your report.
-<!-- specjutsu:generated 1194c1526cff7fa0 -->
+<!-- specjutsu:generated 45715ea5a3799da9 -->
