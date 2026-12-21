@@ -402,21 +402,21 @@ trace: <span class="c-g">3 mapped</span>, <span class="c-r">1 gaps</span>, <span
       <ul class="checks">
         <li><strong>Enforced, not suggested:</strong> a hook blocks code before its failing test, and <code>sj verify</code> stands between the agent and "done".</li>
         <li><strong>Any agent picks it up:</strong> <code>sj init --agents auto</code> writes the skills and an instructions block that gives the chain in order, and <code>sj next</code> tells the agent its next step.</li>
-        <li><strong>Your models, your call:</strong> pick the model and effort for each stage in <code>specjutsu.toml</code>, or leave a stage out and it runs on the session's model.</li>
+        <li><strong>Your models, your call:</strong> each stage runs on the balanced set below unless you set its model and effort in <code>specjutsu.toml</code>; <code>model = "inherit"</code> runs it on the session's model.</li>
         <li><strong>Off the main path:</strong> <code>sj-debug</code> turns a bug into a failing scenario first; <code>sj-principles</code> sets the rules plan and review check.</li>
       </ul>
       <figure class="models">
-        <figcaption><strong>Recommended models</strong> · you can change them</figcaption>
+        <figcaption><strong>Default models</strong> · you can change them</figcaption>
 <pre class="code"><span class="c-k">[models]</span>
 explore   = { model = <span class="c-s">"claude-opus-5-5"</span>,   effort = <span class="c-s">"high"</span> }
 tests     = { model = <span class="c-s">"claude-sonnet-5-5"</span>, effort = <span class="c-s">"high"</span> }
-implement = { model = <span class="c-s">"claude-sonnet-5-5"</span>, effort = <span class="c-s">"medium"</span> }
 review    = { model = <span class="c-s">"claude-opus-5-5"</span>,   effort = <span class="c-s">"medium"</span> }
+implement = { model = <span class="c-s">"claude-sonnet-5-5"</span>, effort = <span class="c-s">"medium"</span> }
 finish    = { model = <span class="c-s">"claude-sonnet-5-5"</span>, effort = <span class="c-s">"low"</span> }</pre>
-        <p class="models-note">Our suggested set, not a requirement. <code>sj init</code> writes it into <code>specjutsu.toml</code> commented out: uncomment it, or set your own model and effort for any stage.</p>
+        <p class="models-note">The balanced set every stage runs on by default. <code>sj init</code> writes it into <code>specjutsu.toml</code> commented out: uncomment a line to set your own model and effort for that stage.</p>
       </figure>
     </div>
-    <p class="chain-note">Per-stage models apply in Claude Code and arrive in the next release. <a href="manual.html#skill-chain">Read the chain in the manual →</a></p>
+    <p class="chain-note">Per-stage models apply in Claude Code. <a href="manual.html#skill-chain">Read the chain in the manual →</a></p>
   </div>
 </section>
 

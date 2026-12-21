@@ -500,7 +500,8 @@ NOT be a problem and SHALL NOT change the exit code.
 The Claude Code adapter SHALL write `.claude/agents/sj-tests.md`, `sj-single.md`, `sj-implement.md`,
 `sj-review.md` and `sj-finish.md`, each with `name` set to its file name, a `description`, a
 `tools` line naming the tools the agent may use, and `model` set to its stage's model from
-`[models]`, or `inherit` when none is set, and an `effort` line only when the stage sets one.
+`[models]`, which for a stage left out is its balanced model, or `inherit` when a listed stage
+sets none, and an `effort` line only when the stage has one.
 `sj-single` SHALL take the `tests` stage's model and effort. The `tools` line SHALL come right
 after `description` and SHALL be, for `sj-review`,
 `tools: Read, Grep, Glob, Bash, Skill, Monitor, TaskStop`, and for each of the other four,
@@ -513,9 +514,13 @@ the adapter when unedited.
 - **WHEN** `specjutsu.toml` has `[models]` with `tests = { model = "opus", effort = "medium" }` and `implement = { model = "sonnet" }`, and `sj init --agents claude` runs
 - **THEN** `.claude/agents/sj-tests.md` has the frontmatter lines `name: sj-tests`, `model: opus` and `effort: medium`, `.claude/agents/sj-implement.md` has `model: sonnet` and no `effort:` line, and `.claude/agents/sj-review.md` and `.claude/agents/sj-finish.md` exist
 
-#### Scenario: ADAPT-081 A stage left out inherits
+#### Scenario: ADAPT-081 A stage left out runs on its balanced model
 - **WHEN** `specjutsu.toml` has no `[models]` table and `sj init --agents claude` runs
-- **THEN** each of the five agents has `model: inherit` and no `effort:` line, and no file under `.claude/skills/` has a `model:` or `effort:` line
+- **THEN** `.claude/agents/sj-implement.md` has `model: claude-sonnet-5-5` and `effort: medium`, `.claude/agents/sj-review.md` has `model: claude-opus-5-5` and `effort: medium`
+
+#### Scenario: ADAPT-127 A stage set to inherit runs on the session's model
+- **WHEN** `specjutsu.toml` has `[models]` with `review = { model = "inherit" }`, and `sj init --agents claude` runs
+- **THEN** `.claude/agents/sj-review.md` has `model: inherit` and no `effort:` line, and `.claude/agents/sj-implement.md`, whose stage is left out, has `model: claude-sonnet-5-5` and `effort: medium`
 
 #### Scenario: ADAPT-082 Removing the adapter removes unedited agents
 - **WHEN** `sj init --agents claude` ran, `.claude/agents/sj-tests.md` was then edited by hand, and `sj init --remove-agents claude` runs
@@ -543,7 +548,9 @@ the adapter when unedited.
 
 ### Requirement: Claude Code skills carry their stage's model
 The Claude Code copy of a skill SHALL have `model:` and `effort:` frontmatter lines, after
-`description`, for each one its stage sets: explore for `sj-explore`, `sj-propose` and
+`description`, for each one its stage has, a stage left out of `[models]` having its balanced
+model and effort, except that `model = "inherit"` SHALL write no `model:` line while an effort
+set beside it is still written: explore for `sj-explore`, `sj-propose` and
 `sj-clarify`; review for `sj-review`; finish for `sj-verify` and `sj-finish`. The copy under
 `.agents/skills/` SHALL have neither. `sj update` SHALL rewrite unedited skills and agents when
 `[models]` changes, and an invalid `specjutsu.toml` SHALL stop it before anything is written.
@@ -559,6 +566,14 @@ The Claude Code copy of a skill SHALL have `model:` and `effort:` frontmatter li
 #### Scenario: ADAPT-085 An invalid config stops sj update
 - **WHEN** the Claude adapter is installed and `specjutsu.toml` gets `[review]` with `per_task = false` and `final = false`, and `sj update` runs
 - **THEN** it exits non-zero, prints `[review] per_task and final cannot both be false`, and no file under `.claude/` changes
+
+#### Scenario: ADAPT-128 A stage left out puts its balanced model on its skills
+- **WHEN** `specjutsu.toml` has no `[models]` table and `sj init --agents claude` runs
+- **THEN** `.claude/skills/sj-explore/SKILL.md` has the frontmatter lines `model: claude-opus-5-5` and `effort: high`, and `.claude/skills/sj-verify/SKILL.md` has `model: claude-sonnet-5-5` and `effort: low`
+
+#### Scenario: ADAPT-129 A stage set to inherit writes no skill model line
+- **WHEN** `specjutsu.toml` has `[models]` with `explore = { model = "inherit", effort = "high" }` and `review = { model = "inherit" }`, and `sj init --agents claude` runs
+- **THEN** `.claude/skills/sj-explore/SKILL.md` has the frontmatter line `effort: high` and no `model:` line, and `.claude/skills/sj-review/SKILL.md` has no `model:` or `effort:` line
 
 ### Requirement: The instructions blocks state the skill chain's order
 The CLAUDE.md block SHALL have a line starting `Lifecycle:` that names `sj-explore`,
