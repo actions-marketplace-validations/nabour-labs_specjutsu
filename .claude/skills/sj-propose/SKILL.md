@@ -1,6 +1,8 @@
 ---
 name: sj-propose
 description: Use when a direction is agreed and needs to become a change — a proposal, delta specs with scenario IDs, a design and tasks — or when an open change's plan must be revised. Replaces writing plans, specify, plan, tasks and analyze steps.
+model: claude-opus-5-5
+effort: high
 ---
 
 # Turn a direction into a change
@@ -139,4 +141,4 @@ sj spec infer <paths> [--capability <name>] --write
 - Run `sj spec check <change>` until no `clarify` lines remain, answering from the
   test, not with sj-clarify. The scenarios are `[keep]`: don't change the test bodies.
   Then `sj task done <change> all` closes every task.
-<!-- specjutsu:generated d5c95d537c079ae3 -->
+<!-- specjutsu:generated f99e100f3326b5e6 -->

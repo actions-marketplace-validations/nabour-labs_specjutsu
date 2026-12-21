@@ -1,6 +1,8 @@
 ---
 name: sj-retro
 description: Use when a change's PR has merged — "run a retro", "what went wrong", "learn from this change". Turns the change's evidence into proposed changes to the project's own principles, [models], [review] and templates, each applied only on the user's yes.
+model: claude-opus-5-5
+effort: medium
 ---
 
 # Learn from a merged change
@@ -85,4 +87,4 @@ not the feature's worktree:
 - Write unanswered proposals and issue-ready reports to the batch record, not to an archive
   file.
 - In a batch, run `sj usage` only when `[orchestrate]` has `usage = true`.
-<!-- specjutsu:generated e9491684617133d9 -->
+<!-- specjutsu:generated 8ae149c716d6a03b -->

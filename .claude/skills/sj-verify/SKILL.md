@@ -1,6 +1,8 @@
 ---
 name: sj-verify
 description: Use when about to say work is done, fixed or passing, when committing a finished task, when a subagent reports success, and before opening a PR. Runs sj verify and treats every problem line as not done.
+model: claude-sonnet-5-5
+effort: low
 ---
 
 # Verify before claiming done
@@ -58,4 +60,4 @@ A subagent's report is not evidence. "DONE, all tests pass" is a claim. Look at 
 
 Stop and run `sj verify` before writing "done" with no output from this turn, committing
 or opening a PR with no verify since the last edit, or reporting only the lines that passed.
-<!-- specjutsu:generated 7942b85dc0407993 -->
+<!-- specjutsu:generated 361e10d26f31e470 -->
