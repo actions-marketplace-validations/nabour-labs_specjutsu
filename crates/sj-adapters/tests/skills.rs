@@ -2809,6 +2809,51 @@ fn skill_129_the_start_check_uses_planned() {
     );
 }
 
+// spec: SKILL-134
+#[test]
+fn skill_134_features_and_fixes_share_the_slots_and_the_checks() {
+    let text = orchestrate_skill();
+    let start = section(text, "starting a feature").unwrap_or_else(|| {
+        panic!("sj-orchestrate has no `## Starting a feature` section:\n{text}")
+    });
+    // A batch may run features and fixes at the same time.
+    let missing = lacks(start, &["features and fixes at the same time"]);
+    assert!(
+        missing.is_empty(),
+        "Starting a feature lacks {missing:?}:\n{start}"
+    );
+    // One step: a fix takes a slot and goes through the same four checks as a feature.
+    const SAME_CHECKS: [&str; 7] = [
+        "a fix",
+        "slot",
+        "parallel limit",
+        "dependenc",
+        "overlap",
+        "`sj ids reserve`",
+        "merge gate",
+    ];
+    let gate_hyphen = SAME_CHECKS.map(|w| if w == "merge gate" { "merge-gate" } else { w });
+    assert!(
+        item_with(start, &SAME_CHECKS).is_some() || item_with(start, &gate_hyphen).is_some(),
+        "Starting a feature has no step saying a fix takes a slot of the parallel limit and the \
+         same dependency, overlap, `sj ids reserve` and merge-gate steps as a feature:\n{start}"
+    );
+    // One step: a fix's expected files are the report's area until `Files:` at `clarified`.
+    const EXPECTED: [&str; 6] = [
+        "a fix",
+        "expected files",
+        "area",
+        "report",
+        "`Files:`",
+        "`clarified`",
+    ];
+    assert!(
+        item_with(start, &EXPECTED).is_some(),
+        "Starting a feature has no step saying a fix's expected files are the area its report \
+         points at until its `Files:` line at `clarified` settles them:\n{start}"
+    );
+}
+
 // spec: SKILL-074
 #[test]
 fn skill_074_the_start_words_are_the_yes_quoted_in_each_brief() {
