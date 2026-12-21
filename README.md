@@ -382,7 +382,7 @@ comparison, its sources, and the change that closes each gap.
 
 ## Status
 
-**Beta, v0.7.2**: specjutsu is in steady daily use across many projects, including
+**Beta, v0.8.0**: specjutsu is in steady daily use across many projects, including
 production ones. `sj trace`, `sj test` and
 `sj gate` work with Rust, vitest, Jest, Playwright and pytest, and any runner that
 writes JUnit XML; a generic reader finds the tests in Go, Ruby, Kotlin and other
@@ -408,7 +408,7 @@ powershell -ExecutionPolicy ByPass -c "irm https://nabour-labs.github.io/specjut
 
 Both download the latest release for your platform, check it against the release's
 `SHA256SUMS` and install `sj` into `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\sj`,
-added to your user `PATH`). Set `SJ_VERSION=0.7.2` to pin a release or `SJ_INSTALL_DIR`
+added to your user `PATH`). Set `SJ_VERSION=0.8.0` to pin a release or `SJ_INSTALL_DIR`
 to choose the folder. Or use a package manager:
 
 ```bash
@@ -434,7 +434,7 @@ cargo install --list | grep -A1 specjutsu   # the installed build and its source
 ```
 
 `sj --version` prints the commit after the version for a build from a git
-checkout, such as `sj 0.7.2 (f62a48b)`, and only the version for a crates.io
+checkout, such as `sj 0.8.0 (f62a48b)`, and only the version for a crates.io
 install. Open agent sessions use the new binary on their next hook call.
 
 ### Let your agent install it
@@ -1167,6 +1167,16 @@ Specjutsu-Allow: removed-test tests/test_export.py › test_legacy_export — le
 ```
 
 A trailer that still says `<reason>`, or has no reason, fails as `allow without reason`.
+
+A test can also lose an assertion because the spec asked for it: a MODIFIED scenario drops or
+narrows a THEN clause, so its test checks less than before. Approving that scenario
+(`sj spec approve`) is your OK for exactly one trailer. `sj-apply`'s test-writer puts
+`Specjutsu-Allow: weakened-test <file> › <test> — <reason>` in the red commit (for a `[keep]`
+scenario, in the commit that updates its test), with a reason naming where the clause went:
+another scenario's ID, or removed. It names the trailer in its `DONE` report. The task
+reviewer accepts that trailer and still flags any other weaker assertion, and `sj-verify`
+takes the approval as the OK for that trailer only. Any other lost assertion is weakening:
+the test-writer reports `BLOCKED` instead of allowing it.
 In `--json`, each finding carries `hint` and, where a trailer applies, `allow`; the
 gate's JSON has the same pair under `fixes`, keyed by the failure line (where
 `unspecified change` also carries its fix).
@@ -2751,7 +2761,8 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
 - **Where work comes from.** Your start words, the `backlog` file and open GitHub issues with
   the `issue_label` label (both set in `[orchestrate]`, below; reading issues needs `gh`). The
   orchestrator shows you the queue and runs only what you select: a backlog entry or an issue
-  is never a yes. If a source can't be read, it says so and goes on with the others.
+  is never a yes. If a source can't be read, it says so and goes on with the others. These
+  steps are in `sj-orchestrate/intake.md`.
 - **Feature, fix or idea.** A feature takes the full chain. A fix, one scenario for something
   broken, takes a shorter path: `sj-debug` finds the root cause, then `sj spec new --small`
   replaces exploring and proposing. An idea too vague to plan is explored with you through
@@ -3461,7 +3472,8 @@ two in step:
 | v0.7.1 | `sj audit` and `sj gate` no longer flag a helper as weakened when many test files are renamed in one change |
 | v0.7.2 | An exemption in a proposal still counts after `sj spec archive` moves it; the apply prompts tell agents to run `sj test` one at a time |
 | Beta | Reached: in steady daily use across many projects, including production ones |
-| v0.8 | Custom workflow schemas (OpenSpec `schema.yaml` read in place); spec stores and worksets for specs kept outside the code repo |
+| v0.8.0 | `sj spec approve` records the scenarios you agreed to, and `sj verify` and `sj gate` flag specs changed since; `sj-orchestrate` runs a batch of features in parallel sessions; `sj status --worktrees` finds overlapping changes; `sj ids reserve` and `sj ids rebase` for scenario IDs across branches; `sj usage` token reports; the `sj-retro` skill. **Breaking:** `[review] plan` defaults to `true`, and the orchestrator's retro moved into `sj-retro` |
+| v0.9 | Custom workflow schemas (OpenSpec `schema.yaml` read in place); spec stores and worksets for specs kept outside the code repo |
 
 ## Contributing
 
