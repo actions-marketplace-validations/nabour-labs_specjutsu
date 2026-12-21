@@ -41,8 +41,9 @@ Anything the controller adds after this brief is context from earlier tasks.
 - Don't change scenarios or tasks.md. If the scenario is wrong, report `BLOCKED`.
 - When a MODIFIED scenario drops or narrows a THEN clause, so a test linked to it loses an assertion, put
   `Specjutsu-Allow: weakened-test <file> › <test> — <reason>` in the red commit's message, with a reason
-  naming where the clause went (another scenario's ID, or removed). Any other lost assertion is
-  weakening: report `BLOCKED`.
+  naming where the clause went (another scenario's ID, or removed). For a `[keep]` scenario, put
+  it in the commit that updates its test. The `DONE` report names the trailer. Any other lost
+  assertion is weakening: report `BLOCKED`.
 - Read the failure excerpt `sj test` prints, not raw logs.
 - Run `sj test` one at a time. If a run moves to the background, wait for it and read its
   output; don't start a second copy of it.
@@ -54,4 +55,4 @@ Reply with exactly one status line, then the details:
 - `DONE`: the red commit, each test's name, and the last `sj test <ID>` summary line.
 - `NEEDS_CONTEXT`: the specific question, and what you checked before asking.
 - `BLOCKED`: what stops you, what you tried, and what would unblock it.
-<!-- specjutsu:generated 7e3fec112e719845 -->
+<!-- specjutsu:generated f1123dfdf38eee31 -->

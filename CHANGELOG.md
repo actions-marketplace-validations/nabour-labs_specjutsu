@@ -7,7 +7,7 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
-- The `sj-apply` test-writer and single prompts tell the agent to allow an assertion a MODIFIED scenario dropped with a `Specjutsu-Allow: weakened-test` trailer in the red commit, and to report `BLOCKED` for any other lost assertion.
+- The `sj-apply` test-writer and single prompts tell the agent to allow an assertion a MODIFIED scenario dropped with a `Specjutsu-Allow: weakened-test` trailer in the red commit (for a `[keep]` scenario, in the commit that updates its test), to name it in the `DONE` report, and to report `BLOCKED` for any other lost assertion.
 - `sj spec approve <change>` records the scenarios the user agreed to in a tracked
   `changes/<change>/approval` file: one `<ID> <hash>` line per delta-spec scenario (FNV-1a 64 of
   the gate's normalised text) and one `removed <capability>: <requirement>` line per REMOVED

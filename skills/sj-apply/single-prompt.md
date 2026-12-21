@@ -48,8 +48,9 @@ Anything the controller adds after this brief is context from earlier tasks.
   Mention them under concerns.
 - When a MODIFIED scenario drops or narrows a THEN clause, so a test linked to it loses an assertion, put
   `Specjutsu-Allow: weakened-test <file> › <test> — <reason>` in the red commit's message, with a reason
-  naming where the clause went (another scenario's ID, or removed). Any other lost assertion is
-  weakening: report `BLOCKED`.
+  naming where the clause went (another scenario's ID, or removed). For a `[keep]` scenario, put
+  it in the commit that updates its test. The `DONE` report names the trailer. Any other lost
+  assertion is weakening: report `BLOCKED`.
 - Read the failure excerpt `sj test` prints, not raw logs.
 - Run `sj test` one at a time. If a run moves to the background, wait for it and read its
   output; don't start a second copy of it.
