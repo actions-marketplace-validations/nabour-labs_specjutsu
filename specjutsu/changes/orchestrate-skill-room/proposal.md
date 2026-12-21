@@ -21,7 +21,7 @@ Every further change to the orchestrator has to cut something first.
 ### Modified Capabilities
 
 - `skills`: SKILL-077, SKILL-078, SKILL-085, SKILL-094 and SKILL-116 now read the moved steps in
-  `finish.md`; SKILL-130 adds the file.
+  `finish.md`; SKILL-115's requirement now names `finish.md`; SKILL-130 adds the file.
 
 ## Impact
 

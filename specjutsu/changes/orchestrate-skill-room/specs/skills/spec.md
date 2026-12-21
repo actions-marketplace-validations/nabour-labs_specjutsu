@@ -8,7 +8,7 @@ without numbered steps of its own.
 
 #### Scenario: SKILL-130 The end steps live in finish.md
 - **WHEN** `sj init --agents claude` runs in an empty repository
-- **THEN** `.claude/skills/sj-orchestrate/finish.md` exists with a "Feature done" and an "End of the batch" section, and `SKILL.md`'s sections of those names each name `finish.md` and have no numbered step
+- **THEN** `.claude/skills/sj-orchestrate/finish.md` exists with a "Feature done" and an "End of the batch" section, and `SKILL.md`'s sections of those names each name `finish.md` and have no numbered step, and `SKILL.md` no longer names `archive_session` or "fresh orchestrator session"
 
 ## MODIFIED Requirements
 
@@ -66,7 +66,7 @@ At start `sj-orchestrate` SHALL read `[orchestrate]` from `specjutsu.toml` and r
 stopping on a config error. With `usage` false or absent it SHALL run no `sj usage` and record no
 usage in the batch record, for features or for itself. With `usage = true` it SHALL record usage
 before archiving each feature and for itself at the end of the batch. The usage steps SHALL live
-in the reference file `sj-orchestrate/usage.md`, which `finish.md` names only under `usage = true`.
+in the reference file `sj-orchestrate/usage.md`, which `SKILL.md` and `finish.md` name only under `usage = true`.
 
 #### Scenario: SKILL-115 No usage is recorded unless usage is on
 - **WHEN** the installed `sj-orchestrate/SKILL.md` is read
@@ -74,4 +74,4 @@ in the reference file `sj-orchestrate/usage.md`, which `finish.md` names only un
 
 #### Scenario: SKILL-116 With usage on, usage is recorded as before
 - **WHEN** the installed `sj-orchestrate/finish.md` and `sj-orchestrate/usage.md` are read
-- **THEN** `finish.md`'s "Feature done" and "End of the batch" steps name `usage.md` only under `usage = true`, still before `archive_session`, and `usage.md` runs `sj usage --json --session` for each feature and `sj usage --session` for the orchestrator
+- **THEN** `finish.md`'s "Feature done" and "End of the batch" steps name `usage.md` only under `usage = true`, still before `archive_session`, `SKILL.md`'s sections of those names name `usage.md`, if at all, only under `usage = true`, and `usage.md` runs `sj usage --json --session` for each feature and `sj usage --session` for the orchestrator
