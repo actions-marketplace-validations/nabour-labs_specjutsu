@@ -59,14 +59,17 @@ To contribute code, fork the repository, push a branch to your fork and open a p
 request against `main`. CI runs on your PR once a maintainer approves the first run
 for new contributors. `main` only changes through pull requests, and only the
 maintainer can merge them (see [GOVERNANCE.md](GOVERNANCE.md)). The `gate` check must
-pass first. Approved PRs land through a merge queue, which runs CI again on top of the
-latest `main` before merging, so you don't need to keep your branch up to date by hand.
+pass first. You don't need to keep your branch up to date by hand: merge `main` in only
+when the PR has a conflict or `gate` asks for it.
 
-A PR that changes no code, such as a config or docs change, can skip the `test` jobs on
-all three platforms: add the `skip-tests` label, and CI runs again without them. A PR
+A PR runs the tests on Linux only. Every push to `main` runs them on Linux, macOS and
+Windows, so a platform-only break is caught there and fixed in a follow-up PR.
+
+A PR that changes no code, such as a config or docs change, can skip the tests: add the
+`skip-tests` label, and CI runs again without them. A PR
 that touches `crates/`, tests, `Cargo.toml` or `Cargo.lock` needs the tests. Lint,
-`adapters`, `trace` and `gate` still run, and the merge queue and every push to `main`
-run the full test suite. Remove the label once the PR touches code.
+`adapters`, `trace` and `gate` still run, and every push to `main` runs the full test
+suite. Remove the label once the PR touches code.
 
 ## Good first PRs
 

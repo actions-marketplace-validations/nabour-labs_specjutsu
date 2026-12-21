@@ -25,8 +25,8 @@ and each test must fail before its code exists.
 
 Add the `skip-tests` label to a PR when nothing in it can change what `cargo test` checks:
 `specjutsu.toml`, CI workflows, docs, comments, or formatting and other lint-only fixes. CI then
-skips the `test` jobs on the PR. `lint`, `adapters`, `trace` and `gate` still run, and the merge
-queue runs every job, `test` included, before the PR lands on `main`.
+skips the tests on the PR. `lint`, `adapters`, `trace` and `gate` still run, and the push to
+`main` runs every job, `test` included, after the PR lands.
 
 - Leave the label off if the PR touches anything under `crates/`, a test, `Cargo.toml`,
   `Cargo.lock` or `rust-toolchain.toml`. Those TOML files change the build, so they need the
@@ -39,15 +39,14 @@ queue runs every job, `test` included, before the PR lands on `main`.
 
 ## Merging pull requests
 
-`main` lands PRs through a GitHub merge queue. The queue runs CI again on top of the latest
-`main`, every job included (`test` too, even on a `skip-tests` PR), and merges only if it passes.
+`main` has no merge queue. A PR runs the fast checks (`lint`, `adapters`, `trace`, `gate`) and
+the tests on Linux. Once merged, the push to `main` runs the full suite on Linux, macOS and
+Windows.
 
-- Merging is the user's call. Queue a PR only when the user asks, with
-  `gh pr merge <number> --auto`. The queue sets the merge method. Never pass `--admin`: it
-  skips the queue.
-- Don't merge `main` into a PR branch just to bring it up to date: the queue does that. Merge
-  `main` in when the PR has a conflict or you are about to change it.
-- If the queue removes a PR, a check failed or timed out on the combined commit. Find the run
-  on its `gh-readonly-queue/main/...` branch with
-  `gh run list --event merge_group --limit 5`, fix the cause on the PR branch, push, and leave
-  re-queueing to the user.
+- Merging is the user's call. Merge a PR only when the user asks, with
+  `gh pr merge <number> --merge`. Never pass `--admin`: it skips the required checks.
+- Don't merge `main` into a PR branch just to bring it up to date. Merge `main` in when the PR
+  has a conflict, when `gate` fails because `main` moved (for example a scenario ID taken), or
+  when you are about to change it.
+- If CI fails on `main` after a merge, fixing it comes first. Find the run with
+  `gh run list --branch main --event push --limit 5`, and open a fix PR from the latest `main`.
