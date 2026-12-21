@@ -24,7 +24,7 @@ the adapter when unedited.
 
 #### Scenario: ADAPT-127 A stage set to inherit runs on the session's model
 - **WHEN** `specjutsu.toml` has `[models]` with `review = { model = "inherit" }`, and `sj init --agents claude` runs
-- **THEN** `.claude/agents/sj-review.md` has `model: inherit` and no `effort:` line
+- **THEN** `.claude/agents/sj-review.md` has `model: inherit` and no `effort:` line, and `.claude/agents/sj-implement.md`, whose stage is left out, has `model: claude-sonnet-5-5` and `effort: medium`
 
 #### Scenario: ADAPT-082 [keep] Removing the adapter removes unedited agents
 - **WHEN** `sj init --agents claude` ran, `.claude/agents/sj-tests.md` was then edited by hand, and `sj init --remove-agents claude` runs
