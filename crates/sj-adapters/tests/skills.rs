@@ -4642,9 +4642,9 @@ fn apply_reference(file: &str) -> &'static str {
         .unwrap_or_else(|| panic!("claude::REFERENCES has no sj-apply/{file}"))
 }
 
-// spec: SKILL-130
+// spec: SKILL-131
 #[test]
-fn skill_130_a_dropped_then_clause_gets_a_trailer_in_the_red_commit() {
+fn skill_131_a_dropped_then_clause_gets_a_trailer_in_the_red_commit() {
     const TRAILER: &str = "Specjutsu-Allow: weakened-test <file> › <test> — <reason>";
     for file in ["test-writer-prompt.md", "single-prompt.md"] {
         let text = apply_reference(file);
