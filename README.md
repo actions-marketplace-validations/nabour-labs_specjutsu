@@ -434,8 +434,10 @@ cargo install --list | grep -A1 specjutsu   # the installed build and its source
 ```
 
 `sj --version` prints the commit after the version for a build from a git
-checkout, such as `sj 0.8.0 (f62a48b)`, and only the version for a crates.io
-install. Open agent sessions use the new binary on their next hook call.
+checkout, such as `sj 0.8.0 (f62a48b)`. The release archives, and so the installers,
+Homebrew and `cargo binstall`, are built from the release's tagged commit and print that
+commit too. Only a crates.io install prints the version alone.
+Open agent sessions use the new binary on their next hook call.
 
 ### Let your agent install it
 
