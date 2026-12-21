@@ -23,9 +23,9 @@ distribution = "DIST"
 # feature_model = "claude-fable-5-2"
 # feature_effort = "high"
 
-# Files that parallel changes may both edit. Uncomment once the installed `sj` knows `[overlap]`.
-# [overlap]
-# shared = ["CHANGELOG.md"]
+# Files that parallel changes may both edit: `sj status --worktrees` reports them as `shared`, not `overlap`.
+[overlap]
+shared = ["CHANGELOG.md"]
 
 # Balance cost and accuracy: the stages that run per task (tests, implement) use Sonnet, and review,
 # the safety net, stays on Opus at medium effort. Explore and finish run once per change.
