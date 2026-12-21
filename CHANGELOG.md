@@ -149,7 +149,7 @@ All notable changes are recorded here. The format follows
   `sj-retro` skill, which `sj-orchestrate` now runs for each merged feature. `sj update` removes
   an unedited `retro.md` and keeps a hand-edited one.
 - **Breaking:** `[review]` `plan` now defaults to `true`: without a `[review]` table `sj next`
-  prints `review: plan, per-task, final, 3 rounds`, and `sj-apply` runs a plan review before
+  prints `review: plan, per-task, final, 2 rounds`, and `sj-apply` runs a plan review before
   the first task. Set `plan = false` under `[review]` to turn it off.
 - The lifecycle has an approve step: `sj-propose` and `sj-clarify` ask the user to approve once
   `sj spec check` is clean and run `sj spec approve` only on their yes, and `sj-apply` stops and asks
