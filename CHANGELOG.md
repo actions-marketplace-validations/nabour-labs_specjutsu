@@ -7,6 +7,10 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- The `sj-apply` test-writer and single prompts tell the agent to allow an assertion a MODIFIED
+  scenario dropped with a `Specjutsu-Allow: weakened-test` trailer in the red commit (for a
+  `[keep]` scenario, in the commit that updates its test), to name it in the `DONE` report, and
+  to report `BLOCKED` for any other lost assertion.
 - `sj spec approve <change>` records the scenarios the user agreed to in a tracked
   `changes/<change>/approval` file: one `<ID> <hash>` line per delta-spec scenario (FNV-1a 64 of
   the gate's normalised text) and one `removed <capability>: <requirement>` line per REMOVED
@@ -119,6 +123,10 @@ All notable changes are recorded here. The format follows
   `sj-finish` offers it after the merge, and its Claude Code copy takes the `review` model.
 
 ### Changed
+- `sj-verify` takes the user's approval of a MODIFIED scenario that drops or narrows a THEN
+  clause as the OK for a `weakened-test` trailer on its test naming where the clause went, and
+  for no other trailer.
+- `sj-retro` starts the follow-up branch from the latest `origin/<default>` after `git fetch`.
 - `sj-orchestrate`'s "Feature done" and "End of the batch" steps moved, word for word, into a new
   reference file `sj-orchestrate/finish.md`, which `sj init` and `sj update` install. `SKILL.md`
   keeps both headings pointing to it, and its body drops from 6,000 to 5,274 bytes, so new rules
