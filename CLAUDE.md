@@ -25,7 +25,8 @@ and each test must fail before its code exists.
 
 Add the `skip-tests` label to a PR when nothing in it can change what `cargo test` checks:
 `specjutsu.toml`, CI workflows, docs, comments, or formatting and other lint-only fixes. CI then
-skips the `test` jobs. `lint`, `adapters`, `trace` and `gate` still run.
+skips the `test` jobs on the PR. `lint`, `adapters`, `trace` and `gate` still run, and the merge
+queue runs every job, `test` included, before the PR lands on `main`.
 
 - Leave the label off if the PR touches anything under `crates/`, a test, `Cargo.toml`,
   `Cargo.lock` or `rust-toolchain.toml`. Those TOML files change the build, so they need the
