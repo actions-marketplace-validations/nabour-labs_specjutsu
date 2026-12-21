@@ -6,6 +6,9 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- `sj-retro` starts the follow-up branch from the latest `origin/<default>` after `git fetch`.
+
 ### Added
 - The `sj-apply` test-writer and single prompts tell the agent to allow an assertion a MODIFIED scenario dropped with a `Specjutsu-Allow: weakened-test` trailer in the red commit, and to report `BLOCKED` for any other lost assertion.
 - `sj spec approve <change>` records the scenarios the user agreed to in a tracked

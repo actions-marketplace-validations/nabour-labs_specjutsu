@@ -67,9 +67,9 @@ Unanswered proposals stay recorded, unapplied. Archiving and cleanup go ahead an
 Outside a batch, write unanswered proposals and issue-ready reports to
 `<spec_root>/changes/archive/<date>-<change>/retro.md`.
 
-Commit that file and the approved changes on their own branch, started from the freshly
-pulled default branch, for a follow-up PR. Ask before the push and again before opening
-the PR, as `sj-finish` does.
+Commit that file and the approved changes on their own branch, started from the latest
+`origin/<default>` after `git fetch`, for a follow-up PR. Ask before the push and again
+before opening the PR, as `sj-finish` does.
 
 When there is nothing to record or apply, make no branch, no PR and no file.
 
