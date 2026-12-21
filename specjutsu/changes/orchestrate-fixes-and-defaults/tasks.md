@@ -12,4 +12,4 @@ Files: crates/sj-adapters/assets/skills/sj-orchestrate/**, skills/sj-orchestrate
 
 ## 3. Docs
 Files: README.md, site/manual.html, site/index.html, CHANGELOG.md, docs/skill-evals.md
-- [ ] 3.1 README, manual, front page, CHANGELOG and docs/skill-evals.md: new defaults, mixed batches and the fix path; run every command and example shown against the built `sj`, check every link, and review it on its own (P3) (no-scenario: docs)
+- [x] 3.1 README, manual, front page, CHANGELOG and docs/skill-evals.md: new defaults, mixed batches and the fix path; run every command and example shown against the built `sj`, check every link, and review it on its own (P3) (no-scenario: docs)

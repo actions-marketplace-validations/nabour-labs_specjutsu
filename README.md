@@ -2650,9 +2650,9 @@ output, writes the failing tests, records red and commits `test(<ID>): red`. The
 a cheaper one fill it in. A fresh reviewer subagent (`sj-review`), which never sees the
 others' reports, checks the scenario, the diff and `sj verify`, and answers `APPROVED` or
 `CHANGES_REQUESTED`. Fixes go to a fresh re-reviewer, for at most 2 rounds by default
-(`max_rounds`) before the user decides. Only the main agent runs `sj task done`, and the change ends with
-a whole-change `sj-review` in a fresh subagent. The `review:` line of `sj next` says which
-reviews run; see [Models per stage](#models-per-stage). Tools without named subagents run
+(`max_rounds`) before the user decides. Only the main agent runs `sj task done`, and the
+change ends with a whole-change `sj-review` in a fresh subagent. The `review:` line of
+`sj next` says which reviews run; see [Models per stage](#models-per-stage). Tools without named subagents run
 the same prompts in general ones. With [`[apply] pairing`](#one-subagent-or-two-per-task)
 set, one subagent can write both the tests and the code.
 
