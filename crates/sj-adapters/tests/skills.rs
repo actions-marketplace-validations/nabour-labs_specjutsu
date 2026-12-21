@@ -4685,5 +4685,21 @@ fn skill_131_a_dropped_then_clause_gets_a_trailer_in_the_red_commit() {
             missing.is_empty(),
             "the step of {file} about a dropped THEN clause does not give `{TRAILER}`:\n{item}"
         );
+        // AND: for a `[keep]` scenario the trailer goes in the commit that updates its test,
+        // and the `DONE` report names the trailer.
+        let missing = lacks(
+            &item,
+            &[
+                "for a `[keep]` scenario",
+                "the commit that updates its test",
+                "the `DONE` report names the trailer",
+            ],
+        );
+        assert!(
+            missing.is_empty(),
+            "the step of {file} about a dropped THEN clause does not say that for a `[keep]` \
+             scenario the trailer goes in the commit that updates its test, and that the `DONE` \
+             report names the trailer; missing {missing:?}:\n{item}"
+        );
     }
 }
