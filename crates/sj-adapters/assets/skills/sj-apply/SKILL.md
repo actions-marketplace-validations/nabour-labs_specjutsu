@@ -65,7 +65,7 @@ no-scenario task); it must not have seen the work. Add no subagent reports, nor 
 Without `per-task`, skip this step unless the task is `single`, a `(no-scenario: …)` task
 that edits source, or reported `DONE_WITH_CONCERNS`.
 
-### 5. The fix loop: at most the `review:` rounds (default 3 rounds)
+### 5. The fix loop: at most the `review:` rounds (default 2 rounds)
 
 On `CHANGES_REQUESTED`, note `git rev-parse HEAD` and send the findings, as written, to
 `sj-implement` (`sj-tests` for a test finding), never `sj-single`. Then start a fresh
