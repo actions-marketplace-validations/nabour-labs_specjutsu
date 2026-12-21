@@ -4713,7 +4713,7 @@ fn skill_132_an_approved_dropped_clause_is_the_ok_for_its_weakened_test_trailer(
     let missing = lacks(
         &item,
         &[
-            "approval of a MODIFIED scenario",
+            "the user's approval of a MODIFIED scenario",
             "drops or narrows a THEN clause",
             "is that OK for a `weakened-test` trailer",
             "on its test",
