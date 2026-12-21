@@ -120,6 +120,9 @@ All notable changes are recorded here. The format follows
   `sj-finish` offers it after the merge, and its Claude Code copy takes the `review` model.
 
 ### Changed
+- `sj-verify` takes the user's approval of a MODIFIED scenario that drops or narrows a THEN
+  clause as the OK for a `weakened-test` trailer on its test naming where the clause went, and
+  for no other trailer.
 - `sj-retro` starts the follow-up branch from the latest `origin/<default>` after `git fetch`.
 - **Breaking:** the orchestrator's retro moved from `sj-orchestrate/retro.md` into the shared
   `sj-retro` skill, which `sj-orchestrate` now runs for each merged feature. `sj update` removes
