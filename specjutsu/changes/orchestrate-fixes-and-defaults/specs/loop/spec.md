@@ -13,7 +13,7 @@
 - **THEN** it prints the line `review: plan, per-task, final, 2 rounds`
 - **AND** with `[review]` `plan = false`, it prints `review: per-task, final, 2 rounds`
 
-#### Scenario: LOOP-107 Configured review settings
+#### Scenario: LOOP-107 [keep] Configured review settings
 - **WHEN** `specjutsu.toml` has `[review]` with `plan = true`, `per_task = false` and `max_rounds = 3`, and `sj next --json` and `sj next` run
 - **THEN** the text output has the line `review: plan, final, 3 rounds`, and the JSON has `"review": {"plan": true, "per_task": false, "final": true, "max_rounds": 3}`
 
