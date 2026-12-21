@@ -3254,6 +3254,12 @@ fn skill_112_open_proposals_and_reports_are_written_down() {
             "before opening the pr",
         ],
     );
+    // That branch starts from the latest `origin/<default>` after `git fetch`.
+    assert_item_with(
+        "sj-retro",
+        text,
+        &["own branch", "latest", "`origin/<default>`", "`git fetch`"],
+    );
     // Neither the branch nor the PR when there is nothing to record or apply.
     assert_item_with(
         "sj-retro",
