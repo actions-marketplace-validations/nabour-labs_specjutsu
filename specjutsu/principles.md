@@ -37,6 +37,20 @@ link. A docs task that documents a new flag, setting or output line gets its own
 **Why:** on #216 the unreviewed docs tasks said `--planned` printed less than it does, and linked
 to the wrong heading. Only the final review caught them.
 
+### P4. A change's PR carries its spec and its implementation
+Don't open a spec-only PR. The spec, its tests and its code land in one PR.
+
+**Why:** the gate needs every added or modified scenario red on base and green on head, so the
+spec-only #217 failed it with 13 problems at 06e8bb54 and had to be implemented first.
+
+### P5. Skill-text tests assert each THEN clause's exact phrase
+A test of a skill's text asserts the words of each THEN clause, never a substring that the
+item's other required words already contain (`"pr"` inside "approved").
+
+**Why:** on #217 the SKILL-112 test still passed with the follow-up PR clause deleted; the task
+review caught it (a23dfbed).
+
 ## Amendments
 
 - 2026-12-20: added P1, P2 and P3 (from the orchestrator work's retro).
+- 2026-12-20: added P4 and P5 (from the add-sj-retro retro).
