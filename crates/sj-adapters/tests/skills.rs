@@ -4703,3 +4703,31 @@ fn skill_131_a_dropped_then_clause_gets_a_trailer_in_the_red_commit() {
         );
     }
 }
+
+// spec: SKILL-132
+#[test]
+fn skill_132_an_approved_dropped_clause_is_the_ok_for_its_weakened_test_trailer() {
+    let text = shipped_skill("sj-verify");
+    let item = item_with(text, &["`Specjutsu-Allow:` trailer", "needs the user's OK"])
+        .unwrap_or_else(|| {
+            panic!("sj-verify has no step saying a `Specjutsu-Allow:` trailer needs the user's OK:\n{text}")
+        });
+    let missing = lacks(
+        &item,
+        &[
+            "approval of a MODIFIED scenario",
+            "drops or narrows a THEN clause",
+            "is that OK for a `weakened-test` trailer",
+            "on its test",
+            "naming where the clause went",
+            "for no other trailer",
+        ],
+    );
+    assert!(
+        missing.is_empty(),
+        "sj-verify's step on the user's OK does not say the user's approval of a MODIFIED \
+         scenario that drops or narrows a THEN clause is that OK for a `weakened-test` trailer \
+         on its test naming where the clause went, and for no other trailer; missing \
+         {missing:?}:\n{item}"
+    );
+}
