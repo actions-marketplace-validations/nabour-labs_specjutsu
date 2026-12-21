@@ -52,9 +52,9 @@ impl Stage {
     /// suggest commented out.
     pub fn recommended(self) -> (&'static str, &'static str) {
         match self {
-            Stage::Explore => ("claude-fable-5-2", "high"),
-            Stage::Tests => ("claude-opus-5-5", "medium"),
-            Stage::Review => ("claude-opus-5-5", "high"),
+            Stage::Explore => ("claude-opus-5-5", "high"),
+            Stage::Tests => ("claude-sonnet-5-5", "high"),
+            Stage::Review => ("claude-opus-5-5", "medium"),
             Stage::Implement => ("claude-sonnet-5-5", "medium"),
             Stage::Finish => ("claude-sonnet-5-5", "low"),
         }
