@@ -6,4 +6,4 @@ Files: skills/sj-orchestrate/**, crates/sj-adapters/assets/skills/sj-orchestrate
 
 ## 2. Docs
 Files: README.md, CHANGELOG.md
-- [ ] 2.1 README and CHANGELOG name `finish.md` (no-scenario: docs)
+- [x] 2.1 README and CHANGELOG name `finish.md` (no-scenario: docs)
