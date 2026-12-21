@@ -4,6 +4,13 @@ on:
   push:
     branches: [main]
   pull_request:
+    # labeled and unlabeled re-run CI when the skip-tests label is added or removed.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+# A label change starts a new run; cancel the PR's older one rather than run both.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -33,7 +40,10 @@ jobs:
       # Every crate must build from its own tarball, as crates.io will build it.
       - run: cargo package --workspace --locked
 
+  # The skip-tests label skips this job on a PR that changes no code (config, docs). It never
+  # skips the other jobs, and a push to main always runs it.
   test:
+    if: ${{ !contains(github.event.pull_request.labels.*.name, 'skip-tests') }}
     strategy:
       fail-fast: false
       matrix:
