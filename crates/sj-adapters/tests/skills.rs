@@ -4,7 +4,7 @@ use std::path::Path;
 
 use sj_adapters::skills::{self, Problem};
 
-const SKILLS: [&str; 10] = [
+const SKILLS: [&str; 11] = [
     "sj-explore",
     "sj-propose",
     "sj-clarify",
@@ -14,6 +14,7 @@ const SKILLS: [&str; 10] = [
     "sj-review",
     "sj-verify",
     "sj-finish",
+    "sj-retro",
     "sj-onboard",
 ];
 
@@ -2698,6 +2699,116 @@ fn skill_073_dependencies_the_limit_and_overlaps_decide_what_runs() {
     );
 }
 
+/// The index in `words` of each word that is one of `any` and not straight after a negating
+/// word, so "don't hold" and "not compared" don't count as "hold" and "compared".
+fn affirmed(words: &[(usize, &str)], any: &[&str]) -> Vec<usize> {
+    (0..words.len())
+        .filter(|&i| any.contains(&words[i].1))
+        .filter(|&i| i == 0 || !is_negation(words[i - 1].1))
+        .collect()
+}
+
+/// Whether `word` negates the word after it: `not`, `never`, `cannot`, `without` or a
+/// contraction such as `don't`.
+fn is_negation(word: &str) -> bool {
+    matches!(word, "not" | "never" | "cannot" | "without") || word.ends_with("n't")
+}
+
+/// Whether `item` says to do something before a start: `before`, then a word that begins
+/// with `start` within the next three ("before a start", "before you start one"). The start
+/// of `sj-apply` is a later step, not the feature's start.
+fn says_before_a_start(item: &str) -> bool {
+    let flat = flat_lower(item);
+    let words = flat_words(&flat);
+    affirmed(&words, &["before"]).into_iter().any(|i| {
+        (i + 1..words.len().min(i + 4)).any(|j| {
+            words[j].1.starts_with("start") && words.get(j + 1).map(|w| w.1) != Some("sj-apply")
+        })
+    })
+}
+
+/// Whether one sentence of `item` holds while an `overlap planned` line names a running
+/// feature. "Don't hold", "hold unless" and "names no running feature" say the opposite.
+fn holds_on_overlap_planned(item: &str) -> bool {
+    let flat = flat_lower(item);
+    sentences_of(&flat).into_iter().any(|s| {
+        s.contains("`overlap planned")
+            && names_word(s, "running")
+            && !names_word(s, "unless")
+            && !s.contains("no running")
+            && !affirmed(&flat_words(s), &["hold", "holds"]).is_empty()
+    })
+}
+
+/// Whether `item` says to compare expected files by hand, both for a running feature with no
+/// change yet and for one sj couldn't compare.
+fn compares_by_hand(item: &str) -> bool {
+    let flat = flat_lower(item);
+    let words = flat_words(&flat);
+    let by_hand = !affirmed(&words, &["compare"]).is_empty()
+        && (names_word(item, "yourself") || flat.contains("by hand"))
+        && flat.contains("expected files")
+        && names_word(item, "running");
+    let no_change = words
+        .windows(2)
+        .any(|w| matches!(w[0].1, "no" | "without") && w[1].1 == "change")
+        || flat.contains("without a change");
+    // "not compared", "couldn't compare", "could not be compared".
+    let not_compared = (1..words.len()).any(|i| {
+        matches!(words[i].1, "compare" | "compared")
+            && (is_negation(words[i - 1].1)
+                || (words[i - 1].1 == "be" && i > 1 && is_negation(words[i - 2].1)))
+    });
+    by_hand && no_change && not_compared
+}
+
+/// Whether `item` says a `shared` line holds nothing: the hold is said of `shared` itself,
+/// within the five words after it.
+fn shared_holds_nothing(item: &str) -> bool {
+    let flat = flat_lower(item);
+    flat.match_indices("`shared").any(|(at, _)| {
+        let words = flat_words(&flat[at..]);
+        words[..words.len().min(6)].windows(2).any(|w| {
+            (matches!(w[0].1, "hold" | "holds") && w[1].1 == "nothing")
+                || (is_negation(w[0].1) && matches!(w[1].1, "hold" | "holds"))
+        })
+    })
+}
+
+// spec: SKILL-129
+#[test]
+fn skill_129_the_start_check_uses_planned() {
+    const COMMAND: &str = "`sj status --worktrees --planned <glob>";
+    let text = orchestrate_skill();
+    let start = section(text, "starting a feature").unwrap_or_else(|| {
+        panic!("sj-orchestrate has no `## Starting a feature` section:\n{text}")
+    });
+    let steps: Vec<String> = items(start).into_iter().map(|(_, item)| item).collect();
+    // One step runs the planned check before a start and holds on what it names.
+    let check = steps
+        .iter()
+        .find(|item| item.contains(COMMAND))
+        .unwrap_or_else(|| panic!("Starting a feature does not run {COMMAND}`:\n{start}"));
+    assert!(
+        says_before_a_start(check),
+        "the planned check is not said to run before a start:\n{check}"
+    );
+    assert!(
+        holds_on_overlap_planned(check),
+        "the planned check does not hold while an `overlap planned` line names a running \
+         feature:\n{check}"
+    );
+    assert!(
+        steps.iter().any(|item| compares_by_hand(item)),
+        "Starting a feature has no step to compare the expected files yourself when a running \
+         feature has no change yet or was not compared:\n{start}"
+    );
+    assert!(
+        steps.iter().any(|item| shared_holds_nothing(item)),
+        "Starting a feature does not say a `shared` line holds nothing:\n{start}"
+    );
+}
+
 // spec: SKILL-074
 #[test]
 fn skill_074_the_start_words_are_the_yes_quoted_in_each_brief() {
@@ -2831,11 +2942,11 @@ fn skill_077_usage_is_recorded_before_the_session_is_archived() {
         "`git worktree prune`",
         "`git branch -",
     ];
-    let text = orchestrate_skill();
+    let text = orchestrate_finish();
     let (usage_at, usage) = items(text)
         .into_iter()
         .find(|(_, item)| USAGE.iter().all(|w| item.contains(w)))
-        .unwrap_or_else(|| panic!("sj-orchestrate has no step naming {USAGE:?} together:\n{text}"));
+        .unwrap_or_else(|| panic!("finish.md has no step naming {USAGE:?} together:\n{text}"));
     assert!(
         flat_lower(&usage).contains(&flat_lower(EACH_BRANCH)),
         "the usage step does not say {EACH_BRANCH:?}: {usage}"
@@ -2847,7 +2958,7 @@ fn skill_077_usage_is_recorded_before_the_session_is_archived() {
     let archive_at = text
         .to_lowercase()
         .find(ARCHIVE)
-        .unwrap_or_else(|| panic!("sj-orchestrate does not say {ARCHIVE:?}:\n{text}"));
+        .unwrap_or_else(|| panic!("finish.md does not say {ARCHIVE:?}:\n{text}"));
     assert!(
         usage_at < archive_at,
         "`sj usage` does not come before archiving the session:\n{text}"
@@ -2855,7 +2966,7 @@ fn skill_077_usage_is_recorded_before_the_session_is_archived() {
     for want in CLEANUP {
         let at = text
             .find(want)
-            .unwrap_or_else(|| panic!("sj-orchestrate does not name {want}:\n{text}"));
+            .unwrap_or_else(|| panic!("finish.md does not name {want}:\n{text}"));
         assert!(
             archive_at < at,
             "{want} comes before archiving the session:\n{text}"
@@ -2902,19 +3013,17 @@ fn skill_078_the_batch_record_and_a_fresh_session_per_batch() {
         flat_lower(&record).contains(USAGE_IF_ON),
         "the batch record's step does not keep usage only if on ({USAGE_IF_ON:?}): {record}"
     );
-    let missing = lacks_exact(text, &NAMES);
-    assert!(
-        missing.is_empty(),
-        "sj-orchestrate lacks {missing:?}:\n{text}"
-    );
-    let end = section(text, "end of the batch")
-        .unwrap_or_else(|| panic!("sj-orchestrate has no `## End of the batch` section:\n{text}"));
+    let finish = orchestrate_finish();
+    let missing = lacks_exact(finish, &NAMES);
+    assert!(missing.is_empty(), "finish.md lacks {missing:?}:\n{finish}");
+    let end = section(finish, "end of the batch")
+        .unwrap_or_else(|| panic!("finish.md has no `## End of the batch` section:\n{finish}"));
     let (_, own) = items(end)
         .into_iter()
         .find(|(_, item)| item.contains(NAMES[0]))
         .unwrap_or_else(|| {
             panic!(
-                "sj-orchestrate's End of the batch section has no step naming {}:\n{end}",
+                "finish.md's End of the batch section has no step naming {}:\n{end}",
                 NAMES[0]
             )
         });
@@ -2922,11 +3031,8 @@ fn skill_078_the_batch_record_and_a_fresh_session_per_batch() {
         own.contains(USAGE_ON),
         "the end-of-batch usage step does not run only under {USAGE_ON}: {own}"
     );
-    let missing = lacks(text, &PHRASES);
-    assert!(
-        missing.is_empty(),
-        "sj-orchestrate lacks {missing:?}:\n{text}"
-    );
+    let missing = lacks(finish, &PHRASES);
+    assert!(missing.is_empty(), "finish.md lacks {missing:?}:\n{finish}");
 }
 
 // spec: SKILL-081
@@ -2949,13 +3055,13 @@ fn skill_081_the_orchestrator_does_not_code_push_to_main_or_release() {
     );
 }
 
-/// The embedded `sj-orchestrate/retro.md`.
-fn orchestrate_retro() -> &'static str {
-    sj_adapters::claude::CLAUDE_REFERENCES
+/// The embedded `sj-retro/SKILL.md`.
+fn retro_skill() -> &'static str {
+    sj_adapters::claude::SKILLS
         .iter()
-        .find(|(s, f, _)| *s == "sj-orchestrate" && *f == "retro.md")
-        .map(|(_, _, t)| *t)
-        .expect("claude::CLAUDE_REFERENCES has no sj-orchestrate/retro.md")
+        .find(|(n, _)| *n == "sj-retro")
+        .map(|(_, t)| *t)
+        .expect("claude::SKILLS has no sj-retro")
 }
 
 /// Asserts that one paragraph or list item of `text` names every phrase of `wants`.
@@ -2969,29 +3075,45 @@ fn assert_item_with(what: &str, text: &str, wants: &[&str]) {
 // spec: SKILL-085
 #[test]
 fn skill_085_the_retro_comes_between_the_merge_and_the_usage_record() {
-    let text = orchestrate_skill();
+    let text = orchestrate_finish();
     let done = section(text, "feature done")
-        .unwrap_or_else(|| panic!("sj-orchestrate has no `## Feature done` section:\n{text}"));
+        .unwrap_or_else(|| panic!("finish.md has no `## Feature done` section:\n{text}"));
     assert!(
-        done.contains("`retro.md`"),
-        "the Feature done section does not name `retro.md`:\n{done}"
+        done.contains("`sj-retro`"),
+        "the Feature done section does not name `sj-retro`:\n{done}"
+    );
+    assert!(
+        !done.contains("`retro.md`"),
+        "the Feature done section still names a bare `retro.md`:\n{done}"
     );
     assert_in_order(
         "the Feature done section",
         done,
         &[
             "`gh pr view",
-            "`retro.md`",
+            "`sj-retro`",
             "`sj usage",
-            "archive the session",
+            "`archive_session`",
         ],
     );
+    // The `sj-orchestrate` folder has no `retro.md`: neither embedded nor in the assets.
+    let shipped: Vec<&str> = sj_adapters::claude::CLAUDE_REFERENCES
+        .iter()
+        .filter(|(skill, _, _)| *skill == "sj-orchestrate")
+        .map(|(_, file, _)| *file)
+        .collect();
+    assert!(
+        !shipped.contains(&"retro.md"),
+        "CLAUDE_REFERENCES still ships sj-orchestrate/retro.md: {shipped:?}"
+    );
+    let asset = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/skills/sj-orchestrate/retro.md");
+    assert!(!asset.exists(), "{} still exists", asset.display());
 }
 
 // spec: SKILL-086
 #[test]
 fn skill_086_the_retro_names_its_inputs() {
-    const NAMES: [&str; 10] = [
+    const NAMES: [&str; 8] = [
         "`sj ledger`",
         "`fix(<ID>)`",
         "`CHANGES_REQUESTED`",
@@ -3000,35 +3122,28 @@ fn skill_086_the_retro_names_its_inputs() {
         "`NEEDS_CONTEXT`",
         "`DONE_WITH_CONCERNS`",
         "`sj-clarify`",
-        "`QUESTION`",
-        "`note:`",
     ];
-    let text = orchestrate_retro();
+    let text = retro_skill();
     let missing = lacks_exact(text, &NAMES);
-    assert!(missing.is_empty(), "retro.md lacks {missing:?}:\n{text}");
-    assert_item_with("retro.md", text, &["`fix(<ID>)`", "commits"]);
-    assert_item_with("retro.md", text, &["`sj-clarify`", "questions"]);
-    assert_item_with(
-        "retro.md",
-        text,
-        &["`QUESTION`", "`BLOCKED`", "`note:`", "batch record"],
-    );
-    assert_item_with("retro.md", text, &["feature session's last report"]);
-    assert_item_with("retro.md", text, &["each proposal", "evidence"]);
+    assert!(missing.is_empty(), "sj-retro lacks {missing:?}:\n{text}");
+    assert_item_with("sj-retro", text, &["`fix(<ID>)`", "commits"]);
+    assert_item_with("sj-retro", text, &["`sj-clarify`", "questions"]);
+    assert_item_with("sj-retro", text, &["building session's last report"]);
+    assert_item_with("sj-retro", text, &["each proposal", "evidence"]);
 }
 
 // spec: SKILL-087
 #[test]
 fn skill_087_proposals_go_to_principles_models_review_and_templates() {
     const NAMES: [&str; 3] = ["`[models]`", "`[review]`", "`sj templates`"];
-    let text = orchestrate_retro();
+    let text = retro_skill();
     let missing = lacks_exact(text, &NAMES);
-    assert!(missing.is_empty(), "retro.md lacks {missing:?}:\n{text}");
-    assert_item_with("retro.md", text, &["principles.md", "`sj-principles`"]);
+    assert!(missing.is_empty(), "sj-retro lacks {missing:?}:\n{text}");
+    assert_item_with("sj-retro", text, &["principles.md", "`sj-principles`"]);
     // Never edit what `sj update` writes, and why: it replaces them or keeps a
     // hand-edited copy frozen.
     assert_item_with(
-        "retro.md",
+        "sj-retro",
         text,
         &["never edit", "skills", "agents", "`sj update`", "because"],
     );
@@ -3037,35 +3152,136 @@ fn skill_087_proposals_go_to_principles_models_review_and_templates() {
 // spec: SKILL-088
 #[test]
 fn skill_088_a_lesson_about_specjutsus_skills_becomes_an_issue_ready_report() {
-    let text = orchestrate_retro();
+    let text = retro_skill();
     assert_item_with(
-        "retro.md",
+        "sj-retro",
         text,
         &[
             "specjutsu's own skills or agents",
-            "batch record",
+            "report",
             "title",
             "what happened",
             "evidence",
             "suggested change",
         ],
     );
-    assert_item_with("retro.md", text, &["file", "only", "user's yes"]);
+    assert_item_with("sj-retro", text, &["file", "only", "user's yes"]);
 }
 
 // spec: SKILL-089
 #[test]
 fn skill_089_each_proposal_waits_for_its_own_yes() {
-    let text = orchestrate_retro();
+    let text = retro_skill();
     assert_item_with(
-        "retro.md",
+        "sj-retro",
         text,
         &["apply", "only", "user's yes", "for that proposal"],
     );
     assert_item_with(
-        "retro.md",
+        "sj-retro",
         text,
-        &["unanswered", "batch record", "unapplied", "archiv"],
+        &["unanswered", "recorded", "unapplied", "archiving", "clean"],
+    );
+}
+
+// spec: SKILL-110
+#[test]
+fn skill_110_the_retro_reads_usage_and_pr_comments() {
+    const NAMES: [&str; 3] = ["sj usage <change> --json", "gh pr view", "--comments"];
+    let text = retro_skill();
+    let missing = lacks_exact(text, &NAMES);
+    assert!(missing.is_empty(), "sj-retro lacks {missing:?}:\n{text}");
+    assert_item_with("sj-retro", text, &["gh pr view", "--comments"]);
+    // No session found by `sj usage`: the retro goes on without usage.
+    assert_item_with(
+        "sj-retro",
+        text,
+        &["sj usage", "no session", "without usage"],
+    );
+    // A `[models]` proposal cites the stage's tokens, or without usage that
+    // stage's review rounds or repeated reds.
+    assert_item_with(
+        "sj-retro",
+        text,
+        &["`[models]`", "tokens", "review rounds", "reds"],
+    );
+}
+
+// spec: SKILL-111
+#[test]
+fn skill_111_the_retro_runs_after_the_merge_from_the_changes_worktree() {
+    let text = retro_skill();
+    // Once the PR has merged, from the change's worktree before it is removed,
+    // because the ledger lives there.
+    assert_item_with(
+        "sj-retro",
+        text,
+        &["merged", "worktree", "before", "removed", "ledger"],
+    );
+    assert!(
+        text.contains("changes/archive/"),
+        "sj-retro does not name `changes/archive/`:\n{text}"
+    );
+    assert_item_with("sj-retro", text, &["archived", "changes/archive/"]);
+}
+
+// spec: SKILL-112
+#[test]
+fn skill_112_open_proposals_and_reports_are_written_down() {
+    const RETRO: &str = "<spec_root>/changes/archive/<date>-<change>/retro.md";
+    let text = retro_skill();
+    assert!(
+        text.contains(RETRO),
+        "sj-retro does not name `{RETRO}`:\n{text}"
+    );
+    assert_item_with("sj-retro", text, &[RETRO, "unanswered", "report"]);
+    // That file and the approved changes go on their own branch and PR, with
+    // the push and the PR each asked for.
+    assert_item_with(
+        "sj-retro",
+        text,
+        &[
+            "own branch",
+            "approved",
+            "follow-up pr",
+            "ask",
+            "before the push",
+            "before opening the pr",
+        ],
+    );
+    // Neither the branch nor the PR when there is nothing to record or apply.
+    assert_item_with(
+        "sj-retro",
+        text,
+        &["nothing to record", "apply", "make no branch", "no pr"],
+    );
+}
+
+// spec: SKILL-114
+#[test]
+fn skill_114_in_a_batch_the_record_is_both_input_and_output() {
+    let text = retro_skill();
+    // Input: the `QUESTION`, `BLOCKED` and `note:` messages of the batch record.
+    assert_item_with(
+        "sj-retro",
+        text,
+        &["batch record", "`QUESTION`", "`BLOCKED`", "`note:`"],
+    );
+    // Output: unanswered proposals and reports are written to the batch record.
+    assert_item_with("sj-retro", text, &["batch record", "unanswered", "report"]);
+    assert!(
+        text.contains("sj ledger --root <feature worktree>"),
+        "sj-retro does not name `sj ledger --root <feature worktree>`:\n{text}"
+    );
+    // In a batch, `sj usage` runs only under `usage = true`.
+    assert_item_with(
+        "sj-retro",
+        text,
+        &["batch", "sj usage", "only", "usage = true"],
+    );
+    assert!(
+        !text.contains("sj-orchestrate"),
+        "sj-retro must not name `sj-orchestrate`:\n{text}"
     );
 }
 
@@ -3418,11 +3634,12 @@ fn skill_094_reserved_ids_go_in_the_brief_and_are_released_when_done() {
         reserve < start,
         "sj-orchestrate names `sj ids reserve` after `start_session`, not before it:\n{skill}"
     );
-    let done = section(skill, "feature done")
-        .unwrap_or_else(|| panic!("sj-orchestrate has no `## Feature done` section:\n{skill}"));
+    let finish = orchestrate_finish();
+    let done = section(finish, "feature done")
+        .unwrap_or_else(|| panic!("finish.md has no `## Feature done` section:\n{finish}"));
     assert!(
         done.contains("`sj ids release"),
-        "the Feature done section does not name `sj ids release`:\n{done}"
+        "finish.md's Feature done section does not name `sj ids release`:\n{done}"
     );
 
     let brief = orchestrate_brief();
@@ -3470,6 +3687,64 @@ fn skill_115_no_usage_is_recorded_unless_usage_is_on() {
     assert_item_with("sj-orchestrate", text, &OFF);
 }
 
+/// The embedded `sj-orchestrate/finish.md`.
+fn orchestrate_finish() -> &'static str {
+    sj_adapters::claude::CLAUDE_REFERENCES
+        .iter()
+        .find(|(s, f, _)| *s == "sj-orchestrate" && *f == "finish.md")
+        .map(|(_, _, t)| *t)
+        .expect("claude::CLAUDE_REFERENCES has no sj-orchestrate/finish.md")
+}
+
+// spec: SKILL-130
+#[test]
+fn skill_130_the_end_steps_live_in_finish_md() {
+    // `sj init --agents claude` in an empty repository.
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let steps = sj_adapters::agents::plan(root, &["claude".to_string()], false).unwrap();
+    sj_adapters::plan::apply(steps).unwrap();
+
+    let folder = root.join(".claude/skills/sj-orchestrate");
+    let finish_path = folder.join("finish.md");
+    assert!(
+        finish_path.is_file(),
+        ".claude/skills/sj-orchestrate/finish.md was not installed"
+    );
+    let finish = std::fs::read_to_string(&finish_path).unwrap();
+    let skill = std::fs::read_to_string(folder.join("SKILL.md")).unwrap();
+    for name in ["feature done", "end of the batch"] {
+        assert!(
+            section(&finish, name).is_some(),
+            "finish.md has no `## {name}` section:\n{finish}"
+        );
+        let part = section(&skill, name)
+            .unwrap_or_else(|| panic!("SKILL.md has no `## {name}` section:\n{skill}"));
+        assert!(
+            part.contains("`finish.md`"),
+            "SKILL.md's {name} section does not name `finish.md`:\n{part}"
+        );
+        let numbered = part.lines().skip(1).find(|l| {
+            l.trim()
+                .split_once(". ")
+                .is_some_and(|(n, _)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        });
+        assert!(
+            numbered.is_none(),
+            "SKILL.md's {name} section still has a numbered step: {numbered:?}\n{part}"
+        );
+    }
+    assert!(
+        !skill.contains("archive_session"),
+        "SKILL.md still names `archive_session`:\n{skill}"
+    );
+    // The phrase wraps across a line today, so match it with whitespace collapsed.
+    assert!(
+        !flat_lower(&skill).contains("fresh orchestrator session"),
+        "SKILL.md still names \"fresh orchestrator session\":\n{skill}"
+    );
+}
+
 /// The embedded `sj-orchestrate/usage.md`.
 fn orchestrate_usage() -> &'static str {
     sj_adapters::claude::CLAUDE_REFERENCES
@@ -3483,6 +3758,11 @@ fn orchestrate_usage() -> &'static str {
 /// `usage = true`.
 fn assert_usage_md_only_when_on(what: &str, text: &str) {
     assert_item_with(what, text, &["`usage.md`", "`usage = true`"]);
+    assert_usage_md_never_outside_on(what, text);
+}
+
+/// Asserts that every item of `what` naming `usage.md`, if any, is under `usage = true`.
+fn assert_usage_md_never_outside_on(what: &str, text: &str) {
     for (_, item) in items(text) {
         let flat = flat_lower(&item);
         if flat.contains("`usage.md`") {
@@ -3497,18 +3777,27 @@ fn assert_usage_md_only_when_on(what: &str, text: &str) {
 // spec: SKILL-116
 #[test]
 fn skill_116_with_usage_on_usage_is_recorded_as_before() {
-    let text = orchestrate_skill();
-    let done = section(text, "feature done")
-        .unwrap_or_else(|| panic!("sj-orchestrate has no `## Feature done` section:\n{text}"));
-    assert_usage_md_only_when_on("the Feature done section", done);
+    let finish = orchestrate_finish();
+    let done = section(finish, "feature done")
+        .unwrap_or_else(|| panic!("finish.md has no `## Feature done` section:\n{finish}"));
+    assert_usage_md_only_when_on("finish.md's Feature done section", done);
     assert_in_order(
-        "the Feature done section",
+        "finish.md's Feature done section",
         done,
         &["`usage.md`", "`archive_session`"],
     );
-    let end = section(text, "end of the batch")
-        .unwrap_or_else(|| panic!("sj-orchestrate has no `## End of the batch` section:\n{text}"));
-    assert_usage_md_only_when_on("the End of the batch section", end);
+    let end = section(finish, "end of the batch")
+        .unwrap_or_else(|| panic!("finish.md has no `## End of the batch` section:\n{finish}"));
+    assert_usage_md_only_when_on("finish.md's End of the batch section", end);
+
+    // SKILL.md's sections of those names name `usage.md`, if at all, only under
+    // `usage = true`.
+    let text = orchestrate_skill();
+    for name in ["feature done", "end of the batch"] {
+        let part = section(text, name)
+            .unwrap_or_else(|| panic!("sj-orchestrate has no `## {name}` section:\n{text}"));
+        assert_usage_md_never_outside_on(&format!("SKILL.md's {name} section"), part);
+    }
 
     let usage = orchestrate_usage();
     assert_item_with(
@@ -4380,5 +4669,34 @@ fn skill_125_only_the_user_approves_after_seeing_the_scenarios() {
     assert!(
         says(&["start words", "never", "yes"]),
         "sj-orchestrate does not say the start words are never the yes to an approval:\n{text}"
+    );
+}
+
+// spec: SKILL-113
+#[test]
+fn skill_113_sj_finish_offers_sj_retro_before_removing_the_worktree() {
+    let text = shipped_skill("sj-finish");
+    let merged = section(text, "after the pr merges")
+        .unwrap_or_else(|| panic!("sj-finish has no `## After the PR merges` section:\n{text}"));
+    assert!(
+        merged.contains("`sj-retro`"),
+        "the After the PR merges step does not name `sj-retro`:\n{merged}"
+    );
+    assert_item_with(
+        "the After the PR merges step",
+        merged,
+        &["offer", "`sj-retro`"],
+    );
+    // The offer comes before the worktree is removed.
+    assert_in_order(
+        "the After the PR merges step",
+        merged,
+        &["`sj-retro`", "git worktree remove"],
+    );
+    // Skipped in a session started for a batch that runs the retro.
+    assert_item_with(
+        "the After the PR merges step",
+        merged,
+        &["skip", "session", "batch", "runs the retro"],
     );
 }

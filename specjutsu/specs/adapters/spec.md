@@ -662,7 +662,7 @@ receive it.
 
 #### Scenario: ADAPT-116 Shared skills and other tools never get sj-orchestrate
 - **WHEN** a project installs the Codex, Gemini CLI, Antigravity, Cursor, Copilot, Windsurf and Kiro adapters alongside Claude Code and runs `sj update`
-- **THEN** `.agents/skills/` holds the ten `sj-*` skills and no `sj-orchestrate`, and no file outside `.claude/` and the `CLAUDE.md` block (ADAPT-119) names `sj-orchestrate`
+- **THEN** `.agents/skills/` holds the eleven `sj-*` skills, `sj-retro` among them, and no `sj-orchestrate`, and no file outside `.claude/` and the `CLAUDE.md` block (ADAPT-119) names `sj-orchestrate`
 
 #### Scenario: ADAPT-117 The global Claude install has it too
 - **WHEN** the user installs the Claude Code adapter in the home folder
@@ -710,3 +710,20 @@ count as differing, with `approval line <n> unreadable` as its difference. Chang
   `src/auth.rs`
 - **THEN** the hook blocks the edit with
   `specs changed since approval: approval line 3 unreadable; ask the user, then sj spec approve add-oauth-login`
+
+### Requirement: Every skills adapter installs sj-retro
+Every adapter that installs the `sj-*` skills SHALL install `sj-retro/SKILL.md` with them: in
+`.claude/skills/` for Claude Code and in the shared `.agents/skills/` copy, in the project and in
+the home folder, with the same `sj update` rules as the other `sj-*` skills.
+
+#### Scenario: ADAPT-125 sj-retro is installed for Claude Code and the shared copy
+- **WHEN** `sj init --agents claude,codex` runs in an empty repository
+- **THEN** `.claude/skills/sj-retro/SKILL.md` and `.agents/skills/sj-retro/SKILL.md` exist, and each matches the embedded `sj-retro/SKILL.md` apart from the generated marker and Claude Code's model lines
+
+### Requirement: sj-retro carries a stage's model
+The Claude Code copy of `sj-retro` SHALL carry the `model:` and `effort:` lines of the `review`
+stage in `[models]`, as `sj-review` does. The copy under `.agents/skills/` SHALL have neither.
+
+#### Scenario: ADAPT-126 The retro skill takes its stage's model
+- **WHEN** `specjutsu.toml` has `[models]` with `review = { model = "opus", effort = "high" }`, and `sj init --agents claude,codex` runs
+- **THEN** `.claude/skills/sj-retro/SKILL.md` has the lines `model: opus` and `effort: high`, and `.agents/skills/sj-retro/SKILL.md` has neither

@@ -6,7 +6,7 @@ Provide one lean set of agent skills that covers spec-driven work from idea to m
 ## Requirements
 
 ### Requirement: The skill set covers every replaced workflow
-specjutsu SHALL ship the skills `sj-explore`, `sj-propose`, `sj-clarify`, `sj-principles`, `sj-apply`, `sj-debug`, `sj-review`, `sj-verify`, `sj-finish` and `sj-onboard`. `skills/COVERAGE.md` SHALL map every Superpowers skill (except `writing-skills` and `using-superpowers`), every OpenSpec workflow command, and every Spec Kit command to exactly one of them.
+specjutsu SHALL ship the skills `sj-explore`, `sj-propose`, `sj-clarify`, `sj-principles`, `sj-apply`, `sj-debug`, `sj-review`, `sj-verify`, `sj-finish`, `sj-retro` and `sj-onboard`. `skills/COVERAGE.md` SHALL map every Superpowers skill (except `writing-skills` and `using-superpowers`), every OpenSpec workflow command, and every Spec Kit command to exactly one of them.
 
 #### Scenario: SKILL-001 Coverage is complete
 - **WHEN** the coverage check reads `skills/COVERAGE.md` and the lists of Superpowers skills, OpenSpec commands (explore, propose, apply, archive, sync, update, onboard) and Spec Kit commands (constitution, specify, clarify, plan, tasks, analyze, checklist, implement)
@@ -521,14 +521,22 @@ and to tell the user, not to retry.
 ### Requirement: sj-orchestrate runs features in parallel without overlapping files
 The installed `sj-orchestrate` skill SHALL start a feature only when every feature it depends
 on is merged, SHALL run at most the parallel limit the user gave at once (3 when none was
-given), and SHALL NOT run two features at the same time whose expected files overlap. Once a
-feature has a `tasks.md`, the skill SHALL run `sj status --worktrees` before that feature
-starts `sj-apply`, and hold it while an `overlap` line names it with a feature already in
-flight.
+given), and SHALL NOT run two features at the same time whose expected files overlap, other than
+on `[overlap] shared` files. Before it starts a feature it SHALL run `sj status --worktrees` with
+`--planned <glob>` for each expected file, and hold the feature while an `overlap planned` line
+names a running feature. It SHALL compare the expected files itself with a running feature that has
+no change yet or that a `no Files:` or `not compared` line leaves unknown. Once a feature has a
+`tasks.md`, the skill SHALL run `sj status --worktrees` before that feature starts `sj-apply`, and
+hold it while an `overlap` line names it with a feature already in flight. A `shared` line SHALL
+hold nothing.
 
 #### Scenario: SKILL-073 Dependencies, the limit and overlaps decide what runs
 - **WHEN** the installed `sj-orchestrate/SKILL.md` is read
 - **THEN** it says a feature starts only once its dependencies are merged, that at most the user's parallel limit run at once with 3 when none was given, and that before `sj-apply` it runs `sj status --worktrees` and holds a feature an `overlap` line names
+
+#### Scenario: SKILL-129 The start check uses --planned
+- **WHEN** the installed `sj-orchestrate/SKILL.md` is read
+- **THEN** its "Starting a feature" section says to run `sj status --worktrees --planned <glob>` before a start and hold while an `overlap planned` line names a running feature, to compare expected files itself when a running feature has no change yet or sj couldn't compare it, and that a `shared` line holds nothing
 
 ### Requirement: The orchestrator's yes comes only from the user's words in its session
 The installed `sj-orchestrate` skill SHALL take the user's own words when they started the batch
@@ -570,10 +578,10 @@ them), subagents included, and record the result in the batch record before arch
 feature's session, as `usage.md` says. With `usage` false or absent it SHALL skip that step. It
 SHALL then archive the session, and if `git worktree list` still shows the worktree, run
 `git worktree remove` and `git worktree prune`, then delete the feature's branches locally and
-remotely where they remain.
+remotely where they remain. These steps SHALL live in the reference file `sj-orchestrate/finish.md`.
 
 #### Scenario: SKILL-077 Usage is recorded before the session is archived
-- **WHEN** the installed `sj-orchestrate/SKILL.md` is read
+- **WHEN** the installed `sj-orchestrate/finish.md` is read
 - **THEN** under `usage = true`, `sj usage` with `--session` and a `--branch` for each branch the `DONE` message names appears before archiving the session, and archiving appears before `git worktree list`, `git worktree remove`, `git worktree prune` and the branch deletion
 
 ### Requirement: sj-orchestrate keeps a batch record and a fresh session per batch
@@ -583,11 +591,12 @@ worktree, branch, PR, state and, with `usage = true`, recorded usage. At the end
 `usage = true`, it SHALL record its own usage with `sj usage --session <its own session>` and
 write the batch's totals, as `usage.md` says. It SHALL write the to-dos features reported for the
 user, and tell the user to start a fresh orchestrator session for the next batch, since every
-event re-reads the whole conversation and a long session grows costly.
+event re-reads the whole conversation and a long session grows costly. The end-of-batch steps
+SHALL live in the reference file `sj-orchestrate/finish.md`.
 
 #### Scenario: SKILL-078 The batch record and a fresh session per batch
-- **WHEN** the installed `sj-orchestrate/SKILL.md` is read
-- **THEN** it names `.specjutsu/orchestrate/<batch>.md` with dependencies, expected files, session, worktree, branch, PR, state and usage (if on) per feature, says to record its own usage with `sj usage --session` at the end of the batch only under `usage = true`, and says to start a fresh orchestrator session for each batch
+- **WHEN** the installed `sj-orchestrate/SKILL.md` and `sj-orchestrate/finish.md` are read
+- **THEN** `SKILL.md` names `.specjutsu/orchestrate/<batch>.md` with dependencies, expected files, session, worktree, branch, PR, state and usage (if on) per feature, and `finish.md` says to record its own usage with `sj usage --session` at the end of the batch only under `usage = true`, and to start a fresh orchestrator session for each batch
 
 ### Requirement: Feature sessions and the orchestrator talk in tagged messages
 The installed `sj-orchestrate` skill and `feature-brief.md` SHALL define one message format: a
@@ -628,52 +637,52 @@ its own small PR, or to the user.
 - **THEN** it says the orchestrator never edits a feature's worktree, never pushes to the default branch, never merges a PR that is not green and never releases or deploys, and sends out-of-scope findings to the feature that owns the area or to the user
 
 ### Requirement: sj-orchestrate runs a retro before it records usage and archives
-The installed `sj-orchestrate` skill SHALL name its reference `retro.md`, and SHALL run the retro
-for each merged feature after the merge and before `sj usage` is recorded and the session is
-archived.
+The installed `sj-orchestrate` skill SHALL name the `sj-retro` skill, and SHALL run it for each
+merged feature's change after the merge and before `sj usage` is recorded and the session is
+archived, in the "Feature done" steps of `sj-orchestrate/finish.md`. It SHALL no longer ship a
+`retro.md` reference.
 
 #### Scenario: SKILL-085 The retro comes between the merge and the usage record
-- **WHEN** the installed `sj-orchestrate/SKILL.md` is read
-- **THEN** it names `retro.md`, and the retro step appears after merging and before `sj usage` and archiving the session
+- **WHEN** the installed `sj-orchestrate/finish.md` is read
+- **THEN** it names `sj-retro`, the retro step appears after merging and before `sj usage` and archiving the session, and the `sj-orchestrate` folder has no `retro.md`
 
 ### Requirement: The retro reads the feature's evidence
-The installed `sj-orchestrate/retro.md` SHALL tell the agent to read, for the feature's change:
-`sj ledger` (scenarios red more than once, or green without a red), the review rounds (the
-`fix(<ID>)` commits and each `CHANGES_REQUESTED` verdict, and tasks that reached
-`max_rounds`), the subagent statuses `BLOCKED`, `NEEDS_CONTEXT` and `DONE_WITH_CONCERNS`, the
-questions `sj-clarify` asked, the feature's `QUESTION`, `BLOCKED` and `STATUS <feature> note:`
-messages in the batch record, and the feature session's last report. It SHALL turn each finding
-into one improvement with the evidence it rests on.
+The installed `sj-retro/SKILL.md` SHALL tell the agent to read, for the change: `sj ledger`
+(scenarios red more than once, or green without a red), the review rounds (the `fix(<ID>)`
+commits and each `CHANGES_REQUESTED` verdict, and tasks that reached `max_rounds`), the subagent
+statuses `BLOCKED`, `NEEDS_CONTEXT` and `DONE_WITH_CONCERNS`, the questions `sj-clarify` asked,
+and the last report of the session that built the change. It SHALL turn each finding into one
+improvement with the evidence it rests on, and drop a finding no evidence supports.
 
 #### Scenario: SKILL-086 The retro names its inputs
-- **WHEN** the installed `sj-orchestrate/retro.md` is read
-- **THEN** it names `sj ledger`, `fix(<ID>)` commits, `CHANGES_REQUESTED`, `max_rounds`, `BLOCKED`, `NEEDS_CONTEXT`, `DONE_WITH_CONCERNS`, `sj-clarify` questions, the `QUESTION`, `BLOCKED` and `note:` messages in the batch record and the feature session's last report, and says each proposal cites its evidence
+- **WHEN** the installed `sj-retro/SKILL.md` is read
+- **THEN** it names `sj ledger`, `fix(<ID>)` commits, `CHANGES_REQUESTED`, `max_rounds`, `BLOCKED`, `NEEDS_CONTEXT`, `DONE_WITH_CONCERNS`, `sj-clarify` questions and the building session's last report, and says each proposal cites its evidence
 
 ### Requirement: Retro proposals target what the project owns
-The installed `sj-orchestrate/retro.md` SHALL send proposals only to project-owned things:
+The installed `sj-retro/SKILL.md` SHALL send proposals only to project-owned things:
 `<spec_root>/principles.md` through `sj-principles`, `[models]` and `[review]` in
 `specjutsu.toml`, and the project's templates (`sj templates`). It SHALL say never to edit the
 skills or agents that `sj update` writes under `.claude/` or `.agents/`, because `sj update`
 replaces them or keeps a hand-edited copy frozen. A lesson about specjutsu's own skills or agents
-SHALL become an issue-ready report in the batch record (a title, what happened, the evidence,
-the suggested change), and filing it SHALL need the user's yes.
+SHALL become an issue-ready report (a title, what happened, the evidence, the suggested change),
+and filing it SHALL need the user's yes.
 
 #### Scenario: SKILL-087 Proposals go to principles, models, review and templates
-- **WHEN** the installed `sj-orchestrate/retro.md` is read
+- **WHEN** the installed `sj-retro/SKILL.md` is read
 - **THEN** it names `principles.md` with `sj-principles`, `[models]`, `[review]` and `sj templates` as targets, and says never to edit the skills or agents `sj update` writes, giving the reason
 
 #### Scenario: SKILL-088 A lesson about specjutsu's skills becomes an issue-ready report
-- **WHEN** the installed `sj-orchestrate/retro.md` is read
-- **THEN** it says a lesson about specjutsu's own skills or agents is written to the batch record as a report with a title, what happened, the evidence and the suggested change, and is filed only on the user's yes
+- **WHEN** the installed `sj-retro/SKILL.md` is read
+- **THEN** it says a lesson about specjutsu's own skills or agents is written as a report with a title, what happened, the evidence and the suggested change, and is filed only on the user's yes
 
 ### Requirement: Retro proposals are applied only on the user's yes
-The installed `sj-orchestrate/retro.md` SHALL list the proposals to the user and apply each one
-only after the user's yes for that proposal. Proposals left without an answer SHALL stay listed
-in the batch record, unapplied, and the feature SHALL still be archived.
+The installed `sj-retro/SKILL.md` SHALL list the proposals to the user, numbered, each with its
+evidence, and apply each one only after the user's yes for that proposal. Proposals left without
+an answer SHALL stay recorded, unapplied, and the retro SHALL NOT hold up archiving or cleanup.
 
 #### Scenario: SKILL-089 Each proposal waits for its own yes
-- **WHEN** the installed `sj-orchestrate/retro.md` is read
-- **THEN** it says to apply a proposal only on the user's yes for that proposal, and that unanswered proposals stay in the batch record unapplied while archiving goes ahead
+- **WHEN** the installed `sj-retro/SKILL.md` is read
+- **THEN** it says to apply a proposal only on the user's yes for that proposal, and that unanswered proposals stay recorded unapplied while archiving and cleanup go ahead
 
 ### Requirement: Subagent hints apply only in the main session
 The generated subagents cannot start subagents, so a skill that a generated subagent also
@@ -759,27 +768,27 @@ copy.
 Before starting a feature, `sj-orchestrate` SHALL reserve scenario numbers for it with
 `sj ids reserve <feature> <PREFIX> <n>` for each capability the feature is expected to touch, and
 fill the reserved ranges into the brief. `feature-brief.md` SHALL tell the feature session to use
-those IDs and to send a `QUESTION` before taking an ID outside them. After "Feature done" the
-orchestrator SHALL run `sj ids release <feature>`.
+those IDs and to send a `QUESTION` before taking an ID outside them. In "Feature done", in
+`sj-orchestrate/finish.md`, the orchestrator SHALL run `sj ids release <feature>`.
 
 #### Scenario: SKILL-094 Reserved IDs go in the brief and are released when done
-- **WHEN** the installed `sj-orchestrate/SKILL.md` and `sj-orchestrate/feature-brief.md` are read
-- **THEN** `SKILL.md` names `sj ids reserve` before `start_session` and `sj ids release` in "Feature done", and `feature-brief.md` has a reserved-IDs line and says to send a `QUESTION` before using an ID outside it
+- **WHEN** the installed `sj-orchestrate/SKILL.md`, `sj-orchestrate/finish.md` and `sj-orchestrate/feature-brief.md` are read
+- **THEN** `SKILL.md` names `sj ids reserve` before `start_session`, `finish.md` names `sj ids release` in "Feature done", and `feature-brief.md` has a reserved-IDs line and says to send a `QUESTION` before using an ID outside it
 
 ### Requirement: sj-orchestrate records usage only when usage is on
 At start `sj-orchestrate` SHALL read `[orchestrate]` from `specjutsu.toml` and run `sj doctor`,
 stopping on a config error. With `usage` false or absent it SHALL run no `sj usage` and record no
 usage in the batch record, for features or for itself. With `usage = true` it SHALL record usage
 before archiving each feature and for itself at the end of the batch. The usage steps SHALL live
-in the reference file `sj-orchestrate/usage.md`, which `SKILL.md` names only under `usage = true`.
+in the reference file `sj-orchestrate/usage.md`, which `SKILL.md` and `finish.md` name only under `usage = true`.
 
 #### Scenario: SKILL-115 No usage is recorded unless usage is on
 - **WHEN** the installed `sj-orchestrate/SKILL.md` is read
 - **THEN** it says to read `[orchestrate]` and run `sj doctor` at start, and that with `usage` false or absent (the default) it runs no `sj usage` and records no usage, for a feature or at the end of the batch
 
 #### Scenario: SKILL-116 With usage on, usage is recorded as before
-- **WHEN** the installed `sj-orchestrate/SKILL.md` and `sj-orchestrate/usage.md` are read
-- **THEN** `SKILL.md`'s "Feature done" and "End of the batch" steps name `usage.md` only under `usage = true`, still before `archive_session`, and `usage.md` runs `sj usage --json --session` for each feature and `sj usage --session` for the orchestrator
+- **WHEN** the installed `sj-orchestrate/SKILL.md`, `sj-orchestrate/finish.md` and `sj-orchestrate/usage.md` are read
+- **THEN** `finish.md`'s "Feature done" and "End of the batch" steps name `usage.md` only under `usage = true`, still before `archive_session`, `SKILL.md`'s sections of those names name `usage.md`, if at all, only under `usage = true`, and `usage.md` runs `sj usage --json --session` for each feature and `sj usage --session` for the orchestrator
 
 ### Requirement: sj-orchestrate holds a feature over its token budget
 With `usage = true` and a `token_budget`, each time it wakes the orchestrator SHALL read each running
@@ -957,3 +966,71 @@ question from the specs or docs, and the start words SHALL NOT count as the yes.
 #### Scenario: SKILL-125 Only the user approves, after seeing the scenarios
 - **WHEN** the installed `sj-orchestrate/SKILL.md` is read
 - **THEN** it says an approval question always goes to the user with the scenarios as sent, and that the start words are never that yes
+
+### Requirement: sj-retro reads the evidence a finished change leaves outside a batch
+The installed `sj-retro/SKILL.md` SHALL tell the agent to read, besides the evidence in
+SKILL-086, the change's token use from `sj usage <change> --json` per stage and model, and the
+review comments on the change's PR (`gh pr view <pr> --comments`). It SHALL say that `sj usage`
+counts only Claude Code sessions, and that when it reports no session the retro goes on without
+it. A proposal to change `[models]` SHALL cite the stage's tokens from `sj usage` when it has
+them, and otherwise that stage's review rounds or repeated reds.
+
+#### Scenario: SKILL-110 The retro reads usage and PR comments
+- **WHEN** the installed `sj-retro/SKILL.md` is read
+- **THEN** it names `sj usage <change> --json` and `gh pr view` with `--comments`, says the retro goes on without usage when `sj usage` finds no session, and says a `[models]` proposal cites the stage's tokens, or without usage that stage's review rounds or repeated reds
+
+### Requirement: sj-retro runs after the merge, before the worktree is removed
+The installed `sj-retro/SKILL.md` SHALL say it runs once the change's PR has merged, from the
+worktree the change was built in, before that worktree is removed, because the ledger
+`sj ledger` reads lives in that worktree. It SHALL read the change from
+`<spec_root>/changes/archive/<date>-<change>/` when the change is archived.
+
+#### Scenario: SKILL-111 The retro runs after the merge from the change's worktree
+- **WHEN** the installed `sj-retro/SKILL.md` is read
+- **THEN** it says to run once the PR has merged, from the change's worktree and before it is removed, giving the ledger as the reason, and names `changes/archive/` as where an archived change is read
+
+### Requirement: sj-retro records what is left open
+Outside a batch, the installed `sj-retro/SKILL.md` SHALL write the proposals that got no answer,
+and each issue-ready report, to `<spec_root>/changes/archive/<date>-<change>/retro.md`, always written as that full path
+(a bare file name would read as a missing reference to the skill check). It SHALL commit that file and the approved
+changes on a branch of their own, started from the latest default branch, with a follow-up PR,
+following `sj-finish`'s asks for the push and the PR. With nothing to record and nothing
+approved, it SHALL make no branch and no file.
+
+#### Scenario: SKILL-112 Open proposals and reports are written down
+- **WHEN** the installed `sj-retro/SKILL.md` is read
+- **THEN** it names `<spec_root>/changes/archive/<date>-<change>/retro.md` as the file for unanswered proposals and issue-ready reports outside a batch, says that file and the approved changes go on their own branch and PR with the push and the PR each asked for, and says to make neither when there is nothing to record or apply
+
+### Requirement: sj-finish offers the retro
+The installed `sj-finish/SKILL.md` SHALL, in its after-the-merge step, offer `sj-retro` before it
+removes the change's worktree, and SHALL skip the offer when the session was started for a batch
+that runs the retro itself.
+
+#### Scenario: SKILL-113 sj-finish offers sj-retro before removing the worktree
+- **WHEN** the installed `sj-finish/SKILL.md` is read
+- **THEN** its "After the PR merges" step names `sj-retro`, the offer comes before `git worktree remove`, and it says to skip the offer in a session started for a batch that runs the retro
+
+### Requirement: The orchestrator feeds its batch record into sj-retro
+The installed `sj-retro/SKILL.md` SHALL say that when it runs for a feature of a batch that has a
+batch record, the agent also reads the feature's `QUESTION`, `BLOCKED` and
+`STATUS <feature> note:` messages in the batch record, and writes the unanswered proposals and
+the issue-ready reports to the batch record instead of the file in SKILL-112. It SHALL read
+the feature's ledger with `sj ledger --root <feature worktree>`, without editing that worktree,
+before the worktree is removed. In a batch it
+SHALL run `sj usage` only when `[orchestrate]` has `usage = true`. Because the
+shared `.agents/skills/` copy may not name the Claude-only orchestrator (ADAPT-116),
+`sj-retro` SHALL NOT name `sj-orchestrate`.
+
+#### Scenario: SKILL-114 In a batch the record is both input and output
+- **WHEN** the installed `sj-retro/SKILL.md` is read
+- **THEN** it says that for a feature with a batch record it reads the `QUESTION`, `BLOCKED` and `note:` messages there and writes unanswered proposals and reports there, that it reads the ledger with `sj ledger --root <feature worktree>`, that in a batch it runs `sj usage` only under `usage = true`, and it does not contain `sj-orchestrate`
+
+### Requirement: sj-orchestrate keeps its end steps in finish.md
+The installed `sj-orchestrate` skill SHALL keep its "Feature done" and "End of the batch" steps in
+the reference file `sj-orchestrate/finish.md`, which `sj init` and `sj update` install with its
+other reference files. `SKILL.md` SHALL keep a section of each name that points to `finish.md`
+without numbered steps of its own.
+
+#### Scenario: SKILL-130 The end steps live in finish.md
+- **WHEN** `sj init --agents claude` runs in an empty repository
+- **THEN** `.claude/skills/sj-orchestrate/finish.md` exists with a "Feature done" and an "End of the batch" section, and `SKILL.md`'s sections of those names each name `finish.md` and have no numbered step, and `SKILL.md` no longer names `archive_session` or "fresh orchestrator session"

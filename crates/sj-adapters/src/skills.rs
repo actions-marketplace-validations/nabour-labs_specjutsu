@@ -10,7 +10,7 @@ use anyhow::{Context, Result};
 use regex::Regex;
 
 /// The skills specjutsu ships, in working order.
-pub const SKILLS: [&str; 10] = [
+pub const SKILLS: [&str; 11] = [
     "sj-explore",
     "sj-propose",
     "sj-clarify",
@@ -20,6 +20,7 @@ pub const SKILLS: [&str; 10] = [
     "sj-review",
     "sj-verify",
     "sj-finish",
+    "sj-retro",
     "sj-onboard",
 ];
 

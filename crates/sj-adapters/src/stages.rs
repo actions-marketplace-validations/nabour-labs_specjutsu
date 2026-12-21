@@ -11,7 +11,7 @@ pub enum Stage {
     Explore,
     /// The test-writer: failing tests and the red run.
     Tests,
-    /// Plan review, per-task review and sj-review.
+    /// Plan review, per-task review, sj-review and sj-retro.
     Review,
     /// The implementer: makes red tests green.
     Implement,
@@ -42,7 +42,7 @@ impl Stage {
     pub fn skills(self) -> &'static [&'static str] {
         match self {
             Stage::Explore => &["sj-explore", "sj-propose", "sj-clarify"],
-            Stage::Review => &["sj-review"],
+            Stage::Review => &["sj-review", "sj-retro"],
             Stage::Finish => &["sj-verify", "sj-finish"],
             Stage::Tests | Stage::Implement => &[],
         }
