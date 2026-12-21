@@ -73,5 +73,5 @@ in the reference file `sj-orchestrate/usage.md`, which `SKILL.md` and `finish.md
 - **THEN** it says to read `[orchestrate]` and run `sj doctor` at start, and that with `usage` false or absent (the default) it runs no `sj usage` and records no usage, for a feature or at the end of the batch
 
 #### Scenario: SKILL-116 With usage on, usage is recorded as before
-- **WHEN** the installed `sj-orchestrate/finish.md` and `sj-orchestrate/usage.md` are read
+- **WHEN** the installed `sj-orchestrate/SKILL.md`, `sj-orchestrate/finish.md` and `sj-orchestrate/usage.md` are read
 - **THEN** `finish.md`'s "Feature done" and "End of the batch" steps name `usage.md` only under `usage = true`, still before `archive_session`, `SKILL.md`'s sections of those names name `usage.md`, if at all, only under `usage = true`, and `usage.md` runs `sj usage --json --session` for each feature and `sj usage --session` for the orchestrator
