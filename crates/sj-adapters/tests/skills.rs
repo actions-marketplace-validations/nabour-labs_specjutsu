@@ -3258,7 +3258,7 @@ fn skill_112_open_proposals_and_reports_are_written_down() {
     assert_item_with(
         "sj-retro",
         text,
-        &["own branch", "latest", "`origin/<default>`", "`git fetch`"],
+        &["own branch", "the latest `origin/<default>` after `git fetch`"],
     );
     // Neither the branch nor the PR when there is nothing to record or apply.
     assert_item_with(
