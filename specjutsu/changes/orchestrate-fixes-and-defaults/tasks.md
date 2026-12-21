@@ -8,7 +8,7 @@ Files: crates/sj-adapters/src/stages.rs, crates/sj-adapters/src/skills.rs, crate
 ## 2. The orchestrator runs features and fixes together
 Files: crates/sj-adapters/assets/skills/sj-orchestrate/**, skills/sj-orchestrate/**, .claude/skills/sj-orchestrate/**, crates/sj-adapters/tests/**
 - [x] 2.1 A batch mixes features and fixes under one schedule (SKILL-134)
-- [ ] 2.2 The fix path finds and records the root cause, then fixes test-first (SKILL-135, SKILL-136; unchanged: SKILL-071, SKILL-072, SKILL-097)
+- [x] 2.2 The fix path finds and records the root cause, then fixes test-first (SKILL-135, SKILL-136; unchanged: SKILL-071, SKILL-072, SKILL-097)
 
 ## 3. Docs
 Files: README.md, site/manual.html, site/index.html, CHANGELOG.md, docs/skill-evals.md
