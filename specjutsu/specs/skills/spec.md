@@ -1058,3 +1058,15 @@ on its test whose reason names where the clause went, and for no other trailer.
 #### Scenario: SKILL-132 An approved dropped clause is the OK for its weakened-test trailer
 - **WHEN** the installed `sj-verify/SKILL.md` is read
 - **THEN** it says a `Specjutsu-Allow:` trailer needs the user's OK, and that the user's approval of a MODIFIED scenario that drops or narrows a THEN clause is that OK for a `weakened-test` trailer on its test naming where the clause went, and for no other trailer
+
+### Requirement: Reviewers accept an assertion a MODIFIED scenario dropped
+The installed `sj-apply/task-reviewer-prompt.md` and `re-review-prompt.md` SHALL each say that a
+lost assertion is not a finding when the commit carries a
+`Specjutsu-Allow: weakened-test <file> › <test> — <reason>` trailer, its MODIFIED scenario
+dropped or narrowed that THEN clause, and the reason names where the clause went, and that any
+other weaker assertion stays a finding.
+
+#### Scenario: SKILL-133 A reviewer does not flag an allowed dropped THEN clause
+- **WHEN** the installed `sj-apply/task-reviewer-prompt.md` and `re-review-prompt.md` are read
+- **THEN** each says a lost assertion with `Specjutsu-Allow: weakened-test <file> › <test> — <reason>` is not a finding when its MODIFIED scenario dropped or narrowed that THEN clause and the reason names where the clause went
+- **AND** each says any other weaker assertion stays a finding
