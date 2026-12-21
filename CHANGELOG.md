@@ -126,6 +126,9 @@ All notable changes are recorded here. The format follows
 - `sj-verify` takes the user's approval of a MODIFIED scenario that drops or narrows a THEN
   clause as the OK for a `weakened-test` trailer on its test naming where the clause went, and
   for no other trailer.
+- The `sj-apply` task reviewer and re-review prompts don't flag a lost assertion with a
+  `Specjutsu-Allow: weakened-test` trailer whose MODIFIED scenario dropped or narrowed that THEN
+  clause and whose reason names where it went; any other weaker assertion stays a finding.
 - `sj-retro` starts the follow-up branch from the latest `origin/<default>` after `git fetch`.
 - `sj-orchestrate`'s "Feature done" and "End of the batch" steps moved, word for word, into a new
   reference file `sj-orchestrate/finish.md`, which `sj init` and `sj update` install. `SKILL.md`

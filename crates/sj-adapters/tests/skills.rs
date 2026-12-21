@@ -4797,3 +4797,45 @@ fn skill_132_an_approved_dropped_clause_is_the_ok_for_its_weakened_test_trailer(
          {missing:?}:\n{item}"
     );
 }
+
+// spec: SKILL-133
+#[test]
+fn skill_133_a_reviewer_does_not_flag_an_allowed_dropped_then_clause() {
+    const TRAILER: &str = "Specjutsu-Allow: weakened-test <file> › <test> — <reason>";
+    for file in ["task-reviewer-prompt.md", "re-review-prompt.md"] {
+        let text = apply_reference(file);
+        let item = item_with(
+            text,
+            &[
+                "lost assertion",
+                "is not a finding",
+                "MODIFIED scenario",
+                "dropped or narrowed that THEN clause",
+                "the reason names where the clause went",
+            ],
+        )
+        .unwrap_or_else(|| {
+            panic!(
+                "{file} has no step saying a lost assertion with a `weakened-test` trailer is \
+                 not a finding when its MODIFIED scenario dropped or narrowed that THEN clause \
+                 and the reason names where the clause went:\n{text}"
+            )
+        });
+        let missing = lacks_exact(
+            &item.split_whitespace().collect::<Vec<_>>().join(" "),
+            &[TRAILER],
+        );
+        assert!(
+            missing.is_empty(),
+            "the step of {file} about an allowed dropped THEN clause does not give \
+             `{TRAILER}`:\n{item}"
+        );
+        // AND: any other weaker assertion stays a finding.
+        let missing = lacks(&item, &["any other weaker assertion stays a finding"]);
+        assert!(
+            missing.is_empty(),
+            "the step of {file} about an allowed dropped THEN clause does not say any other \
+             weaker assertion stays a finding:\n{item}"
+        );
+    }
+}
