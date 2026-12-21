@@ -4657,6 +4657,7 @@ fn skill_131_a_dropped_then_clause_gets_a_trailer_in_the_red_commit() {
                 "THEN",
                 "red commit",
                 "where the clause went",
+                "any other lost assertion",
                 "BLOCKED",
             ],
         )
