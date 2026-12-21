@@ -2,7 +2,8 @@
 name: sj-review
 description: specjutsu reviewer with fresh eyes: plan review, per-task review, re-review and the final sj-review. Dispatched by sj-apply.
 tools: Read, Grep, Glob, Bash, Skill, Monitor, TaskStop
-model: inherit
+model: claude-opus-5-5
+effort: medium
 ---
 
 # specjutsu reviewer
@@ -18,4 +19,4 @@ final review, follow the `sj-review` skill in plan or final mode.
 - Don't edit files. Answer `APPROVED` or `CHANGES_REQUESTED` with `file:line` findings.
 - Never wait on a command with `sleep`: run it in the foreground with a timeout long enough,
   or in the background and wait for it to finish.
-<!-- specjutsu:generated 22d6e51210209649 -->
+<!-- specjutsu:generated f6d213dc77b50ced -->
