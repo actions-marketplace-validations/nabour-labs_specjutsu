@@ -2942,11 +2942,11 @@ fn skill_077_usage_is_recorded_before_the_session_is_archived() {
         "`git worktree prune`",
         "`git branch -",
     ];
-    let text = orchestrate_skill();
+    let text = orchestrate_finish();
     let (usage_at, usage) = items(text)
         .into_iter()
         .find(|(_, item)| USAGE.iter().all(|w| item.contains(w)))
-        .unwrap_or_else(|| panic!("sj-orchestrate has no step naming {USAGE:?} together:\n{text}"));
+        .unwrap_or_else(|| panic!("finish.md has no step naming {USAGE:?} together:\n{text}"));
     assert!(
         flat_lower(&usage).contains(&flat_lower(EACH_BRANCH)),
         "the usage step does not say {EACH_BRANCH:?}: {usage}"
@@ -2958,7 +2958,7 @@ fn skill_077_usage_is_recorded_before_the_session_is_archived() {
     let archive_at = text
         .to_lowercase()
         .find(ARCHIVE)
-        .unwrap_or_else(|| panic!("sj-orchestrate does not say {ARCHIVE:?}:\n{text}"));
+        .unwrap_or_else(|| panic!("finish.md does not say {ARCHIVE:?}:\n{text}"));
     assert!(
         usage_at < archive_at,
         "`sj usage` does not come before archiving the session:\n{text}"
@@ -2966,7 +2966,7 @@ fn skill_077_usage_is_recorded_before_the_session_is_archived() {
     for want in CLEANUP {
         let at = text
             .find(want)
-            .unwrap_or_else(|| panic!("sj-orchestrate does not name {want}:\n{text}"));
+            .unwrap_or_else(|| panic!("finish.md does not name {want}:\n{text}"));
         assert!(
             archive_at < at,
             "{want} comes before archiving the session:\n{text}"
@@ -3013,19 +3013,17 @@ fn skill_078_the_batch_record_and_a_fresh_session_per_batch() {
         flat_lower(&record).contains(USAGE_IF_ON),
         "the batch record's step does not keep usage only if on ({USAGE_IF_ON:?}): {record}"
     );
-    let missing = lacks_exact(text, &NAMES);
-    assert!(
-        missing.is_empty(),
-        "sj-orchestrate lacks {missing:?}:\n{text}"
-    );
-    let end = section(text, "end of the batch")
-        .unwrap_or_else(|| panic!("sj-orchestrate has no `## End of the batch` section:\n{text}"));
+    let finish = orchestrate_finish();
+    let missing = lacks_exact(finish, &NAMES);
+    assert!(missing.is_empty(), "finish.md lacks {missing:?}:\n{finish}");
+    let end = section(finish, "end of the batch")
+        .unwrap_or_else(|| panic!("finish.md has no `## End of the batch` section:\n{finish}"));
     let (_, own) = items(end)
         .into_iter()
         .find(|(_, item)| item.contains(NAMES[0]))
         .unwrap_or_else(|| {
             panic!(
-                "sj-orchestrate's End of the batch section has no step naming {}:\n{end}",
+                "finish.md's End of the batch section has no step naming {}:\n{end}",
                 NAMES[0]
             )
         });
@@ -3033,11 +3031,8 @@ fn skill_078_the_batch_record_and_a_fresh_session_per_batch() {
         own.contains(USAGE_ON),
         "the end-of-batch usage step does not run only under {USAGE_ON}: {own}"
     );
-    let missing = lacks(text, &PHRASES);
-    assert!(
-        missing.is_empty(),
-        "sj-orchestrate lacks {missing:?}:\n{text}"
-    );
+    let missing = lacks(finish, &PHRASES);
+    assert!(missing.is_empty(), "finish.md lacks {missing:?}:\n{finish}");
 }
 
 // spec: SKILL-081
@@ -3080,9 +3075,9 @@ fn assert_item_with(what: &str, text: &str, wants: &[&str]) {
 // spec: SKILL-085
 #[test]
 fn skill_085_the_retro_comes_between_the_merge_and_the_usage_record() {
-    let text = orchestrate_skill();
+    let text = orchestrate_finish();
     let done = section(text, "feature done")
-        .unwrap_or_else(|| panic!("sj-orchestrate has no `## Feature done` section:\n{text}"));
+        .unwrap_or_else(|| panic!("finish.md has no `## Feature done` section:\n{text}"));
     assert!(
         done.contains("`sj-retro`"),
         "the Feature done section does not name `sj-retro`:\n{done}"
@@ -3648,11 +3643,12 @@ fn skill_094_reserved_ids_go_in_the_brief_and_are_released_when_done() {
         reserve < start,
         "sj-orchestrate names `sj ids reserve` after `start_session`, not before it:\n{skill}"
     );
-    let done = section(skill, "feature done")
-        .unwrap_or_else(|| panic!("sj-orchestrate has no `## Feature done` section:\n{skill}"));
+    let finish = orchestrate_finish();
+    let done = section(finish, "feature done")
+        .unwrap_or_else(|| panic!("finish.md has no `## Feature done` section:\n{finish}"));
     assert!(
         done.contains("`sj ids release"),
-        "the Feature done section does not name `sj ids release`:\n{done}"
+        "finish.md's Feature done section does not name `sj ids release`:\n{done}"
     );
 
     let brief = orchestrate_brief();
@@ -3700,6 +3696,64 @@ fn skill_115_no_usage_is_recorded_unless_usage_is_on() {
     assert_item_with("sj-orchestrate", text, &OFF);
 }
 
+/// The embedded `sj-orchestrate/finish.md`.
+fn orchestrate_finish() -> &'static str {
+    sj_adapters::claude::CLAUDE_REFERENCES
+        .iter()
+        .find(|(s, f, _)| *s == "sj-orchestrate" && *f == "finish.md")
+        .map(|(_, _, t)| *t)
+        .expect("claude::CLAUDE_REFERENCES has no sj-orchestrate/finish.md")
+}
+
+// spec: SKILL-130
+#[test]
+fn skill_130_the_end_steps_live_in_finish_md() {
+    // `sj init --agents claude` in an empty repository.
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let steps = sj_adapters::agents::plan(root, &["claude".to_string()], false).unwrap();
+    sj_adapters::plan::apply(steps).unwrap();
+
+    let folder = root.join(".claude/skills/sj-orchestrate");
+    let finish_path = folder.join("finish.md");
+    assert!(
+        finish_path.is_file(),
+        ".claude/skills/sj-orchestrate/finish.md was not installed"
+    );
+    let finish = std::fs::read_to_string(&finish_path).unwrap();
+    let skill = std::fs::read_to_string(folder.join("SKILL.md")).unwrap();
+    for name in ["feature done", "end of the batch"] {
+        assert!(
+            section(&finish, name).is_some(),
+            "finish.md has no `## {name}` section:\n{finish}"
+        );
+        let part = section(&skill, name)
+            .unwrap_or_else(|| panic!("SKILL.md has no `## {name}` section:\n{skill}"));
+        assert!(
+            part.contains("`finish.md`"),
+            "SKILL.md's {name} section does not name `finish.md`:\n{part}"
+        );
+        let numbered = part.lines().skip(1).find(|l| {
+            l.trim()
+                .split_once(". ")
+                .is_some_and(|(n, _)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        });
+        assert!(
+            numbered.is_none(),
+            "SKILL.md's {name} section still has a numbered step: {numbered:?}\n{part}"
+        );
+    }
+    assert!(
+        !skill.contains("archive_session"),
+        "SKILL.md still names `archive_session`:\n{skill}"
+    );
+    // The phrase wraps across a line today, so match it with whitespace collapsed.
+    assert!(
+        !flat_lower(&skill).contains("fresh orchestrator session"),
+        "SKILL.md still names \"fresh orchestrator session\":\n{skill}"
+    );
+}
+
 /// The embedded `sj-orchestrate/usage.md`.
 fn orchestrate_usage() -> &'static str {
     sj_adapters::claude::CLAUDE_REFERENCES
@@ -3713,6 +3767,11 @@ fn orchestrate_usage() -> &'static str {
 /// `usage = true`.
 fn assert_usage_md_only_when_on(what: &str, text: &str) {
     assert_item_with(what, text, &["`usage.md`", "`usage = true`"]);
+    assert_usage_md_never_outside_on(what, text);
+}
+
+/// Asserts that every item of `what` naming `usage.md`, if any, is under `usage = true`.
+fn assert_usage_md_never_outside_on(what: &str, text: &str) {
     for (_, item) in items(text) {
         let flat = flat_lower(&item);
         if flat.contains("`usage.md`") {
@@ -3727,18 +3786,27 @@ fn assert_usage_md_only_when_on(what: &str, text: &str) {
 // spec: SKILL-116
 #[test]
 fn skill_116_with_usage_on_usage_is_recorded_as_before() {
-    let text = orchestrate_skill();
-    let done = section(text, "feature done")
-        .unwrap_or_else(|| panic!("sj-orchestrate has no `## Feature done` section:\n{text}"));
-    assert_usage_md_only_when_on("the Feature done section", done);
+    let finish = orchestrate_finish();
+    let done = section(finish, "feature done")
+        .unwrap_or_else(|| panic!("finish.md has no `## Feature done` section:\n{finish}"));
+    assert_usage_md_only_when_on("finish.md's Feature done section", done);
     assert_in_order(
-        "the Feature done section",
+        "finish.md's Feature done section",
         done,
         &["`usage.md`", "`archive_session`"],
     );
-    let end = section(text, "end of the batch")
-        .unwrap_or_else(|| panic!("sj-orchestrate has no `## End of the batch` section:\n{text}"));
-    assert_usage_md_only_when_on("the End of the batch section", end);
+    let end = section(finish, "end of the batch")
+        .unwrap_or_else(|| panic!("finish.md has no `## End of the batch` section:\n{finish}"));
+    assert_usage_md_only_when_on("finish.md's End of the batch section", end);
+
+    // SKILL.md's sections of those names name `usage.md`, if at all, only under
+    // `usage = true`.
+    let text = orchestrate_skill();
+    for name in ["feature done", "end of the batch"] {
+        let part = section(text, name)
+            .unwrap_or_else(|| panic!("sj-orchestrate has no `## {name}` section:\n{text}"));
+        assert_usage_md_never_outside_on(&format!("SKILL.md's {name} section"), part);
+    }
 
     let usage = orchestrate_usage();
     assert_item_with(
