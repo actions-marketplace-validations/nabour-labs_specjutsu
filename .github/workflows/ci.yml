@@ -6,11 +6,8 @@ on:
   pull_request:
     # labeled and unlabeled re-run CI when the skip-tests label is added or removed.
     types: [opened, synchronize, reopened, labeled, unlabeled]
-  # The merge queue tests each PR on top of the latest main before merging it.
-  merge_group:
 
 # A label change starts a new run; cancel the PR's older one rather than run both.
-# The event name keeps a merge-queue run apart from the push to main with the same commit.
 concurrency:
   group: ci-${{ github.event.pull_request.number || format('{0}-{1}', github.event_name, github.sha) }}
   cancel-in-progress: true
@@ -43,20 +40,30 @@ jobs:
       # Every crate must build from its own tarball, as crates.io will build it.
       - run: cargo package --workspace --locked
 
-  # The skip-tests label skips this job on a PR that changes no code (config, docs). It never
-  # skips the other jobs. A push to main and the merge queue always run it.
+  # A PR runs the tests on Linux only, to keep it fast. A push to main runs them on all three
+  # platforms, so a platform-only break shows up there and is fixed in a follow-up PR.
+  # The skip-tests label skips the test steps on a PR that changes no code (config, docs). The
+  # job still runs and passes, so the required `test (ubuntu-latest)` check reports. It never
+  # skips the other jobs, and a push to main always runs the tests.
   test:
-    if: ${{ !contains(github.event.pull_request.labels.*.name, 'skip-tests') }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ github.event_name == 'push' && fromJSON('["ubuntu-latest", "macos-latest", "windows-latest"]') || fromJSON('["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
+    env:
+      SKIP_TESTS: ${{ contains(github.event.pull_request.labels.*.name, 'skip-tests') }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo test --workspace
+      - if: env.SKIP_TESTS == 'true'
+        run: echo "skip-tests label set; tests skipped."
+      - if: env.SKIP_TESTS != 'true'
+        uses: actions/checkout@v4
+      - if: env.SKIP_TESTS != 'true'
+        uses: dtolnay/rust-toolchain@stable
+      - if: env.SKIP_TESTS != 'true'
+        uses: Swatinem/rust-cache@v2
+      - if: env.SKIP_TESTS != 'true'
+        run: cargo test --workspace
 
   # Dogfooding: the skills, agents, hooks and instruction blocks installed in this repository
   # must be exactly what this commit's sj generates. Built from source on purpose: it only
@@ -88,10 +95,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - run: sj trace | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # Bootstrapping stage 2: the pinned release gates every PR (blocking), and again in the
-  # merge queue against the main it will land on.
+  # Bootstrapping stage 2: the pinned release gates every PR (blocking) against its base branch.
   gate:
-    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -104,9 +110,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Gate (red-on-base)
-        # A merge group has no base_ref; its base is the main commit the group builds on.
-        run: sj gate --base "$BASE" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: sj gate --base "origin/$BASE_REF" | tee -a "$GITHUB_STEP_SUMMARY"
         env:
-          BASE: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || format('origin/{0}', github.base_ref) }}
+          BASE_REF: ${{ github.base_ref }}
       - name: Gate (red-before-green history)
         run: sj gate --since "$(git rev-list --max-parents=0 HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"

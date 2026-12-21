@@ -6,6 +6,8 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-21
+
 ### Added
 - The `sj-apply` test-writer and single prompts tell the agent to allow an assertion a MODIFIED
   scenario dropped with a `Specjutsu-Allow: weakened-test` trailer in the red commit (for a
@@ -1150,7 +1152,8 @@ All notable changes are recorded here. The format follows
 - `sj gate --since <commit>`: check every `feat(ID)` commit has an earlier `test(ID): red`.
 - `cargo test` runner with libtest result parsing.
 
-[Unreleased]: https://github.com/nabour-labs/specjutsu/compare/v0.7.2...HEAD
+[Unreleased]: https://github.com/nabour-labs/specjutsu/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/nabour-labs/specjutsu/compare/v0.7.2...v0.8.0
 [0.7.2]: https://github.com/nabour-labs/specjutsu/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/nabour-labs/specjutsu/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/nabour-labs/specjutsu/compare/v0.6.2...v0.7.0
