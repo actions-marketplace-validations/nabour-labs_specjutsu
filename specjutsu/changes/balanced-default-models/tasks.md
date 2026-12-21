@@ -7,4 +7,4 @@ Files: crates/sj-adapters/src/stages.rs, crates/sj-adapters/src/claude.rs, crate
 
 ## 2. Docs
 Files: README.md, site/index.html, site/manual.html, CHANGELOG.md, crates/sj-core/src/config.rs
-- [ ] 2.1 README, homepage and manual describe the balanced default and `model = "inherit"`; homepage snippet in init order; changelog entry (no-scenario: docs)
+- [x] 2.1 README, homepage and manual describe the balanced default and `model = "inherit"`; homepage snippet in init order; changelog entry (no-scenario: docs)
