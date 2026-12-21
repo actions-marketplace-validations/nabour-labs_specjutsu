@@ -4986,8 +4986,8 @@ fn skill_133_a_reviewer_does_not_flag_an_allowed_dropped_then_clause() {
 // spec: SKILL-137
 #[test]
 fn skill_137_the_implementer_reports_only_once_its_background_runs_have_ended() {
-    const RULE: &str = "Before you send the report, wait for or stop every background run you \
-                        started, not only `sj test` runs";
+    const RULE: &str = "Before you send the report, wait for or stop every background run, \
+                        watch and timer you started, not only `sj test` runs";
     for file in ["implementer-prompt.md", "single-prompt.md"] {
         let text = apply_reference(file);
         let report = section(text, "report")
