@@ -41,12 +41,21 @@ queue runs every job, `test` included, before the PR lands on `main`.
 `main` lands PRs through a GitHub merge queue. The queue runs CI again on top of the latest
 `main`, every job included (`test` too, even on a `skip-tests` PR), and merges only if it passes.
 
-- Merging is the user's call. Queue a PR only when the user asks, with
-  `gh pr merge <number> --auto`. The queue sets the merge method. Never pass `--admin`: it
-  skips the queue.
+- Queue your own PR, without asking, once all of these hold:
+  - it does work the user asked for;
+  - `sj verify` prints `verify: ok`, and the final `sj-review` approved the PR's current head
+    (a PR with no change folder, such as a docs or config fix, skips this one);
+  - every required check on the PR is green;
+  - it changes none of `.github/`, `AGENTS.md`, `CLAUDE.md`, `specjutsu.toml`, `Cargo.toml`'s
+    version or `CHANGELOG.md`'s release headings. Those need the user's yes.
+
+  Queue it with `gh pr merge <number> --auto --merge`. `gh` needs a method when it runs
+  without a terminal; the queue merges with a merge commit, the only method `main` allows, so
+  the `test(<ID>): red` and `feat(<ID>): green` commits stay on `main`. Never pass `--admin`:
+  it skips the queue. Pushing a release tag stays the user's call.
 - Don't merge `main` into a PR branch just to bring it up to date: the queue does that. Merge
   `main` in when the PR has a conflict or you are about to change it.
 - If the queue removes a PR, a check failed or timed out on the combined commit. Find the run
   on its `gh-readonly-queue/main/...` branch with
-  `gh run list --event merge_group --limit 5`, fix the cause on the PR branch, push, and leave
-  re-queueing to the user.
+  `gh run list --event merge_group --limit 5`, fix the cause on the PR branch, push, and queue it
+  again once the checks above are green. After two removals in a row, stop and tell the user.
