@@ -86,10 +86,11 @@ pub struct StageModel {
 }
 
 impl StageModel {
-    /// The frontmatter lines for the set fields, each ending in a newline.
+    /// The frontmatter lines for the set fields, each ending in a newline. A model of
+    /// `inherit` writes no `model:` line: the skill runs on the session's model.
     pub fn lines(&self) -> String {
         let mut out = String::new();
-        if let Some(m) = &self.model {
+        if let Some(m) = self.model.as_ref().filter(|m| *m != "inherit") {
             out.push_str(&format!("model: {m}\n"));
         }
         if let Some(e) = &self.effort {
