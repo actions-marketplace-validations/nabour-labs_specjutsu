@@ -4422,7 +4422,7 @@ fn skill_135_the_fix_path_investigates_before_it_scaffolds() {
         &fix,
         &["one reproduction scenario", "concrete failing values"],
     );
-    assert_fix_sentence(&fix, &["`[keep]` scenario"]);
+    assert_fix_sentence(&fix, &["a `[keep]` scenario", "must not change"]);
     // A task naming the root cause's file, with a `Files:` line.
     assert_fix_sentence(&fix, &["task", "root cause's file", "`Files:`"]);
     // `[keep]` scenarios do not count toward the one scenario.
@@ -4452,7 +4452,7 @@ fn skill_136_the_fix_lands_red_green_and_explained() {
     );
     assert_fix_sentence(&fix, &["each `[keep]` test", "passes on base"]);
     // The fix goes at the root cause, and the affected tests run.
-    assert_fix_sentence(&fix, &["fix", "at the root cause"]);
+    assert_fix_sentence(&fix, &["put the fix at the root cause"]);
     assert_fix_sentence(&fix, &["`sj test --affected`"]);
     // After 3 failed fixes: stop and send a QUESTION, no fourth attempt.
     assert_fix_sentence(&fix, &["3 failed fixes", "stop", "`QUESTION`", "fourth"]);
