@@ -4661,10 +4661,8 @@ fn skill_131_a_dropped_then_clause_gets_a_trailer_in_the_red_commit() {
             text,
             &[
                 "MODIFIED",
-                "drops",
-                "narrows",
-                "THEN",
-                "red commit",
+                "drops or narrows a THEN clause",
+                "in the red commit's message",
                 "where the clause went",
                 "any other lost assertion",
                 "BLOCKED",
