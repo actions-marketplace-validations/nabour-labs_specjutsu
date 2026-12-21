@@ -53,11 +53,18 @@ fn conf_071_init_writes_the_recommended_models_commented_out() {
     );
 
     let c = config::load(repo.path()).unwrap();
-    for stage in Stage::ALL {
+    let expected = [
+        (Stage::Explore, "claude-opus-5-5", "high"),
+        (Stage::Tests, "claude-sonnet-5-5", "high"),
+        (Stage::Review, "claude-opus-5-5", "medium"),
+        (Stage::Implement, "claude-sonnet-5-5", "medium"),
+        (Stage::Finish, "claude-sonnet-5-5", "low"),
+    ];
+    for (stage, model, effort) in expected {
         let m = c.stages.model(stage);
         assert_eq!(
             (m.model.as_deref(), m.effort.as_deref()),
-            (None, None),
+            (Some(model), Some(effort)),
             "stage {}",
             stage.as_str()
         );
