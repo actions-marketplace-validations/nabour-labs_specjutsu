@@ -10,8 +10,9 @@ Before saying work is done, fixed, passing or ready, answer:
 - **What proves it?** For a change: `sj verify`. For a bug: its scenario test. If nothing
   can, say it isn't proven.
 - **Did it run after my last edit, here?** A run before your last edit or merge, or in
-  another worktree, is stale. On an unchanged tree `sj verify` reuses passing runs (`info    cached`); `--fresh` runs everything.
-- **Does the output say exactly what I'm claiming?** Read the summary, every problem line
+  another worktree, is stale. On an unchanged tree `sj verify` reuses passing runs
+  (`info    cached`); `--fresh` runs everything.
+- **Does the output say what I'm claiming?** Read the summary, every problem line
   and the exit code. Claim no more than it says.
 
 ## Run and judge
@@ -21,7 +22,7 @@ sj verify            # every open change; or: sj verify <change>
 ```
 
 - **`verify: ok`** is the only result that means done. It covers CI's gate checks
-  except red-on-base, which the gate runs on base.
+  except red-on-base, which runs on base.
 - **Any problem line means not done.** Most print a `fix:` line: follow it. For
   `stale-test`, update the test; for `code-drift`, update the scenario and its test; for
   `not-property`, write a property test; for any other line without a fix, ask the user.
@@ -33,8 +34,9 @@ sj verify            # every open change; or: sj verify <change>
   checked, then run the `fix:` gate command once. `verify: awaiting gate` is not done. For
   `(red run's tree is gone)`, commit and run it now. If the gate says `green-on-base`, fix
   the test, never the ledger.
-- **`unproven` for a scenario whose behaviour didn't change** can't fail first: mark it `[keep]` (`#### Scenario: SEL-001 [keep] …`),
-  and it needs a test that passes on base and head. Never fake a red run.
+- **`unproven` for a scenario whose behaviour didn't change** (often one reworded under
+  MODIFIED) can't fail first: mark it `[keep]` (`#### Scenario: SEL-001 [keep] …`), and it
+  needs a test that passes on base and head. Never fake a red run.
 - **`verify: ok` is not the request met.** Check the change does what the scenarios say,
   and nothing more.
 
@@ -56,4 +58,4 @@ A subagent's report is not evidence. "DONE, all tests pass" is a claim. Look at 
 
 Stop and run `sj verify` before writing "done" with no output from this turn, committing
 or opening a PR with no verify since the last edit, or reporting only the lines that passed.
-<!-- specjutsu:generated 231b593331fc6af6 -->
+<!-- specjutsu:generated 83991d3821e3d80a -->
