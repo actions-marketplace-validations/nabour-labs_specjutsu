@@ -5,4 +5,4 @@ Files: skills/sj-apply/**, skills/sj-retro/**, skills/sj-verify/**, crates/sj-ad
 - [x] 1.1 Tell the test-writer to allow an assertion a MODIFIED scenario dropped (SKILL-131)
 - [x] 1.2 Start the retro's follow-up branch from the latest origin/<default> (SKILL-112)
 - [x] 1.3 Put the trailer in a [keep] scenario's test commit and name it in the DONE report (SKILL-131)
-- [ ] 1.4 Let sj-verify take an approved dropped clause as the OK for its trailer (SKILL-132)
+- [x] 1.4 Let sj-verify take an approved dropped clause as the OK for its trailer (SKILL-132)
