@@ -5,9 +5,9 @@ open.
 
 ## Applied (each on the user's yes)
 
-1. Principle "pull requests": a change's PR carries its spec and implementation; no spec-only
+1. Principle P4: a change's PR carries its spec and implementation; no spec-only
    PRs. Evidence: the gate failed at 06e8bb54 with 13 problems on the spec-only PR.
-2. Principle under "tests": skill-text tests assert each THEN clause's exact phrase. Evidence:
+2. Principle P5: skill-text tests assert each THEN clause's exact phrase. Evidence:
    task 1.5 review, CHANGES_REQUESTED on substring matches (`"pr"` inside "approved"); fixed
    in a23dfbed.
 3. Project tasks template `specjutsu/templates/tasks.md`: a task that edits a shipped skill
