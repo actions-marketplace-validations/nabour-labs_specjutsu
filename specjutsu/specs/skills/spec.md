@@ -1110,3 +1110,17 @@ the cause, why the existing tests missed it, and the fix.
 #### Scenario: SKILL-136 The fix lands red, green and explained
 - **WHEN** the installed `sj-orchestrate/feature-brief.md` is read
 - **THEN** its fix path says the reproduction test fails on base the way the report says and each `[keep]` test passes on base, that the fix goes at the root cause, names `sj test --affected`, says after 3 failed fixes to stop and send a `QUESTION` rather than a fourth attempt, and says the PR body gives the cause, why the tests missed it and the fix
+
+### Requirement: Subagents finish their background work before they report
+The installed `sj-apply/implementer-prompt.md` and `single-prompt.md` SHALL each tell the subagent,
+before it sends its report, to wait for or stop every background run, watch and timer it started,
+not only `sj test` runs. The rule that a background `sj test` run is waited for and its output read SHALL
+stay in `test-writer-prompt.md`, `implementer-prompt.md` and `single-prompt.md`.
+
+#### Scenario: SKILL-137 The implementer reports only once its background runs have ended
+- **WHEN** the installed `sj-apply/implementer-prompt.md` and `single-prompt.md` are read
+- **THEN** the `## Report` section of each says, ahead of the status lines, "Before you send the report, wait for or stop every background run, watch and timer you started, not only `sj test` runs"
+
+#### Scenario: SKILL-138 A background sj test run is still waited for
+- **WHEN** the installed `sj-apply/test-writer-prompt.md`, `implementer-prompt.md` and `single-prompt.md` are read
+- **THEN** the `sj test` rule of each says "If a run moves to the background, wait for it and read its output"

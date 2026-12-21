@@ -2660,14 +2660,16 @@ project (`sj` itself skips hidden folders, so its own commands don't see it).
 output, writes the failing tests, records red and commits `test(<ID>): red`. The
 `sj-implement` subagent makes them pass without editing them and commits
 `feat(<ID>): green`, so the stronger model can design the interface through the tests and
-a cheaper one fill it in. A fresh reviewer subagent (`sj-review`), which never sees the
-others' reports, checks the scenario, the diff and `sj verify`, and answers `APPROVED` or
-`CHANGES_REQUESTED`. Fixes go to a fresh re-reviewer, for at most 2 rounds by default
-(`max_rounds`) before the user decides. Only the main agent runs `sj task done`, and the
-change ends with a whole-change `sj-review` in a fresh subagent. The `review:` line of
-`sj next` says which reviews run; see [Models per stage](#models-per-stage). Tools without named subagents run
-the same prompts in general ones. With [`[apply] pairing`](#one-subagent-or-two-per-task)
-set, one subagent can write both the tests and the code.
+a cheaper one fill it in. The `sj-implement` and `sj-single` subagents wait for or stop every
+background run, watch and timer they started before they report. A fresh reviewer subagent
+(`sj-review`), which never sees the others' reports, checks the scenario, the diff and
+`sj verify`, and answers `APPROVED` or `CHANGES_REQUESTED`. Fixes go to a fresh
+re-reviewer, for at most 2 rounds by default (`max_rounds`) before the user decides. Only
+the main agent runs `sj task done`, and the change ends with a whole-change `sj-review` in a
+fresh subagent. The `review:` line of `sj next` says which reviews run; see
+[Models per stage](#models-per-stage). Tools without named subagents run the same prompts in
+general ones. With [`[apply] pairing`](#one-subagent-or-two-per-task) set, one subagent can write
+both the tests and the code.
 
 The gate doesn't run between tasks. `sj-apply` runs `sj gate --base <default branch>` once,
 after the last task and before the final review, and again only if a later fix changes a
