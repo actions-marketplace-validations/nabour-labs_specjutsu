@@ -7,7 +7,7 @@ the red commit's message carries a `Specjutsu-Allow: weakened-test <file> › <t
 trailer whose reason names where the clause went, and that any other lost assertion is
 reported `BLOCKED`.
 
-#### Scenario: SKILL-130 A dropped THEN clause gets a trailer in the red commit
+#### Scenario: SKILL-131 A dropped THEN clause gets a trailer in the red commit
 - **WHEN** the installed `sj-apply/test-writer-prompt.md` and `single-prompt.md` are read
 - **THEN** each names a MODIFIED scenario that drops or narrows a THEN clause, `Specjutsu-Allow: weakened-test <file> › <test> — <reason>` in the red commit's message with the reason naming where the clause went, and `BLOCKED` for any other lost assertion
 

@@ -4632,3 +4632,48 @@ fn skill_113_sj_finish_offers_sj_retro_before_removing_the_worktree() {
         &["skip", "session", "batch", "runs the retro"],
     );
 }
+
+/// The embedded `sj-apply/<file>`, as written (line breaks kept).
+fn apply_reference(file: &str) -> &'static str {
+    sj_adapters::claude::REFERENCES
+        .iter()
+        .find(|(s, f, _)| *s == "sj-apply" && *f == file)
+        .map(|(_, _, t)| *t)
+        .unwrap_or_else(|| panic!("claude::REFERENCES has no sj-apply/{file}"))
+}
+
+// spec: SKILL-130
+#[test]
+fn skill_130_a_dropped_then_clause_gets_a_trailer_in_the_red_commit() {
+    const TRAILER: &str = "Specjutsu-Allow: weakened-test <file> › <test> — <reason>";
+    for file in ["test-writer-prompt.md", "single-prompt.md"] {
+        let text = apply_reference(file);
+        let item = item_with(
+            text,
+            &[
+                "MODIFIED",
+                "drops",
+                "narrows",
+                "THEN",
+                "red commit",
+                "where the clause went",
+                "BLOCKED",
+            ],
+        )
+        .unwrap_or_else(|| {
+            panic!(
+                "{file} has no step naming a MODIFIED scenario that drops or narrows a THEN \
+                 clause, a trailer in the red commit with the reason naming where the clause \
+                 went, and `BLOCKED` for any other lost assertion:\n{text}"
+            )
+        });
+        let missing = lacks_exact(
+            &item.split_whitespace().collect::<Vec<_>>().join(" "),
+            &[TRAILER],
+        );
+        assert!(
+            missing.is_empty(),
+            "the step of {file} about a dropped THEN clause does not give `{TRAILER}`:\n{item}"
+        );
+    }
+}
