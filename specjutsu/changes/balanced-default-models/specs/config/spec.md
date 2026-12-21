@@ -33,7 +33,7 @@ digits, `.`, `_`, `:`, `-`, `[` and `]`.
 
 #### Scenario: CONF-089 A listed stage takes nothing from the balanced set
 - **WHEN** `specjutsu.toml` has `[models]` with `explore = {}` and `review = { model = "inherit" }`
-- **THEN** the loaded config gives stage `explore` no model and no effort, and stage `review` model `inherit` and no effort
+- **THEN** the loaded config gives stage `explore` no model and no effort, stage `review` model `inherit` and no effort, and stage `implement`, which is left out, model `claude-sonnet-5-5` and effort `medium`
 
 ### Requirement: init and adopt suggest the recommended stage models
 `sj init` and `sj adopt` (also its `--dry-run` output) SHALL write, after the settings of
