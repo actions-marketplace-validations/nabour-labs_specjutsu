@@ -2910,9 +2910,10 @@ The `specjutsu` setup skill runs the same commands (see
   task's scenarios have a red run, `sj task done` closes a task only through the CLI, and
   `sj verify` stands between the agent and "done".
 
-`sj init` and `sj adopt` also end `specjutsu.toml` with the recommended `[models]` set as
-comments, so the stages and their models are in front of you from the start; uncomment
-them to use them (see [Recommended models](#recommended-models)). A commented
+`sj init` and `sj adopt` also end `specjutsu.toml` with the default `[models]` set as
+comments, so the stages and their models are in front of you from the start; every stage
+already runs on them, and you uncomment a line only to change it (see
+[Recommended models](#recommended-models)). A commented
 `[orchestrate]` block follows it, with the recommended models for
 [`sj-orchestrate`](#running-several-features-at-once).
 
@@ -3014,7 +3015,7 @@ cost instead. The gate, the ledger and `sj audit` are the same whatever the sett
 
 Put the strongest model where a mistake carries into every later step, and a cheaper one
 where failing tests or a fixed procedure already bound the work. For the current Claude
-models. This balanced set is the default: a stage you leave out of `[models]` runs on its line
+models this balanced set is the default: a stage you leave out of `[models]` runs on its line
 below. `sj init` and `sj adopt` write it into `specjutsu.toml` commented out, so you can see
 and change it:
 
