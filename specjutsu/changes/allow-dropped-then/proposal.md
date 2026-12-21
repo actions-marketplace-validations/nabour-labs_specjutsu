@@ -16,7 +16,10 @@ Size: small
 - `sj-apply/test-writer-prompt.md` and `single-prompt.md` say that when a MODIFIED scenario
   drops or narrows a THEN clause, so a linked test loses an assertion, the red commit's
   message carries `Specjutsu-Allow: weakened-test <file> › <test> — <reason>`, naming where
-  the clause went. Any other lost assertion is reported `BLOCKED`.
+  the clause went (for a `[keep]` scenario, in the commit that updates its test), and the
+  `DONE` report names the trailer. Any other lost assertion is reported `BLOCKED`.
+- `sj-verify` says the user's approval of a MODIFIED scenario that drops or narrows a THEN
+  clause is the OK for that test's `weakened-test` trailer, and for no other trailer.
 - `sj-retro` starts the follow-up branch from the latest `origin/<default>` after `git fetch`.
 
 ## Capabilities
@@ -27,6 +30,6 @@ Size: small
 
 ## Impact
 
-`skills/sj-apply/`, `skills/sj-retro/` and their generated copies under
+`skills/sj-apply/`, `skills/sj-retro/`, `skills/sj-verify/` and their generated copies under
 `crates/sj-adapters/assets/skills/`, `.claude/skills/` and `.agents/skills/`; tests in
 `crates/sj-adapters/tests/skills.rs`; `CHANGELOG.md`.
