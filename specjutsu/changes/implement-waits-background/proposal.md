@@ -30,6 +30,9 @@ Size: small
 - Both prompts say that, before sending the report, the subagent waits for or stops every
   background run it started, not only `sj test` runs.
 
+`test-writer-prompt.md` has the same gap but is left out: the evidence and the requested fix cover
+only the two prompts that write code. It is noted as a possible follow-up.
+
 ## Unchanged Behaviour
 
 - The three prompts' rule for `sj test` itself: when a run moves to the background, wait for it
