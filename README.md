@@ -1317,7 +1317,7 @@ sources = ["python/worker/**"]
 runner = "pytest"
 tests = ["python/worker/**/test_*.py", "python/worker/**/*_test.py"]
 
-# Recommended model per stage; uncomment to use.
+# Default model per stage; uncomment to change. model = "inherit" uses the session's model.
 # [models]
 # explore = { model = "claude-opus-5-5", effort = "high" }
 # tests = { model = "claude-sonnet-5-5", effort = "high" }
@@ -1334,9 +1334,10 @@ tests = ["python/worker/**/test_*.py", "python/worker/**/*_test.py"]
 # feature_effort = "high"
 ```
 
-Both commands end the file with the [recommended models](#recommended-models) and the
-recommended [`[orchestrate]` settings](#running-several-features-at-once) as comments, so
-every stage and the orchestrator inherit the session's model until you uncomment them.
+Both commands end the file with the [default models](#recommended-models) and the
+recommended [`[orchestrate]` settings](#running-several-features-at-once) as comments. The
+`[models]` lines are the defaults every stage already runs on, so uncomment one only to change
+it. The orchestrator inherits the session's model until you uncomment its block.
 
 Paths and globs are relative to the project root, the folder that holds
 `specjutsu.toml`, and use forward slashes on every OS. The project root may be a
@@ -2939,10 +2940,14 @@ max_rounds = 2      # fix rounds before the user decides, 1 to 10 (default 2)
 
 The Claude Code adapter writes five subagents, `.claude/agents/sj-tests.md`,
 `sj-single.md`, `sj-implement.md`, `sj-review.md` and `sj-finish.md`, each with its stage's
-`model` (or `inherit`) and `effort` (`sj-single` uses the `tests` stage), and adds `model:` and `effort:` to the Claude Code copy of
+`model` and `effort` (`sj-single` uses the `tests` stage), and adds `model:` and `effort:` to the Claude Code copy of
 `sj-explore`, `sj-propose` and `sj-clarify` (explore), `sj-review` and `sj-retro` (review), and
-`sj-verify` and `sj-finish` (finish). A stage left out inherits the session's model, so a
-project without `[models]` behaves as before. `model` is an alias (`opus`, `sonnet`,
+`sj-verify` and `sj-finish` (finish). A stage left out of `[models]` runs on its
+[balanced model and effort](#recommended-models), so a project without `[models]` runs the
+balanced set. A stage you list uses only what you list: `implement = { model = "sonnet" }`
+gets no effort line, and `explore = {}` runs on the session's model. `model = "inherit"`
+also runs a stage on the session's model: its agent gets `model: inherit` and its skills get
+no `model:` line, while an `effort` beside it is still written. `model` is an alias (`opus`, `sonnet`,
 `haiku`) or a full model ID; `effort` is `low`, `medium`, `high`, `xhigh` or `max`;
 anything else is a config error. The `.agents/skills/` copy read by Codex, Gemini CLI and
 Antigravity carries no model fields: those tools have no per-skill model. Claude Code
@@ -3009,8 +3014,9 @@ cost instead. The gate, the ledger and `sj audit` are the same whatever the sett
 
 Put the strongest model where a mistake carries into every later step, and a cheaper one
 where failing tests or a fixed procedure already bound the work. For the current Claude
-models (`sj init` and `sj adopt` write this set into `specjutsu.toml` commented out; remove
-the `# ` to use it):
+models. This balanced set is the default: a stage you leave out of `[models]` runs on its line
+below. `sj init` and `sj adopt` write it into `specjutsu.toml` commented out, so you can see
+and change it:
 
 ```toml
 [models]
