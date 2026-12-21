@@ -54,8 +54,8 @@ and name it.
 
 ## Report
 
-Before you send the report, wait for or stop every background run you started, not only
-`sj test` runs.
+Before you send the report, wait for or stop every background run, watch and timer you
+started, not only `sj test` runs.
 
 Reply with exactly one status line, then the details:
 

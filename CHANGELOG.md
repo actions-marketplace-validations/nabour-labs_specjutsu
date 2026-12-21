@@ -19,7 +19,8 @@ All notable changes are recorded here. The format follows
 
 ### Fixed
 - The `sj-apply` implementer and single prompts tell the agent to wait for or stop every
-  background run it started, not only `sj test` runs, before it sends its report.
+  background run, watch and timer it started, not only `sj test` runs, before it sends its
+  report.
 
 ## [0.8.0] - 2026-12-21
 

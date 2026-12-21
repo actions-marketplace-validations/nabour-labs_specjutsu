@@ -54,8 +54,8 @@ and name it.
 
 ## Report
 
-Before you send the report, wait for or stop every background run you started, not only
-`sj test` runs.
+Before you send the report, wait for or stop every background run, watch and timer you
+started, not only `sj test` runs.
 
 Reply with exactly one status line, then the details:
 
@@ -67,4 +67,4 @@ Reply with exactly one status line, then the details:
 - `BLOCKED`: what stops you, what you tried, and what would unblock it.
 
 Keep the report short. The reviewer reads the code, not your report.
-<!-- specjutsu:generated f48b86e0383faa4c -->
+<!-- specjutsu:generated 230c4ca18d9ad5e7 -->
