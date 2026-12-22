@@ -52,11 +52,11 @@ impl Stage {
     /// out and written commented out by `sj init` and `sj adopt`.
     pub fn recommended(self) -> (&'static str, &'static str) {
         match self {
-            Stage::Explore => ("claude-opus-5-5", "high"),
-            Stage::Tests => ("claude-sonnet-5-5", "high"),
-            Stage::Review => ("claude-opus-5-5", "medium"),
-            Stage::Implement => ("claude-sonnet-5-5", "medium"),
-            Stage::Finish => ("claude-sonnet-5-5", "low"),
+            Stage::Explore => ("claude-opus-5-6", "high"),
+            Stage::Tests => ("claude-sonnet-5-6", "high"),
+            Stage::Review => ("claude-opus-5-6", "medium"),
+            Stage::Implement => ("claude-sonnet-5-6", "medium"),
+            Stage::Finish => ("claude-sonnet-5-6", "low"),
         }
     }
 
@@ -69,7 +69,7 @@ impl Stage {
 /// The recommended `[orchestrate]` model settings as `(key, value)`, which `sj init` and
 /// `sj adopt` suggest commented out after `usage = true`.
 pub const ORCHESTRATE_RECOMMENDED: [(&str, &str); 4] = [
-    ("model", "claude-opus-5-5"),
+    ("model", "claude-opus-5-6"),
     ("effort", "medium"),
     ("feature_model", "claude-fable-5-2"),
     ("feature_effort", "high"),
