@@ -21,3 +21,13 @@ only on the user's answer.
 
 At the end of the batch, record the orchestrator's own usage with `sj usage --session` and its
 session id (from `get_session`). Show the totals and put them in the batch record.
+
+## Without usage
+
+When `sj usage` is missing (it was added in sj 0.8.0) or fails, carry on without usage:
+
+- **Each feature:** write `no usage` in the batch record and archive the session as usual.
+- **The token budget:** with a `token_budget`, tell the user once in the batch that it can't be
+  checked, hold no feature for it, and go on.
+- **The end of the batch:** show the totals you have, name what has no usage, and finish the
+  batch.
