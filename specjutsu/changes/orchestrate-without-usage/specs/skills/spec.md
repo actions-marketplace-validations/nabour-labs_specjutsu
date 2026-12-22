@@ -10,7 +10,7 @@ have the orchestrator tell the user once that the budget can't be checked.
 - **WHEN** the `## Without usage` section of the installed `sj-orchestrate/usage.md` is read, as by an orchestrator with `usage = true` whose sj 0.7.1 answers `unrecognized subcommand 'usage'`
 - **THEN** it says "When `sj usage` is missing (it was added in sj 0.8.0) or fails, carry on without usage"
 - **AND** its "Each feature" item says "write `no usage` in the batch record and archive the session as usual"
-- **AND** its "The token budget" item says "tell the user once in the batch that `token_budget` can't be checked, hold no feature for it, and go on"
+- **AND** its "The token budget" item says "with a `token_budget`, tell the user once in the batch that it can't be checked, hold no feature for it, and go on"
 - **AND** its "The end of the batch" item says "show the totals you have, name what has no usage, and finish the batch"
 
 #### Scenario: SKILL-144 [keep] A feature over budget is still held when sj usage works
