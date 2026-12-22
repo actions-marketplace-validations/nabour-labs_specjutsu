@@ -63,8 +63,8 @@ It merges the change's deltas into `<spec_root>/specs/` and moves the folder to
 open. Fix the cause rather than passing `--force`. `sj spec validate` and `sj verify` already
 try the merge, so a refusal shows before the PR merges. Archive removes `[keep]` from the
 scenarios it writes; when the PR includes the archive, the gate still proves them as kept.
-If the project archives after merge instead, do this step on the default branch once the PR
-has merged.
+If the project archives after merge instead, set `[gate] unarchived = "warn"` in
+`specjutsu.toml` and do this step on the default branch once the PR has merged.
 
 Run `sj spec validate` afterwards. The merged specs must be clean.
 
@@ -114,4 +114,4 @@ the project. Remove only the ones for this change; leave others' worktrees alone
 If the user doesn't want a PR, offer the choices: merge locally, keep the branch for later,
 or discard it. Confirm before discarding anything, and never delete a branch with unmerged
 commits without a clear yes. Ask before pushing a local merge to the default branch.
-<!-- specjutsu:generated f59327b8ea31eff6 -->
+<!-- specjutsu:generated d307089a9dc7c489 -->
