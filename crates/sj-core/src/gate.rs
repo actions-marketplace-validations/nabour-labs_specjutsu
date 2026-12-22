@@ -391,8 +391,8 @@ pub struct GateReport {
     /// Changed files left out by the project's `non_source` globs alone, sorted (GATE-093).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub excluded: Vec<String>,
-    /// How to fix a failure, keyed by its line in `failures`: audit failures (AUDIT-025) and
-    /// `unspecified change` (GATE-090).
+    /// How to fix a failure or a warning, keyed by its line in `failures` or `warnings`: audit
+    /// failures (AUDIT-025), `unspecified change` (GATE-090) and `unarchived` (GATE-194).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub fixes: BTreeMap<String, Fix>,
     pub proven: Vec<Proven>,
@@ -1147,6 +1147,8 @@ pub struct Prepared {
     pub base_archived: BTreeSet<String>,
     /// Each change open on the merge base with its `approval` file's text (GATE-193).
     pub base_approvals: BTreeMap<String, String>,
+    /// Each change open on the merge base whose `tasks.md` there is finished (GATE-196).
+    pub base_finished: BTreeSet<String>,
 }
 
 /// Gather the gate's inputs against the merge-base of `base` and `HEAD`, without running tests.
@@ -1216,15 +1218,26 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
         .collect();
     let changes_dir = under_root(&base_root, "changes/");
     let mut base_approvals = BTreeMap::new();
+    let mut base_finished = BTreeSet::new();
     for path in &base_paths {
-        let Some((name, "approval")) = path
+        let Some((name, file)) = path
             .strip_prefix(&changes_dir)
             .and_then(|p| p.split_once('/'))
         else {
             continue;
         };
-        if name != "archive" {
-            base_approvals.insert(name.to_string(), git.show(&mb, path)?);
+        match file {
+            _ if name == "archive" => {}
+            "approval" => {
+                base_approvals.insert(name.to_string(), git.show(&mb, path)?);
+            }
+            "tasks.md" => {
+                if crate::authoring::is_finished(&crate::authoring::tasks_in(&git.show(&mb, path)?))
+                {
+                    base_finished.insert(name.to_string());
+                }
+            }
+            _ => {}
         }
     }
     let head_specs = head_spec_root.join("specs");
@@ -1366,6 +1379,7 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
         id_clashes,
         base_archived,
         base_approvals,
+        base_finished,
     })
 }
 
@@ -1491,6 +1505,7 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         id_clashes,
         base_archived,
         base_approvals,
+        base_finished,
     } = prepare(root, &opts.spec_root, &config, &opts.base)?;
 
     let targets: Vec<&String> = changes
@@ -1740,6 +1755,14 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         &base_approvals,
         config.mode,
     )?;
+    // GATE-194..197: a change the branch finished but left open.
+    merge_unarchived(
+        &mut gate,
+        &root.join(&opts.spec_root),
+        &base_finished,
+        config.mode,
+        config.gate_unarchived,
+    )?;
     // LEDGER-019: a proof that can't be written is a warning; the gate's result stands.
     if let Err(e) = record_proof(
         root,
@@ -1923,6 +1946,45 @@ pub fn merge_approval(
             );
         }
         gate.failures.push(f.message);
+    }
+    if gate.failures.len() > before {
+        gate.pass = false;
+        gate.summary = format!("gate: fail — {}", plural(gate.failures.len(), "problem"));
+    }
+    Ok(())
+}
+
+/// Add `unarchived <change> (<done>/<total> tasks done)` for each change open in `spec_root` that
+/// is finished and wasn't finished on the merge base (`base_finished`): a failure, or a warning in
+/// `advisory` mode or with `[gate] unarchived = "warn"`. Both carry the fix (GATE-194..197).
+pub fn merge_unarchived(
+    gate: &mut GateReport,
+    spec_root: &Path,
+    base_finished: &BTreeSet<String>,
+    mode: crate::config::Mode,
+    setting: crate::config::Unarchived,
+) -> Result<()> {
+    use crate::authoring::{is_finished, open_changes, tasks, unarchived_hint, unarchived_message};
+    let fails = mode != crate::config::Mode::Advisory && setting == crate::config::Unarchived::Fail;
+    let before = gate.failures.len();
+    for c in open_changes(spec_root)? {
+        let t = tasks(&c.dir.join("tasks.md"))?;
+        if !is_finished(&t) || base_finished.contains(&c.name) {
+            continue;
+        }
+        let message = unarchived_message(&c.name, &t);
+        gate.fixes.insert(
+            message.clone(),
+            Fix {
+                hint: unarchived_hint(&c.name),
+                allow: String::new(),
+            },
+        );
+        if fails {
+            gate.failures.push(message);
+        } else {
+            gate.warnings.push(message);
+        }
     }
     if gate.failures.len() > before {
         gate.pass = false;

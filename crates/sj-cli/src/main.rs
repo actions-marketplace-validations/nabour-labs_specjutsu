@@ -678,6 +678,9 @@ fn run() -> Result<ExitCode> {
                 }
                 for w in &report.warnings {
                     println!("warn    {w}");
+                    if let Some(fix) = report.fixes.get(w).filter(|f| !f.hint.is_empty()) {
+                        println!("        fix: {}", fix.hint);
+                    }
                 }
                 for i in &report.info {
                     println!("info    {i}");

@@ -117,7 +117,12 @@ pub fn render_markdown(report: &GateReport, base: &str) -> String {
             _ => f,
         })
     }));
-    items.extend(report.warnings.iter().cloned().map(Item::Warn));
+    items.extend(report.warnings.iter().map(|w| {
+        Item::Warn(match report.fixes.get(w) {
+            Some(fix) if !fix.hint.is_empty() => format!("{w} — fix: {}", fix.hint),
+            _ => w.clone(),
+        })
+    }));
     // CI-019: files excluded by non_source.
     items.extend(excluded_line(&report.excluded).map(Item::Info));
     items.extend(report.exemptions.iter().cloned().map(Item::Exempt));
