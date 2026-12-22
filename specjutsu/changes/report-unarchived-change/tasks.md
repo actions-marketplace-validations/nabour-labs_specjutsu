@@ -11,7 +11,7 @@ Files: crates/sj-core/src/gate.rs, crates/sj-core/src/ci.rs, crates/sj-core/src/
 
 ## 3. Skill
 Files: skills/sj-apply/**, crates/sj-adapters/assets/skills/sj-apply/**, .claude/skills/sj-apply/**, .agents/skills/sj-apply/**, crates/sj-adapters/tests/unarchived.rs
-- [ ] 3.1 The gate step of `sj-apply` says the `unarchived` failure is expected (SKILL-142)
+- [x] 3.1 The gate step of `sj-apply` says the `unarchived` failure is expected (SKILL-142)
 
 ## 4. Docs
 Files: README.md, site/manual.html, CHANGELOG.md
