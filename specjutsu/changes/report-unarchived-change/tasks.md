@@ -2,7 +2,7 @@
 
 ## 1. Setting
 Files: crates/sj-core/src/config.rs, crates/sj-core/src/adopt.rs, crates/sj-core/tests/config*.rs, crates/sj-cli/tests/it/**
-- [ ] 1.1 Read `[gate] unarchived` and refuse other values and keys (CONF-090, CONF-091)
+- [x] 1.1 Read `[gate] unarchived` and refuse other values and keys (CONF-090, CONF-091)
 
 ## 2. Gate and verify
 Files: crates/sj-core/src/gate.rs, crates/sj-core/src/ci.rs, crates/sj-core/src/agent_loop/verify.rs, crates/sj-core/src/authoring/**, crates/sj-cli/src/main.rs, crates/sj-core/tests/**, crates/sj-cli/tests/it/**
