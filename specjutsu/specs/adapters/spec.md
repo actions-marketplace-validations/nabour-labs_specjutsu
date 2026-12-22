@@ -516,11 +516,11 @@ the adapter when unedited.
 
 #### Scenario: ADAPT-081 A stage left out runs on its balanced model
 - **WHEN** `specjutsu.toml` has no `[models]` table and `sj init --agents claude` runs
-- **THEN** `.claude/agents/sj-implement.md` has `model: claude-sonnet-5-5` and `effort: medium`, `.claude/agents/sj-review.md` has `model: claude-opus-5-5` and `effort: medium`
+- **THEN** `.claude/agents/sj-implement.md` has `model: claude-sonnet-5-6` and `effort: medium`, `.claude/agents/sj-review.md` has `model: claude-opus-5-6` and `effort: medium`
 
 #### Scenario: ADAPT-127 A stage set to inherit runs on the session's model
 - **WHEN** `specjutsu.toml` has `[models]` with `review = { model = "inherit" }`, and `sj init --agents claude` runs
-- **THEN** `.claude/agents/sj-review.md` has `model: inherit` and no `effort:` line, and `.claude/agents/sj-implement.md`, whose stage is left out, has `model: claude-sonnet-5-5` and `effort: medium`
+- **THEN** `.claude/agents/sj-review.md` has `model: inherit` and no `effort:` line, and `.claude/agents/sj-implement.md`, whose stage is left out, has `model: claude-sonnet-5-6` and `effort: medium`
 
 #### Scenario: ADAPT-082 Removing the adapter removes unedited agents
 - **WHEN** `sj init --agents claude` ran, `.claude/agents/sj-tests.md` was then edited by hand, and `sj init --remove-agents claude` runs
@@ -569,7 +569,7 @@ set beside it is still written: explore for `sj-explore`, `sj-propose` and
 
 #### Scenario: ADAPT-128 A stage left out puts its balanced model on its skills
 - **WHEN** `specjutsu.toml` has no `[models]` table and `sj init --agents claude` runs
-- **THEN** `.claude/skills/sj-explore/SKILL.md` has the frontmatter lines `model: claude-opus-5-5` and `effort: high`, and `.claude/skills/sj-verify/SKILL.md` has `model: claude-sonnet-5-5` and `effort: low`
+- **THEN** `.claude/skills/sj-explore/SKILL.md` has the frontmatter lines `model: claude-opus-5-6` and `effort: high`, and `.claude/skills/sj-verify/SKILL.md` has `model: claude-sonnet-5-6` and `effort: low`
 
 #### Scenario: ADAPT-129 A stage set to inherit writes no skill model line
 - **WHEN** `specjutsu.toml` has `[models]` with `explore = { model = "inherit", effort = "high" }` and `review = { model = "inherit" }`, and `sj init --agents claude` runs
