@@ -6,9 +6,8 @@ Files: crates/sj-core/src/config.rs, crates/sj-core/tests/config*.rs, crates/sj-
 
 ## 2. Gate and verify
 Files: crates/sj-core/src/gate.rs, crates/sj-core/src/ci.rs, crates/sj-core/src/agent_loop/verify.rs, crates/sj-core/src/authoring/**, crates/sj-cli/src/main.rs, crates/sj-core/tests/**, crates/sj-cli/tests/it/**
-- [ ] 2.1 The gate reports a change the branch finished but did not archive (GATE-194..197)
+- [ ] 2.1 The gate reports a change the branch finished but did not archive, and still records its proof when that is its only failure (GATE-194..197, LOOP-230)
 - [ ] 2.2 `sj verify` warns about finished open changes, in text and `--json` (LOOP-226..229)
-- [ ] 2.3 The gate records its proof when `unarchived` is its only failure (LOOP-230)
 
 ## 3. Skill
 Files: skills/sj-apply/**, crates/sj-adapters/assets/skills/sj-apply/**, .claude/skills/sj-apply/**, .agents/skills/sj-apply/**, crates/sj-adapters/tests/unarchived.rs

@@ -54,7 +54,9 @@ archive later would see it on all their work. `sj verify` keeps the leftover vis
 ### One key, `[gate] unarchived`
 
 It takes `"fail"` or `"warn"`, so the value says what the gate does. `advisory` still warns when the
-key says `"fail"`, since no per-change check fails in that mode.
+key says `"fail"`, since no per-change check fails in that mode. The table is parsed by hand, as
+`[overlap]` is, so a value of any type gets the documented message and an unknown key is named
+`gate.<key>`.
 
 Rejected: leaving those teams with `advisory` mode, which loosens their other checks. Also rejected:
 an `Exempt:` line in each proposal, which repeats one team decision in every change.
@@ -68,7 +70,7 @@ an `Exempt:` line in each proposal, which repeats one team decision in every cha
 ### The fix line prints under a warning too
 
 `GateReport::fixes` is keyed by the reported line. The text output looks fixes up for warnings as it
-does for failures, and `--json` carries them already.
+does for failures, and `--json` carries them already. The field's doc comment says so.
 
 ## Risks / Trade-offs
 
