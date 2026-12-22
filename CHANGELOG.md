@@ -23,6 +23,9 @@ All notable changes are recorded here. The format follows
   report.
 - The `sj-retro` skill goes on without usage when `sj usage` is missing (it was added in sj 0.8.0)
   or fails, as it already does when `sj usage` finds no session.
+- The `sj-orchestrate` skill goes on without usage when `sj usage` is missing (it was added in sj 0.8.0)
+  or fails: it writes `no usage` in the batch record, holds no feature for a `token_budget` and
+  names what has no usage at the end of the batch.
 
 ## [0.8.0] - 2026-12-21
 
