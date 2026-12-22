@@ -10,7 +10,7 @@ You are the controller: don't write code; hand out tasks, judge reviews, close t
 **Subagents.** Dispatch `sj-tests`, `sj-implement`, `sj-single` and `sj-review` by name, on
 `specjutsu.toml`'s `[models]`. Without them, use a general subagent, same prompt.
 
-**Review settings.** Follow the `review:` line of `sj next`: `plan` adds plan review, `per-task`
+**Review settings.** Follow `sj next`'s `review:` line: `plan` adds plan review, `per-task`
 reviews each task, `final` runs final review, and `<N> rounds` caps each fix loop.
 
 ## Plan review (when `review:` lists `plan`)
@@ -88,7 +88,7 @@ Only you run `sj task done`; never edit the checkbox.
 ## Parallel tasks
 
 `sj next --parallel` lists `[P]` tasks in batches sharing no test file. Run a batch at
-once, each with own subagents and fix loop.
+once, each with its own subagents and fix loop.
 
 ## Tasks with no scenario
 
@@ -105,7 +105,8 @@ the task from step 1.
 ## Gate, once
 
 After the last task, before any final review, commit and run `sj gate --base <default branch>`.
-A `green-on-base` goes to `sj-tests`. Run it again if a fix changes a test or scenario. An `unarchived` failure is expected here: `sj-finish` archives after the final review.
+A `green-on-base` goes to `sj-tests`. Run it again if a fix changes a test or scenario.
+An `unarchived` failure is expected here: `sj-finish` archives after the final review.
 
 ## Final review (when `review:` lists `final`)
 
