@@ -22,6 +22,8 @@ All notable changes are recorded here. The format follows
 - The text output of `sj gate` prints a warning's `fix:` line under it, as it does for a failure.
 - The `sj-apply` skill says that an `unarchived` failure is expected at its gate run, before the
   final review.
+- The `sj-finish` skill tells a project that archives after the merge to set
+  `[gate] unarchived = "warn"`.
 - **BREAKING** A stage left out of `[models]`, or every stage when there is no `[models]` table,
   runs on the balanced set: explore `claude-opus-5-6`/`high`, tests `claude-sonnet-5-6`/`high`,
   review `claude-opus-5-6`/`medium`, implement `claude-sonnet-5-6`/`medium`, finish
