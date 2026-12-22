@@ -1,7 +1,7 @@
 ---
 name: sj-explore
 description: Use when an idea, feature request or problem is still vague and needs thinking through before anything is specified or built — "let's brainstorm", "let's explore", "how should we approach", "what are the options". Produces a shared understanding, not code.
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: high
 ---
 
@@ -74,4 +74,4 @@ Rules:
 - Don't create a change folder here. That's the first step of `sj-propose`.
 - Write open questions down as `[NEEDS CLARIFICATION: <question>]` rather than guessing.
   `sj-clarify` resolves them.
-<!-- specjutsu:generated 4ac366e2f60ad4cc -->
+<!-- specjutsu:generated 98276f9be9721409 -->
