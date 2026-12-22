@@ -45,12 +45,12 @@ needs a property test (`proptest`, `Hypothesis`, `fast-check`), or the gate fail
 ### 3. Code: `sj-implement`
 
 Send `sj next --brief implement`. It makes the tests pass without editing them and commits
-`feat(<ID>): green`. Each reports:
+`feat(<ID>): green`. Each reports one of:
 
 - `DONE`: go on.
 - `DONE_WITH_CONCERNS`: read them; settle correctness or scope ones before review. A
   task reported `DONE_WITH_CONCERNS` is always reviewed.
-- `NEEDS_CONTEXT`: answer and resend it to the same subagent. If a test passed
+- `NEEDS_CONTEXT`: answer fully and resend it to the same subagent. If a test passed
   before any code, the test or scenario is wrong: settle it first.
 - `BLOCKED`: if the scenario is wrong, fix the spec with `sj-propose`, then the user
   approves it again; if the task is too big, split it in tasks.md; else tell the user.
@@ -76,7 +76,7 @@ drop it quietly.
 
 ### 6. Close the task
 
-After `APPROVED` (if reviewed), check:
+After `APPROVED` (if reviewed), check yourself:
 
 ```bash
 sj verify <change> # no problem line for its scenarios (or, with none, its diff)
@@ -128,11 +128,11 @@ Without `final`, a fix after the task's review goes to a fresh
 
 ## Red flags
 
-Go back to the loop if:
+Back to the loop if:
 
-- You're writing implementation code, or a green commit changed a test file.
+- You're writing code, or a green commit changed a test file.
 - You're about to run `sj task done` without `APPROVED` on a reviewed task.
-- Your reviewer prompt contains a subagent's summary or "don't flag".
+- Your reviewer prompt has a subagent's summary or "don't flag".
 - A test you didn't touch fails. Use `sj-debug`.
 - Code with no scenario needs an exemption line in the
   proposal; ask the user.
