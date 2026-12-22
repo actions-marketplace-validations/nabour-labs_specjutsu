@@ -40,4 +40,5 @@ Size: small
 
 `skills/sj-orchestrate/usage.md` and its copies under `crates/sj-adapters/assets/skills/` and
 `.claude/skills/` (`.agents/skills/` has no `sj-orchestrate`: it is Claude-only); tests in
-`crates/sj-adapters/tests/orchestrate.rs`; `CHANGELOG.md`.
+`crates/sj-adapters/tests/orchestrate.rs`; one sentence in the "Settings" item of `README.md`;
+`CHANGELOG.md`.
