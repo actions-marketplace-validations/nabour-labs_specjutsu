@@ -8,4 +8,4 @@ Files: crates/sj-adapters/src/stages.rs, crates/sj-core/tests/config.rs, crates/
 ## 2. This repository and docs
 Files: specjutsu.toml, .claude/**, README.md, site/index.html, site/manual.html, CHANGELOG.md
 - [ ] 2.1 `specjutsu.toml` names the new versions, and `sj update` rewrites the agents and skills (no-scenario: config)
-- [ ] 2.2 README, homepage, manual and changelog name the new versions (no-scenario: docs)
+- [ ] 2.2 README, homepage and manual name the new versions in every block, table and sentence, with the commented blocks matching what the built `sj init` writes; the changelog's Unreleased entries name them and released entries stay (no-scenario: docs)
