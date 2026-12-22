@@ -14,5 +14,5 @@ Files: skills/sj-apply/**, crates/sj-adapters/assets/skills/sj-apply/**, .claude
 - [x] 3.1 The gate step of `sj-apply` says the `unarchived` failure is expected (SKILL-142)
 
 ## 4. Docs
-Files: README.md, site/manual.html, CHANGELOG.md
+Files: README.md, site/manual.html, CHANGELOG.md, CONTRIBUTING.md
 - [ ] 4.1 Describe the gate failure, the verify warning and `[gate] unarchived` in README.md and site/manual.html, and add the CHANGELOG entry with the upgrade note (no-scenario: docs)
