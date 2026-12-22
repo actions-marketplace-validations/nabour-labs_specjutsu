@@ -12,7 +12,7 @@ Files: crates/sj-core/src/gate.rs, crates/sj-core/src/ci.rs, crates/sj-core/src/
 ## 3. Skill
 Files: skills/sj-apply/**, crates/sj-adapters/assets/skills/sj-apply/**, .claude/skills/sj-apply/**, .agents/skills/sj-apply/**, skills/sj-finish/**, crates/sj-adapters/assets/skills/sj-finish/**, .claude/skills/sj-finish/**, .agents/skills/sj-finish/**, crates/sj-adapters/tests/unarchived.rs
 - [x] 3.1 The gate step of `sj-apply` says the `unarchived` failure is expected (SKILL-142)
-- [ ] 3.2 The archive step of `sj-finish` names `[gate] unarchived` for teams that archive after the merge (SKILL-145)
+- [x] 3.2 The archive step of `sj-finish` names `[gate] unarchived` for teams that archive after the merge (SKILL-145)
 
 ## 4. Docs
 Files: README.md, site/manual.html, CHANGELOG.md, CONTRIBUTING.md
