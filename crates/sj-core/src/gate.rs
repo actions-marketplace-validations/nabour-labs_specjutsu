@@ -1232,8 +1232,8 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
                 base_approvals.insert(name.to_string(), git.show(&mb, path)?);
             }
             "tasks.md" => {
-                if crate::authoring::is_finished(&crate::authoring::tasks_in(&git.show(&mb, path)?))
-                {
+                let tasks = crate::authoring::tasks_in(&git.show(&mb, path)?);
+                if crate::authoring::is_finished(&tasks) {
                     base_finished.insert(name.to_string());
                 }
             }
