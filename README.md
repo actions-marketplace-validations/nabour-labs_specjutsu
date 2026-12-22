@@ -2443,7 +2443,7 @@ takes `--json`, except `sj task done`.
   `warn    unarchived <change> (<n>/<n> tasks done)`, with the gate's `fix:` line under it. It
   is a warning in every mode, whatever `[gate] unarchived` says, so verify still ends with
   `verify: ok` just before you archive. `--json` lists these changes under `unarchived`, each
-  with its `kind`, `change`, `message` and `hint` (left out when there are none). See
+  with its `kind`, `change`, `message` and `hint`; `unarchived` is left out when empty. See
   [Finished changes that aren't archived](#finished-changes-that-arent-archived).
 
   Both `sj verify` and `sj task done` classify each scenario against the

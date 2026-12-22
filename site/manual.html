@@ -304,7 +304,7 @@ tests = ["python/worker/**/test_*.py", "python/worker/**/*_test.py"]
 <span class="c-m"># feature_model = "claude-fable-5-2"</span>
 <span class="c-m"># feature_effort = "high"</span></pre>
       <p>Both commands end the file with the <a href="#recommended-models">default models</a> and the recommended <code>[orchestrate]</code> settings as comments. The <code>[models]</code> lines are the defaults every stage already runs on, so uncomment one only to change it. The orchestrator inherits the session's model until you uncomment its block.</p>
-      <p><code>mode</code> sets how strict the agent loop is: <code>strict</code> refuses to tick a task until its scenarios are proven, <code>guided</code> warns, <code>advisory</code> only reports. The CI gate is the same in every mode, except for the <a href="#cmd-spec-approve">approval check</a>, whose severity follows <code>mode</code> in <code>sj verify</code> and the gate alike.</p>
+      <p><code>mode</code> sets how strict the agent loop is: <code>strict</code> refuses to tick a task until its scenarios are proven, <code>guided</code> warns, <code>advisory</code> only reports. The CI gate is the same in every mode, with two exceptions. The severity of the <a href="#cmd-spec-approve">approval check</a> follows <code>mode</code> in <code>sj verify</code> and the gate alike. The <a href="#unarchived">unarchived check</a> fails the gate in <code>guided</code> and <code>strict</code> and only warns in <code>advisory</code>; in <code>sj verify</code> it is always a warning.</p>
 
       <h3 id="infer">Specs from existing tests</h3>
       <p>An existing project has tests that no scenario describes. <code>sj spec infer</code> drafts one <code>[keep]</code> scenario per untraced test (no scenario ID in its name, title, <code>spec:</code> comment or marker), so the behaviour those tests already prove is written down and gated. Start with a dry run on one area a reviewer can judge; it writes nothing:</p>
@@ -492,7 +492,7 @@ verify: ok</pre>
         </li>
         <li>
           <h3>Archive and open the PR</h3>
-          <p>Once the final review approves, fold the delta into current specs, in the same pull request. The gate fails a branch that finishes a change and <a href="#unarchived">doesn't archive it</a>, unless your team archives later and says so in <code>specjutsu.toml</code>:</p>
+          <p>The gate fails a branch that finishes a change and <a href="#unarchived">doesn't archive it</a>. If your team archives after the merge, set <code>unarchived = "warn"</code> under <code>[gate]</code> in <code>specjutsu.toml</code>. Otherwise, once the final review approves, fold the delta into current specs in the same pull request:</p>
 <pre class="code">sj spec archive add-token-expiry   <span class="c-m"># → changes/archive/YYYY-MM-DD-add-token-expiry/</span>
 sj spec archive --all-done         <span class="c-m"># every change whose tasks are all done, as one operation</span></pre>
           <p>Commit the archive, run the gate as CI will, then open the PR:</p>
