@@ -71,6 +71,7 @@ an `Exempt:` line in each proposal, which repeats one team decision in every cha
 
 `GateReport::fixes` is keyed by the reported line. The text output looks fixes up for warnings as it
 does for failures, and `--json` carries them already. The field's doc comment says so.
+The Markdown report and the CI annotations stay as they are: the warning's text names the change.
 
 ## Risks / Trade-offs
 
