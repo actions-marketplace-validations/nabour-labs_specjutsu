@@ -1110,3 +1110,63 @@ the cause, why the existing tests missed it, and the fix.
 #### Scenario: SKILL-136 The fix lands red, green and explained
 - **WHEN** the installed `sj-orchestrate/feature-brief.md` is read
 - **THEN** its fix path says the reproduction test fails on base the way the report says and each `[keep]` test passes on base, that the fix goes at the root cause, names `sj test --affected`, says after 3 failed fixes to stop and send a `QUESTION` rather than a fourth attempt, and says the PR body gives the cause, why the tests missed it and the fix
+
+### Requirement: Subagents finish their background work before they report
+The installed `sj-apply/implementer-prompt.md` and `single-prompt.md` SHALL each tell the subagent,
+before it sends its report, to wait for or stop every background run, watch and timer it started,
+not only `sj test` runs. The rule that a background `sj test` run is waited for and its output read SHALL
+stay in `test-writer-prompt.md`, `implementer-prompt.md` and `single-prompt.md`.
+
+#### Scenario: SKILL-137 The implementer reports only once its background runs have ended
+- **WHEN** the installed `sj-apply/implementer-prompt.md` and `single-prompt.md` are read
+- **THEN** the `## Report` section of each says, ahead of the status lines, "Before you send the report, wait for or stop every background run, watch and timer you started, not only `sj test` runs"
+
+#### Scenario: SKILL-138 A background sj test run is still waited for
+- **WHEN** the installed `sj-apply/test-writer-prompt.md`, `implementer-prompt.md` and `single-prompt.md` are read
+- **THEN** the `sj test` rule of each says "If a run moves to the background, wait for it and read its output"
+
+### Requirement: sj-retro goes on when sj usage can't run
+The installed `sj-retro/SKILL.md` SHALL tell the agent to go on without usage when `sj usage` is
+missing or fails, as it does when `sj usage` finds no session, and SHALL name sj 0.8.0 as the
+release that added the command.
+
+#### Scenario: SKILL-139 The retro goes on when sj usage is missing or fails
+- **WHEN** the `sj usage` item of the installed `sj-retro/SKILL.md` is read, as by an agent whose sj 0.7.1 answers `unrecognized subcommand 'usage'`
+- **THEN** it says "Do the same when `sj usage` is missing (it was added in sj 0.8.0) or fails", straight after the no-session rule
+
+#### Scenario: SKILL-140 The retro still goes on when sj usage finds no session
+- **WHEN** the `sj usage` item of the installed `sj-retro/SKILL.md` is read
+- **THEN** it says "When `sj usage` finds no session, go on without usage"
+
+### Requirement: sj-orchestrate goes on when sj usage can't run
+The installed `sj-orchestrate/usage.md` SHALL tell the orchestrator to carry on without usage when
+`sj usage` is missing or fails, for each finished feature, the token budget and the end of the batch,
+and SHALL name sj 0.8.0 as the release that added the command. With a `token_budget` set, it SHALL
+have the orchestrator tell the user once that the budget can't be checked.
+
+#### Scenario: SKILL-143 The batch goes on when sj usage is missing or fails
+- **WHEN** the `## Without usage` section of the installed `sj-orchestrate/usage.md` is read, as by an orchestrator with `usage = true` whose sj 0.7.1 answers `unrecognized subcommand 'usage'`
+- **THEN** it says "When `sj usage` is missing (it was added in sj 0.8.0) or fails, carry on without usage"
+- **AND** its "Each feature" item says "write `no usage` in the batch record and archive the session as usual"
+- **AND** its "The token budget" item says "with a `token_budget`, tell the user once in the batch that it can't be checked, hold no feature for it, and go on"
+- **AND** its "The end of the batch" item says "show the totals you have, name what has no usage, and finish the batch"
+
+#### Scenario: SKILL-144 A feature over budget is still held when sj usage works
+- **WHEN** the `## The token budget` section of the installed `sj-orchestrate/usage.md` is read
+- **THEN** it says "Hold a feature whose total passes `token_budget`" and "Send go only on the user's answer"
+
+### Requirement: sj-apply expects the unarchived failure at its gate run
+The gate step of the installed `sj-apply` skill SHALL say that an `unarchived` failure is expected
+there, and that the change is archived with `sj-finish` after the final review.
+
+#### Scenario: SKILL-142 The gate step explains the unarchived failure
+- **WHEN** the `## Gate, once` section of the installed `sj-apply` skill is read
+- **THEN** it says "An `unarchived` failure is expected here: `sj-finish` archives after the final review."
+
+### Requirement: sj-finish names the setting for archiving after the merge
+The archive step of the installed `sj-finish` skill SHALL tell a project that archives after the
+merge to set `[gate] unarchived = "warn"` in `specjutsu.toml`.
+
+#### Scenario: SKILL-145 sj-finish names the setting for archiving after the merge
+- **WHEN** the `## 2. Archive` section of the installed `sj-finish` skill is read
+- **THEN** it says "If the project archives after merge instead, set `[gate] unarchived = "warn"` in `specjutsu.toml` and do this step on the default branch once the PR has merged."

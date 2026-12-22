@@ -54,6 +54,9 @@ and name it.
 
 ## Report
 
+Before you send the report, wait for or stop every background run, watch and timer you
+started, not only `sj test` runs.
+
 Reply with exactly one status line, then the details:
 
 - `DONE`: commits made, and the last `sj test <ID>` summary line (with no scenario, the

@@ -10,11 +10,11 @@ use support::Repo;
 
 const SUGGESTED: [&str; 6] = [
     "# [models]",
-    "# explore = { model = \"claude-opus-5-5\", effort = \"high\" }",
-    "# tests = { model = \"claude-sonnet-5-5\", effort = \"high\" }",
-    "# review = { model = \"claude-opus-5-5\", effort = \"medium\" }",
-    "# implement = { model = \"claude-sonnet-5-5\", effort = \"medium\" }",
-    "# finish = { model = \"claude-sonnet-5-5\", effort = \"low\" }",
+    "# explore = { model = \"claude-opus-5-6\", effort = \"high\" }",
+    "# tests = { model = \"claude-sonnet-5-6\", effort = \"high\" }",
+    "# review = { model = \"claude-opus-5-6\", effort = \"medium\" }",
+    "# implement = { model = \"claude-sonnet-5-6\", effort = \"medium\" }",
+    "# finish = { model = \"claude-sonnet-5-6\", effort = \"low\" }",
 ];
 
 fn init_empty_repo() -> Repo {
@@ -54,11 +54,11 @@ fn conf_071_init_writes_the_recommended_models_commented_out() {
 
     let c = config::load(repo.path()).unwrap();
     let expected = [
-        (Stage::Explore, "claude-opus-5-5", "high"),
-        (Stage::Tests, "claude-sonnet-5-5", "high"),
-        (Stage::Review, "claude-opus-5-5", "medium"),
-        (Stage::Implement, "claude-sonnet-5-5", "medium"),
-        (Stage::Finish, "claude-sonnet-5-5", "low"),
+        (Stage::Explore, "claude-opus-5-6", "high"),
+        (Stage::Tests, "claude-sonnet-5-6", "high"),
+        (Stage::Review, "claude-opus-5-6", "medium"),
+        (Stage::Implement, "claude-sonnet-5-6", "medium"),
+        (Stage::Finish, "claude-sonnet-5-6", "low"),
     ];
     for (stage, model, effort) in expected {
         let m = c.stages.model(stage);
@@ -97,11 +97,11 @@ fn conf_073_the_uncommented_suggestion_is_a_valid_models_table() {
 
     let c = config::load(repo.path()).unwrap();
     let expected = [
-        (Stage::Explore, "claude-opus-5-5", "high"),
-        (Stage::Tests, "claude-sonnet-5-5", "high"),
-        (Stage::Review, "claude-opus-5-5", "medium"),
-        (Stage::Implement, "claude-sonnet-5-5", "medium"),
-        (Stage::Finish, "claude-sonnet-5-5", "low"),
+        (Stage::Explore, "claude-opus-5-6", "high"),
+        (Stage::Tests, "claude-sonnet-5-6", "high"),
+        (Stage::Review, "claude-opus-5-6", "medium"),
+        (Stage::Implement, "claude-sonnet-5-6", "medium"),
+        (Stage::Finish, "claude-sonnet-5-6", "low"),
     ];
     for (stage, model, effort) in expected {
         let m = c.stages.model(stage);

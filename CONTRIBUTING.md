@@ -35,8 +35,8 @@ them with the sj built from this checkout, `cargo run -q --bin sj -- update` (a 
 3. **Green.** Implement, tick the task with `sj task done <change> <task>`, then
    commit: `feat(TRACE-007): green`.
 4. Run `cargo fmt --all`, `cargo clippy --all-targets -- -D warnings`,
-   `cargo test --workspace` and `sj verify` before opening a PR. After it merges,
-   `sj spec archive <change>`.
+   `cargo test --workspace` and `sj verify`, then archive the change with
+   `sj spec archive <change>` in the same PR, before opening it.
 
 Refactors, docs, config and chores don't need scenarios; say which in the PR.
 

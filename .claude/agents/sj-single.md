@@ -2,7 +2,7 @@
 name: sj-single
 description: specjutsu single worker. Writes one task's failing tests and then makes them pass, committing test(<ID>): red and feat(<ID>): green. Dispatched by sj-apply.
 tools: Read, Grep, Glob, Edit, Write, Bash, Skill, Monitor, TaskStop
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: high
 ---
 
@@ -21,4 +21,4 @@ folder no further than it says.
 - Don't change scenarios or tasks.md, start subagents, or run `sj task done`.
 - Never wait on a command with `sleep`: run it in the foreground with a timeout long enough,
   or in the background and wait for it to finish.
-<!-- specjutsu:generated 7b9348d0de0f2838 -->
+<!-- specjutsu:generated 026a37af0261805b -->

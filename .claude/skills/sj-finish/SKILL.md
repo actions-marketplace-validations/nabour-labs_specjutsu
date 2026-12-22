@@ -1,7 +1,7 @@
 ---
 name: sj-finish
 description: Use when a change's tasks are done and it needs to land — "wrap this up", "open the PR", "archive the change", "merge it". Verifies, archives the change into specs/, and opens the PR. Also covers working on a change in its own branch or worktree.
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: low
 ---
 
@@ -65,8 +65,8 @@ It merges the change's deltas into `<spec_root>/specs/` and moves the folder to
 open. Fix the cause rather than passing `--force`. `sj spec validate` and `sj verify` already
 try the merge, so a refusal shows before the PR merges. Archive removes `[keep]` from the
 scenarios it writes; when the PR includes the archive, the gate still proves them as kept.
-If the project archives after merge instead, do this step on the default branch once the PR
-has merged.
+If the project archives after merge instead, set `[gate] unarchived = "warn"` in
+`specjutsu.toml` and do this step on the default branch once the PR has merged.
 
 Run `sj spec validate` afterwards. The merged specs must be clean.
 
@@ -116,4 +116,4 @@ the project. Remove only the ones for this change; leave others' worktrees alone
 If the user doesn't want a PR, offer the choices: merge locally, keep the branch for later,
 or discard it. Confirm before discarding anything, and never delete a branch with unmerged
 commits without a clear yes. Ask before pushing a local merge to the default branch.
-<!-- specjutsu:generated 97f3fd0ada065b23 -->
+<!-- specjutsu:generated c927434e90dad203 -->

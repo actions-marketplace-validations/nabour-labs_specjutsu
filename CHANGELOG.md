@@ -6,16 +6,45 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `sj verify` warns `unarchived <change> (<n>/<n> tasks done)` for each finished open change, with a
+  fix line naming `sj spec archive <change>`, and lists them under `unarchived` in `--json`. It
+  still ends with `verify: ok`.
+- `[gate] unarchived = "warn"` in `specjutsu.toml` makes the gate's new `unarchived` failure a
+  warning. The default is `"fail"`.
+
 ### Changed
+- **BREAKING** `sj gate --base` fails when the branch checks a change's last task and leaves the
+  change under `changes/`: `unarchived <change> (<n>/<n> tasks done)`, with a fix line naming
+  `sj spec archive <change>`. In `advisory` mode it is a warning. A change already finished on the
+  merge base isn't reported. If your team archives after the merge or in a separate pull request,
+  set `[gate] unarchived = "warn"` when you upgrade, or those pull requests fail.
+- The text output of `sj gate` prints a warning's `fix:` line under it, as it does for a failure.
+- The `sj-apply` skill says that an `unarchived` failure is expected at its gate run, before the
+  final review.
+- The `sj-finish` skill tells a project that archives after the merge to set
+  `[gate] unarchived = "warn"`.
 - **BREAKING** A stage left out of `[models]`, or every stage when there is no `[models]` table,
-  runs on the balanced set: explore `claude-opus-5-5`/`high`, tests `claude-sonnet-5-5`/`high`,
-  review `claude-opus-5-5`/`medium`, implement `claude-sonnet-5-5`/`medium`, finish
-  `claude-sonnet-5-5`/`low`. After `sj update`, the Claude Code agents and stage skills carry
+  runs on the balanced set: explore `claude-opus-5-6`/`high`, tests `claude-sonnet-5-6`/`high`,
+  review `claude-opus-5-6`/`medium`, implement `claude-sonnet-5-6`/`medium`, finish
+  `claude-sonnet-5-6`/`low`. After `sj update`, the Claude Code agents and stage skills carry
   those `model:` and `effort:` lines. A listed stage still uses only what it lists. Set
   `model = "inherit"` on a stage to run it on the session's model: its agent gets
   `model: inherit` and its skills get no `model:` line.
 - The commented `[models]` block that `sj init` and `sj adopt` write is headed
   `# Default model per stage; uncomment to change. model = "inherit" uses the session's model.`
+- The commented `[models]` and `[orchestrate]` blocks that `sj init` and `sj adopt` write name
+  `claude-opus-5-6` and `claude-sonnet-5-6` in place of the 5.5 versions, at the same efforts.
+
+### Fixed
+- The `sj-apply` implementer and single prompts tell the agent to wait for or stop every
+  background run, watch and timer it started, not only `sj test` runs, before it sends its
+  report.
+- The `sj-retro` skill goes on without usage when `sj usage` is missing (it was added in sj 0.8.0)
+  or fails, as it already does when `sj usage` finds no session.
+- The `sj-orchestrate` skill goes on without usage when `sj usage` is missing (it was added in sj
+  0.8.0) or fails: it writes `no usage` in the batch record, holds no feature for a `token_budget`
+  and names what has no usage at the end of the batch.
 
 ## [0.8.0] - 2026-12-21
 

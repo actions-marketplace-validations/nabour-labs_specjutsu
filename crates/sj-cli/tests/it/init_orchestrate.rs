@@ -8,12 +8,12 @@ use assert_cmd::Command;
 use sj_core::config;
 use support::Repo;
 
-const FINISH: &str = "# finish = { model = \"claude-sonnet-5-5\", effort = \"low\" }";
+const FINISH: &str = "# finish = { model = \"claude-sonnet-5-6\", effort = \"low\" }";
 
 const SUGGESTED: [&str; 6] = [
     "# [orchestrate]",
     "# usage = true",
-    "# model = \"claude-opus-5-5\"",
+    "# model = \"claude-opus-5-6\"",
     "# effort = \"medium\"",
     "# feature_model = \"claude-fable-5-2\"",
     "# feature_effort = \"high\"",
@@ -142,7 +142,7 @@ fn conf_086_the_uncommented_orchestrator_suggestion_is_a_valid_orchestrate_table
     assert!(o.usage, "{o:?}");
     assert_eq!(
         (o.model.as_deref(), o.effort.as_deref()),
-        (Some("claude-opus-5-5"), Some("medium")),
+        (Some("claude-opus-5-6"), Some("medium")),
         "{o:?}"
     );
     assert_eq!(

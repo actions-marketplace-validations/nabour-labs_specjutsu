@@ -678,6 +678,9 @@ fn run() -> Result<ExitCode> {
                 }
                 for w in &report.warnings {
                     println!("warn    {w}");
+                    if let Some(fix) = report.fixes.get(w).filter(|f| !f.hint.is_empty()) {
+                        println!("        fix: {}", fix.hint);
+                    }
                 }
                 for i in &report.info {
                     println!("info    {i}");
@@ -3076,6 +3079,12 @@ fn verify_cmd(
         }
         for w in &r.approval_warnings {
             writeln!(out, "warn    {}", w.message)?;
+        }
+        for w in &r.unarchived {
+            writeln!(out, "warn    {}", w.message)?;
+            if let Some(hint) = &w.hint {
+                writeln!(out, "        fix: {hint}")?;
+            }
         }
         for id in &r.assumed {
             writeln!(

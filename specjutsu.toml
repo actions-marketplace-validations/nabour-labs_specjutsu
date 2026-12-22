@@ -18,24 +18,24 @@ distribution = "DIST"
 # a release without them refuses the file.
 # [orchestrate]
 # usage = true
-# model = "claude-opus-5-5"
+# model = "claude-opus-5-6"
 # effort = "medium"
 # feature_model = "claude-fable-5-2"
 # feature_effort = "high"
 
-# Files that parallel changes may both edit. Uncomment once the installed `sj` knows `[overlap]`.
-# [overlap]
-# shared = ["CHANGELOG.md"]
+# Files that parallel changes may both edit: `sj status --worktrees` reports them as `shared`, not `overlap`.
+[overlap]
+shared = ["CHANGELOG.md"]
 
 # Balance cost and accuracy: the stages that run per task (tests, implement) use Sonnet, and review,
 # the safety net, stays on Opus at medium effort. Explore and finish run once per change.
 # The implementer only makes red tests green; the reviewers check its work (add-sj-retro retro).
 [models]
-explore = { model = "claude-opus-5-5", effort = "high" }
-tests = { model = "claude-sonnet-5-5", effort = "high" }
-review = { model = "claude-opus-5-5", effort = "medium" }
-implement = { model = "claude-sonnet-5-5", effort = "medium" }
-finish = { model = "claude-sonnet-5-5", effort = "low" }
+explore = { model = "claude-opus-5-6", effort = "high" }
+tests = { model = "claude-sonnet-5-6", effort = "high" }
+review = { model = "claude-opus-5-6", effort = "medium" }
+implement = { model = "claude-sonnet-5-6", effort = "medium" }
+finish = { model = "claude-sonnet-5-6", effort = "low" }
 
 # A third re-review round rarely finds anything new.
 [review]

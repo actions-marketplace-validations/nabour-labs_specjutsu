@@ -374,7 +374,7 @@ and it checks it deterministically:
 The [public token benchmark](https://nabour-labs.github.io/specjutsu-bench/) is out: see how many context bytes each workflow
 spends on the same feature, bug fix and change. specjutsu is not ahead everywhere yet:
 the rest of OpenSpec parity (custom workflow schemas, multi-repo spec stores) is planned for
-v0.7. Specs for code that already exists ship as
+v0.9. Specs for code that already exists ship as
 `sj spec infer`, which drafts `[keep]` scenarios from untraced tests, and
 [`FOR ALL` scenarios](#property-scenarios) need a property test, whose shrunk
 counterexample the gate shows as evidence. See [How specjutsu compares](docs/competitive-analysis.md) for the full
@@ -931,6 +931,35 @@ A change whose scenarios differ from its `approval` fails as `spec-changed`, wit
 `mode` rules and lines of [Approving a change](#approving-a-change), whether it is open at
 head or archived on the branch.
 
+### Finished changes that aren't archived
+
+A change is finished when its `tasks.md` has at least one task and every task is checked. When
+the branch finishes a change and leaves it under `changes/`, the gate fails, so the change can't
+merge with its deltas missing from `specs/`:
+
+```text
+fail    unarchived add-login (2/2 tasks done)
+        fix: once the final review approves, run sj spec archive add-login
+```
+
+It is a failure in `guided` and `strict` mode and a warning in `advisory`. Small and bug changes
+count too. The gate says nothing about a change that was already finished on the merge base, so
+a leftover on the default branch doesn't fail unrelated pull requests; [`sj verify`](#the-agent-loop-1)
+still warns about it. Expect the failure when you run the gate before the final review: the
+red-on-base proof is recorded all the same.
+
+If your team archives after the merge or in a separate pull request, make it a warning in
+`specjutsu.toml`:
+
+```toml
+[gate]
+unarchived = "warn"
+```
+
+The default is `"fail"`. Any other value is a config error,
+`gate.unarchived must be "fail" or "warn"`. An older `sj` refuses a `specjutsu.toml` that has
+`[gate]`, so upgrade everyone, CI included, before you add it.
+
 When a package declares `sources`, only changed files matching them need a scenario,
 and files elsewhere in that package don't. A top-level `non_source = ["infra/**"]`
 adds globs to the built-in non-source list (see above).
@@ -1180,7 +1209,7 @@ reviewer accepts that trailer and still flags any other weaker assertion, and `s
 takes the approval as the OK for that trailer only. Any other lost assertion is weakening:
 the test-writer reports `BLOCKED` instead of allowing it.
 In `--json`, each finding carries `hint` and, where a trailer applies, `allow`; the
-gate's JSON has the same pair under `fixes`, keyed by the failure line (where
+gate's JSON has the same pair under `fixes`, keyed by the failure or warning line (where
 `unspecified change` also carries its fix).
 
 `--registry` is the only part that uses the network. Without it the audit makes
@@ -1280,7 +1309,9 @@ It may also set the model per stage of the skill chain and when changes are
 reviewed, in `[models]` and `[review]`; see [Models per stage](#models-per-stage). `[orchestrate]`
 holds `sj-orchestrate`'s settings: usage recording, off by default, and the model its own
 session and its feature sessions run on. `[overlap]` lists the files that parallel changes may
-both edit; see `sj status --worktrees` under [The agent loop](#the-agent-loop-1).
+both edit; see `sj status --worktrees` under [The agent loop](#the-agent-loop-1). `[gate]` sets
+whether the gate fails on a finished change that isn't archived; see
+[Finished changes that aren't archived](#finished-changes-that-arent-archived).
 
 Nobody should write it by hand. `sj init` writes it for a new project. `sj adopt`
 reads an existing one's manifests (Cargo, pnpm, npm and yarn workspaces,
@@ -1319,16 +1350,16 @@ tests = ["python/worker/**/test_*.py", "python/worker/**/*_test.py"]
 
 # Default model per stage; uncomment to change. model = "inherit" uses the session's model.
 # [models]
-# explore = { model = "claude-opus-5-5", effort = "high" }
-# tests = { model = "claude-sonnet-5-5", effort = "high" }
-# review = { model = "claude-opus-5-5", effort = "medium" }
-# implement = { model = "claude-sonnet-5-5", effort = "medium" }
-# finish = { model = "claude-sonnet-5-5", effort = "low" }
+# explore = { model = "claude-opus-5-6", effort = "high" }
+# tests = { model = "claude-sonnet-5-6", effort = "high" }
+# review = { model = "claude-opus-5-6", effort = "medium" }
+# implement = { model = "claude-sonnet-5-6", effort = "medium" }
+# finish = { model = "claude-sonnet-5-6", effort = "low" }
 
 # Recommended sj-orchestrate settings; uncomment to use.
 # [orchestrate]
 # usage = true
-# model = "claude-opus-5-5"
+# model = "claude-opus-5-6"
 # effort = "medium"
 # feature_model = "claude-fable-5-2"
 # feature_effort = "high"
@@ -2408,6 +2439,13 @@ takes `--json`, except `sj task done`.
   `build-failed`, `orphan`, `uncovered`, `unknown`, `clarify` and `archive` line is
   followed by a `fix:` line saying what to do.
 
+  A finished change that is still under `changes/` gets the warning
+  `warn    unarchived <change> (<n>/<n> tasks done)`, with the gate's `fix:` line under it. It
+  is a warning in every mode, whatever `[gate] unarchived` says, so verify still ends with
+  `verify: ok` just before you archive. `--json` lists these changes under `unarchived`, each
+  with its `kind`, `change`, `message` and `hint`; `unarchived` is left out when empty. See
+  [Finished changes that aren't archived](#finished-changes-that-arent-archived).
+
   Both `sj verify` and `sj task done` classify each scenario against the
   merge-base the way the gate does, and need a red run only for **added** and
   **modified** scenarios. An **unchanged** scenario, such as one copied without
@@ -2660,18 +2698,22 @@ project (`sj` itself skips hidden folders, so its own commands don't see it).
 output, writes the failing tests, records red and commits `test(<ID>): red`. The
 `sj-implement` subagent makes them pass without editing them and commits
 `feat(<ID>): green`, so the stronger model can design the interface through the tests and
-a cheaper one fill it in. A fresh reviewer subagent (`sj-review`), which never sees the
-others' reports, checks the scenario, the diff and `sj verify`, and answers `APPROVED` or
-`CHANGES_REQUESTED`. Fixes go to a fresh re-reviewer, for at most 2 rounds by default
-(`max_rounds`) before the user decides. Only the main agent runs `sj task done`, and the
-change ends with a whole-change `sj-review` in a fresh subagent. The `review:` line of
-`sj next` says which reviews run; see [Models per stage](#models-per-stage). Tools without named subagents run
-the same prompts in general ones. With [`[apply] pairing`](#one-subagent-or-two-per-task)
-set, one subagent can write both the tests and the code.
+a cheaper one fill it in. The `sj-implement` and `sj-single` subagents wait for or stop every
+background run, watch and timer they started before they report. A fresh reviewer subagent
+(`sj-review`), which never sees the others' reports, checks the scenario, the diff and
+`sj verify`, and answers `APPROVED` or `CHANGES_REQUESTED`. Fixes go to a fresh
+re-reviewer, for at most 2 rounds by default (`max_rounds`) before the user decides. Only
+the main agent runs `sj task done`, and the change ends with a whole-change `sj-review` in a
+fresh subagent. The `review:` line of `sj next` says which reviews run; see
+[Models per stage](#models-per-stage). Tools without named subagents run the same prompts in
+general ones. With [`[apply] pairing`](#one-subagent-or-two-per-task) set, one subagent can write
+both the tests and the code.
 
 The gate doesn't run between tasks. `sj-apply` runs `sj gate --base <default branch>` once,
 after the last task and before the final review, and again only if a later fix changes a
-test or a scenario. See [Between tasks](#between-tasks).
+test or a scenario. See [Between tasks](#between-tasks). At that run an
+[`unarchived`](#finished-changes-that-arent-archived) failure is expected: `sj-finish` archives
+after the final review.
 
 A `(no-scenario: …)` task skips the test steps and runs on its own, not in a `[P]` batch.
 One that edits source files always gets the reviewer, who works from the task line and
@@ -2834,7 +2876,7 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
   token_budget   = 2000000            # tokens per feature before it is held; needs usage = true
   backlog        = "BACKLOG.md"       # a file of waiting work, one item per list entry or heading
   issue_label    = "sj"               # open GitHub issues with this label are waiting work
-  model          = "claude-opus-5-5"  # the orchestrator's own session (unset: the session's model)
+  model          = "claude-opus-5-6"  # the orchestrator's own session (unset: the session's model)
   effort         = "medium"           # low, medium, high, xhigh or max
   feature_model  = "claude-fable-5-2" # the feature sessions it starts (unset: the orchestrator's)
   feature_effort = "high"
@@ -2843,12 +2885,13 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
   With `usage` false or absent it runs no `sj usage` and records no usage. With `usage = true`
   it follows `sj-orchestrate/usage.md`: usage per feature before archiving and its own at the
   end of the batch. With a `token_budget`, each time it wakes it reads each running feature's
-  tokens, holds a feature over the budget and asks you whether to let it go on. A budget
-  without `usage = true`, a `usage` that isn't true or false, a budget below 1, an empty
-  `issue_label` and an unknown key are errors. A `model` or `feature_model` that isn't a model
-  name or alias and an `effort` or `feature_effort` outside the five values are errors too. An
-  older `sj` refuses a `specjutsu.toml` that has `[orchestrate]`, or one of the model keys it
-  doesn't know, so upgrade everyone before committing the table.
+  tokens, holds a feature over the budget and asks you whether to let it go on. If `sj usage` is
+  missing or fails, it carries on without usage. A budget without `usage = true`, a `usage` that
+  isn't true or false, a budget below 1, an empty `issue_label` and an unknown key are errors. A
+  `model` or `feature_model` that isn't a model name or alias and an `effort` or
+  `feature_effort` outside the five values are errors too. An older `sj` refuses a
+  `specjutsu.toml` that has `[orchestrate]`, or one of the model keys it doesn't know, so
+  upgrade everyone before committing the table.
 - **The orchestrator's model.** By default the orchestrator runs on the model of the session
   you start it in, and the feature sessions inherit it. A skill's own model line would last
   one turn, and the orchestrator wakes for every feature message, so `model` and `effort` are
@@ -3021,20 +3064,20 @@ and change it:
 
 ```toml
 [models]
-explore   = { model = "claude-opus-5-5",   effort = "high" }   # the scenarios are the contract every later step works to
-tests     = { model = "claude-sonnet-5-5", effort = "high" }   # the tests design the interface; high effort, and review checks them
-review    = { model = "claude-opus-5-5",   effort = "medium" } # the safety net: a different model from implement catches what it missed
-implement = { model = "claude-sonnet-5-5", effort = "medium" } # the most tokens, bounded by tests that already fail
-finish    = { model = "claude-sonnet-5-5", effort = "low" }    # mostly mechanical; CI fixes need some reasoning
+explore   = { model = "claude-opus-5-6",   effort = "high" }   # the scenarios are the contract every later step works to
+tests     = { model = "claude-sonnet-5-6", effort = "high" }   # the tests design the interface; high effort, and review checks them
+review    = { model = "claude-opus-5-6",   effort = "medium" } # the safety net: a different model from implement catches what it missed
+implement = { model = "claude-sonnet-5-6", effort = "medium" } # the most tokens, bounded by tests that already fail
+finish    = { model = "claude-sonnet-5-6", effort = "low" }    # mostly mechanical; CI fixes need some reasoning
 ```
 
 | Stage | Quality | Balanced (above) | Budget |
 | --- | --- | --- | --- |
-| `explore` | Fable 5.2, high | Opus 5.5, high | Sonnet 5.5, high |
-| `tests` | Opus 5.5, high | Sonnet 5.5, high | Sonnet 5.5, medium |
-| `review` | Fable 5.2, high | Opus 5.5, medium | Sonnet 5.5, medium |
-| `implement` | Opus 5.5, medium | Sonnet 5.5, medium | Haiku 5.5, medium |
-| `finish` | Sonnet 5.5, low | Sonnet 5.5, low | Haiku 5.5, low |
+| `explore` | Fable 5.2, high | Opus 5.6, high | Sonnet 5.6, high |
+| `tests` | Opus 5.6, high | Sonnet 5.6, high | Sonnet 5.6, medium |
+| `review` | Fable 5.2, high | Opus 5.6, medium | Sonnet 5.6, medium |
+| `implement` | Opus 5.6, medium | Sonnet 5.6, medium | Haiku 5.5, medium |
+| `finish` | Sonnet 5.6, low | Sonnet 5.6, low | Haiku 5.5, low |
 
 The balanced set spends where a mistake carries furthest and saves where work is already
 bounded: tests and implement, whose work the failing tests and a reviewer bound, use Sonnet,
@@ -3051,11 +3094,11 @@ can't settle goes to you instead of a third round.
 - Full model IDs pin a version; an alias such as `opus` follows the newest model of that
   family.
 - `sj-orchestrate` has no stage. Its recommended settings are in the commented `[orchestrate]`
-  block: Opus 5.5 at medium for the orchestrator, whose work is mostly procedure but whose
+  block: Opus 5.6 at medium for the orchestrator, whose work is mostly procedure but whose
   mistakes are outward (a merge, a deleted branch), and Fable 5.2 at high for the feature
   sessions, which run the `explore` stage in their main thread and judge every review. The
   stages they dispatch still run on their `[models]` lines. To spend less, set
-  `feature_model` to Opus 5.5 to match the balanced `explore`. See
+  `feature_model` to Opus 5.6 to match the balanced `explore`. See
   [Running several features at once](#running-several-features-at-once).
 
 These are starting points chosen from what each stage demands, not benchmark results.

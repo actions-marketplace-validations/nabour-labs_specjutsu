@@ -57,6 +57,9 @@ Anything the controller adds after this brief is context from earlier tasks.
 
 ## Report
 
+Before you send the report, wait for or stop every background run, watch and timer you
+started, not only `sj test` runs.
+
 Reply with exactly one status line, then the details:
 
 - `DONE`: the red and green commits, and the last `sj test <ID>` summary line, and any `weakened-test` trailer.
