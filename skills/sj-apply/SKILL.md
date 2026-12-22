@@ -10,25 +10,25 @@ You are the controller: don't write code; hand out tasks, judge reviews, close t
 **Subagents.** Dispatch `sj-tests`, `sj-implement`, `sj-single` and `sj-review` by name, on
 `specjutsu.toml`'s `[models]`. Without them, use a general subagent, same prompt.
 
-**Review settings.** Follow the `review:` line of `sj next`: `plan` adds the plan review, `per-task`
-reviews each task, `final` runs the final review, and `<N> rounds` caps each fix loop.
+**Review settings.** Follow `sj next`'s `review:` line: `plan` adds plan review, `per-task`
+reviews each task, `final` runs final review, and `<N> rounds` caps each fix loop.
 
 ## Plan review (when `review:` lists `plan`)
 
-Before the first task, start `sj-review` with the `sj-review` skill in plan mode. Fix its
+Before task 1, start `sj-review` with its skill in plan mode. Fix its
 findings with `sj-propose` before any test.
 
 ## The loop, one task at a time
 
 ### 1. Get the task
 
-Before the first task, run `sj status <change>`; if it shows `approval: changed`, or
-`approval: unapproved` in strict mode, stop and ask the user; on a yes, run
+Before task 1, run `sj status <change>`; if it shows `approval: changed`, or
+`approval: unapproved` in strict mode, stop and ask the user; if yes, run
 `sj spec approve <change>`.
 
 Run `sj next <change>`; before a no-scenario task, note `git rev-parse HEAD` for its
 review's `--since`. A brief is `sj next <change> --task <N> --brief <stage>`.
-It fills the stage's prompt (`test-writer-prompt.md`, `implementer-prompt.md`,
+It fills the stage prompt (`test-writer-prompt.md`, `implementer-prompt.md`,
 `single-prompt.md`, `task-reviewer-prompt.md`, `re-review-prompt.md`). Send it unchanged, adding only earlier tasks' interfaces or decisions the code
 doesn't show, or a re-review's findings.
 
@@ -55,7 +55,7 @@ Send `sj next --brief implement`. It makes the tests pass without editing them a
 - `BLOCKED`: if the scenario is wrong, fix the spec with `sj-propose`, then the user
   approves it again; if the task is too big, split it in tasks.md; else tell the user.
 
-Never edit a scenario to make a test pass without asking the user.
+Never edit a scenario to make a test pass without the user's yes.
 
 ### 4. Review: a fresh reviewer subagent (when `review:` lists `per-task`)
 
@@ -106,10 +106,11 @@ the task from step 1.
 
 After the last task, before any final review, commit and run `sj gate --base <default branch>`.
 A `green-on-base` goes to `sj-tests`. Run it again if a fix changes a test or scenario.
+An `unarchived` failure is expected here: `sj-finish` archives after the final review.
 
 ## Final review (when `review:` lists `final`)
 
-Start `sj-review` with the `sj-review` skill in final mode (what
+Start `sj-review` with its skill in final mode (what
 crosses tasks), giving it the `review:` line, over `git diff <base>...HEAD`; with
 `per-task`, tell it each task was reviewed alone. Send blocking and should-fix findings
 through the fix loop. Tell the user any finding you won't fix and why. Then `sj-verify`.
@@ -128,11 +129,11 @@ Without `final`, a fix after the task's review goes to a fresh
 
 ## Red flags
 
-Go back to the loop if:
+Back to the loop if:
 
-- You're writing implementation code, or a green commit changed a test file.
+- You're writing code, or a green commit changed a test file.
 - You're about to run `sj task done` without `APPROVED` on a reviewed task.
-- Your reviewer prompt contains a subagent's summary or "don't flag".
+- Your reviewer prompt has a subagent's summary or "don't flag".
 - A test you didn't touch fails. Use `sj-debug`.
 - Code with no scenario needs an exemption line in the
   proposal; ask the user.

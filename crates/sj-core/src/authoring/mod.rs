@@ -123,15 +123,19 @@ pub struct Task {
 
 /// Task lines outside fenced code. A missing file has no tasks.
 pub fn tasks(file: &Path) -> Result<Vec<Task>> {
-    static R: OnceLock<Regex> = OnceLock::new();
-    let re = R.get_or_init(|| Regex::new(r"^\s*[-*] \[( |x|X)\]\s+(.*?)\s*$").unwrap());
     if !file.is_file() {
         return Ok(Vec::new());
     }
-    let text = read(file)?;
+    Ok(tasks_in(&read(file)?))
+}
+
+/// Task lines of `text` outside fenced code.
+pub fn tasks_in(text: &str) -> Vec<Task> {
+    static R: OnceLock<Regex> = OnceLock::new();
+    let re = R.get_or_init(|| Regex::new(r"^\s*[-*] \[( |x|X)\]\s+(.*?)\s*$").unwrap());
     let lines: Vec<&str> = text.split('\n').collect();
     let mask = blocks::fence_mask(&lines);
-    Ok(lines
+    lines
         .iter()
         .enumerate()
         .filter(|(i, _)| !mask[*i])
@@ -142,7 +146,25 @@ pub fn tasks(file: &Path) -> Result<Vec<Task>> {
                 line: i + 1,
             })
         })
-        .collect())
+        .collect()
+}
+
+/// A change is finished when it has at least one task and every task is checked. The one
+/// definition `sj spec archive --all-done`, the gate and `sj verify` share.
+pub fn is_finished(tasks: &[Task]) -> bool {
+    !tasks.is_empty() && tasks.iter().all(|t| t.done)
+}
+
+/// `unarchived <change> (<done>/<total> tasks done)`: the report line for a finished change that
+/// is still open.
+pub fn unarchived_message(change: &str, tasks: &[Task]) -> String {
+    let done = tasks.iter().filter(|t| t.done).count();
+    format!("unarchived {change} ({done}/{} tasks done)", tasks.len())
+}
+
+/// How to fix [`unarchived_message`].
+pub fn unarchived_hint(change: &str) -> String {
+    format!("once the final review approves, run sj spec archive {change}")
 }
 
 /// What is wrong with a `Files:` line in `tasks.md`.

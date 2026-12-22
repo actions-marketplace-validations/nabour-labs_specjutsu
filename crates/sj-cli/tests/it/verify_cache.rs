@@ -565,7 +565,7 @@ fn loop_130_spec_and_task_edits_keep_a_cached_run() {
     // Only the change's tasks.md changes: task 1.1's checkbox is ticked.
     repo.write(
         "openspec/changes/autorun-window/tasks.md",
-        "- [x] 1.1 Hold the window (AUTO-007)\n",
+        "- [x] 1.1 Hold the window (AUTO-007)\n- [ ] 1.2 README section (no-scenario: docs)\n",
     );
     let out = sj(&repo, &["verify", "autorun-window"]);
     assert_eq!(out.status.code(), Some(0), "{out:?}");
@@ -609,7 +609,7 @@ fn loop_130_spec_edits_keep_the_cache_in_a_subfolder_project() {
     // Only tasks.md under the subfolder's spec root changes: the run is reused.
     repo.write(
         "openspec/changes/autorun-window/tasks.md",
-        "- [x] 1.1 Hold the window (AUTO-007)\n",
+        "- [x] 1.1 Hold the window (AUTO-007)\n- [ ] 1.2 README section (no-scenario: docs)\n",
     );
     let out = sj(&repo, &["verify", "autorun-window"]);
     assert_eq!(out.status.code(), Some(0), "{out:?}");

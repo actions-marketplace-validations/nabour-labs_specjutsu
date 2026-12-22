@@ -286,6 +286,46 @@ pub struct Config {
     pub orchestrate: Orchestrate,
     /// `[overlap]`: files that worktrees may both change (CONF-087).
     pub overlap: Overlap,
+    /// `[gate] unarchived` (default `fail`): whether a finished change left unarchived fails
+    /// the gate or only warns (CONF-090).
+    pub gate_unarchived: Unarchived,
+}
+
+/// The values of `[gate] unarchived` (CONF-090).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Unarchived {
+    #[default]
+    Fail,
+    Warn,
+}
+
+impl Unarchived {
+    /// Check the raw `[gate]` table; every error names the key (CONF-091).
+    fn parse(raw: Option<&toml::Value>) -> std::result::Result<Unarchived, String> {
+        let Some(raw) = raw else {
+            return Ok(Unarchived::Fail);
+        };
+        let table = raw
+            .as_table()
+            .ok_or_else(|| format!("gate must be a table, got {raw}"))?;
+        let mut out = Unarchived::Fail;
+        for (k, v) in table {
+            if k != "unarchived" {
+                return Err(format!("gate.{k} is an unknown key (known: unarchived)"));
+            }
+            out = match v.as_str() {
+                Some("fail") => Unarchived::Fail,
+                Some("warn") => Unarchived::Warn,
+                _ => {
+                    return Err(format!(
+                        "gate.unarchived must be \"fail\" or \"warn\", got {v}"
+                    ))
+                }
+            };
+        }
+        Ok(out)
+    }
 }
 
 /// The `[overlap]` table. Absent, no file is shared (CONF-087).
@@ -460,6 +500,8 @@ struct RawConfig {
     orchestrate: Option<toml::Value>,
     /// Checked by [`Overlap::parse`].
     overlap: Option<toml::Value>,
+    /// Checked by [`Unarchived::parse`].
+    gate: Option<toml::Value>,
     #[serde(default, rename = "package")]
     packages: Vec<RawPackage>,
 }
@@ -596,6 +638,7 @@ impl Config {
             stages: Default::default(),
             orchestrate: Orchestrate::default(),
             overlap: Overlap::default(),
+            gate_unarchived: Unarchived::default(),
             id_prefixes: BTreeMap::new(),
             packages,
         }
@@ -646,6 +689,8 @@ impl Config {
             .map_err(|e| anyhow::anyhow!("{FILE}: {e}"))?;
         let overlap =
             Overlap::parse(raw.overlap.as_ref()).map_err(|e| anyhow::anyhow!("{FILE}: {e}"))?;
+        let gate_unarchived =
+            Unarchived::parse(raw.gate.as_ref()).map_err(|e| anyhow::anyhow!("{FILE}: {e}"))?;
 
         let id_prefixes = raw.ids.map(|i| i.prefixes).unwrap_or_default();
         for (cap, prefix) in &id_prefixes {
@@ -796,6 +841,7 @@ impl Config {
             stages,
             orchestrate,
             overlap,
+            gate_unarchived,
         })
     }
 

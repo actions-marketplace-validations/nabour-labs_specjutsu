@@ -598,8 +598,7 @@ fn conflicts(found: &[(&str, super::Change)]) -> Result<Vec<Problem>> {
 pub fn finished(spec_root: &Path) -> Result<Vec<String>> {
     let mut out = Vec::new();
     for c in super::open_changes(spec_root)? {
-        let t = tasks(&c.dir.join("tasks.md"))?;
-        if !t.is_empty() && t.iter().all(|t| t.done) {
+        if super::is_finished(&tasks(&c.dir.join("tasks.md"))?) {
             out.push(c.name);
         }
     }

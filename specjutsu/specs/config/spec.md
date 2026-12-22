@@ -459,3 +459,18 @@ an unknown key SHALL be an error naming it.
 #### Scenario: CONF-087 The shared files list is read and checked
 - **WHEN** `specjutsu.toml` is loaded with `[overlap] shared = ["CHANGELOG.md", "docs/*.md"]`, without the table, with `shared = ["docs/[x"]`, with `shared = "CHANGELOG.md"` and with `append_only = []`
 - **THEN** the first gives those two globs and the second none; the others fail with an error naming `overlap.shared` and `docs/[x`, `overlap.shared`, and `overlap.append_only`
+
+### Requirement: [gate] sets how an unarchived change counts
+`specjutsu.toml` MAY have a `[gate]` table whose only key is `unarchived`, either `"fail"` (the
+default) or `"warn"`. Any other value or key SHALL be a config error naming it.
+
+#### Scenario: CONF-090 The unarchived setting is read and defaults to fail
+- **WHEN** `specjutsu.toml` is loaded with `[gate] unarchived = "warn"`, with
+  `[gate] unarchived = "fail"`, with an empty `[gate]` table and without the table
+- **THEN** the first config's setting is `warn` and the other three are `fail`
+
+#### Scenario: CONF-091 A bad [gate] value or key is refused
+- **WHEN** `specjutsu.toml` is loaded with `[gate] unarchived = "off"`, with
+  `[gate] unarchived = false` and with `[gate] archive = "warn"`
+- **THEN** the first two fail with `gate.unarchived must be "fail" or "warn"`, and the third fails
+  with an error naming `gate.archive`

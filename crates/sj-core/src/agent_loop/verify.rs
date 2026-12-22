@@ -22,11 +22,11 @@ use crate::run::{self, Outcome, Scope};
 pub struct Problem {
     /// `untested`, `not-property`, `failing`, `build-failed`, `unproven`, `orphan`, `baseline-added`,
     /// `uncovered`, `unknown`, `clarify`, `archive`, `gate`, `id-clash`, `audit`, `drift`,
-    /// `spec-changed` or `unapproved`.
+    /// `spec-changed`, `unapproved` or `unarchived`.
     pub kind: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
-    /// The change a `spec-changed` or `unapproved` line is about (LOOP-205).
+    /// The change a `spec-changed`, `unapproved` or `unarchived` line is about (LOOP-205, LOOP-229).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub change: Option<String>,
     /// The scenario IDs that differ from a change's approval, in ID order (LOOP-205).
@@ -34,7 +34,8 @@ pub struct Problem {
     pub ids: Vec<String>,
     pub message: String,
     /// How to fix it, for an unproven scenario the gate can prove (LOOP-061), an
-    /// unspecified change (LOOP-082, LOOP-090), or an ID clash (LOOP-108).
+    /// unspecified change (LOOP-082, LOOP-090), an ID clash (LOOP-108), or a finished change
+    /// still open (LOOP-226).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hint: Option<String>,
     /// The `Specjutsu-Allow:` trailer that would allow an audit finding, printed under the
@@ -63,6 +64,10 @@ pub struct VerifyReport {
     /// LOOP-208); shown on stdout with the result, never failing.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub approval_warnings: Vec<Problem>,
+    /// Checked changes whose tasks are all done but that are still open, as `unarchived` lines
+    /// with the fix; shown on stdout with the result, never failing (LOOP-226..LOOP-229).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unarchived: Vec<Problem>,
     /// What verify couldn't check and why, e.g. with no default branch (LOOP-067); never failing.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<String>,
@@ -492,6 +497,18 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
 
     for c in &changes {
         approval_check(c, config.mode, &mut r)?;
+        let tasks = authoring::tasks(&c.dir.join("tasks.md"))?;
+        if authoring::is_finished(&tasks) {
+            r.unarchived.push(Problem {
+                change: Some(c.name.clone()),
+                ..fixable(
+                    "unarchived",
+                    None,
+                    authoring::unarchived_message(&c.name, &tasks),
+                    authoring::unarchived_hint(&c.name),
+                )
+            });
+        }
         let ck = check::check(&spec_root, &c.name)?;
         for id in &ck.uncovered {
             r.problems.push(fixable(

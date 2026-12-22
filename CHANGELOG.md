@@ -6,7 +6,24 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `sj verify` warns `unarchived <change> (<n>/<n> tasks done)` for each finished open change, with a
+  fix line naming `sj spec archive <change>`, and lists them under `unarchived` in `--json`. It
+  still ends with `verify: ok`.
+- `[gate] unarchived = "warn"` in `specjutsu.toml` makes the gate's new `unarchived` failure a
+  warning. The default is `"fail"`.
+
 ### Changed
+- **BREAKING** `sj gate --base` fails when the branch checks a change's last task and leaves the
+  change under `changes/`: `unarchived <change> (<n>/<n> tasks done)`, with a fix line naming
+  `sj spec archive <change>`. In `advisory` mode it is a warning. A change already finished on the
+  merge base isn't reported. If your team archives after the merge or in a separate pull request,
+  set `[gate] unarchived = "warn"` when you upgrade, or those pull requests fail.
+- The text output of `sj gate` prints a warning's `fix:` line under it, as it does for a failure.
+- The `sj-apply` skill says that an `unarchived` failure is expected at its gate run, before the
+  final review.
+- The `sj-finish` skill tells a project that archives after the merge to set
+  `[gate] unarchived = "warn"`.
 - **BREAKING** A stage left out of `[models]`, or every stage when there is no `[models]` table,
   runs on the balanced set: explore `claude-opus-5-6`/`high`, tests `claude-sonnet-5-6`/`high`,
   review `claude-opus-5-6`/`medium`, implement `claude-sonnet-5-6`/`medium`, finish

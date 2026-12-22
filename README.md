@@ -931,6 +931,35 @@ A change whose scenarios differ from its `approval` fails as `spec-changed`, wit
 `mode` rules and lines of [Approving a change](#approving-a-change), whether it is open at
 head or archived on the branch.
 
+### Finished changes that aren't archived
+
+A change is finished when its `tasks.md` has at least one task and every task is checked. When
+the branch finishes a change and leaves it under `changes/`, the gate fails, so the change can't
+merge with its deltas missing from `specs/`:
+
+```text
+fail    unarchived add-login (2/2 tasks done)
+        fix: once the final review approves, run sj spec archive add-login
+```
+
+It is a failure in `guided` and `strict` mode and a warning in `advisory`. Small and bug changes
+count too. The gate says nothing about a change that was already finished on the merge base, so
+a leftover on the default branch doesn't fail unrelated pull requests; [`sj verify`](#the-agent-loop-1)
+still warns about it. Expect the failure when you run the gate before the final review: the
+red-on-base proof is recorded all the same.
+
+If your team archives after the merge or in a separate pull request, make it a warning in
+`specjutsu.toml`:
+
+```toml
+[gate]
+unarchived = "warn"
+```
+
+The default is `"fail"`. Any other value is a config error,
+`gate.unarchived must be "fail" or "warn"`. An older `sj` refuses a `specjutsu.toml` that has
+`[gate]`, so upgrade everyone, CI included, before you add it.
+
 When a package declares `sources`, only changed files matching them need a scenario,
 and files elsewhere in that package don't. A top-level `non_source = ["infra/**"]`
 adds globs to the built-in non-source list (see above).
@@ -1180,7 +1209,7 @@ reviewer accepts that trailer and still flags any other weaker assertion, and `s
 takes the approval as the OK for that trailer only. Any other lost assertion is weakening:
 the test-writer reports `BLOCKED` instead of allowing it.
 In `--json`, each finding carries `hint` and, where a trailer applies, `allow`; the
-gate's JSON has the same pair under `fixes`, keyed by the failure line (where
+gate's JSON has the same pair under `fixes`, keyed by the failure or warning line (where
 `unspecified change` also carries its fix).
 
 `--registry` is the only part that uses the network. Without it the audit makes
@@ -1280,7 +1309,9 @@ It may also set the model per stage of the skill chain and when changes are
 reviewed, in `[models]` and `[review]`; see [Models per stage](#models-per-stage). `[orchestrate]`
 holds `sj-orchestrate`'s settings: usage recording, off by default, and the model its own
 session and its feature sessions run on. `[overlap]` lists the files that parallel changes may
-both edit; see `sj status --worktrees` under [The agent loop](#the-agent-loop-1).
+both edit; see `sj status --worktrees` under [The agent loop](#the-agent-loop-1). `[gate]` sets
+whether the gate fails on a finished change that isn't archived; see
+[Finished changes that aren't archived](#finished-changes-that-arent-archived).
 
 Nobody should write it by hand. `sj init` writes it for a new project. `sj adopt`
 reads an existing one's manifests (Cargo, pnpm, npm and yarn workspaces,
@@ -2408,6 +2439,13 @@ takes `--json`, except `sj task done`.
   `build-failed`, `orphan`, `uncovered`, `unknown`, `clarify` and `archive` line is
   followed by a `fix:` line saying what to do.
 
+  A finished change that is still under `changes/` gets the warning
+  `warn    unarchived <change> (<n>/<n> tasks done)`, with the gate's `fix:` line under it. It
+  is a warning in every mode, whatever `[gate] unarchived` says, so verify still ends with
+  `verify: ok` just before you archive. `--json` lists these changes under `unarchived`, each
+  with its `kind`, `change`, `message` and `hint`; `unarchived` is left out when empty. See
+  [Finished changes that aren't archived](#finished-changes-that-arent-archived).
+
   Both `sj verify` and `sj task done` classify each scenario against the
   merge-base the way the gate does, and need a red run only for **added** and
   **modified** scenarios. An **unchanged** scenario, such as one copied without
@@ -2673,7 +2711,9 @@ both the tests and the code.
 
 The gate doesn't run between tasks. `sj-apply` runs `sj gate --base <default branch>` once,
 after the last task and before the final review, and again only if a later fix changes a
-test or a scenario. See [Between tasks](#between-tasks).
+test or a scenario. See [Between tasks](#between-tasks). At that run an
+[`unarchived`](#finished-changes-that-arent-archived) failure is expected: `sj-finish` archives
+after the final review.
 
 A `(no-scenario: …)` task skips the test steps and runs on its own, not in a `[P]` batch.
 One that edits source files always gets the reviewer, who works from the task line and

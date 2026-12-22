@@ -248,6 +248,7 @@ pub fn detect(root: &Path) -> Result<Detected> {
             stages: Default::default(),
             orchestrate: Default::default(),
             overlap: Default::default(),
+            gate_unarchived: Default::default(),
         },
         notes,
     })
