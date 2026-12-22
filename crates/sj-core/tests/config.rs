@@ -403,7 +403,7 @@ fn conf_058_stage_models_are_read() {
     assert_eq!(finish.model, None);
     assert_eq!(finish.effort.as_deref(), Some("low"));
     let implement = c.stages.model(Stage::Implement);
-    assert_eq!(implement.model.as_deref(), Some("claude-sonnet-5-5"));
+    assert_eq!(implement.model.as_deref(), Some("claude-sonnet-5-6"));
     assert_eq!(implement.effort.as_deref(), Some("medium"));
 }
 
@@ -413,11 +413,11 @@ fn conf_088_no_models_table_gives_every_stage_the_balanced_set() {
     use sj_adapters::stages::Stage;
     let c = load_text(SCHEMA_ONLY).unwrap();
     let expected = [
-        (Stage::Explore, "claude-opus-5-5", "high"),
-        (Stage::Tests, "claude-sonnet-5-5", "high"),
-        (Stage::Review, "claude-opus-5-5", "medium"),
-        (Stage::Implement, "claude-sonnet-5-5", "medium"),
-        (Stage::Finish, "claude-sonnet-5-5", "low"),
+        (Stage::Explore, "claude-opus-5-6", "high"),
+        (Stage::Tests, "claude-sonnet-5-6", "high"),
+        (Stage::Review, "claude-opus-5-6", "medium"),
+        (Stage::Implement, "claude-sonnet-5-6", "medium"),
+        (Stage::Finish, "claude-sonnet-5-6", "low"),
     ];
     for (stage, model, effort) in expected {
         let m = c.stages.model(stage);
@@ -444,7 +444,7 @@ fn conf_089_a_listed_stage_takes_nothing_from_the_balanced_set() {
     assert_eq!(review.model.as_deref(), Some("inherit"));
     assert_eq!(review.effort, None);
     let implement = c.stages.model(Stage::Implement);
-    assert_eq!(implement.model.as_deref(), Some("claude-sonnet-5-5"));
+    assert_eq!(implement.model.as_deref(), Some("claude-sonnet-5-6"));
     assert_eq!(implement.effort.as_deref(), Some("medium"));
 }
 

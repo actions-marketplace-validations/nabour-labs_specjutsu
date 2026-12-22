@@ -115,12 +115,12 @@ fn adapt_081_a_stage_left_out_runs_on_its_balanced_model() {
     sj(root, &["init", "--agents", "claude"]).assert().success();
     let implement = front(root, ".claude/agents/sj-implement.md");
     assert!(
-        has_line(&implement, "model: claude-sonnet-5-5"),
+        has_line(&implement, "model: claude-sonnet-5-6"),
         "{implement:?}"
     );
     assert!(has_line(&implement, "effort: medium"), "{implement:?}");
     let review = front(root, ".claude/agents/sj-review.md");
-    assert!(has_line(&review, "model: claude-opus-5-5"), "{review:?}");
+    assert!(has_line(&review, "model: claude-opus-5-6"), "{review:?}");
     assert!(has_line(&review, "effort: medium"), "{review:?}");
 }
 
@@ -135,7 +135,7 @@ fn adapt_127_a_stage_set_to_inherit_runs_on_the_sessions_model() {
     assert!(!has_key(&review, "effort"), "{review:?}");
     let implement = front(root, ".claude/agents/sj-implement.md");
     assert!(
-        has_line(&implement, "model: claude-sonnet-5-5"),
+        has_line(&implement, "model: claude-sonnet-5-6"),
         "{implement:?}"
     );
     assert!(has_line(&implement, "effort: medium"), "{implement:?}");
@@ -148,10 +148,10 @@ fn adapt_128_a_stage_left_out_puts_its_balanced_model_on_its_skills() {
     let root = dir.path();
     sj(root, &["init", "--agents", "claude"]).assert().success();
     let explore = front(root, ".claude/skills/sj-explore/SKILL.md");
-    assert!(has_line(&explore, "model: claude-opus-5-5"), "{explore:?}");
+    assert!(has_line(&explore, "model: claude-opus-5-6"), "{explore:?}");
     assert!(has_line(&explore, "effort: high"), "{explore:?}");
     let verify = front(root, ".claude/skills/sj-verify/SKILL.md");
-    assert!(has_line(&verify, "model: claude-sonnet-5-5"), "{verify:?}");
+    assert!(has_line(&verify, "model: claude-sonnet-5-6"), "{verify:?}");
     assert!(has_line(&verify, "effort: low"), "{verify:?}");
 }
 

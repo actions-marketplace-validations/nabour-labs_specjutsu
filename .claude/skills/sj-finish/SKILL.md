@@ -1,7 +1,7 @@
 ---
 name: sj-finish
 description: Use when a change's tasks are done and it needs to land — "wrap this up", "open the PR", "archive the change", "merge it". Verifies, archives the change into specs/, and opens the PR. Also covers working on a change in its own branch or worktree.
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: low
 ---
 
@@ -116,4 +116,4 @@ the project. Remove only the ones for this change; leave others' worktrees alone
 If the user doesn't want a PR, offer the choices: merge locally, keep the branch for later,
 or discard it. Confirm before discarding anything, and never delete a branch with unmerged
 commits without a clear yes. Ask before pushing a local merge to the default branch.
-<!-- specjutsu:generated 97f3fd0ada065b23 -->
+<!-- specjutsu:generated cae36b5ec333acbc -->

@@ -1,7 +1,7 @@
 ---
 name: sj-review
 description: Use when a change needs reviewing — before asking for a PR review, when reviewing someone else's change, or when responding to review comments. Checks the diff against its scenarios and the project's principles.
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: medium
 ---
 
@@ -87,4 +87,4 @@ For each comment:
 4. Don't make changes nobody asked for while addressing a comment.
 
 Run `sj verify <change>` after the fixes.
-<!-- specjutsu:generated 41b5efe192007510 -->
+<!-- specjutsu:generated ff3da9ba5ce5d4d3 -->

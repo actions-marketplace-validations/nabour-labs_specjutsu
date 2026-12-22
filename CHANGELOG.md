@@ -23,14 +23,16 @@ All notable changes are recorded here. The format follows
 - The `sj-apply` skill says that an `unarchived` failure is expected at its gate run, before the
   final review.
 - **BREAKING** A stage left out of `[models]`, or every stage when there is no `[models]` table,
-  runs on the balanced set: explore `claude-opus-5-5`/`high`, tests `claude-sonnet-5-5`/`high`,
-  review `claude-opus-5-5`/`medium`, implement `claude-sonnet-5-5`/`medium`, finish
-  `claude-sonnet-5-5`/`low`. After `sj update`, the Claude Code agents and stage skills carry
+  runs on the balanced set: explore `claude-opus-5-6`/`high`, tests `claude-sonnet-5-6`/`high`,
+  review `claude-opus-5-6`/`medium`, implement `claude-sonnet-5-6`/`medium`, finish
+  `claude-sonnet-5-6`/`low`. After `sj update`, the Claude Code agents and stage skills carry
   those `model:` and `effort:` lines. A listed stage still uses only what it lists. Set
   `model = "inherit"` on a stage to run it on the session's model: its agent gets
   `model: inherit` and its skills get no `model:` line.
 - The commented `[models]` block that `sj init` and `sj adopt` write is headed
   `# Default model per stage; uncomment to change. model = "inherit" uses the session's model.`
+- The commented `[models]` and `[orchestrate]` blocks that `sj init` and `sj adopt` write name
+  `claude-opus-5-6` and `claude-sonnet-5-6` in place of the 5.5 versions, at the same efforts.
 
 ### Fixed
 - The `sj-apply` implementer and single prompts tell the agent to wait for or stop every

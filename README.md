@@ -1350,16 +1350,16 @@ tests = ["python/worker/**/test_*.py", "python/worker/**/*_test.py"]
 
 # Default model per stage; uncomment to change. model = "inherit" uses the session's model.
 # [models]
-# explore = { model = "claude-opus-5-5", effort = "high" }
-# tests = { model = "claude-sonnet-5-5", effort = "high" }
-# review = { model = "claude-opus-5-5", effort = "medium" }
-# implement = { model = "claude-sonnet-5-5", effort = "medium" }
-# finish = { model = "claude-sonnet-5-5", effort = "low" }
+# explore = { model = "claude-opus-5-6", effort = "high" }
+# tests = { model = "claude-sonnet-5-6", effort = "high" }
+# review = { model = "claude-opus-5-6", effort = "medium" }
+# implement = { model = "claude-sonnet-5-6", effort = "medium" }
+# finish = { model = "claude-sonnet-5-6", effort = "low" }
 
 # Recommended sj-orchestrate settings; uncomment to use.
 # [orchestrate]
 # usage = true
-# model = "claude-opus-5-5"
+# model = "claude-opus-5-6"
 # effort = "medium"
 # feature_model = "claude-fable-5-2"
 # feature_effort = "high"
@@ -2876,7 +2876,7 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
   token_budget   = 2000000            # tokens per feature before it is held; needs usage = true
   backlog        = "BACKLOG.md"       # a file of waiting work, one item per list entry or heading
   issue_label    = "sj"               # open GitHub issues with this label are waiting work
-  model          = "claude-opus-5-5"  # the orchestrator's own session (unset: the session's model)
+  model          = "claude-opus-5-6"  # the orchestrator's own session (unset: the session's model)
   effort         = "medium"           # low, medium, high, xhigh or max
   feature_model  = "claude-fable-5-2" # the feature sessions it starts (unset: the orchestrator's)
   feature_effort = "high"
@@ -3064,20 +3064,20 @@ and change it:
 
 ```toml
 [models]
-explore   = { model = "claude-opus-5-5",   effort = "high" }   # the scenarios are the contract every later step works to
-tests     = { model = "claude-sonnet-5-5", effort = "high" }   # the tests design the interface; high effort, and review checks them
-review    = { model = "claude-opus-5-5",   effort = "medium" } # the safety net: a different model from implement catches what it missed
-implement = { model = "claude-sonnet-5-5", effort = "medium" } # the most tokens, bounded by tests that already fail
-finish    = { model = "claude-sonnet-5-5", effort = "low" }    # mostly mechanical; CI fixes need some reasoning
+explore   = { model = "claude-opus-5-6",   effort = "high" }   # the scenarios are the contract every later step works to
+tests     = { model = "claude-sonnet-5-6", effort = "high" }   # the tests design the interface; high effort, and review checks them
+review    = { model = "claude-opus-5-6",   effort = "medium" } # the safety net: a different model from implement catches what it missed
+implement = { model = "claude-sonnet-5-6", effort = "medium" } # the most tokens, bounded by tests that already fail
+finish    = { model = "claude-sonnet-5-6", effort = "low" }    # mostly mechanical; CI fixes need some reasoning
 ```
 
 | Stage | Quality | Balanced (above) | Budget |
 | --- | --- | --- | --- |
-| `explore` | Fable 5.2, high | Opus 5.5, high | Sonnet 5.5, high |
-| `tests` | Opus 5.5, high | Sonnet 5.5, high | Sonnet 5.5, medium |
-| `review` | Fable 5.2, high | Opus 5.5, medium | Sonnet 5.5, medium |
-| `implement` | Opus 5.5, medium | Sonnet 5.5, medium | Haiku 5.5, medium |
-| `finish` | Sonnet 5.5, low | Sonnet 5.5, low | Haiku 5.5, low |
+| `explore` | Fable 5.2, high | Opus 5.6, high | Sonnet 5.6, high |
+| `tests` | Opus 5.6, high | Sonnet 5.6, high | Sonnet 5.6, medium |
+| `review` | Fable 5.2, high | Opus 5.6, medium | Sonnet 5.6, medium |
+| `implement` | Opus 5.6, medium | Sonnet 5.6, medium | Haiku 5.5, medium |
+| `finish` | Sonnet 5.6, low | Sonnet 5.6, low | Haiku 5.5, low |
 
 The balanced set spends where a mistake carries furthest and saves where work is already
 bounded: tests and implement, whose work the failing tests and a reviewer bound, use Sonnet,
@@ -3094,11 +3094,11 @@ can't settle goes to you instead of a third round.
 - Full model IDs pin a version; an alias such as `opus` follows the newest model of that
   family.
 - `sj-orchestrate` has no stage. Its recommended settings are in the commented `[orchestrate]`
-  block: Opus 5.5 at medium for the orchestrator, whose work is mostly procedure but whose
+  block: Opus 5.6 at medium for the orchestrator, whose work is mostly procedure but whose
   mistakes are outward (a merge, a deleted branch), and Fable 5.2 at high for the feature
   sessions, which run the `explore` stage in their main thread and judge every review. The
   stages they dispatch still run on their `[models]` lines. To spend less, set
-  `feature_model` to Opus 5.5 to match the balanced `explore`. See
+  `feature_model` to Opus 5.6 to match the balanced `explore`. See
   [Running several features at once](#running-several-features-at-once).
 
 These are starting points chosen from what each stage demands, not benchmark results.
