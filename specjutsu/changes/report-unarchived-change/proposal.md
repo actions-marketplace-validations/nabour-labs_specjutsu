@@ -21,6 +21,8 @@ notices, `specs/` is out of date and `sj status` lists a finished change as open
   that archive after the merge or in a separate pull request. The default is `"fail"`.
 - The `sj-apply` skill says that an `unarchived` failure is expected at its gate run, before the
   final review.
+- The `sj-finish` skill tells a project that archives after the merge to set
+  `[gate] unarchived = "warn"`.
 
 ## Capabilities
 
@@ -33,13 +35,13 @@ None.
 - `gate`: the unarchived-change check.
 - `loop`: the `sj verify` warning.
 - `config`: the `[gate]` table.
-- `skills`: one sentence in `sj-apply`.
+- `skills`: one sentence each in `sj-apply` and `sj-finish`.
 
 ## Impact
 
 - Code: `crates/sj-core/src/gate.rs`, `crates/sj-core/src/agent_loop/verify.rs`,
   `crates/sj-core/src/config.rs`, `crates/sj-core/src/authoring/`, `crates/sj-cli/src/main.rs`.
-- Skill: `skills/sj-apply/SKILL.md` and its installed copies.
+- Skills: `skills/sj-apply/SKILL.md`, `skills/sj-finish/SKILL.md` and their installed copies.
 - Docs: `README.md`, `site/manual.html`, `CHANGELOG.md`.
 - Teams that archive after the merge must set `[gate] unarchived = "warn"` when they upgrade.
 - An older `sj` refuses a `specjutsu.toml` with the new `[gate]` table, as with any new key.
@@ -56,3 +58,5 @@ None.
   with `"fail"` as the default, and an upgrade note in the CHANGELOG.
 - Is a change already unarchived on the base reported on unrelated pull requests? → Not by the
   gate. `sj verify` still warns about it.
+- Does `sj-finish` name the setting for teams that archive after the merge? → Yes, in this change
+  (raised by the final review).
