@@ -25,7 +25,8 @@ For the change, read:
 - The `sj-clarify` questions, and how the user answered them.
 - The building session's last report.
 - `sj usage <change> --json`: the tokens each stage used. It reads Claude Code sessions
-  only. When `sj usage` finds no session, go on without usage.
+  only. When `sj usage` finds no session, go on without usage. Do the same when `sj usage` is
+  missing (it was added in sj 0.8.0) or fails.
 - The PR's comments: `gh pr view <pr> --comments`.
 
 ## Turn findings into proposals

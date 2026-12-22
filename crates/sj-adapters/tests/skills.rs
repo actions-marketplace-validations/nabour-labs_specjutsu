@@ -5026,3 +5026,42 @@ fn skill_138_a_background_sj_test_run_is_still_waited_for() {
         );
     }
 }
+
+/// The `sj usage` item of the embedded `sj-retro/SKILL.md`, whitespace flattened.
+fn retro_usage_item() -> String {
+    let text = retro_skill();
+    let item = item_with(text, &["`sj usage <change> --json`"])
+        .unwrap_or_else(|| panic!("sj-retro has no `sj usage <change> --json` item:\n{text}"));
+    item.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+// spec: SKILL-139
+#[test]
+fn skill_139_the_retro_goes_on_when_sj_usage_is_missing_or_fails() {
+    const NO_SESSION: &str = "When `sj usage` finds no session, go on without usage.";
+    const MISSING: &str =
+        "Do the same when `sj usage` is missing (it was added in sj 0.8.0) or fails";
+    let item = retro_usage_item();
+    let after = item
+        .split_once(NO_SESSION)
+        .unwrap_or_else(|| {
+            panic!("the `sj usage` item of sj-retro lacks \"{NO_SESSION}\":\n{item}")
+        })
+        .1;
+    assert!(
+        after.trim_start().starts_with(MISSING),
+        "the `sj usage` item of sj-retro does not say \"{MISSING}\" straight after the \
+         no-session rule:\n{item}"
+    );
+}
+
+// spec: SKILL-140
+#[test]
+fn skill_140_the_retro_still_goes_on_when_sj_usage_finds_no_session() {
+    const NO_SESSION: &str = "When `sj usage` finds no session, go on without usage";
+    let item = retro_usage_item();
+    assert!(
+        item.contains(NO_SESSION),
+        "the `sj usage` item of sj-retro lacks \"{NO_SESSION}\":\n{item}"
+    );
+}
