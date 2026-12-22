@@ -1124,3 +1124,16 @@ stay in `test-writer-prompt.md`, `implementer-prompt.md` and `single-prompt.md`.
 #### Scenario: SKILL-138 A background sj test run is still waited for
 - **WHEN** the installed `sj-apply/test-writer-prompt.md`, `implementer-prompt.md` and `single-prompt.md` are read
 - **THEN** the `sj test` rule of each says "If a run moves to the background, wait for it and read its output"
+
+### Requirement: sj-retro goes on when sj usage can't run
+The installed `sj-retro/SKILL.md` SHALL tell the agent to go on without usage when `sj usage` is
+missing or fails, as it does when `sj usage` finds no session, and SHALL name sj 0.8.0 as the
+release that added the command.
+
+#### Scenario: SKILL-139 The retro goes on when sj usage is missing or fails
+- **WHEN** the `sj usage` item of the installed `sj-retro/SKILL.md` is read, as by an agent whose sj 0.7.1 answers `unrecognized subcommand 'usage'`
+- **THEN** it says "Do the same when `sj usage` is missing (it was added in sj 0.8.0) or fails", straight after the no-session rule
+
+#### Scenario: SKILL-140 The retro still goes on when sj usage finds no session
+- **WHEN** the `sj usage` item of the installed `sj-retro/SKILL.md` is read
+- **THEN** it says "When `sj usage` finds no session, go on without usage"

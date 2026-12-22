@@ -21,6 +21,8 @@ All notable changes are recorded here. The format follows
 - The `sj-apply` implementer and single prompts tell the agent to wait for or stop every
   background run, watch and timer it started, not only `sj test` runs, before it sends its
   report.
+- The `sj-retro` skill goes on without usage when `sj usage` is missing (it was added in sj 0.8.0)
+  or fails, as it already does when `sj usage` finds no session.
 
 ## [0.8.0] - 2026-12-21
 
