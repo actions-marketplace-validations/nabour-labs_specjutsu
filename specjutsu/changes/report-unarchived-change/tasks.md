@@ -1,7 +1,7 @@
 # Tasks
 
 ## 1. Setting
-Files: crates/sj-core/src/config.rs, crates/sj-core/tests/config*.rs, crates/sj-cli/tests/it/**
+Files: crates/sj-core/src/config.rs, crates/sj-core/src/adopt.rs, crates/sj-core/tests/config*.rs, crates/sj-cli/tests/it/**
 - [ ] 1.1 Read `[gate] unarchived` and refuse other values and keys (CONF-090, CONF-091)
 
 ## 2. Gate and verify
