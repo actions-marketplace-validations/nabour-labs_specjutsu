@@ -248,3 +248,92 @@ fn adapt_119_only_the_claude_md_block_names_sj_orchestrate() {
         "the AGENTS.md block names sj-orchestrate:\n{block}"
     );
 }
+
+/// `text` with every run of whitespace collapsed to one space, since the files wrap.
+fn flat(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The body of the `## heading` section of `text`, up to the next `## ` heading.
+fn section<'a>(text: &'a str, heading: &str) -> &'a str {
+    let marker = format!("## {heading}\n");
+    let start = text
+        .find(&marker)
+        .unwrap_or_else(|| panic!("usage.md has no `## {heading}` section"))
+        + marker.len();
+    let rest = &text[start..];
+    let end = rest.find("\n## ").map_or(rest.len(), |i| i + 1);
+    &rest[..end]
+}
+
+/// The flattened list items (`- ...` with their wrapped lines) of a section.
+fn items(section: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for line in section.lines() {
+        if line.starts_with("- ") || line.starts_with("* ") {
+            out.push(line[2..].to_string());
+        } else if !line.trim().is_empty() {
+            if let Some(last) = out.last_mut() {
+                last.push(' ');
+                last.push_str(line);
+            }
+        }
+    }
+    out.iter().map(|i| flat(i)).collect()
+}
+
+// spec: SKILL-143
+#[test]
+fn skill_143_the_batch_goes_on_when_sj_usage_is_missing_or_fails() {
+    let text = embedded("sj-orchestrate", "usage.md");
+    let body = flat(section(text, "Without usage"));
+    assert!(
+        body.contains(
+            "When `sj usage` is missing (it was added in sj 0.8.0) or fails, carry on without usage"
+        ),
+        "the section does not say to carry on without usage: {body}"
+    );
+
+    let list = items(section(text, "Without usage"));
+    let item = |name: &str| -> &String {
+        list.iter()
+            .find(|i| i.replace('*', "").starts_with(name))
+            .unwrap_or_else(|| panic!("no `{name}` item in `## Without usage`: {list:?}"))
+    };
+    for (name, phrase) in [
+        (
+            "Each feature",
+            "write `no usage` in the batch record and archive the session as usual",
+        ),
+        (
+            "The token budget",
+            "with a `token_budget`, tell the user once in the batch that it can't be checked, hold no feature for it, and go on",
+        ),
+        (
+            "The end of the batch",
+            "show the totals you have, name what has no usage, and finish the batch",
+        ),
+    ] {
+        assert!(
+            item(name).contains(phrase),
+            "the `{name}` item does not say `{phrase}`: {}",
+            item(name)
+        );
+    }
+}
+
+// spec: SKILL-144
+#[test]
+fn skill_144_a_feature_over_budget_is_still_held_when_sj_usage_works() {
+    let text = embedded("sj-orchestrate", "usage.md");
+    let body = flat(section(text, "The token budget"));
+    for phrase in [
+        "Hold a feature whose total passes `token_budget`",
+        "Send go only on the user's answer",
+    ] {
+        assert!(
+            body.contains(phrase),
+            "`## The token budget` does not say `{phrase}`: {body}"
+        );
+    }
+}
